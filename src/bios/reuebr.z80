@@ -40,6 +40,15 @@
 ;   DPBREU, DPHREU, DRVTAB, CURTRK, CURSEC, DMAADR  - from diskdefs.z80
 ;=====================================================================
 
+
+; BIOSPART (set by lint.z80 / the BIOS build): 1 = assemble only the
+; resident part, 2 = only the cold-boot part (it runs once from the
+; TPA, then CP/M overwrites it), undefined = both (test programs).
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
 EBRAUTO  EQU 1          ; 1 = no EBR found: write a fresh one (XDOS+CPM)
 REUIO    EQU 0DF00h     ; REU registers, reached with IN/OUT (BC = port)
 SPTREU   EQU 64         ; records per track (8 KB tracks)
@@ -47,6 +56,9 @@ MAXTRK   EQU 1024       ; 1024 x 8 KB = 8 MB, the CP/M 2.2 limit
 DRVM     EQU 12         ; M: = drive 12
 PNLEN    EQU 3          ; length of the partition's name (PNAME, below)
 
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>1        ; ---- cold boot only ----
 ;---------------------------------------------------------------------
 ; REUINIT - cold boot. Finds (or makes) the CPM partition, sets up
 ; the DPB, formats the directory if needed, enables M:.
@@ -491,15 +503,25 @@ FM3:    LD   HL,(FCNT)
         LD   BC,128
         JP   REUPUT
 
-BASEADR: ; -> A = bank, D = page, E = 0 of the partition's first page
-        LD   DE,(PBASE)         ; E = page, D = bank
-        LD   A,D
-        LD   D,E
-        LD   E,0
-        RET
-
 HDRSIG: DB   'CP/M 2.2 RAMDISK'
 
+
+;=====================================================================
+; RAM, cold boot only (with the cold-boot code, in the TPA)
+;=====================================================================
+REULAST: DS  1                  ; REU's last bank
+DTRKS:   DS  2                  ; data tracks
+TMPB:    DS  1
+TMPC:    DS  1
+SAVEB:   DS  9
+FCNT:    DS  2
+FADDR:   DS  3
+HDRBUF:  DS  128
+SECBUF:  DS  128
+EBRBUF:  DS  256
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>2        ; ---- resident ----
 ;---------------------------------------------------------------------
 ; REUREC - REU address of (CURTRK, CURSEC)
 ;   address = base + (track*64 + sector) * 128
@@ -565,19 +587,16 @@ SYSADR: ; -> A = bank, D = page, E = 80h
         LD   E,80h
         RET
 
+BASEADR: ; -> A = bank, D = page, E = 0 of the partition's first page
+        LD   DE,(PBASE)         ; E = page, D = bank
+        LD   A,D
+        LD   D,E
+        LD   E,0
+        RET
+
 ;=====================================================================
-; RAM - EBRBUF and SECBUF are only needed at cold boot: they may
-; overlay the disk host buffer to save TPA.
+; RAM, resident
 ;=====================================================================
-REULAST: DS  1                  ; REU's last bank
 PBASE:   DS  2                  ; partition's first page (page, bank)
 PTRKS:   DS  2                  ; tracks incl. system track
-DTRKS:   DS  2                  ; data tracks
-TMPB:    DS  1
-TMPC:    DS  1
-SAVEB:   DS  9
-FCNT:    DS  2
-FADDR:   DS  3
-HDRBUF:  DS  128
-SECBUF:  DS  128
-EBRBUF:  DS  256
+        ENDIF                   ; ---- end of part ----

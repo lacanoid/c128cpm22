@@ -2,10 +2,20 @@
 ; lint.z80 - assembles the BIOS modules together with stubs for what
 ; they need from parts not written yet. It is a syntax and symbol
 ; check, not a runnable BIOS: `make lint`.
+;
+; Two parts, as the BIOS will be loaded (docs/DESIGN.md "Cold boot"):
+;   BIOSORG  the resident BIOS, up to the common area at FC00h
+;   INITORG  the cold-boot code: it runs once from the TPA, then CP/M
+;            overwrites it. It may call into the resident part.
+; Each module assembles its resident part when BIOSPART = 1 and its
+; cold-boot part when BIOSPART = 2.
 ;=====================================================================
 
         cpu   z80
+
+; --- resident -------------------------------------------------------
         org   BIOSORG           ; -D BIOSORG=... from the Makefile
+BIOSPART eval 1
 
         include "diskdefs.z80"
         include "reuebr.z80"
@@ -15,10 +25,25 @@
 ; --- stubs: replace as the real modules arrive ----------------------
 REUGET: ret                     ; REU -> C128 (src/bios/reu.z80, planned)
 REUPUT: ret                     ; C128 -> REU
+CAPSRD: ld    a,0FFh            ; the 8502's $01 (BIOS8502, planned)
+        ret
 DPHFD0: ds    16                ; 1571 drive A: (planned)
 DPHFD1: ds    16                ; 1571 drive B: (planned)
 
 lintend:
         if    lintend > 0FC00h
           error "BIOS runs into the common page area at FC00h"
+        endif
+
+; --- cold boot only ---------------------------------------------------
+        org   INITORG           ; -D INITORG=... from the Makefile
+BIOSPART eval 2
+
+        include "reuebr.z80"
+        include "vdc.z80"
+        include "kbd.z80"
+
+initend:
+        if    initend > CCPORG
+          error "cold-boot code runs into the CCP"
         endif

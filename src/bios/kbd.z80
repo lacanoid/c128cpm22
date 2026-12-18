@@ -15,9 +15,13 @@
 ; the 8 rows, active low. Key number = column*8 + row, as in Commodore's
 ; CP/M 3 (refs/c128cpm/cpm/cxkycode.asm), 88 keys.
 ;
-; Modifiers: SHIFT (either), CTRL, and the C= key, which toggles caps
-; mode (letters upper case) as CP/M 3's does. CAPS LOCK itself is on the
-; 8502's own I/O port, which the Z80 cannot read: it needs BIOS8502.
+; Modifiers: SHIFT (either) and CTRL. CAPS LOCK (letters upper case)
+; is not in the matrix: it is bit 6 of the 8502's own processor port
+; ($01, 0 = locked), which the Z80 cannot read. KPOLL asks for it once
+; a tick through CAPSRD, which the caller supplies: the BIOS8502 layer
+; in the BIOS, a small 8502 service in src/test/kbdtest.z80.
+;   CAPSRD  out: A = the 8502's $01; may change BC, DE, HL
+; The C= key is ignored (no character).
 ;
 ; Repeat: a held key repeats after KDELAY ticks, then every KRATE ticks.
 ; A tick is one underflow of CIA1 timer A, which the KERNAL runs at
@@ -27,6 +31,15 @@
 ; BIOS routine, CONST and CONIN may change all registers.
 ;=====================================================================
 
+
+; BIOSPART (set by lint.z80 / the BIOS build): 1 = assemble only the
+; resident part, 2 = only the cold-boot part (it runs once from the
+; TPA, then CP/M overwrites it), undefined = both (test programs).
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
 CIA1     EQU 0DC00h     ; port A: columns out; +1 port B: rows in
 CIA1TAH  EQU 0DC05h     ; timer A high byte
 VICKBD   EQU 0D02Fh     ; extended keyboard column lines (bits 0-2)
@@ -38,24 +51,6 @@ KLSHFT   EQU 0Fh        ; key numbers of the modifiers
 KRSHFT   EQU 34h
 KCTRL    EQU 3Ah
 KCBM     EQU 3Dh
-
-;---------------------------------------------------------------------
-; KBINIT - cold boot
-;---------------------------------------------------------------------
-KBINIT: LD   BC,CIA1+2          ; DDRA: port A out
-        LD   A,0FFh
-        OUT  (C),A
-        INC  C                  ; DDRB: port B in
-        XOR  A
-        OUT  (C),A
-        LD   HL,KVARS           ; clear the state
-        LD   B,KVARSZ
-KBI1:   LD   (HL),A
-        INC  HL
-        DJNZ KBI1
-        DEC  A
-        LD   (KREP),A           ; no key held
-        RET
 
 ;---------------------------------------------------------------------
 ; CONST, CONIN
@@ -92,6 +87,12 @@ KPOLL:  LD   BC,CIA1TAH         ; tick: timer A high byte went up
         LD   (HL),A
         JR   Z,KP0
         JR   C,KP0
+        CALL CAPSRD             ; tick: CAPS LOCK from the 8502
+        AND  40h                ; bit 6 clear: locked
+        LD   A,0
+        JR   NZ,KPT1
+        INC  A
+KPT1:   LD   (KCAPS),A
         LD   HL,KCNT            ; count down to the next repeat
         LD   A,(HL)
         OR   A
@@ -160,15 +161,7 @@ KPNEW:  RRCA                    ; A = new bits: the lowest one's number
         INC  B
         JR   KPNEW
 KPN1:   LD   A,B
-        CP   KCBM
-        JR   NZ,KPN2
-        LD   A,(KCAPS)          ; C=: caps mode on/off
-        XOR  1
-        LD   (KCAPS),A
-        LD   A,0FFh
         LD   (KREP),A
-        JR   KPEND
-KPN2:   LD   (KREP),A
         LD   A,KDELAY
         LD   (KCNT),A
         LD   A,(KREP)
@@ -378,7 +371,7 @@ KEYTAB:
         DB   0,0                ; 3A CTRL
         DB   '2','"'            ; 3B
         DB   ' ',' '            ; 3C SPACE
-        DB   0,0                ; 3D C= (caps mode)
+        DB   0,0                ; 3D C=
         DB   'q','Q'            ; 3E
         DB   03h,03h            ; 3F RUN/STOP
         DB   0,0                ; 40 HELP
@@ -411,7 +404,7 @@ KMODM:  DB   0FFh
         DB   0FFh & ~(1<<(KLSHFT&7))
         DB   0FFh,0FFh,0FFh,0FFh
         DB   0FFh & ~(1<<(KRSHFT&7))
-        DB   0FFh & ~(1<<(KCTRL&7))
+        DB   0FFh & ~(1<<(KCTRL&7)) & ~(1<<(KCBM&7))
         DB   0FFh,0FFh,0FFh
 
 ;---------------------------------------------------------------------
@@ -427,5 +420,27 @@ KREP:    DS  1                  ; key held for repeat, 0FFh = none
 KCNT:    DS  1                  ; ticks to its next repeat
 KTIMER:  DS  1                  ; timer A high byte at the last poll
 KMODS:   DS  1                  ; 1 shift, 2 ctrl
-KCAPS:   DS  1                  ; 1 = caps mode
+KCAPS:   DS  1                  ; 1 = CAPS LOCK down
 KVARSZ   EQU $-KVARS
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>1        ; ---- cold boot only ----
+;---------------------------------------------------------------------
+; KBINIT - cold boot
+;---------------------------------------------------------------------
+KBINIT: LD   BC,CIA1+2          ; DDRA: port A out
+        LD   A,0FFh
+        OUT  (C),A
+        INC  C                  ; DDRB: port B in
+        XOR  A
+        OUT  (C),A
+        LD   HL,KVARS           ; clear the state
+        LD   B,KVARSZ
+KBI1:   LD   (HL),A
+        INC  HL
+        DJNZ KBI1
+        DEC  A
+        LD   (KREP),A           ; no key held
+        RET
+
+        ENDIF                   ; ---- end of part ----

@@ -1,10 +1,11 @@
 ;=====================================================================
 ; kbdtest.z80 - test of the keyboard driver (src/bios/kbd.z80)
 ;
-; Booted like the smoke test (src/boot/smoke.s loads it to $3000 in
-; bank 0 and starts the Z80). It echoes every key through the console
-; driver: printable characters as they are, RETURN as a new line,
-; other control codes as ^X, the rest as <hex>. It never ends.
+; Booted by src/boot/kbdboot.s (loaded to $3000 in bank 0; the 8502
+; stays on call to read CAPS LOCK for CAPSRD). It echoes every key
+; through the console driver: printable characters as they are, RETURN
+; as a new line, other control codes as ^X, the rest as <hex>. It never
+; ends.
 ;=====================================================================
 
         CPU   Z80
@@ -16,6 +17,12 @@ START:  DI
         CALL  VDCINIT
         CALL  KBINIT
         LD    HL,HELLO
+        CALL  PUTS
+        LD    HL,PORTMSG        ; the 8502 round trip works: show its $01
+        CALL  PUTS
+        CALL  CAPSRD
+        CALL  HEXA
+        LD    HL,CRLF
         CALL  PUTS
 
 LOOP:   CALL  CONIN
@@ -46,17 +53,19 @@ HEX:    PUSH  AF                ; <xx>
         LD    C,'<'
         CALL  CONOUT
         POP   AF
-        PUSH  AF
+        CALL  HEXA
+        LD    C,'>'
+        CALL  CONOUT
+        JR    LOOP
+
+HEXA:   PUSH  AF                ; A as two hex digits
         RRCA
         RRCA
         RRCA
         RRCA
         CALL  NIBBLE
         POP   AF
-        CALL  NIBBLE
-        LD    C,'>'
-        CALL  CONOUT
-        JR    LOOP
+        JR    NIBBLE
 
 NIBBLE: AND   0Fh
         ADD   A,'0'
@@ -77,8 +86,20 @@ PUTS:   LD    A,(HL)
         INC   HL
         JR    PUTS
 
-HELLO:  DB    "Keyboard test: type. C= toggles caps mode.",0Dh,0Ah,0
+HELLO:  DB    "Keyboard test: type. CAPS LOCK for upper case.",0Dh,0Ah,0
+PORTMSG:DB    "8502 port $01 = ",0
 CRLF:   DB    0Dh,0Ah,0
+
+; CAPSRD - A = the 8502's processor port $01 (for kbd.z80). Hands the
+; bus to the 8502 (kbdboot.s copies $01 to MAIL and hands it back);
+; the Z80 resumes after its own OUT.
+MAIL    EQU   3FF1h
+CAPSRD: LD    BC,0D505h
+        LD    A,0B1h
+        OUT   (C),A
+        NOP
+        LD    A,(MAIL)
+        RET
 
         INCLUDE "vdc.z80"
         INCLUDE "kbd.z80"

@@ -47,7 +47,7 @@ $(B):
 lint: $(B)/lint.p
 
 $(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 src/bios/vdc.z80 src/bios/kbd.z80 config.mk | $(B)
-	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART) -o $@ $<
 	@echo "lint OK: $(B)/lint.lst"
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
@@ -71,8 +71,8 @@ $(B)/smoke.d81: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
 # --- VDC console test: the smoke boot sector + src/test/vdctest.z80 ---
 # vdctest.d81 is built as config.mk's VDCATTR says, vdctest-attr.d81
 # always with attributes, so both builds get tested.
-VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81 $(B)/kbdtest.d81
-vdctest: $(VDCTESTS)
+VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
+vdctest: $(VDCTESTS) $(B)/kbdtest.d81
 
 $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 config.mk | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
@@ -80,9 +80,22 @@ $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 config.mk | $(B)
 $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest-attr.lst -i src/bios -D VDCATTR=1 -o $@ $<
 
-# kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes keys
+# kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
+# keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
 $(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 config.mk | $(B)
 	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
+
+$(B)/kbdtest.bin: $(B)/kbdtest.p
+	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
+
+$(B)/kbdboot.o: src/boot/kbdboot.s | $(B)
+	$(CA65) -t none -l $(B)/kbdboot.lst -o $@ $<
+
+$(B)/kbdboot.bin: $(B)/kbdboot.o src/boot/boot.cfg
+	$(LD65) -C src/boot/boot.cfg -o $@ $<
+
+$(B)/kbdtest.d81: $(B)/kbdboot.bin $(B)/kbdtest.bin tools/mkd64.py
+	$(PYTHON) tools/mkd64.py $@ --boot $(B)/kbdboot.bin --extra $(B)/kbdtest.bin --name "CPM22 KBDTEST"
 
 $(VDCTESTS:.d81=.bin): $(B)/%.bin: $(B)/%.p
 	$(P2BIN) -l '$$00' -r '$$-$$' $< $@

@@ -51,6 +51,15 @@
 ; routine, CONOUT may change all registers.
 ;=====================================================================
 
+
+; BIOSPART (set by lint.z80 / the BIOS build): 1 = assemble only the
+; resident part, 2 = only the cold-boot part (it runs once from the
+; TPA, then CP/M overwrites it), undefined = both (test programs).
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
 VDCADR   EQU 0D600h     ; register select (write), status (read; bit 7 = ready)
 VDCROWS  EQU 25
 VDCCOLS  EQU 80
@@ -64,53 +73,6 @@ VDCFG    EQU 07h        ; attribute build: the first character colour, light cya
         IFNDEF VDCATTR
 VDCATTR  EQU 0
         ENDIF
-
-;---------------------------------------------------------------------
-; VDCINIT - cold boot: monochrome mode, ASCII font, clear screen
-;---------------------------------------------------------------------
-VDCINIT:
-        LD   A,25
-        CALL VDCR
-        IF   VDCATTR
-        OR   40h                ; attribute enable on
-        ELSE
-        AND  0BFh               ; attribute enable off: monochrome
-        ENDIF
-        LD   E,A
-        LD   A,25
-        CALL VDCW
-        IF   VDCATTR
-        LD   A,20               ; attribute RAM at VDCATRB
-        LD   E,VDCATRB>>8
-        CALL VDCW
-        LD   A,21
-        LD   E,VDCATRB&0FFh
-        CALL VDCW
-        LD   A,VDCFG
-        LD   (COLOR),A
-        XOR  A
-        LD   (ATRMSK),A
-        CALL MKATR
-        ENDIF
-        LD   A,26
-        LD   E,VDCCOLR
-        CALL VDCW
-        LD   A,10               ; cursor: blinking (bits 6-5 = 11), lines 0-7
-        LD   E,60h              ; (the KERNAL leaves it off between inputs)
-        CALL VDCW
-        LD   A,11
-        LD   E,7
-        CALL VDCW
-        LD   A,24              ; keep R24's scroll/reverse/blink bits
-        CALL VDCR
-        AND  7Fh
-        LD   (VDR24),A
-        XOR  A
-        LD   (ESCST),A
-        LD   (REVMSK),A
-        CALL CLRSCR
-        CALL MKFONT
-        JP   VDCCUR
 
 ;---------------------------------------------------------------------
 ; CONOUT - C = character
@@ -704,6 +666,72 @@ VDR2:   PUSH DE
         JR   VDR1
 
 ;---------------------------------------------------------------------
+; state
+;---------------------------------------------------------------------
+CURROW:  DS  1
+CURCOL:  DS  1
+CURADR:  DS  2                  ; CURROW*80 + CURCOL
+VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
+VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
+ESCST:   DS  1                  ; ESC sequence state, 0 = none
+ESCROW:  DS  1
+REVMSK:  DS  1                  ; 80h = reverse video
+        IF   VDCATTR
+COLOR:   DS  1                  ; character colour, RGBI
+ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity
+CURATR:  DS  1                  ; attribute byte for new characters
+        ENDIF
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>1        ; ---- cold boot only ----
+;---------------------------------------------------------------------
+; VDCINIT - cold boot: monochrome mode, ASCII font, clear screen
+;---------------------------------------------------------------------
+VDCINIT:
+        LD   A,25
+        CALL VDCR
+        IF   VDCATTR
+        OR   40h                ; attribute enable on
+        ELSE
+        AND  0BFh               ; attribute enable off: monochrome
+        ENDIF
+        LD   E,A
+        LD   A,25
+        CALL VDCW
+        IF   VDCATTR
+        LD   A,20               ; attribute RAM at VDCATRB
+        LD   E,VDCATRB>>8
+        CALL VDCW
+        LD   A,21
+        LD   E,VDCATRB&0FFh
+        CALL VDCW
+        LD   A,VDCFG
+        LD   (COLOR),A
+        XOR  A
+        LD   (ATRMSK),A
+        CALL MKATR
+        ENDIF
+        LD   A,26
+        LD   E,VDCCOLR
+        CALL VDCW
+        LD   A,10               ; cursor: blinking (bits 6-5 = 11), lines 0-7
+        LD   E,60h              ; (the KERNAL leaves it off between inputs)
+        CALL VDCW
+        LD   A,11
+        LD   E,7
+        CALL VDCW
+        LD   A,24              ; keep R24's scroll/reverse/blink bits
+        CALL VDCR
+        AND  7Fh
+        LD   (VDR24),A
+        XOR  A
+        LD   (ESCST),A
+        LD   (REVMSK),A
+        CALL CLRSCR
+        CALL MKFONT
+        JP   VDCCUR
+
+;---------------------------------------------------------------------
 ; MKFONT - build the ASCII font at VDCFONT (cold boot only)
 ;---------------------------------------------------------------------
 MKFONT: LD   HL,OWNGLY
@@ -814,21 +842,6 @@ OWNGLY: DB   00h,60h,30h,18h,0Ch,06h,03h,00h    ; backslash
         DB   70h,18h,18h,0Eh,18h,18h,70h,00h    ; }
         DB   00h,76h,0DCh,00h,00h,00h,00h,00h   ; ~
 
-;---------------------------------------------------------------------
-; state
-;---------------------------------------------------------------------
-CURROW:  DS  1
-CURCOL:  DS  1
-CURADR:  DS  2                  ; CURROW*80 + CURCOL
-VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
-VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
-ESCST:   DS  1                  ; ESC sequence state, 0 = none
-ESCROW:  DS  1
-REVMSK:  DS  1                  ; 80h = reverse video
 MKFN:    DS  1                  ; MKFONT: the code being built
 OWNPTR:  DS  2
-        IF   VDCATTR
-COLOR:   DS  1                  ; character colour, RGBI
-ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity
-CURATR:  DS  1                  ; attribute byte for new characters
-        ENDIF
+        ENDIF                   ; ---- end of part ----

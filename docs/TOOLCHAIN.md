@@ -34,7 +34,7 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | Target | Does |
 | --- | --- |
 | `make` | `lint` + `smoke` + `vdctest` |
-| `make lint` | assembles `src/bios/lint.z80` (all BIOS modules + stubs) at BIOS_ORG; fails if the BIOS passes FC00 |
+| `make lint` | assembles `src/bios/lint.z80` (all BIOS modules + stubs): the resident part at BIOS_ORG, failing past FC00, and the cold-boot part at INIT_ORG, failing past CCP_ORG |
 | `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
 | `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |
 | `make vdctest` | `build/vdctest.d81` (console driver test, config.mk's `VDCATTR`), `build/vdctest-attr.d81` (attributes on), `build/kbdtest.d81` (keyboard) |

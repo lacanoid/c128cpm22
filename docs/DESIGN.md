@@ -53,10 +53,10 @@ Bank 1, as the Z80 sees it while CP/M runs:
 | Range | What |
 | --- | --- |
 | 0000-00FF | page zero (JP WBOOT, IOBYTE, JP BDOS, FCB, DMA buffer) |
-| 0100-CDFF | TPA, 51.25 KB |
-| CE00-D5FF | CCP (2 KB) |
-| D600-E3FF | BDOS (3.5 KB) |
-| E400-FBFF | BIOS (6 KB) |
+| 0100-D1FF | TPA, 52.25 KB |
+| D200-D9FF | CCP (2 KB) |
+| DA00-E7FF | BDOS (3.5 KB) |
+| E800-FBFF | BIOS (5 KB) |
 | FC00-FFFF | common page area (shared with bank 0) |
 
 The common page area follows CP/M 3's own layout, so its BIOS8502
@@ -79,14 +79,16 @@ colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot.
 
-**TPA size**: 51.25 KB is the price of a flat 2.2 with a full BIOS in
+**TPA size**: 52.25 KB is the price of a flat 2.2 with a full BIOS in
 bank 1. The first map (CCP DA00, BIOS F000: 54.25 KB) left the BIOS 3 KB;
 the disk modules alone assembled to F000-FBC2, mostly allocation vectors
 (4 x 256 for the hard-disk partitions, plus M:) and buffers, so the
 system moved down 2 KB to give the BIOS 5 KB (2026-12-18). The console
 and keyboard drivers filled that too, so (2026-12-19) the default went
 to 2 hard-disk partitions (`NHDPART`, 256 bytes of ALV each) and the
-system down 1 KB more: BIOS 6 KB, about 1.9 KB of it still free. CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
+system down 1 KB more. Then the cold-boot code moved out of the resident
+BIOS ("Cold boot" below) and the system went back up 1 KB: BIOS 5 KB at
+E800, about 2.5 KB of it still free (2026-12-19). CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
 live in bank 0. If TPA matters later: move the big BIOS parts (VDC
 driver, keyboard tables) to bank 0 and call them through a small
 trampoline in the common area.
@@ -113,6 +115,23 @@ sector 0 to $0B00. Format (C128 Programmer's Reference Guide; c128lib):
 `tools/mkd64.py` writes the boot sector and the extra sectors and patches
 byte 6. The smoke test (`src/boot/smoke.s` + `src/test/z80hello.z80`)
 uses exactly this path.
+
+## Cold boot
+
+The BIOS comes in two parts (`BIOSPART` in each module, assembled
+together by src/bios/lint.z80):
+
+- **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
+- **Cold-boot code** at INIT_ORG (0100, in the TPA): VDCINIT and the font
+  builder with its tables, KBINIT, REUINIT with the REU detection, EBR
+  handling, geometry and directory format, and their buffers (EBRBUF,
+  HDRBUF, SECBUF). It runs once, may call the resident part, and is then
+  overwritten by whatever CP/M loads at 0100.
+
+Planned flow: the 8502 loader loads both parts (and CCP+BDOS), starts
+the Z80 at the cold-boot entry, which initialises the console, keyboard
+and M:, then jumps to the resident BIOS's BOOT (page zero, CCP). Moving
+this code out of the resident BIOS saved about 1.7 KB (2026-12-19).
 
 ## BIOS structure (planned)
 
@@ -149,10 +168,15 @@ uses exactly this path.
   CP/M 3's numbering. New key-downs and auto-repeat (ticks = CIA1 timer
   A underflows, the KERNAL's 60 Hz, read without resetting it) go into a
   16-byte type-ahead buffer. Our own table, 2 bytes a key (unshifted,
-  shifted); CTRL+letter and caps mode computed, CTRL for the missing
+  shifted); CTRL+letter and CAPS LOCK computed, CTRL for the missing
   ASCII characters as CP/M 3 (CTRL : { ; } = ~ pound ` / \ <- DEL).
-  The C= key toggles caps mode; CAPS LOCK is on the 8502's own port
-  ($01 bit 6), which the Z80 cannot read: later, through BIOS8502.
+  CAPS LOCK is not in the matrix: it is bit 6 of the 8502's own
+  processor port ($01, 0 = locked), which the Z80 cannot read. KPOLL
+  reads it once a tick through CAPSRD: the Z80 hands the bus to the
+  8502, which copies $01 to a mailbox and hands it back (each CPU
+  resumes after its own $D505 write), as CP/M 3 does with ?fun65. The
+  BIOS8502 layer must provide CAPSRD; src/boot/kbdboot.s does for the
+  test. The C= key sends nothing.
   Cursor keys send the WordStar keys, INST/DEL ^H, RUN/STOP ^C. Function
   keys, HELP, CLR/HOME and ALT send nothing yet.
 - **Disks**: DPH/DPB tables (src/bios/diskdefs.z80), DEBLOCK, and the

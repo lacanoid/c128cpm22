@@ -20,8 +20,10 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 ## Step 1: first boot to `A>`
 
 1. **Loader** (8502 boot sector): load the system image (CCP+BDOS+BIOS,
-   BIOS8502) from track 1 sectors, set up the MMU (common area, bank 1
-   for CP/M), copy the switch routines, start the Z80 at BIOS cold boot.
+   BIOS8502, and the BIOS's cold-boot part at INIT_ORG) from track 1
+   sectors, set up the MMU (common area, bank 1 for CP/M), copy the
+   switch routines, start the Z80 at the cold-boot entry
+   (docs/DESIGN.md "Cold boot").
 2. **BIOS skeleton**: the 17-entry jump table, page zero (JP WBOOT at
    0000h, JP BDOS at 0005h, IOBYTE), CONOUT on the VDC, CONIN/CONST by
    polling CIA1.
@@ -36,10 +38,10 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
   default, attributes and colour as a build option (`VDCATTR`).
   Tested with `make vdctest shots`.
 - [x] Keyboard (src/bios/kbd.z80): matrix scan incl. the extra keys
-  ($D02F), shift/ctrl/caps mode, auto-repeat, type-ahead buffer; polled.
-  Test: `make run-kbdtest`, by hand.
-- Keyboard, later: scan from a timer interrupt; CAPS LOCK (via
-  BIOS8502); function keys with strings.
+  ($D02F), shift/ctrl, CAPS LOCK (via the 8502: CAPSRD), auto-repeat,
+  type-ahead buffer; polled. Test: `make run-kbdtest`, by hand.
+- Keyboard, later: scan from a timer interrupt; function keys with
+  strings. The BIOS8502 layer must provide CAPSRD.
 - Warm boot from bank 0 or the REU system track instead of disk.
 
 ## Step 3: storage

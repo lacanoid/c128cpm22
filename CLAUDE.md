@@ -20,11 +20,10 @@ hard-disk and REU support.
   8502 side; VICE `x128` to run, `c1541` to inspect; `tools/mkd64.py`
   (ours, stdlib Python) makes bootable images. No other build deps.
 - **Memory map** (`config.mk`, docs/DESIGN.md): CP/M in **RAM bank 1**
-  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP CE00, BDOS D600,
-  BIOS E400-FBFF (6 KB), common page area FC00-FFFF. TPA 51.25 KB. Moved
-  down 3 KB in all from DA00/F000: the disk modules' ALVs and buffers
-  filled a 3 KB BIOS, then the console and keyboard drivers a 5 KB one
-  (docs/DESIGN.md). CCP, BDOS,
+  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP D200, BDOS DA00,
+  BIOS E800-FBFF (5 KB), common page area FC00-FFFF. TPA 52.25 KB (2 KB
+  down from the first map; it went 1 KB lower for a while and came back
+  once the cold-boot code left the resident BIOS: docs/DESIGN.md). CCP, BDOS,
   BIOS must stay contiguous (CCP+800h = BDOS, BDOS+0E00h = BIOS).
 - **Common area** follows CP/M 3's layout (cxequ.lib): FC00 IM2 table,
   FD00 parameter block / mailbox, FE00 256-byte disk buffer, FF00-FFFF
@@ -49,8 +48,15 @@ hard-disk and REU support.
   (char) / 30h+n (background), n = RGBI, as read from cxem.asm/cxkey.asm.
 - **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): polled matrix scan of
   CIA1 + VIC D02F, key = col*8+row (CP/M 3 numbering), our own 2-byte
-  table, C= toggles caps mode (CAPS LOCK needs BIOS8502), repeat on CIA1
-  timer A ticks, 16-byte type-ahead.
+  table, CAPS LOCK read from the 8502's port $01 bit 6 through CAPSRD
+  (once a tick; the BIOS8502 layer must provide it), C= ignored, repeat
+  on CIA1 timer A ticks, 16-byte type-ahead.
+- **Cold boot** (docs/DESIGN.md): each BIOS module has a resident part
+  and a cold-boot part (`BIOSPART` 1 / 2; undefined = both, for the test
+  programs). The cold-boot part (VDCINIT, the font, KBINIT, REUINIT and
+  its buffers) is assembled at INIT_ORG = 0100 in the TPA, runs once,
+  then CP/M overwrites it. The loader must load it and start the Z80
+  there. New cold-boot-only code goes in the cold-boot part.
 - **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
   with OUT, the 8502 fires the command, data bounces through the common
   buffer at FE00 (the DMA sees bank 0).
@@ -66,7 +72,7 @@ Verified:
   x128 is not on PATH here: `make run X128=/Applications/vice-x86-64-sdl2-3.10/bin/x128`.
 - `make lint` assembles `src/bios/*.z80` (four far JRs in reuebr.z80
   became JP).
-- `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at CE00/D600. This
+- `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at D200/DA00. This
   asl rejects the DRI sources' `.cpu 8080`, so the Makefile assembles a
   copy in build/ with a plain `cpu 8080`.
 - VDC console (`make vdctest shots`): both builds pass src/test/vdctest.z80
@@ -74,9 +80,14 @@ Verified:
   insert/delete line, scroll, wrap, blinking block cursor; attribute
   build: half intensity, underline, 16 colours).
 - BIOS size (`make lint`, NHDPART 2, disk + console + keyboard modules):
-  E400-F485 monochrome, E400-F512 attributes: 1915 / 1774 bytes left
-  below FC00 for the jump table, boot, BIOS8502 calls, deblocking and
-  the 1571 tables.
+  resident E800-F1D8 monochrome, E800-F24B attributes: 2600 / 2485 bytes
+  left below FC00 for the jump table, boot, BIOS8502 calls, deblocking
+  and the 1571 tables. Cold-boot part 0100-07A9 / 07C3.
+- Keyboard: tested by hand in x128 by the user (2026-12-19), with the C=
+  caps toggle; works. CAPS LOCK through the 8502 since: `make
+  run-kbdtest` shows the 8502's $01 at start (73h with CAPS LOCK up),
+  which proves the Z80 -> 8502 -> Z80 round trip (src/boot/kbdboot.s
+  serves it); the CAPS LOCK key itself not yet pressed in it.
 - `make shots` / tools/vicetest.sh run x128 in the background
   (SDL_MAC_BACKGROUND_APP): checked that it never took the focus.
 - C128 facts with sources (docs/DESIGN.md has the citations): boot sector
@@ -87,18 +98,13 @@ Verified:
 
 **Not verified yet** (the first session could not run outside tools):
 - Blink (ESC B 2) only seen in one frame, not seen blinking.
-- Keyboard (`make run-kbdtest`): boots and stays quiet with no key
-  down; no key has been pressed in it yet (needs a person at x128, or
-  computer use with Accessibility granted). The CIA1 timer A tick rate
-  (repeat timing) is assumed, not measured.
+- Keyboard repeat timing: the CIA1 timer A tick rate is assumed (60 Hz),
+  not measured.
 - reuebr.z80 logic only checked by reading and by a Python model of the
   geometry tiers; no Z80 execution yet.
 
 ## Next steps
 
-0. If the BIOS runs short again: move cold-boot-only code (MKFONT and
-   its tables, VDCINIT, KBINIT: about 400 bytes) into the loader before
-   lowering the TPA further.
 1. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
    emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
 2. Step 1 of docs/PLAN.md: CP/M boot loader (8502) + BIOS skeleton with
