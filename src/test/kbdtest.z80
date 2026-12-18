@@ -1,0 +1,84 @@
+;=====================================================================
+; kbdtest.z80 - test of the keyboard driver (src/bios/kbd.z80)
+;
+; Booted like the smoke test (src/boot/smoke.s loads it to $3000 in
+; bank 0 and starts the Z80). It echoes every key through the console
+; driver: printable characters as they are, RETURN as a new line,
+; other control codes as ^X, the rest as <hex>. It never ends.
+;=====================================================================
+
+        CPU   Z80
+
+        ORG   3000h
+
+START:  DI
+        LD    SP,3F00h
+        CALL  VDCINIT
+        CALL  KBINIT
+        LD    HL,HELLO
+        CALL  PUTS
+
+LOOP:   CALL  CONIN
+        CP    0Dh
+        JR    Z,NEWLN
+        CP    20h
+        JR    C,CTRL
+        CP    7Fh
+        JR    NC,HEX
+        LD    C,A
+        CALL  CONOUT
+        JR    LOOP
+
+NEWLN:  LD    HL,CRLF
+        CALL  PUTS
+        JR    LOOP
+
+CTRL:   PUSH  AF                ; ^X
+        LD    C,'^'
+        CALL  CONOUT
+        POP   AF
+        ADD   A,40h
+        LD    C,A
+        CALL  CONOUT
+        JR    LOOP
+
+HEX:    PUSH  AF                ; <xx>
+        LD    C,'<'
+        CALL  CONOUT
+        POP   AF
+        PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  NIBBLE
+        POP   AF
+        CALL  NIBBLE
+        LD    C,'>'
+        CALL  CONOUT
+        JR    LOOP
+
+NIBBLE: AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,NIB1
+        ADD   A,'A'-'9'-1
+NIB1:   LD    C,A
+        JP    CONOUT
+
+; PUTS - send the 0-terminated string at HL
+PUTS:   LD    A,(HL)
+        OR    A
+        RET   Z
+        PUSH  HL
+        LD    C,A
+        CALL  CONOUT
+        POP   HL
+        INC   HL
+        JR    PUTS
+
+HELLO:  DB    "Keyboard test: type. C= toggles caps mode.",0Dh,0Ah,0
+CRLF:   DB    0Dh,0Ah,0
+
+        INCLUDE "vdc.z80"
+        INCLUDE "kbd.z80"

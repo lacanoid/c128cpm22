@@ -30,7 +30,7 @@ endif
 
 B := build
 
-.PHONY: all tools refs lint smoke vdctest cpm22 run run-vdctest shots check-image test clean distclean
+.PHONY: all tools refs lint smoke vdctest cpm22 run run-vdctest run-kbdtest shots check-image test clean distclean
 
 all: lint smoke vdctest
 
@@ -46,8 +46,8 @@ $(B):
 # --- BIOS: assemble the modules with stubs (syntax/symbol/size check) ---
 lint: $(B)/lint.p
 
-$(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 src/bios/vdc.z80 config.mk | $(B)
-	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,VDCATTR=$(VDCATTR) -o $@ $<
+$(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 src/bios/vdc.z80 src/bios/kbd.z80 config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART) -o $@ $<
 	@echo "lint OK: $(B)/lint.lst"
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
@@ -71,7 +71,7 @@ $(B)/smoke.d81: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
 # --- VDC console test: the smoke boot sector + src/test/vdctest.z80 ---
 # vdctest.d81 is built as config.mk's VDCATTR says, vdctest-attr.d81
 # always with attributes, so both builds get tested.
-VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
+VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81 $(B)/kbdtest.d81
 vdctest: $(VDCTESTS)
 
 $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 config.mk | $(B)
@@ -80,13 +80,20 @@ $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 config.mk | $(B)
 $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest-attr.lst -i src/bios -D VDCATTR=1 -o $@ $<
 
+# kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes keys
+$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
+
 $(VDCTESTS:.d81=.bin): $(B)/%.bin: $(B)/%.p
 	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
 
 $(VDCTESTS): $(B)/%.d81: $(B)/smoke-boot.bin $(B)/%.bin tools/mkd64.py
-	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/$*.bin --name "CPM22 VDCTEST"
+	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/$*.bin --name "CPM22 $*"
 
 run-vdctest: $(B)/vdctest.d81
+	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
+
+run-kbdtest: $(B)/kbdtest.d81
 	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
 
 # --- unattended runs: boot each image in x128 in the background (no

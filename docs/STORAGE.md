@@ -19,7 +19,7 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 | Drive | What |
 | --- | --- |
 | A:, B: | 1571 (floppy DPHs to come with the disk code) |
-| C:-F: | hard-disk partitions, `NHDPART` of them |
+| C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 2 by default, up to 4 for C:-F:) |
 | M: | REU RAM disk, enabled by `REUINIT` when its partition is found |
 
 ## Hard-disk partitions

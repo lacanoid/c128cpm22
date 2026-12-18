@@ -10,6 +10,7 @@
         include "diskdefs.z80"
         include "reuebr.z80"
         include "vdc.z80"
+        include "kbd.z80"
 
 ; --- stubs: replace as the real modules arrive ----------------------
 REUGET: ret                     ; REU -> C128 (src/bios/reu.z80, planned)

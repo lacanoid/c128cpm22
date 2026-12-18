@@ -12,7 +12,11 @@
 ;---------------------------------------------------------------------
 ; Build options
 ;---------------------------------------------------------------------
-NHDPART  EQU 4          ; number of 8 MB hard-disk partitions (0..4 here)
+; NHDPART: number of 8 MB hard-disk partitions, 0..4 (config.mk, -D).
+; Each one costs 256 bytes of ALV plus its DPH and HDBASE entry.
+        IFNDEF NHDPART
+NHDPART  EQU 2
+        ENDIF
 
 ;=====================================================================
 ; DISK PARAMETER BLOCKS
@@ -91,10 +95,18 @@ DPBREU:
 ;   ALV dw  per-drive allocation vector
 ;=====================================================================
 
+    IF NHDPART > 0
 DPHHD0: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD0
+    ENDIF
+    IF NHDPART > 1
 DPHHD1: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD1
+    ENDIF
+    IF NHDPART > 2
 DPHHD2: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD2
+    ENDIF
+    IF NHDPART > 3
 DPHHD3: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD3
+    ENDIF
 
 DPHREU: DW 0,0,0,0, DIRBUF, DPBREU, CSVDUMMY, ALVREU
 
@@ -131,10 +143,19 @@ DRVTAB:
 
 ; Partition start LBAs (512-byte sectors) for C:..F:
 ; 8 MB = 16384 sectors per partition. Adjust to your device layout.
-HDBASE: DW  0,0             ; C:  LBA 0         (32-bit, low word first)
+HDBASE:
+    IF NHDPART > 0
+        DW  0,0             ; C:  LBA 0         (32-bit, low word first)
+    ENDIF
+    IF NHDPART > 1
         DW  4000h,0         ; D:  LBA 16384
+    ENDIF
+    IF NHDPART > 2
         DW  8000h,0         ; E:  LBA 32768
+    ENDIF
+    IF NHDPART > 3
         DW  0C000h,0        ; F:  LBA 49152
+    ENDIF
 
 ;=====================================================================
 ; Helper routines
@@ -185,15 +206,23 @@ CURTRK:   DS 2
 CURSEC:   DS 2
 DIRBUF:   DS 128                ; shared directory buffer
 CSVDUMMY: DS 1                  ; CKS=0 drives never use their CSV
+    IF NHDPART > 0
 ALVHD0:   DS HDALVSZ
+    ENDIF
+    IF NHDPART > 1
 ALVHD1:   DS HDALVSZ
+    ENDIF
+    IF NHDPART > 2
 ALVHD2:   DS HDALVSZ
+    ENDIF
+    IF NHDPART > 3
 ALVHD3:   DS HDALVSZ
+    ENDIF
 ALVREU:   DS REUALVSZ
 DMAADR:   DS 2                  ; set by SETDMA
 
-; TPA cost of this file's buffers (default: 4 partitions, 512K REU):
-;   DIRBUF 128 + ALV 4*256 + 256 + 1 = 1409 bytes
+; Space for this file's buffers (default: 2 partitions, up to 8 MB REU):
+;   DIRBUF 128 + ALV 2*256 + 256 + 1 = 897 bytes
 ;   (+ reuebr.z80's ~540 bytes of buffers, which may overlay the
 ;   host sector buffer since they are used only at cold boot)
-; With NHDPART < 4, drop the unused ALVHDn (256 bytes each) to save TPA.
+; Each partition more (NHDPART up to 4) adds 256 bytes of ALV.

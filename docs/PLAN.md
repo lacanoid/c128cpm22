@@ -35,8 +35,11 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
   scrolling by VDC block copy, blinking block cursor. Monochrome by
   default, attributes and colour as a build option (`VDCATTR`).
   Tested with `make vdctest shots`.
-- Keyboard: timer-interrupt scan into a type-ahead buffer; the C128's
-  extra keys ($D02F via the VIC).
+- [x] Keyboard (src/bios/kbd.z80): matrix scan incl. the extra keys
+  ($D02F), shift/ctrl/caps mode, auto-repeat, type-ahead buffer; polled.
+  Test: `make run-kbdtest`, by hand.
+- Keyboard, later: scan from a timer interrupt; CAPS LOCK (via
+  BIOS8502); function keys with strings.
 - Warm boot from bank 0 or the REU system track instead of disk.
 
 ## Step 3: storage

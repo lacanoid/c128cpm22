@@ -20,17 +20,18 @@ hard-disk and REU support.
   8502 side; VICE `x128` to run, `c1541` to inspect; `tools/mkd64.py`
   (ours, stdlib Python) makes bootable images. No other build deps.
 - **Memory map** (`config.mk`, docs/DESIGN.md): CP/M in **RAM bank 1**
-  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP D200, BDOS DA00,
-  BIOS E800-FBFF (5 KB), common page area FC00-FFFF. TPA 52.25 KB. Moved
-  down 2 KB from DA00/F000 because the disk modules' ALVs and buffers
-  alone filled a 3 KB BIOS (docs/DESIGN.md). CCP, BDOS,
+  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP CE00, BDOS D600,
+  BIOS E400-FBFF (6 KB), common page area FC00-FFFF. TPA 51.25 KB. Moved
+  down 3 KB in all from DA00/F000: the disk modules' ALVs and buffers
+  filled a 3 KB BIOS, then the console and keyboard drivers a 5 KB one
+  (docs/DESIGN.md). CCP, BDOS,
   BIOS must stay contiguous (CCP+800h = BDOS, BDOS+0E00h = BIOS).
 - **Common area** follows CP/M 3's layout (cxequ.lib): FC00 IM2 table,
   FD00 parameter block / mailbox, FE00 256-byte disk buffer, FF00-FFFF
   8502 and the switch routines (FFD0 enable_z80, FFDC return_z80, FFE0
   enable_6502, FFEE return_6502). The MMU shares it (RCR top common).
 - **Disks** (docs/STORAGE.md, src/bios/diskdefs.z80): hard-disk partitions
-  are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
+  (C:, D:; `NHDPART` in config.mk, 2 by default, at most 4) are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
   OFF 0), 512-byte device sectors, LBA = base + track*64 + sector/4.
 - **REU RAM disk** (src/bios/reuebr.z80): M: lives in the EBR partition
   named `CPM` (sonido64/xdos64's REU partition scheme, refs/sonido64
@@ -44,7 +45,12 @@ hard-disk and REU support.
   (config.mk): 0 = monochrome, the default (R25 bit 6 clear, colour
   from R26, no attribute RAM); 1 = per-cell colour, blink, underline,
   half intensity. VDCINIT rebuilds the font at 2000h as ASCII + reverse
-  (80-FF) from the KERNAL's set at 3000h.
+  (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
+  (char) / 30h+n (background), n = RGBI, as read from cxem.asm/cxkey.asm.
+- **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): polled matrix scan of
+  CIA1 + VIC D02F, key = col*8+row (CP/M 3 numbering), our own 2-byte
+  table, C= toggles caps mode (CAPS LOCK needs BIOS8502), repeat on CIA1
+  timer A ticks, 16-byte type-ahead.
 - **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
   with OUT, the 8502 fires the command, data bounces through the common
   buffer at FE00 (the DMA sees bank 0).
@@ -59,15 +65,18 @@ Verified:
   drive 8: boot message, Z80 hello on the VDC, `Z80 RAN AND CAME BACK: OK`.
   x128 is not on PATH here: `make run X128=/Applications/vice-x86-64-sdl2-3.10/bin/x128`.
 - `make lint` assembles `src/bios/*.z80` (four far JRs in reuebr.z80
-  became JP); the disk modules take E800-F3C2 of the 5 KB BIOS.
-- `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at D200/DA00. This
+  became JP).
+- `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at CE00/D600. This
   asl rejects the DRI sources' `.cpu 8080`, so the Makefile assembles a
   copy in build/ with a plain `cpu 8080`.
 - VDC console (`make vdctest shots`): both builds pass src/test/vdctest.z80
   in VICE (all 95 ASCII glyphs, reverse, cursor addressing, clear EOL/EOS,
   insert/delete line, scroll, wrap, blinking block cursor; attribute
-  build: half intensity, underline, 16 colours). BIOS with the driver
-  ends at F825 (monochrome) or F8B2 (attributes), of FBFF.
+  build: half intensity, underline, 16 colours).
+- BIOS size (`make lint`, NHDPART 2, disk + console + keyboard modules):
+  E400-F485 monochrome, E400-F512 attributes: 1915 / 1774 bytes left
+  below FC00 for the jump table, boot, BIOS8502 calls, deblocking and
+  the 1571 tables.
 - `make shots` / tools/vicetest.sh run x128 in the background
   (SDL_MAC_BACKGROUND_APP): checked that it never took the focus.
 - C128 facts with sources (docs/DESIGN.md has the citations): boot sector
@@ -77,13 +86,19 @@ Verified:
   12-byte name + first page/bank + last page/bank, "XEBR",3).
 
 **Not verified yet** (the first session could not run outside tools):
-- Blink (ESC B 2) only seen in one frame, not seen blinking. COLTAB (C64
-  colour -> RGBI) is from memory, not checked against the KERNAL.
+- Blink (ESC B 2) only seen in one frame, not seen blinking.
+- Keyboard (`make run-kbdtest`): boots and stays quiet with no key
+  down; no key has been pressed in it yet (needs a person at x128, or
+  computer use with Accessibility granted). The CIA1 timer A tick rate
+  (repeat timing) is assumed, not measured.
 - reuebr.z80 logic only checked by reading and by a Python model of the
   geometry tiers; no Z80 execution yet.
 
 ## Next steps
 
+0. If the BIOS runs short again: move cold-boot-only code (MKFONT and
+   its tables, VDCINIT, KBINIT: about 400 bytes) into the loader before
+   lowering the TPA further.
 1. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
    emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
 2. Step 1 of docs/PLAN.md: CP/M boot loader (8502) + BIOS skeleton with

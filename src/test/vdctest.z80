@@ -104,8 +104,8 @@ ESC     EQU   1Bh
 AT      MACRO row,col           ; ESC = row col
         DB    ESC,'=',20h+row,20h+col
         ENDM
-COL     MACRO n                 ; a # in C64 colour n
-        DB    ESC,ESC,ESC,50h+n,"#"
+COL     MACRO n                 ; a # in VDC colour n (RGBI)
+        DB    ESC,ESC,ESC,20h+n,"#"
         ENDM
 
 SCRMSG: DB    "SCROLL ",0
@@ -152,7 +152,7 @@ SCRIPT: AT    3,12
         COL   13
         COL   14
         COL   15
-        DB    ESC,ESC,ESC,50h+3   ; back to cyan
+        DB    ESC,ESC,ESC,20h+7   ; back to light cyan
         AT    14,76
         DB    "WRAPPED"
         AT    20,40

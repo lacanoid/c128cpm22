@@ -33,8 +33,11 @@
 ;                                     2 blink, 3 underline
 ;   ESC G 4  reverse on         ESC G 2, 3 blink, underline on (ADM-31)
 ;   ESC G 0  all attributes off ESC ), (   half intensity on, off
-;   ESC ESC ESC c  colour (C128 CP/M 3): c = 50h+n character colour,
-;                  60h+n background, n a C64 colour number 0-15
+;   ESC ESC ESC c  colour (C128 CP/M 3): c = 20h+n character colour,
+;                  30h+n background, n the VDC's RGBI colour 0-15
+;                  (cxem.asm passes c to the same routine its colour
+;                  keys reach with 20h-6Fh; its logical colour table is
+;                  the identity). 40h-6Fh (40 columns) are ignored.
 ;
 ; The monochrome build does reverse video only; there ESC ESC ESC sets
 ; the colour of the whole screen and the other attributes are ignored.
@@ -289,18 +292,14 @@ MKATR:  LD   A,(ATRMSK)
         RET
         ENDIF
 
-; SETCOL - ESC ESC ESC A: 50h-5Fh character colour, 60h-6Fh background
-SETCOL: SUB  50h
+; SETCOL - ESC ESC ESC A: 20h-2Fh character colour, 30h-3Fh background
+SETCOL: SUB  20h
         RET  C
         CP   20h
         RET  NC
         LD   D,A                ; bit 4: background
         AND  0Fh
-        LD   C,A
-        LD   B,0
-        LD   HL,COLTAB
-        ADD  HL,BC
-        LD   E,(HL)             ; E = VDC colour (RGBI)
+        LD   E,A                ; E = VDC colour (RGBI)
         BIT  4,D
         JR   NZ,SETBG
         IF   VDCATTR
@@ -330,10 +329,6 @@ SETBG:  LD   D,E                ; R26 bits 3-0
         LD   E,A
         LD   A,26
         JP   VDCW
-
-; C64 colour number -> VDC RGBI (as the C128 KERNAL maps them)
-COLTAB: DB   00h,0Fh,08h,07h,0Bh,04h,02h,0Dh
-        DB   0Ah,0Ch,09h,01h,06h,05h,03h,0Eh
 
 CTLTAB: DB   08h
         DW   LEFT

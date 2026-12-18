@@ -1,0 +1,431 @@
+;=====================================================================
+; kbd.z80 - C128 keyboard: matrix scan, decoding, type-ahead buffer
+;
+; KBINIT  cold boot
+; CONST   A = 0FFh if a character is waiting, else 0
+; CONIN   A = next character (waits)
+;
+; Polled: CONST and CONIN scan the keyboard. The BDOS calls CONST while
+; it prints (to see ^S), so keys typed during output are caught too;
+; a program that computes without console calls misses them. A timer
+; interrupt can call KPOLL later (docs/PLAN.md step 2).
+;
+; Matrix: CIA1 port A (DC00) drives columns 0-7, the VIC's extended
+; keyboard lines (D02F bits 0-2) columns 8-10; CIA1 port B (DC01) reads
+; the 8 rows, active low. Key number = column*8 + row, as in Commodore's
+; CP/M 3 (refs/c128cpm/cpm/cxkycode.asm), 88 keys.
+;
+; Modifiers: SHIFT (either), CTRL, and the C= key, which toggles caps
+; mode (letters upper case) as CP/M 3's does. CAPS LOCK itself is on the
+; 8502's own I/O port, which the Z80 cannot read: it needs BIOS8502.
+;
+; Repeat: a held key repeats after KDELAY ticks, then every KRATE ticks.
+; A tick is one underflow of CIA1 timer A, which the KERNAL runs at
+; 60 Hz; it is read, not reset, and only counted while polling.
+;
+; Every chip access is IN/OUT with the port in BC. Like any CP/M 2.2
+; BIOS routine, CONST and CONIN may change all registers.
+;=====================================================================
+
+CIA1     EQU 0DC00h     ; port A: columns out; +1 port B: rows in
+CIA1TAH  EQU 0DC05h     ; timer A high byte
+VICKBD   EQU 0D02Fh     ; extended keyboard column lines (bits 0-2)
+KBUFSZ   EQU 16         ; type-ahead buffer (a power of 2)
+KDELAY   EQU 30         ; ticks before a held key repeats (0.5 s)
+KRATE    EQU 4          ; ticks between repeats (15 a second)
+
+KLSHFT   EQU 0Fh        ; key numbers of the modifiers
+KRSHFT   EQU 34h
+KCTRL    EQU 3Ah
+KCBM     EQU 3Dh
+
+;---------------------------------------------------------------------
+; KBINIT - cold boot
+;---------------------------------------------------------------------
+KBINIT: LD   BC,CIA1+2          ; DDRA: port A out
+        LD   A,0FFh
+        OUT  (C),A
+        INC  C                  ; DDRB: port B in
+        XOR  A
+        OUT  (C),A
+        LD   HL,KVARS           ; clear the state
+        LD   B,KVARSZ
+KBI1:   LD   (HL),A
+        INC  HL
+        DJNZ KBI1
+        DEC  A
+        LD   (KREP),A           ; no key held
+        RET
+
+;---------------------------------------------------------------------
+; CONST, CONIN
+;---------------------------------------------------------------------
+CONST:  CALL KPOLL
+        LD   A,(KHEAD)
+        LD   HL,KTAIL
+        SUB  (HL)
+        RET  Z                  ; empty: A = 0
+        LD   A,0FFh
+        RET
+
+CONIN:  CALL CONST
+        OR   A
+        JR   Z,CONIN
+        LD   A,(KTAIL)
+        LD   E,A
+        LD   D,0
+        INC  A
+        AND  KBUFSZ-1
+        LD   (KTAIL),A
+        LD   HL,KBUF
+        ADD  HL,DE
+        LD   A,(HL)
+        RET
+
+;---------------------------------------------------------------------
+; KPOLL - scan once: buffer a newly pressed key, or repeat a held one
+;---------------------------------------------------------------------
+KPOLL:  LD   BC,CIA1TAH         ; tick: timer A high byte went up
+        IN   A,(C)
+        LD   HL,KTIMER
+        CP   (HL)
+        LD   (HL),A
+        JR   Z,KP0
+        JR   C,KP0
+        LD   HL,KCNT            ; count down to the next repeat
+        LD   A,(HL)
+        OR   A
+        JR   Z,KP0
+        DEC  (HL)
+KP0:    CALL KSCAN
+
+        LD   C,0                ; C = modifiers: 1 shift, 2 ctrl
+        LD   A,(KMAT+(KLSHFT>>3))
+        AND  1<<(KLSHFT&7)
+        JR   NZ,KP1
+        LD   A,(KMAT+(KRSHFT>>3))
+        AND  1<<(KRSHFT&7)
+        JR   Z,KP2
+KP1:    SET  0,C
+KP2:    LD   A,(KMAT+(KCTRL>>3))
+        AND  1<<(KCTRL&7)
+        JR   Z,KP3
+        SET  1,C
+KP3:    LD   A,C
+        LD   (KMODS),A
+
+        ; look for a key down now and not at the last scan
+        LD   HL,KMAT
+        LD   DE,KOLD
+        LD   B,0                ; key number of bit 0 of this column
+KP4:    LD   A,(DE)
+        CPL
+        AND  (HL)
+        PUSH HL
+        LD   HL,KMODM-KOLD      ; modifiers are not keys (DE is in KOLD)
+        ADD  HL,DE
+        LD   C,(HL)
+        POP  HL
+        AND  C
+        JR   NZ,KPNEW
+        INC  HL
+        INC  DE
+        LD   A,B
+        ADD  A,8
+        LD   B,A
+        CP   88
+        JR   C,KP4
+
+        ; none: is the held key still down?
+        LD   A,(KREP)
+        INC  A
+        JR   Z,KPEND
+        DEC  A
+        CALL KDOWN
+        JR   Z,KPREL
+        LD   A,(KCNT)
+        OR   A
+        JR   NZ,KPEND
+        LD   A,KRATE
+        LD   (KCNT),A
+        LD   A,(KREP)
+        CALL KEMIT
+        JR   KPEND
+KPREL:  LD   A,0FFh
+        LD   (KREP),A
+        JR   KPEND
+
+KPNEW:  RRCA                    ; A = new bits: the lowest one's number
+        JR   C,KPN1
+        INC  B
+        JR   KPNEW
+KPN1:   LD   A,B
+        CP   KCBM
+        JR   NZ,KPN2
+        LD   A,(KCAPS)          ; C=: caps mode on/off
+        XOR  1
+        LD   (KCAPS),A
+        LD   A,0FFh
+        LD   (KREP),A
+        JR   KPEND
+KPN2:   LD   (KREP),A
+        LD   A,KDELAY
+        LD   (KCNT),A
+        LD   A,(KREP)
+        CALL KEMIT
+
+KPEND:  LD   HL,KMAT            ; KOLD = KMAT
+        LD   DE,KOLD
+        LD   BC,11
+        LDIR
+        RET
+
+; KDOWN - NZ if key A is down in KMAT
+KDOWN:  LD   C,A
+        RRCA
+        RRCA
+        RRCA
+        AND  1Fh
+        LD   E,A
+        LD   D,0
+        LD   HL,KMAT
+        ADD  HL,DE
+        LD   A,C
+        AND  7
+        LD   B,A
+        LD   A,1
+        JR   Z,KD2
+KD1:    ADD  A,A
+        DJNZ KD1
+KD2:    AND  (HL)
+        RET
+
+;---------------------------------------------------------------------
+; KSCAN - KMAT[0..10] = rows down (bit = 1) in columns 0-10
+;---------------------------------------------------------------------
+KSCAN:  LD   HL,KMAT
+        LD   BC,VICKBD          ; extended lines off
+        LD   A,0FFh
+        OUT  (C),A
+        LD   D,0FEh             ; columns 0-7 on port A
+KS1:    LD   BC,CIA1
+        OUT  (C),D
+        INC  C
+        IN   A,(C)
+        CPL
+        LD   (HL),A
+        INC  HL
+        RLC  D
+        JR   C,KS1              ; until the 0 bit has been in bit 7
+        DEC  C                  ; port A off
+        LD   A,0FFh
+        OUT  (C),A
+        LD   D,0FEh             ; columns 8-10 on D02F
+KS2:    LD   BC,VICKBD
+        OUT  (C),D
+        LD   BC,CIA1+1
+        IN   A,(C)
+        CPL
+        LD   (HL),A
+        INC  HL
+        RLC  D
+        LD   A,D
+        CP   0F7h
+        JR   NZ,KS2
+        LD   BC,VICKBD
+        LD   A,0FFh
+        OUT  (C),A
+        RET
+
+;---------------------------------------------------------------------
+; KEMIT - decode key A with KMODS and KCAPS, put it in the buffer
+;---------------------------------------------------------------------
+KEMIT:  LD   C,A                ; C = key number
+        ADD  A,A
+        LD   E,A
+        LD   D,0
+        LD   HL,KEYTAB
+        ADD  HL,DE
+        LD   A,(KMODS)
+        BIT  1,A
+        JR   NZ,KECTL
+        RRCA                    ; shift: second byte
+        JR   NC,KE1
+        INC  HL
+KE1:    LD   A,(HL)
+        LD   B,A
+        LD   A,(KCAPS)
+        OR   A
+        LD   A,B
+        JR   Z,KEPUT
+        CP   'a'                ; caps mode: a-z upper case
+        JR   C,KEPUT
+        CP   'z'+1
+        JR   NC,KEPUT
+        SUB  20h
+        JR   KEPUT
+KECTL:  LD   A,(HL)             ; ctrl: a-z -> 01h-1Ah
+        CP   'a'
+        JR   C,KEC1
+        CP   'z'+1
+        JR   NC,KEC1
+        AND  1Fh
+        JR   KEPUT
+KEC1:   LD   B,A                ; else the exception list, else as is
+        LD   HL,CTLTAB2
+KEC2:   LD   A,(HL)
+        INC  HL
+        CP   0FFh
+        JR   Z,KEC3
+        CP   C
+        LD   A,(HL)
+        INC  HL
+        JR   NZ,KEC2
+        JR   KEPUT
+KEC3:   LD   A,B
+KEPUT:  OR   A                  ; 0: no character
+        RET  Z
+        LD   B,A
+        LD   A,(KHEAD)
+        LD   E,A
+        INC  A
+        AND  KBUFSZ-1
+        LD   HL,KTAIL
+        CP   (HL)
+        RET  Z                  ; full: drop it
+        LD   (KHEAD),A
+        LD   D,0
+        LD   HL,KBUF
+        ADD  HL,DE
+        LD   (HL),B
+        RET
+
+; ctrl + key -> character, for the characters the keyboard lacks (as
+; Commodore's CP/M 3 places them); key number, character; 0FFh ends
+CTLTAB2:
+        DB   2Dh,'{'            ; CTRL :
+        DB   32h,'}'            ; CTRL ;
+        DB   35h,'~'            ; CTRL =
+        DB   30h,'`'            ; CTRL pound
+        DB   37h,5Ch            ; CTRL / : backslash
+        DB   39h,7Fh            ; CTRL <- : DEL
+        DB   0FFh
+
+; key number -> character: unshifted, shifted. 0 = none (modifiers,
+; and for now the function keys, HELP, ALT, CLR/HOME).
+; The cursor keys send the WordStar keys (^E up, ^X down, ^S left,
+; ^D right), INST/DEL backspace (^H; shifted DEL), RUN/STOP ^C,
+; NO SCROLL ^S.
+KEYTAB:
+        DB   08h,7Fh            ; 00 INST/DEL
+        DB   0Dh,0Dh            ; 01 RETURN
+        DB   04h,13h            ; 02 CRSR right/left
+        DB   0,0                ; 03 F7 F8
+        DB   0,0                ; 04 F1 F2
+        DB   0,0                ; 05 F3 F4
+        DB   0,0                ; 06 F5 F6
+        DB   18h,05h            ; 07 CRSR down/up
+        DB   '3','#'            ; 08
+        DB   'w','W'            ; 09
+        DB   'a','A'            ; 0A
+        DB   '4','$'            ; 0B
+        DB   'z','Z'            ; 0C
+        DB   's','S'            ; 0D
+        DB   'e','E'            ; 0E
+        DB   0,0                ; 0F left SHIFT
+        DB   '5','%'            ; 10
+        DB   'r','R'            ; 11
+        DB   'd','D'            ; 12
+        DB   '6','&'            ; 13
+        DB   'c','C'            ; 14
+        DB   'f','F'            ; 15
+        DB   't','T'            ; 16
+        DB   'x','X'            ; 17
+        DB   '7',27h            ; 18 7 '
+        DB   'y','Y'            ; 19
+        DB   'g','G'            ; 1A
+        DB   '8','('            ; 1B
+        DB   'b','B'            ; 1C
+        DB   'h','H'            ; 1D
+        DB   'u','U'            ; 1E
+        DB   'v','V'            ; 1F
+        DB   '9',')'            ; 20
+        DB   'i','I'            ; 21
+        DB   'j','J'            ; 22
+        DB   '0','0'            ; 23
+        DB   'm','M'            ; 24
+        DB   'k','K'            ; 25
+        DB   'o','O'            ; 26
+        DB   'n','N'            ; 27
+        DB   '+','+'            ; 28
+        DB   'p','P'            ; 29
+        DB   'l','L'            ; 2A
+        DB   '-','-'            ; 2B
+        DB   '.','>'            ; 2C
+        DB   ':','['            ; 2D
+        DB   '@','@'            ; 2E
+        DB   ',','<'            ; 2F
+        DB   '#','#'            ; 30 pound
+        DB   '*','*'            ; 31
+        DB   ';',']'            ; 32
+        DB   0,0                ; 33 CLR/HOME
+        DB   0,0                ; 34 right SHIFT
+        DB   '=','='            ; 35
+        DB   '^','|'            ; 36 up arrow
+        DB   '/','?'            ; 37
+        DB   '1','!'            ; 38
+        DB   '_','_'            ; 39 left arrow
+        DB   0,0                ; 3A CTRL
+        DB   '2','"'            ; 3B
+        DB   ' ',' '            ; 3C SPACE
+        DB   0,0                ; 3D C= (caps mode)
+        DB   'q','Q'            ; 3E
+        DB   03h,03h            ; 3F RUN/STOP
+        DB   0,0                ; 40 HELP
+        DB   '8','8'            ; 41 keypad
+        DB   '5','5'            ; 42 keypad
+        DB   09h,09h            ; 43 TAB
+        DB   '2','2'            ; 44 keypad
+        DB   '4','4'            ; 45 keypad
+        DB   '7','7'            ; 46 keypad
+        DB   '1','1'            ; 47 keypad
+        DB   1Bh,1Bh            ; 48 ESC
+        DB   '+','+'            ; 49 keypad
+        DB   '-','-'            ; 4A keypad
+        DB   0Ah,0Ah            ; 4B LINE FEED
+        DB   0Dh,0Dh            ; 4C ENTER
+        DB   '6','6'            ; 4D keypad
+        DB   '9','9'            ; 4E keypad
+        DB   '3','3'            ; 4F keypad
+        DB   0,0                ; 50 ALT
+        DB   '0','0'            ; 51 keypad
+        DB   '.','.'            ; 52 keypad
+        DB   05h,05h            ; 53 up
+        DB   18h,18h            ; 54 down
+        DB   13h,13h            ; 55 left
+        DB   04h,04h            ; 56 right
+        DB   13h,13h            ; 57 NO SCROLL
+
+; which bits of each column are keys (the modifiers are not)
+KMODM:  DB   0FFh
+        DB   0FFh & ~(1<<(KLSHFT&7))
+        DB   0FFh,0FFh,0FFh,0FFh
+        DB   0FFh & ~(1<<(KRSHFT&7))
+        DB   0FFh & ~(1<<(KCTRL&7))
+        DB   0FFh,0FFh,0FFh
+
+;---------------------------------------------------------------------
+; state (KBINIT clears KVARS..KVARSZ)
+;---------------------------------------------------------------------
+KVARS:
+KMAT:    DS  11                 ; this scan: rows down per column
+KOLD:    DS  11                 ; the last scan
+KBUF:    DS  KBUFSZ
+KHEAD:   DS  1                  ; next free in KBUF
+KTAIL:   DS  1                  ; next to read
+KREP:    DS  1                  ; key held for repeat, 0FFh = none
+KCNT:    DS  1                  ; ticks to its next repeat
+KTIMER:  DS  1                  ; timer A high byte at the last poll
+KMODS:   DS  1                  ; 1 shift, 2 ctrl
+KCAPS:   DS  1                  ; 1 = caps mode
+KVARSZ   EQU $-KVARS
