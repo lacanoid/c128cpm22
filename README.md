@@ -55,8 +55,10 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 
 ## Licences
 
+The code in this repository is under the MIT licence; see
+[LICENSE](LICENSE).
+
 The DRI CP/M sources (fetched into `refs/`, not committed) are under the
-licence Digital Research's successors released for CP/M; see
-`refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources in `refs/c128cpm`
-are used for reference. The code in this repository: _choose a licence
-before publishing_ (MIT or BSD-2 are common for such projects).
+grant DRDOS, Inc. made in 2022 to use, distribute and modify CP/M and its
+derivatives; see `refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources
+in `refs/c128cpm` are used for reference only.
