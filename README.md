@@ -1,0 +1,63 @@
+# CP/M 2.2 for the Commodore 128
+
+A port of Digital Research's CP/M 2.2 to the Commodore 128, as an
+alternative to Commodore's CP/M 3 (CP/M Plus). The goals:
+
+- **Fast, pleasant console I/O**: a lean 80-column VDC driver (direct
+  register writes, VDC block copy for scrolling) and a buffered keyboard
+- **A simple, flat CP/M 2.2** with the stock DRI CCP and BDOS, for
+  software that wants 2.2's internals
+- **More storage**: an REU RAM disk that lives in its own partition of
+  the REU's [EBR](docs/STORAGE.md#reu-ram-disk-and-the-ebr) (compatible with
+  [sonido64/xdos64](https://github.com/lacanoid/sonido64)), and hard-disk
+  partitions of up to 8 MB
+
+**Status: step 0, tooling.** The toolchain, the reference sources, a
+disk-image builder and a boot smoke test are in place; the BIOS disk
+tables and the REU RAM disk code are drafted. Nothing boots CP/M yet.
+See [docs/PLAN.md](docs/PLAN.md).
+
+## Quick start (macOS)
+
+```sh
+tools/bootstrap.sh      # cc65 + GNU make via Homebrew, builds asl into tools/bin
+brew install --cask vice   # if you don't have VICE; put x128/c1541 on PATH
+make refs               # reference sources into refs/ (pinned commits)
+make test               # host-side tests (Python)
+make                    # lint the BIOS modules, build build/smoke.d64
+make run                # boot the smoke test in x128
+make cpm22              # assemble the DRI CCP and BDOS for this memory map
+```
+
+The smoke test is the toolchain's end-to-end check. On boot you should see:
+
+1. `BOOTING CP/M 2.2 SMOKE TEST...` (the C128 KERNAL found the boot sector)
+2. a red border and `HELLO FROM THE Z80 - CP/M 2.2 TOOLCHAIN OK` on the
+   80-column screen (the Z80 ran)
+3. `Z80 RAN AND CAME BACK: OK` and `READY.` (control came back to the 8502)
+
+Linux works the same way (`apt install cc65 vice python3 build-essential`).
+More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `config.mk` | the memory map: CCP, BDOS, BIOS origins |
+| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `lint.z80` (assembles them with stubs) |
+| `src/boot/` | 8502 boot sectors (ca65): `smoke.s`, `boot.cfg` |
+| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test |
+| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71 images) |
+| `tests/` | host-side tests |
+| `docs/` | design, plan, storage, toolchain, references |
+| `refs/` | fetched reference sources (not committed) |
+| `CLAUDE.md` | working notes for continuing the project with Claude |
+
+## Licences
+
+The DRI CP/M sources (fetched into `refs/`, not committed) are under the
+licence Digital Research's successors released for CP/M; see
+`refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources in `refs/c128cpm`
+are used for reference. The code in this repository: _choose a licence
+before publishing_ (MIT or BSD-2 are common for such projects).
+# c128cpm22
