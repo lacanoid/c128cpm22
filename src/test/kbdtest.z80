@@ -94,6 +94,7 @@ CRLF:   DB    0Dh,0Ah,0
 ; bus to the 8502 (kbdboot.s copies $01 to MAIL and hands it back);
 ; the Z80 resumes after its own OUT.
 MAIL    EQU   3FF1h
+B85IEN: DB    0                 ; kbd.z80's KINT writes it (b85.z80 in the BIOS)
 CAPSRD: LD    BC,0D505h
         LD    A,0B1h
         OUT   (C),A

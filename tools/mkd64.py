@@ -7,6 +7,7 @@ and marks every sector it writes as used in the BAM, so the drive's
 DOS will not hand them out to files later.
 
   mkd64.py OUT.d64 --boot bootsect.bin [--extra z80code.bin] [--name NAME] [--id ID]
+           [--prg NAME=PATH,ADDR ...]
   mkd64.py OUT.d71 ...              (double-sided 1571 image)
   mkd64.py OUT.d81 ...              (3.5" 1581 image: 80 tracks of 40 sectors)
 
@@ -17,6 +18,11 @@ C128 boot sector (read to $0B00 by the KERNAL's BOOT_CALL):
   +6  number of extra sectors, read from track 1 sector 1, 2, ...
   +7  message (0-terminated), then a file name (0-terminated), then code
 Byte +6 is patched here to match --extra, so the source can leave it 0.
+
+--prg adds a PRG file to the directory: PATH's bytes, after the 2-byte
+load address ADDR (hex), so the KERNAL's LOAD with a secondary address
+of 1 puts them at ADDR. Files go on the tracks next to the directory
+track, as the DOS would put them; at most 8 files (one directory sector).
 
 Only the Python standard library is used.
 """
@@ -171,11 +177,63 @@ class Image:
         o = self.ofs(18, 0)
         self.data[o:o + SECTOR] = bam
 
+    def _free_sectors(self):
+        """Free sectors in the order the DOS hands them out: tracks next
+        to the directory track first, going outward, interleaved."""
+        step = 1 if self.kind == "d81" else 10
+        d = self.dirtrack
+        for k in range(1, self.tracks):
+            for t in (d - k, d + k):
+                if not 1 <= t <= self.tracks:
+                    continue
+                n = self.spt(t)
+                s, left = 0, set(range(n))
+                while left:
+                    while s not in left:
+                        s = (s + 1) % n
+                    left.discard(s)
+                    if (t, s) not in self.used:
+                        yield t, s
+                    s = (s + step) % n
+
+    def add_prg(self, name: str, data: bytes) -> None:
+        """Write a closed PRG file (data includes the load address)."""
+        chunks = [data[i:i + 254] for i in range(0, len(data), 254)] or [b""]
+        where = []
+        free = self._free_sectors()
+        for _ in chunks:
+            try:
+                ts = next(free)
+            except StopIteration:
+                raise SystemExit(f"disk full writing {name}")
+            self.used.add(ts)
+            where.append(ts)
+        for i, chunk in enumerate(chunks):
+            if i + 1 < len(chunks):
+                link = bytes(where[i + 1])
+            else:
+                link = bytes([0, len(chunk) + 1])
+            self.write(*where[i], link + chunk)
+        dt, ds = (40, 3) if self.kind == "d81" else (18, 1)
+        dirsec = bytearray(self.read(dt, ds))
+        for slot in range(8):
+            o = slot * 32
+            if dirsec[o + 2] == 0:
+                break
+        else:
+            raise SystemExit("directory full (8 files)")
+        dirsec[o + 2] = 0x82                         # PRG, closed
+        dirsec[o + 3], dirsec[o + 4] = where[0]
+        dirsec[o + 5:o + 21] = self._pet(name, 16, b"\xA0")
+        dirsec[o + 30:o + 32] = len(chunks).to_bytes(2, "little")
+        self.write(dt, ds, dirsec)
+
     def finish(self, name: str, disk_id: str) -> None:
         self._write_bam(name, disk_id)
 
 
-def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str) -> Image:
+def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
+          prgs=()) -> Image:
     kind = out.lower().rsplit(".", 1)[-1]
     img = Image(kind if kind in ("d71", "d81") else "d64")
     img.format(name, disk_id)
@@ -194,6 +252,8 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str) -> Image
     img.write(1, 0, boot)
     for i in range(nextra):
         img.write(1, 1 + i, extra[i * SECTOR:(i + 1) * SECTOR])
+    for fname, data in prgs:
+        img.add_prg(fname, data)
 
     img.finish(name, disk_id)
     return img
@@ -206,15 +266,28 @@ def main(argv=None) -> int:
     ap.add_argument("--extra", help="raw data for track 1 sector 1 onwards")
     ap.add_argument("--name", default="CPM22", help="disk name (16 chars)")
     ap.add_argument("--id", default="22", help="disk ID (2 chars)")
+    ap.add_argument("--prg", action="append", default=[], metavar="NAME=PATH,ADDR",
+                    help="add PATH as PRG file NAME loading at ADDR (hex)")
     a = ap.parse_args(argv)
+
+    prgs = []
+    for spec in a.prg:
+        try:
+            fname, rest = spec.split("=", 1)
+            path, addr = rest.rsplit(",", 1)
+            load = int(addr, 16)
+        except ValueError:
+            raise SystemExit(f"--prg {spec}: want NAME=PATH,ADDR")
+        prgs.append((fname, load.to_bytes(2, "little") + open(path, "rb").read()))
 
     boot = open(a.boot, "rb").read()
     extra = open(a.extra, "rb").read() if a.extra else b""
-    img = build(a.out, boot, extra, a.name, a.id)
+    img = build(a.out, boot, extra, a.name, a.id, prgs)
     with open(a.out, "wb") as f:
         f.write(img.data)
     n = (len(extra) + SECTOR - 1) // SECTOR
-    print(f"{a.out}: boot sector + {n} extra sector(s), {len(img.data)} bytes")
+    files = "".join(f", {f} ({(len(d) + 253) // 254} blocks)" for f, d in prgs)
+    print(f"{a.out}: boot sector + {n} extra sector(s){files}, {len(img.data)} bytes")
     return 0
 
 

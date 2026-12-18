@@ -44,10 +44,10 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | Path | What |
 | --- | --- |
 | `config.mk` | the memory map: CCP, BDOS, BIOS origins |
-| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `lint.z80` (assembles them with stubs) |
-| `src/boot/` | 8502 boot sectors (ca65): `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg` |
+| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
+| `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
 | `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test |
-| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images), `vicetest.sh` (unattended x128 runs) |
+| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files), `vicetest.sh` (unattended x128 runs) |
 | `tests/` | host-side tests |
 | `docs/` | design, plan, storage, toolchain, references |
 | `refs/` | fetched reference sources (not committed) |

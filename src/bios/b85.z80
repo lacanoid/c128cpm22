@@ -1,0 +1,141 @@
+;=====================================================================
+; b85.z80 - calling BIOS8502 (src/boot/bios8502.s) from the Z80
+;
+; CP/M runs in RAM bank 1 with CR = 7Fh (all RAM, no I/O: the Z80 uses
+; IN/OUT), the MMU's page 0 and page 1 pointed at bank 1, and the top
+; 1 KB (FC00-FFFF) common to both banks (RCR = 08h, set by the loader,
+; src/boot/loader.s).
+;
+; B85CALL runs in the common area, as CP/M 3's ?fun65 (cxio.asm):
+;   - A = command, to the mailbox at B85CMD; data in/out at B85DAT
+;   - interrupts off for the whole call (bank 0 is mapped, and the
+;     interrupt handler lives in bank 1), back on at the end if B85IEN
+;     is 1. A flag, not LD A,I: on the NMOS Z80 that reads IFF2 wrong if
+;     an interrupt is taken during it. KBINIT sets it to 1, KINT keeps it
+;     0 while it runs (its CAPS LOCK call must not turn them on).
+;   - switches to a stack in the common area (the caller's may be
+;     anywhere in bank 1, and bank 0 is mapped while the 8502 runs)
+;   - CR = 3Eh (bank 0 + I/O) through the LCR at FF03, so the 8502
+;     resumes in its own map
+;   - page 0 and 1 back to bank 0 (the 8502's zero page and stack)
+;   - CALL enable_6502+6 (FFE6): the Z80 stops after its OUT and goes
+;     on at FFED (NOP) / FFEE (RET) when the 8502 hands the bus back
+;   - page 0 and 1 to bank 1 again, CR = 7Fh (LCR at FF02), old stack
+; The MMU latches a page pointer when its low byte is written, so the
+; high byte goes first (CP/M 3 does the same).
+;
+; Common area (docs/DESIGN.md):
+;   FC00  IM 2 table, FC00-FD00 (kbd.z80)
+;   FD08  mailbox: B85CMD, B85DAT (16 bytes)
+;   FD18  B85SP, the caller's stack pointer; FD1A B85IEN
+;   FD20  B85CALL, copied here at cold boot by B85INIT
+;   FDF0  B85STK top (grows down)
+;   FDFD  JP KINT (kbd.z80)
+;   FE00  disk buffer
+;   FFD0  enable_z80, FFDC return_z80 (8502), FFE0 enable_6502,
+;         FFEE return_6502 (Z80): written by the loader
+;
+; Commands (BIOS8502's table):
+;   B85NOP   0  nothing
+;   B85PRD   1  B85DAT = the 8502's processor port $01 (CAPS LOCK = bit 6)
+;=====================================================================
+
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
+
+B85CMD   EQU 0FD08h             ; mailbox: command
+B85DAT   EQU 0FD09h             ;          data (15 bytes)
+B85SP    EQU 0FD18h             ; caller's SP during a call
+B85IEN   EQU 0FD1Ah             ; 1: EI at the end of B85CALL
+B85CODE  EQU 0FD20h             ; B85CALL lives here
+B85STK   EQU 0FDF0h             ; stack top while the 8502 runs
+ENA6502  EQU 0FFE6h             ; enable_6502+6: hand the bus to the 8502
+RET6502  EQU 0FFEEh             ; return_6502: where the Z80 goes on
+
+B85NOP   EQU 0
+B85PRD   EQU 1
+
+
+;---------------------------------------------------------------------
+; CAPSRD - A = the 8502's processor port $01 (for kbd.z80's KPOLL)
+;---------------------------------------------------------------------
+CAPSRD: LD   A,B85PRD
+        CALL B85CALL
+        LD   A,(B85DAT)
+        RET
+
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>1        ; ---- cold boot only ----
+
+;---------------------------------------------------------------------
+; B85INIT - cold boot: B85CALL to the common area, return_6502 = RET
+; (the loader left "LD (0FF02h),A / JP cold boot" there for the first
+; start), page 0 and page 1 to bank 1.
+;---------------------------------------------------------------------
+B85INIT:
+        XOR  A                  ; no interrupts yet (KBINIT)
+        LD   (B85IEN),A
+        LD   HL,B85IMG
+        LD   DE,B85CODE
+        LD   BC,B85LEN
+        LDIR
+        LD   A,0C9h             ; RET
+        LD   (RET6502),A
+        LD   BC,0D50Ah          ; page 1 -> bank 1 page 1, page 0 -> 1:00
+        LD   DE,0001h           ; D = 0, E = 1
+        OUT  (C),E              ; P1H
+        DEC  C
+        OUT  (C),E              ; P1L (latches page 1)
+        DEC  C
+        OUT  (C),E              ; P0H
+        DEC  C
+        OUT  (C),D              ; P0L (latches page 0)
+        RET
+
+; B85CALL, assembled for B85CODE and copied there by B85INIT
+B85IMG:
+        PHASE B85CODE
+B85CALL:
+        DI
+        LD   (B85CMD),A
+        LD   (B85SP),SP
+        LD   SP,B85STK
+        LD   (0FF03h),A         ; CR = PCRC: bank 0 + I/O
+        LD   BC,0D50Ah
+        LD   DE,0001h           ; D = 0, E = 1
+        OUT  (C),D              ; P1H = 0
+        DEC  C
+        OUT  (C),E              ; P1L = 1: page 1 -> bank 0 page 1
+        DEC  C
+        OUT  (C),D              ; P0H = 0
+        DEC  C
+        OUT  (C),D              ; P0L = 0: page 0 -> bank 0 page 0
+        CALL ENA6502            ; the 8502 runs BIOS8502
+        LD   BC,0D50Ah
+        LD   DE,0001h
+        OUT  (C),E              ; P1H = 1
+        DEC  C
+        OUT  (C),E              ; P1L = 1: page 1 -> bank 1 page 1
+        DEC  C
+        OUT  (C),E              ; P0H = 1
+        DEC  C
+        OUT  (C),D              ; P0L = 0: page 0 -> bank 1 page 0
+        LD   (0FF02h),A         ; CR = PCRB: bank 1, all RAM
+        LD   SP,(B85SP)
+        LD   A,(B85IEN)
+        OR   A
+        RET  Z
+        EI
+        RET
+        DEPHASE
+B85LEN   EQU $-B85IMG
+
+        IF   B85CODE+B85LEN > B85STK-16
+          ERROR "B85CALL runs into its stack"
+        ENDIF
+
+        ENDIF                   ; ---- end of part ----

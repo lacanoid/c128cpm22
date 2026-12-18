@@ -33,14 +33,16 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 
 | Target | Does |
 | --- | --- |
-| `make` | `lint` + `smoke` + `vdctest` |
-| `make lint` | assembles `src/bios/lint.z80` (all BIOS modules + stubs): the resident part at BIOS_ORG, failing past FC00, and the cold-boot part at INIT_ORG, failing past CCP_ORG |
+| `make` | `lint` + `system` + `smoke` + `vdctest` |
+| `make lint` | assembles the BIOS, `src/bios/bios.z80` (all modules, stubs for what is missing): the resident part at BIOS_ORG, failing past FC00, and the cold-boot part at INIT_ORG, failing past CCP_ORG |
+| `make system` | `build/cpm22.d81`: the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) |
+| `make run-system` | boot `build/cpm22.d81` in x128 |
 | `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
 | `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |
 | `make vdctest` | `build/vdctest.d81` (console driver test, config.mk's `VDCATTR`), `build/vdctest-attr.d81` (attributes on), `build/kbdtest.d81` (keyboard) |
 | `make run-vdctest` | boot `build/vdctest.d81` in x128 |
 | `make run-kbdtest` | boot `build/kbdtest.d81` in x128: echoes keys (by hand) |
-| `make shots` | boot smoke and both vdctest images unattended, in the background (no focus), screens to `build/*.png` (`tools/vicetest.sh`) |
+| `make shots` | boot the system disk, smoke and both vdctest images unattended, in the background (no focus), screens to `build/*.png` (`tools/vicetest.sh`) |
 | `make check-image` | `c1541 -attach build/smoke.d81 -dir` |
 | `make cpm22` | `build/ccp.bin`, `build/bdos.bin` at config.mk's origins |
 | `make test` | `python3 -m unittest` over `tests/` |
@@ -57,7 +59,16 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 - Unattended runs: `tools/vicetest.sh IMAGE OUT.png [CYCLES]` runs x128
   with `-limitcycles` and `-exitscreenshot`, as a background app
   (`SDL_MAC_BACKGROUND_APP=1`), so it does not take the focus. The VDC
-  cursor blinks, so a screenshot may catch it off.
+  cursor blinks, so a screenshot may catch it off. A watchdog kills
+  any x128 still running after `VICE_TIMEOUT` seconds (default 180).
+  On macOS `bin/x128` is a wrapper that starts the real x128 detached,
+  so the watchdog finds it by its `-exitscreenshot` path.
+- Looking inside a running x128: start it with `-remotemonitor
+  -remotemonitoraddress ip4://127.0.0.1:6519`, then send monitor
+  commands with `printf 'bank cpu\nm fd00 fd01\nr\nx\n' | nc -w 2
+  127.0.0.1 6519`. The banks are `cpu`, `ram`, `ram00`, `ram01`, `io`,
+  and others. The bank setting stays from one connection to the next,
+  so name it every time.
 - VICE's monitor can show and step the Z80 as well as the 8502 (see the
   monitor's `cpu` command in the VICE manual).
 

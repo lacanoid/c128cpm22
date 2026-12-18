@@ -116,6 +116,51 @@ class D81(unittest.TestCase):
             mkd64.build("t.d81", boot_sector(), bytes(40 * 256), "X", "00")
 
 
+class Prg(unittest.TestCase):
+    """--prg: a PRG file in the directory, its sector chain and BAM."""
+
+    def chain(self, img, t, s):
+        out = b""
+        while True:
+            sec = img.read(t, s)
+            if sec[0] == 0:
+                return out + sec[2:sec[1] + 1]
+            out += sec[2:]
+            t, s = sec[0], sec[1]
+
+    def check(self, kind, dirts):
+        data = bytes([0x00, 0xCA]) + bytes(i & 0xFF for i in range(600))
+        img = mkd64.build("t." + kind, boot_sector(), b"", "X", "00",
+                          [("CPM22.SYS", data), ("B", b"\x01\x08")])
+        d = img.read(*dirts)
+        self.assertEqual(d[2], 0x82, "PRG, closed")
+        self.assertEqual(d[5:14], b"CPM22.SYS")
+        self.assertEqual(d[14:21], b"\xA0" * 7)
+        self.assertEqual(d[30:32], bytes([3, 0]), "602 bytes = 3 blocks")
+        self.assertEqual(self.chain(img, d[3], d[4]), data)
+        self.assertEqual(d[32 + 2], 0x82, "second file in slot 1")
+        self.assertEqual(self.chain(img, d[35], d[36]), b"\x01\x08")
+        for t, s in [(d[3], d[4]), (d[35], d[36])]:
+            self.assertIn((t, s), img.used)
+            self.assertNotEqual(t, img.dirtrack)
+        return img
+
+    def test_d64(self):
+        img = self.check("d64", (18, 1))
+        bam = img.read(18, 0)
+        self.assertEqual(bam[4 * 17], 21 - 4, "3 + 1 blocks on track 17")
+
+    def test_d81(self):
+        img = self.check("d81", (40, 3))
+        bam = img.read(40, 1)
+        self.assertEqual(bam[0x10 + 6 * 38], 40 - 4, "3 + 1 blocks on track 39")
+
+    def test_directory_full(self):
+        with self.assertRaises(SystemExit):
+            mkd64.build("t.d64", boot_sector(), b"", "X", "00",
+                        [(f"F{i}", b"\0\0") for i in range(9)])
+
+
 class Errors(unittest.TestCase):
     def test_bad_signature(self):
         with self.assertRaises(SystemExit):

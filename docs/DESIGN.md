@@ -42,9 +42,23 @@ Configuration byte ($FF00 / CR): bit 0 = I/O off, bit 1 = RAM at 4000,
 bits 2-3 = RAM at 8000, bits 4-5 = RAM at C000, bit 6 = RAM bank 1.
 $00 = KERNAL's normal map (all ROMs, I/O, bank 0), $3E = bank 0 RAM + I/O.
 
-**To understand before copying**: why CP/M 3 points page 0/1 at bank 1,
-and how that interacts with the 8502's own zero page and stack while
-BIOS8502 runs.
+**Page 0 and 1**: the MMU maps the CPU's page 0 and page 1 wherever
+P0/P1 point, in every bank. CP/M 3 points them at bank 1 so that the
+Z80's page zero (JP WBOOT, JP BDOS, FCB, DMA buffer) is bank 1 RAM, and
+around every 8502 call (`?fun65`, cxio.asm) points them back at bank 0
+for the 8502's own zero page and stack, then at bank 1 again. The MMU
+latches a pointer when its low byte is written, so the high byte goes
+first. We do the same (src/bios/b85.z80).
+
+## What we set (src/boot/loader.s, src/bios/b85.z80)
+
+| Register | Value | Why |
+| --- | --- | --- |
+| PCRA..PCRD | 3Fh 7Fh 3Eh 7Eh | as CP/M 3; the Z80 switches CR by writing FF02 (bank 1 RAM) and FF03 (bank 0 + I/O) |
+| RCR ($D506) | 08h | top 1 KB common (FC00-FFFF) only: CP/M owns bank 1 up to FBFF, and the KERNAL LOAD into bank 1 happens before |
+| P0, P1 | bank 1 while the Z80 runs, bank 0 while the 8502 runs | as CP/M 3 |
+| CR while CP/M runs | 7Fh | bank 1, all RAM: CCP and BDOS sit at D200-E7FF, under the I/O area, so I/O stays off; the Z80 reaches the chips with IN/OUT |
+| CR while BIOS8502 runs | 3Eh | bank 0 RAM + I/O; BIOS8502 maps the KERNAL itself when it needs it |
 
 ## Memory map (config.mk)
 
@@ -62,11 +76,12 @@ Bank 1, as the Z80 sees it while CP/M runs:
 The common page area follows CP/M 3's own layout, so its BIOS8502
 techniques carry over:
 
-| Address | CP/M 3 use |
-| --- | --- |
-| FC00 | IM 2 interrupt table (to FDFD) |
-| FD00 | parameter block: the 8502 mailbox (command, drive, track, sector, count, data) |
-| FE00 | 256-byte disk buffer |
+| Address | CP/M 3 use | Ours |
+| --- | --- | --- |
+| FC00 | IM 2 interrupt table (to FDFD) | the same: FC00-FD00 all FDh (I = FCh) |
+| FD00 | parameter block: the 8502 mailbox (command, drive, track, sector, count, data) | mailbox at FD08 (FD00 is the table's last byte), B85SP FD18, B85IEN FD1A, B85CALL FD20, its stack below FDF0 |
+| FDFD | JP to the interrupt handler | JP KINT |
+| FE00 | 256-byte disk buffer | the same |
 | FF00-FF04 | MMU registers (always visible) |
 | FF60 / FF90 / FFD0 | interrupt / boot / BIOS stacks, growing down |
 | FFD0 | `enable_z80`: 8502 code |
@@ -93,9 +108,8 @@ live in bank 0. If TPA matters later: move the big BIOS parts (VDC
 driver, keyboard tables) to bank 0 and call them through a small
 trampoline in the common area.
 
-The RCR common size: CP/M 3 uses 8 KB; we need at least the top 1 KB
-(FC00-FFFF). Choose when the loader is written: a larger common area
-lets the BIOS share more with bank 0 without copying.
+The RCR common size: CP/M 3 uses 8 KB; we use the top 1 KB (FC00-FFFF):
+with more, part of the BIOS at E800-FBFF would be bank 0's RAM.
 
 ## Boot
 
@@ -116,22 +130,78 @@ sector 0 to $0B00. Format (C128 Programmer's Reference Guide; c128lib):
 byte 6. The smoke test (`src/boot/smoke.s` + `src/test/z80hello.z80`)
 uses exactly this path.
 
+### The CP/M loader (src/boot/loader.s, `make system`)
+
+The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
+
+- **Boot sector**: the loader. Its extra sectors are BIOS8502
+  (src/boot/bios8502.s), which the KERNAL loads to 2600 in bank 0
+  (`B85_ORG`).
+- **`CPM22.SYS`**: a PRG file, INIT_ORG (C800) to the end of the
+  resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
+  It is one range because the cold-boot part sits just below the CCP.
+  The loader loads it with the KERNAL's LOAD straight into bank 1
+  (SETBNK 1: the KERNAL's bank 1 is 7Fh, all RAM). Any drive the KERNAL
+  can load from works: 1541, 1571, 1581, SD2IEC.
+
+Then the loader:
+1. sets SEI and CR = 3Eh;
+2. sets PCRA-D and RCR (table above);
+3. writes FFD0-FFFF;
+4. jumps to enable_z80 (FFD0).
+
+The common page FFD0-FFFF is laid out as CP/M 3's:
+
+| Address | CPU | Code |
+| --- | --- | --- |
+| FFD0 | 8502 | enable_z80: SEI, CR = 3Eh, $D505 = B0h, NOP |
+| FFDC | 8502 | return_z80: JMP BIOS8502 (each 8502 call starts here) |
+| FFE0 | Z80 | enable_6502: DI, CR = 3Eh; FFE6: $D505 = B1h (B85CALL enters here), NOP |
+| FFEE | Z80 | return_6502: first start: `LD (0FF02h),A` (CR = bank 1), `JP INITORG`; B85INIT then puts RET here |
+| FFF9 | 8502 | RTI; the NMI, RESET and IRQ vectors point at it |
+
+Each CPU stops right after its own $D505 write and continues there
+when it gets the bus back. So the Z80 continues at FFED/FFEE, and the
+8502 continues at FFDB/FFDC.
+
+The CP/M side of a call is `B85CALL` (src/bios/b85.z80), copied to FD20
+in the common area at cold boot. It writes the command to the mailbox at
+FD08 and switches to a stack in the common area. It then sets CR = 3Eh
+and points page 0/1 at bank 0, and calls FFE6. When the 8502 hands the
+bus back, B85CALL points page 0/1 at bank 1 again and sets CR = 7Fh.
+BIOS8502 dispatches on the command (0 nothing, 1 read port $01) and
+returns through FFD0.
+
+**Not yet**: CP/M-format boot disks. On a C128 CP/M 1571 disk, CP/M owns
+every sector, so there is no CBM-DOS file for the KERNAL to load. The
+loader will have to read `CPM22.SYS` from the CP/M directory, or from
+reserved sectors.
+
 ## Cold boot
 
 The BIOS comes in two parts (`BIOSPART` in each module, assembled
-together by src/bios/lint.z80):
+together by src/bios/bios.z80):
 
 - **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
-- **Cold-boot code** at INIT_ORG (0100, in the TPA): VDCINIT and the font
+- **Cold-boot code** at INIT_ORG (C800, in the TPA below the CCP):
+  B85INIT, VDCINIT and the font
   builder with its tables, KBINIT, REUINIT with the REU detection, EBR
   handling, geometry and directory format, and their buffers (EBRBUF,
   HDRBUF, SECBUF). It runs once, may call the resident part, and is then
-  overwritten by whatever CP/M loads at 0100.
+  overwritten by programs in the TPA.
 
-Planned flow: the 8502 loader loads both parts (and CCP+BDOS), starts
-the Z80 at the cold-boot entry, which initialises the console, keyboard
-and M:, then jumps to the resident BIOS's BOOT (page zero, CCP). Moving
-this code out of the resident BIOS saved about 1.7 KB (2026-12-19).
+Flow: the loader loads `CPM22.SYS` and starts the Z80 at COLD
+(INIT_ORG). COLD runs B85INIT (B85CALL to the common area, RET at FFEE,
+page 0/1 to bank 1), VDCINIT and KBINIT, prints the sign-on, checks that
+CCP and BDOS were loaded, and jumps to BOOT. BOOT writes page zero and
+jumps to the CCP. REUINIT is not called yet: it needs the REU transfer
+layer. Moving this code out of the resident BIOS saved about 1.7 KB
+(2026-12-19).
+
+First boot (2026-12-19, VICE): sign-on, then the DRI CCP's disk reset
+gets `Bdos Err On A: Select`, since A: has no driver yet. The BDOS then
+waits in CONIN, which reads CAPS LOCK through BIOS8502 each tick; the
+mailbox read through VICE's monitor holds `01 73`.
 
 ## BIOS structure (planned)
 
@@ -162,12 +232,31 @@ this code out of the resident BIOS saved about 1.7 KB (2026-12-19).
     (A0h-EFh, Programmer's Reference Guide) reach as 20h-6Fh, and the
     logical colour table in cxkycode.asm is the identity. (A comment
     there says 50h-7Fh; the code says otherwise.)
-- **Keyboard**: src/bios/kbd.z80, polled from CONST/CONIN. Matrix: CIA1
+- **Keyboard**: src/bios/kbd.z80, interrupt driven like the KERNAL's,
+  so keys typed while a program is busy are kept. Matrix: CIA1
   port A (DC00) drives columns 0-7, VIC D02F bits 0-2 the C128's extra
   columns 8-10, CIA1 port B (DC01) reads the rows; key = column*8 + row,
-  CP/M 3's numbering. New key-downs and auto-repeat (ticks = CIA1 timer
-  A underflows, the KERNAL's 60 Hz, read without resetting it) go into a
-  16-byte type-ahead buffer. Our own table, 2 bytes a key (unshifted,
+  CP/M 3's numbering. New key-downs and auto-repeat go into a 16-byte
+  type-ahead buffer.
+  - **The interrupt:** CIA1 timer B, which KBINIT starts at about 60 Hz
+    and lets interrupt the Z80 (ICR 82h).
+  - **Its handler:** IM 2 as CP/M 3: I = FCh, the table FC00-FD00 all
+    FDh (any vector byte the bus gives), JP KINT at FDFD. KINT
+    acknowledges CIA1 (and the VIC), switches to its own stack, scans
+    once, and returns with EI / RETI.
+  - **CONST and CONIN** only read the buffer.
+  - **The VIC raster interrupt:** KBINIT switches it off, as all sources
+    share the IRQ line.
+  - **8502 calls:** B85CALL runs with interrupts off, since bank 0 is
+    mapped and the handler is in bank 1. It turns them back on only if
+    B85IEN = 1. KBINIT sets B85IEN, and KINT holds it at 0 while it
+    runs. It is a flag rather than `LD A,I`, which on the NMOS Z80
+    reads IFF2 wrong when an interrupt is taken during it.
+
+  Why timer B and not timer A: the C128
+  KERNAL takes its 60 Hz interrupt from the VIC raster and uses timer A
+  for fast serial, and VICE shows timer A stopped after the boot
+  (CRA = 08h). CP/M 3 ticks its keyboard on timer B too. Our own table, 2 bytes a key (unshifted,
   shifted); CTRL+letter and CAPS LOCK computed, CTRL for the missing
   ASCII characters as CP/M 3 (CTRL : { ; } = ~ pound ` / \ <- DEL).
   CAPS LOCK is not in the matrix: it is bit 6 of the 8502's own
@@ -175,8 +264,9 @@ this code out of the resident BIOS saved about 1.7 KB (2026-12-19).
   reads it once a tick through CAPSRD: the Z80 hands the bus to the
   8502, which copies $01 to a mailbox and hands it back (each CPU
   resumes after its own $D505 write), as CP/M 3 does with ?fun65. The
-  BIOS8502 layer must provide CAPSRD; src/boot/kbdboot.s does for the
-  test. The C= key sends nothing.
+  BIOS provides CAPSRD in src/bios/b85.z80 (BIOS8502 command 1);
+  kbdtest has its own, served by src/boot/kbdboot.s. The C= key sends
+  nothing.
   Cursor keys send the WordStar keys, INST/DEL ^H, RUN/STOP ^C. Function
   keys, HELP, CLR/HOME and ALT send nothing yet.
 - **Disks**: DPH/DPB tables (src/bios/diskdefs.z80), DEBLOCK, and the
@@ -185,5 +275,3 @@ this code out of the resident BIOS saved about 1.7 KB (2026-12-19).
 
 ## Open questions
 
-- RCR common size and where BIOS8502 lives (bank 0 at 2600 like CP/M 3?).
-- Interrupts: Z80 IM 2 with the table at FC00 (CP/M 3) or polling first?

@@ -2,9 +2,11 @@
 #
 #   make tools     build/install the toolchain (tools/bootstrap.sh)
 #   make refs      fetch the reference sources into refs/ (pinned commits)
-#   make           lint + smoke test image
+#   make           BIOS, system disk, smoke and console/keyboard test images
+#   make system    the bootable CP/M disk: build/cpm22.d81 (needs refs)
 #   make cpm22     DRI CCP and BDOS at this system's addresses (needs refs)
 #   make run       boot the smoke test image in VICE (x128)
+#   make run-system    boot CP/M (build/cpm22.d81)
 #   make run-vdctest   boot the VDC console test (build/vdctest.d81)
 #   make shots     boot the test images unattended, in the background,
 #                  and save their screens as build/*.png
@@ -30,9 +32,9 @@ endif
 
 B := build
 
-.PHONY: all tools refs lint smoke vdctest cpm22 run run-vdctest run-kbdtest shots check-image test clean distclean
+.PHONY: all tools refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean
 
-all: lint smoke vdctest
+all: lint system smoke vdctest
 
 tools:
 	tools/bootstrap.sh
@@ -43,12 +45,41 @@ refs:
 $(B):
 	mkdir -p $(B)
 
-# --- BIOS: assemble the modules with stubs (syntax/symbol/size check) ---
-lint: $(B)/lint.p
+# --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
+BIOSSRC := $(wildcard src/bios/*.z80)
+lint: $(B)/bios.p
 
-$(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 src/bios/vdc.z80 src/bios/kbd.z80 config.mk | $(B)
-	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART) -o $@ $<
-	@echo "lint OK: $(B)/lint.lst"
+$(B)/bios.p: $(BIOSSRC) config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART) -o $@ src/bios/bios.z80
+	@echo "lint OK: $(B)/bios.lst"
+
+# --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
+# CPM22.SYS = cold-boot part (INIT_ORG..INIT_END), CCP, BDOS, resident BIOS
+system: $(B)/cpm22.d81
+
+$(B)/bios-init.bin: $(B)/bios.p
+	$(P2BIN) -l '$$00' -r '$$$(INIT_ORG)-$$$(INIT_END)' $< $@
+
+$(B)/bios-res.bin: $(B)/bios.p
+	$(P2BIN) -l '$$00' -r '$$$(BIOS_ORG)-$$' $< $@
+
+$(B)/cpm22.sys: $(B)/bios-init.bin $(B)/ccp.bin $(B)/bdos.bin $(B)/bios-res.bin
+	cat $^ > $@
+
+$(B)/loader.o: src/boot/loader.s config.mk | $(B)
+	$(CA65) -t none -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -l $(B)/loader.lst -o $@ $<
+
+$(B)/loader.bin: $(B)/loader.o src/boot/boot.cfg
+	$(LD65) -C src/boot/boot.cfg -o $@ $<
+
+$(B)/bios8502.o: src/boot/bios8502.s config.mk | $(B)
+	$(CA65) -t none -l $(B)/bios8502.lst -o $@ $<
+
+$(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
+	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
+
+$(B)/cpm22.d81: $(B)/loader.bin $(B)/bios8502.bin $(B)/cpm22.sys tools/mkd64.py
+	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --extra $(B)/bios8502.bin --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --name "CPM22"
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
 smoke: $(B)/smoke.d81
@@ -106,12 +137,15 @@ $(VDCTESTS): $(B)/%.d81: $(B)/smoke-boot.bin $(B)/%.bin tools/mkd64.py
 run-vdctest: $(B)/vdctest.d81
 	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
 
+run-system: $(B)/cpm22.d81
+	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
+
 run-kbdtest: $(B)/kbdtest.d81
 	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
 
 # --- unattended runs: boot each image in x128 in the background (no
 # focus), save its screen as build/*.png (tools/vicetest.sh)
-SHOTS := $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS := $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 shots: $(SHOTS)
 
 $(B)/%.png: $(B)/%.d81 tools/vicetest.sh

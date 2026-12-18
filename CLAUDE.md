@@ -25,10 +25,16 @@ hard-disk and REU support.
   down from the first map; it went 1 KB lower for a while and came back
   once the cold-boot code left the resident BIOS: docs/DESIGN.md). CCP, BDOS,
   BIOS must stay contiguous (CCP+800h = BDOS, BDOS+0E00h = BIOS).
-- **Common area** follows CP/M 3's layout (cxequ.lib): FC00 IM2 table,
-  FD00 parameter block / mailbox, FE00 256-byte disk buffer, FF00-FFFF
-  8502 and the switch routines (FFD0 enable_z80, FFDC return_z80, FFE0
-  enable_6502, FFEE return_6502). The MMU shares it (RCR top common).
+- **Common area** (FC00-FFFF, RCR 08h; src/bios/b85.z80 lists it), as
+  CP/M 3's (cxequ.lib) where it can be:
+  - FC00-FD00: IM 2 table, all FDh.
+  - FD08: the BIOS8502 mailbox. It sits above the table, so not at
+    CP/M 3's FD00.
+  - FD20: B85CALL, with its stack below FDF0.
+  - FDFD: JP KINT.
+  - FE00: the 256-byte disk buffer.
+  - FFD0-FFFF: the switch routines (FFD0 enable_z80, FFDC return_z80,
+    FFE0 enable_6502, FFEE return_6502).
 - **Disks** (docs/STORAGE.md, src/bios/diskdefs.z80): hard-disk partitions
   (C:, D:; `NHDPART` in config.mk, 2 by default, at most 4) are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
   OFF 0), 512-byte device sectors, LBA = base + track*64 + sector/4.
@@ -46,17 +52,38 @@ hard-disk and REU support.
   half intensity. VDCINIT rebuilds the font at 2000h as ASCII + reverse
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
   (char) / 30h+n (background), n = RGBI, as read from cxem.asm/cxkey.asm.
-- **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): polled matrix scan of
-  CIA1 + VIC D02F, key = col*8+row (CP/M 3 numbering), our own 2-byte
-  table, CAPS LOCK read from the 8502's port $01 bit 6 through CAPSRD
-  (once a tick; the BIOS8502 layer must provide it), C= ignored, repeat
-  on CIA1 timer A ticks, 16-byte type-ahead.
+- **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): interrupt driven, as
+  the user asked (polling loses keys, as CP/M 3 on the C128 does).
+  - The interrupt: CIA1 timer B at ~60 Hz (the KERNAL leaves timer A
+    stopped), Z80 IM 2. KINT runs on its own stack and scans CIA1 + VIC
+    D02F into a 16-byte type-ahead buffer. CONST and CONIN only read the
+    buffer.
+  - KBINIT switches the VIC raster interrupt off: all sources share the
+    IRQ line.
+  - B85CALL runs with interrupts off and turns them back on if B85IEN = 1.
+    It uses a flag, not `LD A,I`, because of the NMOS Z80's IFF2 bug.
+  - Keys: key = col*8+row (CP/M 3 numbering), our own 2-byte table.
+    CAPS LOCK is the 8502's port $01 bit 6, read through CAPSRD every
+    tick (BIOS8502 command 1). C= is ignored.
 - **Cold boot** (docs/DESIGN.md): each BIOS module has a resident part
   and a cold-boot part (`BIOSPART` 1 / 2; undefined = both, for the test
   programs). The cold-boot part (VDCINIT, the font, KBINIT, REUINIT and
-  its buffers) is assembled at INIT_ORG = 0100 in the TPA, runs once,
-  then CP/M overwrites it. The loader must load it and start the Z80
-  there. New cold-boot-only code goes in the cold-boot part.
+  its buffers) is assembled at INIT_ORG = C800, below the CCP,
+  runs once, then programs overwrite it. New cold-boot-only code goes
+  in the cold-boot part.
+- **Loader** (src/boot/loader.s, docs/DESIGN.md "The CP/M loader"): the
+  system disk is a CBM-DOS disk. The boot sector's extra sectors are
+  BIOS8502 (bank 0, 2600). `CPM22.SYS` (C800 up to the end of the BIOS)
+  is loaded by KERNAL LOAD into bank 1.
+  - MMU: PCRs 3F/7F/3E/7E, RCR 08h (top 1 KB common).
+  - CR is 7Fh while CP/M runs, 3Eh while BIOS8502 runs.
+  - Page 0 and 1 point at bank 1 for the Z80 and at bank 0 for the
+    8502, switched by B85CALL (src/bios/b85.z80, copied to FD20).
+  - FFD0-FFFF hold CP/M 3's switch routines. The first start goes
+    through FFEE: `LD (0FF02h),A`, `JP INITORG`.
+- **BIOS top level** is src/bios/bios.z80 (lint.z80 is gone): the jump
+  table, BOOT/WBOOT (no CCP reload yet), stubs for the missing drivers
+  (A:/B: have no DPH yet, so SELDSK returns 0).
 - **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
   with OUT, the 8502 fires the command, data bounces through the common
   buffer at FE00 (the DMA sees bank 0).
@@ -70,8 +97,19 @@ Verified:
   `smoke.s`, and `build/smoke.d81` boots in VICE 3.10 x128 with a 1581 on
   drive 8: boot message, Z80 hello on the VDC, `Z80 RAN AND CAME BACK: OK`.
   x128 is not on PATH here: `make run X128=/Applications/vice-x86-64-sdl2-3.10/bin/x128`.
-- `make lint` assembles `src/bios/*.z80` (four far JRs in reuebr.z80
-  became JP).
+- `make lint` assembles `src/bios/bios.z80` and all modules.
+- **First boot** (2026-12-19, `make system shots`): the system disk
+  boots in VICE.
+  - Screen: the sign-on, then the DRI CCP's `Bdos Err On A: Select`
+    (A: has no driver yet).
+  - Checked live through VICE's remote monitor: the Z80 spins in
+    CONIN, and the mailbox (FD08 since the IM 2 table) holds `01 73`.
+    That value is written only by the timer interrupt's CAPS LOCK call
+    to BIOS8502, so it shows both the interrupt and the 8502 round trip
+    work, page 0/1 switching included. Also seen: I = FC, FC00-FD00 all
+    FDh, `JP KINT` at FDFD.
+  - Page zero holds `JP E803` and `JP DA06`.
+  - CIA1 timer B counts.
 - `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at D200/DA00. This
   asl rejects the DRI sources' `.cpu 8080`, so the Makefile assembles a
   copy in build/ with a plain `cpu 8080`.
@@ -79,17 +117,19 @@ Verified:
   in VICE (all 95 ASCII glyphs, reverse, cursor addressing, clear EOL/EOS,
   insert/delete line, scroll, wrap, blinking block cursor; attribute
   build: half intensity, underline, 16 colours).
-- BIOS size (`make lint`, NHDPART 2, disk + console + keyboard modules):
-  resident E800-F1D8 monochrome, E800-F24B attributes: 2600 / 2485 bytes
-  left below FC00 for the jump table, boot, BIOS8502 calls, deblocking
-  and the 1571 tables. Cold-boot part 0100-07A9 / 07C3.
-- Keyboard: tested by hand in x128 by the user (2026-12-19), with the C=
-  caps toggle; works. CAPS LOCK through the 8502 since: `make
-  run-kbdtest` shows the 8502's $01 at start (73h with CAPS LOCK up),
-  which proves the Z80 -> 8502 -> Z80 round trip (src/boot/kbdboot.s
-  serves it); the CAPS LOCK key itself not yet pressed in it.
+- BIOS size (`make lint`, NHDPART 2, monochrome, with the jump table,
+  BOOT and B85 calls): resident E800-F2BE (with the interrupt keyboard), plus a 32-byte stack: about
+  2.3 KB left below FC00 for deblocking, the 1571 driver and the
+  tables. Cold-boot part C800-D009 monochrome, C800-D023 attributes (3 KB room: D200 is the limit).
+- Keyboard, interrupt driven (timer B, IM 2): tested by hand in x128
+  by the user (2026-12-19, `make run-kbdtest`). Typing, CAPS LOCK
+  through the 8502 (toggled several times) and auto-repeat all work.
+  Type-ahead while a program is busy is not tested yet: it needs a
+  real CP/M program.
 - `make shots` / tools/vicetest.sh run x128 in the background
-  (SDL_MAC_BACKGROUND_APP): checked that it never took the focus.
+  (SDL_MAC_BACKGROUND_APP): checked that it never took the focus. Its
+  watchdog (VICE_TIMEOUT, 180 s) kills a hung x128, including the
+  detached real binary behind the macOS wrapper: tested with a 3 s limit.
 - C128 facts with sources (docs/DESIGN.md has the citations): boot sector
   format; Z80 resumes at FFEE of the RAM it sees; Z80 ROM at 0000-0FFF in
   bank 0; CP/M 3's MMU table, common area and bank 0 layout (cxequ.lib).
@@ -98,8 +138,8 @@ Verified:
 
 **Not verified yet** (the first session could not run outside tools):
 - Blink (ESC B 2) only seen in one frame, not seen blinking.
-- Keyboard repeat timing: the CIA1 timer A tick rate is assumed (60 Hz),
-  not measured.
+- Keyboard repeat timing: timer B's period KTICK = 16667 CIA cycles is
+  about 60 Hz (61 NTSC, 59 PAL); repeat works, its rate not measured.
 - reuebr.z80 logic only checked by reading and by a Python model of the
   geometry tiers; no Z80 execution yet.
 
@@ -107,8 +147,9 @@ Verified:
 
 1. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
    emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
-2. Step 1 of docs/PLAN.md: CP/M boot loader (8502) + BIOS skeleton with
-   CONOUT on the VDC, then the 1571 path through BIOS8502.
+2. Step 1.3 of docs/PLAN.md: the 1571 path through BIOS8502 (A:, B:),
+   with deblocking, so the CCP gets to `A>`. WBOOT: reload CCP+BDOS
+   from a copy (bank 0 or the REU) instead of re-entering the CCP.
 
 ## Conventions
 

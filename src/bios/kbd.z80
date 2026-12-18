@@ -24,8 +24,20 @@
 ; The C= key is ignored (no character).
 ;
 ; Repeat: a held key repeats after KDELAY ticks, then every KRATE ticks.
-; A tick is one underflow of CIA1 timer A, which the KERNAL runs at
-; 60 Hz; it is read, not reset, and only counted while polling.
+; Interrupt driven, like the KERNAL's: CIA1 timer B (KTICK, ~60 Hz)
+; interrupts the Z80 (IM 2), and KINT scans the matrix into the 16-byte
+; type-ahead buffer, so keys typed while a program is busy are kept.
+; CONST and CONIN only look at the buffer.
+; Not timer A: the C128 KERNAL takes its 60 Hz interrupt from the VIC
+; raster and uses timer A for fast serial (it is found stopped after the
+; boot); CP/M 3 ticks its keyboard on timer B too.
+;
+; IM 2 as CP/M 3 (cxequ.lib): I = FCh, FC00-FD00 all FDh (whatever byte
+; the bus gives during the acknowledge), JP KINT at FDFD. KBINIT switches
+; the VIC's raster interrupt off and leaves CIA1 only timer B, since every
+; source shares the IRQ line. KINT runs on its own stack, so a program's
+; small stack is safe, and keeps B85IEN (src/bios/b85.z80) at 0 so the
+; CAPS LOCK call to the 8502 does not turn interrupts back on.
 ;
 ; Every chip access is IN/OUT with the port in BC. Like any CP/M 2.2
 ; BIOS routine, CONST and CONIN may change all registers.
@@ -41,7 +53,9 @@ BIOSPART EVAL 0
 
         IF   BIOSPART<>2        ; ---- resident ----
 CIA1     EQU 0DC00h     ; port A: columns out; +1 port B: rows in
-CIA1TAH  EQU 0DC05h     ; timer A high byte
+KTICK    EQU 16667      ; timer B period: ~60 Hz at the ~1 MHz CIA clock
+IM2TAB   EQU 0FC00h     ; IM 2 table, FC00-FD00
+IM2JP    EQU 0FDFDh     ; JP KINT
 VICKBD   EQU 0D02Fh     ; extended keyboard column lines (bits 0-2)
 KBUFSZ   EQU 16         ; type-ahead buffer (a power of 2)
 KDELAY   EQU 30         ; ticks before a held key repeats (0.5 s)
@@ -55,8 +69,7 @@ KCBM     EQU 3Dh
 ;---------------------------------------------------------------------
 ; CONST, CONIN
 ;---------------------------------------------------------------------
-CONST:  CALL KPOLL
-        LD   A,(KHEAD)
+CONST:  LD   A,(KHEAD)
         LD   HL,KTAIL
         SUB  (HL)
         RET  Z                  ; empty: A = 0
@@ -78,16 +91,38 @@ CONIN:  CALL CONST
         RET
 
 ;---------------------------------------------------------------------
-; KPOLL - scan once: buffer a newly pressed key, or repeat a held one
 ;---------------------------------------------------------------------
-KPOLL:  LD   BC,CIA1TAH         ; tick: timer A high byte went up
+; KINT - the timer B interrupt (IM 2, through FDFD)
+;---------------------------------------------------------------------
+KINT:   LD   (KISP),SP
+        LD   SP,KISTK
+        PUSH AF
+        PUSH BC
+        PUSH DE
+        PUSH HL
+        XOR  A                  ; B85CALL: stay DI
+        LD   (B85IEN),A
+        LD   BC,0D019h          ; ack the VIC too, should it have been on
+        DEC  A
+        OUT  (C),A
+        LD   BC,CIA1+0Dh        ; ack CIA1: reading ICR clears it
         IN   A,(C)
-        LD   HL,KTIMER
-        CP   (HL)
-        LD   (HL),A
-        JR   Z,KP0
-        JR   C,KP0
-        CALL CAPSRD             ; tick: CAPS LOCK from the 8502
+        AND  02h                ; timer B?
+        CALL NZ,KPOLL
+        LD   A,1
+        LD   (B85IEN),A
+        POP  HL
+        POP  DE
+        POP  BC
+        POP  AF
+        LD   SP,(KISP)
+        EI
+        RETI
+
+;---------------------------------------------------------------------
+; KPOLL - one tick: buffer a newly pressed key, or repeat a held one
+;---------------------------------------------------------------------
+KPOLL:  CALL CAPSRD             ; CAPS LOCK from the 8502
         AND  40h                ; bit 6 clear: locked
         LD   A,0
         JR   NZ,KPT1
@@ -418,9 +453,11 @@ KHEAD:   DS  1                  ; next free in KBUF
 KTAIL:   DS  1                  ; next to read
 KREP:    DS  1                  ; key held for repeat, 0FFh = none
 KCNT:    DS  1                  ; ticks to its next repeat
-KTIMER:  DS  1                  ; timer A high byte at the last poll
 KMODS:   DS  1                  ; 1 shift, 2 ctrl
 KCAPS:   DS  1                  ; 1 = CAPS LOCK down
+KISP:    DS  2                  ; interrupted SP
+         DS  48
+KISTK:                          ; KINT's stack
 KVARSZ   EQU $-KVARS
         ENDIF                   ; ---- end of part ----
 
@@ -441,6 +478,42 @@ KBI1:   LD   (HL),A
         DJNZ KBI1
         DEC  A
         LD   (KREP),A           ; no key held
+        LD   BC,CIA1+6          ; timer B: KTICK, continuous, phi2
+        LD   A,KTICK & 0FFh
+        OUT  (C),A
+        INC  C
+        LD   A,KTICK >> 8
+        OUT  (C),A
+        LD   C,0Fh              ; CRB: start, load the latch
+        LD   A,11h
+        OUT  (C),A
+        LD   HL,IM2TAB          ; IM 2: FC00-FD00 = FDh
+        LD   (HL),IM2JP >> 8
+        LD   DE,IM2TAB+1
+        LD   BC,256
+        LDIR
+        LD   A,0C3h             ; FDFD: JP KINT
+        LD   (IM2JP),A
+        LD   HL,KINT
+        LD   (IM2JP+1),HL
+        LD   A,IM2TAB >> 8
+        LD   I,A
+        IM   2
+        LD   BC,0D01Ah          ; VIC: no interrupts
+        XOR  A
+        OUT  (C),A
+        DEC  C
+        DEC  A
+        OUT  (C),A              ; D019: ack what is pending
+        LD   BC,CIA1+0Dh        ; CIA1: all sources off, then timer B
+        LD   A,7Fh
+        OUT  (C),A
+        IN   A,(C)
+        LD   A,82h
+        OUT  (C),A
+        LD   A,1
+        LD   (B85IEN),A         ; B85CALL may enable interrupts again
+        EI
         RET
 
         ENDIF                   ; ---- end of part ----

@@ -1,0 +1,205 @@
+;=====================================================================
+; bios.z80 - the CP/M 2.2 BIOS for the C128: top level
+;
+; Two parts (docs/DESIGN.md "Cold boot"), both in RAM bank 1:
+;   BIOSORG  the resident BIOS: jump table, then the modules, up to the
+;            common area at FC00h. The BDOS calls it at BDOSORG+0E00h.
+;   INITORG  the cold-boot code, just below the CCP: the loader
+;            (src/boot/loader.s) loads it with CCP, BDOS and the resident
+;            BIOS as one file, CPM22.SYS, and starts the Z80 at COLD. It
+;            runs once; programs in the TPA overwrite it later.
+; Each module assembles its resident part when BIOSPART = 1 and its
+; cold-boot part when BIOSPART = 2.
+;
+; -D from the Makefile: BIOSORG, INITORG, CCPORG, BDOSORG, VDCATTR,
+; NHDPART.
+;
+; Not written yet (stubs below): the 1571 driver (A:, B:), the hard-disk
+; driver (C:, D:), the REU transfer layer (REUGET/REUPUT, so M: is not
+; enabled), warm boot reloading CCP+BDOS, LIST/PUNCH/READER.
+;=====================================================================
+
+        cpu   z80
+
+IOBYTE   EQU 0003h
+CDISK    EQU 0004h              ; current drive (low nibble), user (high)
+TBUFF    EQU 0080h
+
+;=====================================================================
+; resident
+;=====================================================================
+        org   BIOSORG
+BIOSPART eval 1
+
+        JP   BOOT               ; the 17 CP/M 2.2 entries
+WBOOTE: JP   WBOOT
+        JP   CONST
+        JP   CONIN
+        JP   CONOUT
+        JP   LIST
+        JP   PUNCH
+        JP   READER
+        JP   DHOME
+        JP   SELDSK
+        JP   SETTRK
+        JP   SETSEC
+        JP   SETDMA
+        JP   READ
+        JP   WRITE
+        JP   LISTST
+        JP   SECTRAN
+
+;---------------------------------------------------------------------
+; BOOT - from COLD, the end of the cold-boot code. WBOOT - for now the
+; CCP is not reloaded (no disk to load it from yet): a program that
+; overwrote it cannot return.
+;---------------------------------------------------------------------
+BOOT:   LD   SP,BIOSSTK
+        XOR  A
+        LD   (IOBYTE),A
+        LD   (CDISK),A          ; drive A:, user 0
+        JR   GOCPM
+
+WBOOT:  LD   SP,BIOSSTK
+GOCPM:  LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS
+        LD   (0000h),A
+        LD   HL,WBOOTE
+        LD   (0001h),HL
+        LD   (0005h),A
+        LD   HL,BDOSORG+6
+        LD   (0006h),HL
+        LD   BC,TBUFF
+        CALL SETDMA
+        LD   A,(CDISK)
+        LD   C,A
+        JP   CCPORG
+
+;---------------------------------------------------------------------
+; disk entry points not in diskdefs.z80
+;---------------------------------------------------------------------
+DHOME:  LD   BC,0               ; HOME: track 0
+SETTRK: LD   (CURTRK),BC
+        RET
+SETSEC: LD   (CURSEC),BC
+        RET
+SETDMA: LD   (DMAADR),BC
+        RET
+
+; READ / WRITE: out A = 0 OK, 1 error. Only M: has a driver so far.
+READ:   LD   A,(CURDRV)
+        CP   DRVM
+        JP   Z,REURD
+        LD   A,1
+        RET
+WRITE:  LD   A,(CURDRV)
+        CP   DRVM
+        JP   Z,REUWR
+        LD   A,1
+        RET
+
+;---------------------------------------------------------------------
+; character devices not written yet
+;---------------------------------------------------------------------
+LIST:
+PUNCH:  RET
+READER: LD   A,1Ah              ; ^Z: end of file
+        RET
+LISTST: XOR  A                  ; not ready
+        RET
+
+        include "diskdefs.z80"
+        include "reuebr.z80"
+        include "vdc.z80"
+        include "kbd.z80"
+        include "b85.z80"
+
+; --- stubs: replace as the real modules arrive ----------------------
+REUGET: ret                     ; REU -> C128 (src/bios/reu.z80, planned)
+REUPUT: ret                     ; C128 -> REU
+DPHFD0  equ   0                 ; 1571 drive A: (planned): no drive yet
+DPHFD1  equ   0                 ; 1571 drive B: (planned)
+
+        ds    32
+BIOSSTK:                        ; BOOT/WBOOT stack (the CCP has its own)
+
+biosend:
+        if    biosend > 0FC00h
+          error "BIOS runs into the common page area at FC00h"
+        endif
+
+;=====================================================================
+; cold boot only
+;=====================================================================
+        org   INITORG
+BIOSPART eval 2
+
+;---------------------------------------------------------------------
+; COLD - the Z80 starts here (loader: return_6502 -> JP INITORG), in
+; bank 1 with CR = 7Fh, interrupts off.
+;---------------------------------------------------------------------
+COLD:   DI
+        LD   SP,INITORG         ; below this code, in the TPA
+        CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
+        CALL VDCINIT
+        CALL KBINIT
+        LD   HL,SIGNON
+        CALL CPUTS
+        LD   A,CCPORG/1024      ; TPA size in KB
+        CALL CDEC
+        LD   HL,SIGNK
+        CALL CPUTS
+        LD   HL,CCPORG          ; were CCP and BDOS loaded?
+        LD   A,(HL)
+        INC  HL
+        INC  HL
+        INC  HL
+        AND  (HL)
+        LD   HL,BDOSORG+6
+        AND  (HL)
+        CP   0C3h               ; JP, JP / JP at +6
+        LD   HL,SYSBAD
+        JR   NZ,CBAD
+        LD   HL,SIGNEND
+        CALL CPUTS
+        JP   BOOT
+CBAD:   CALL CPUTS              ; no: stop here
+        HALT
+
+CPUTS:  LD   A,(HL)             ; print HL, 0-terminated
+        OR   A
+        RET  Z
+        PUSH HL
+        LD   C,A
+        CALL CONOUT
+        POP  HL
+        INC  HL
+        JR   CPUTS
+
+CDEC:   LD   B,'0'-1            ; A (< 100) in decimal
+CD1:    INC  B
+        SUB  10
+        JR   NC,CD1
+        ADD  A,'0'+10
+        PUSH AF
+        LD   A,B
+        CP   '0'
+        LD   C,A
+        CALL NZ,CONOUT
+        POP  AF
+        LD   C,A
+        JP   CONOUT
+
+SIGNON: DB   "CP/M 2.2 for the Commodore 128, ",0
+SIGNK:  DB   "K TPA",0Dh,0Ah,0
+SIGNEND: DB  0Dh,0Ah,0
+SYSBAD: DB   "CCP/BDOS not loaded: stopped.",0Dh,0Ah,0
+
+        include "reuebr.z80"
+        include "vdc.z80"
+        include "kbd.z80"
+        include "b85.z80"
+
+initend:
+        if    initend > CCPORG
+          error "cold-boot code runs into the CCP"
+        endif
