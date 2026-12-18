@@ -24,7 +24,7 @@ tools/bootstrap.sh      # cc65 + GNU make via Homebrew, builds asl into tools/bi
 brew install --cask vice   # if you don't have VICE; put x128/c1541 on PATH
 make refs               # reference sources into refs/ (pinned commits)
 make test               # host-side tests (Python)
-make                    # lint the BIOS modules, build build/smoke.d64
+make                    # lint the BIOS modules, build build/smoke.d81
 make run                # boot the smoke test in x128
 make cpm22              # assemble the DRI CCP and BDOS for this memory map
 ```
@@ -47,7 +47,7 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `lint.z80` (assembles them with stubs) |
 | `src/boot/` | 8502 boot sectors (ca65): `smoke.s`, `boot.cfg` |
 | `src/test/` | `z80hello.z80`: the Z80 half of the smoke test |
-| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71 images) |
+| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images) |
 | `tests/` | host-side tests |
 | `docs/` | design, plan, storage, toolchain, references |
 | `refs/` | fetched reference sources (not committed) |

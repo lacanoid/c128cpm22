@@ -70,6 +70,52 @@ class D71(unittest.TestCase):
         self.assertEqual(side2[0:3], bytes([0xFF, 0xFF, 0x1F]))
 
 
+class D81(unittest.TestCase):
+    def setUp(self):
+        self.extra = bytes(30 * 256)                     # 30 sectors
+        self.img = mkd64.build("t.d81", boot_sector(), self.extra, "CPM22", "22")
+
+    def test_size(self):
+        self.assertEqual(len(self.img.data), 819200)
+
+    def test_boot_sector(self):
+        s = self.img.read(1, 0)
+        self.assertEqual(s[:3], b"CBM")
+        self.assertEqual(s[6], 30, "track 1 holds up to 39 extra sectors")
+
+    def test_header(self):
+        h = self.img.read(40, 0)
+        self.assertEqual(h[0:3], bytes([40, 3, 0x44]))
+        self.assertEqual(h[0x04:0x09], b"CPM22")
+        self.assertEqual(h[0x09:0x14], b"\xA0" * 11)
+        self.assertEqual(h[0x16:0x18], b"22")
+        self.assertEqual(h[0x19:0x1B], b"3D")
+
+    def test_bam(self):
+        b1, b2 = self.img.read(40, 1), self.img.read(40, 2)
+        self.assertEqual(b1[0:6], bytes([40, 2, 0x44, 0xBB]) + b"22")
+        self.assertEqual(b2[0:6], bytes([0, 0xFF, 0x44, 0xBB]) + b"22")
+        entry = lambda t: (b1 if t <= 40 else b2)[0x10 + 6 * ((t - 1) % 40):][:6]
+        # track 1: sectors 0..30 used, 9 free
+        self.assertEqual(entry(1)[0], 9)
+        bits = int.from_bytes(entry(1)[1:6], "little")
+        self.assertEqual(bits, ((1 << 40) - 1) & ~((1 << 31) - 1))
+        # track 40: header, two BAM sectors, first dir sector
+        self.assertEqual(entry(40)[0], 36)
+        self.assertEqual(entry(40)[1], 0xF0)
+        self.assertEqual(entry(80), bytes([40, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]))
+        # BLOCKS FREE leaves out track 40: 3160 on a blank disk
+        total = sum(entry(t)[0] for t in range(1, 81) if t != 40)
+        self.assertEqual(total, 3160 - 31)
+
+    def test_directory(self):
+        self.assertEqual(self.img.read(40, 3)[:2], bytes([0, 0xFF]))
+
+    def test_too_many_extra(self):
+        with self.assertRaises(SystemExit):
+            mkd64.build("t.d81", boot_sector(), bytes(40 * 256), "X", "00")
+
+
 class Errors(unittest.TestCase):
     def test_bad_signature(self):
         with self.assertRaises(SystemExit):

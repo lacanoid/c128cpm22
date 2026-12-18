@@ -35,9 +35,9 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | --- | --- |
 | `make` | `lint` + `smoke` |
 | `make lint` | assembles `src/bios/lint.z80` (all BIOS modules + stubs) at BIOS_ORG; fails if the BIOS passes FC00 |
-| `make smoke` | `build/smoke.d64`: boot sector (ca65) + Z80 test (asl) |
-| `make run` | `x128 -80col -8 build/smoke.d64` |
-| `make check-image` | `c1541 -attach build/smoke.d64 -dir` |
+| `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
+| `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |
+| `make check-image` | `c1541 -attach build/smoke.d81 -dir` |
 | `make cpm22` | `build/ccp.bin`, `build/bdos.bin` at config.mk's origins |
 | `make test` | `python3 -m unittest` over `tests/` |
 | `make refs` | `tools/fetch-refs.sh` |

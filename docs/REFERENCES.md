@@ -29,4 +29,4 @@ Toolchain source: https://github.com/Macroassembler-AS/asl-releases
 - Z80 + 8502 switching examples: VICE bug #1987 (sourceforge.net/p/vice-emu/bugs/1987),
   commodore-128.org forum "Z80 program I've written" (JP at FFEE, bank 2 to
   avoid the Z80 ROM).
-- D64/D71 formats: https://ist.uwaterloo.ca/~schepers/formats/D64.TXT and D71.TXT
+- D64/D71/D81 formats: https://ist.uwaterloo.ca/~schepers/formats/D64.TXT, D71.TXT and D81.TXT

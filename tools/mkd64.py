@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mkd64.py - build a bootable C128 disk image (.d64 or .d71).
+"""mkd64.py - build a bootable C128 disk image (.d64, .d71 or .d81).
 
 Makes a freshly formatted, empty CBM DOS image, writes a C128 boot
 sector to track 1 sector 0 and optional extra raw sectors after it,
@@ -8,6 +8,7 @@ DOS will not hand them out to files later.
 
   mkd64.py OUT.d64 --boot bootsect.bin [--extra z80code.bin] [--name NAME] [--id ID]
   mkd64.py OUT.d71 ...              (double-sided 1571 image)
+  mkd64.py OUT.d81 ...              (3.5" 1581 image: 80 tracks of 40 sectors)
 
 C128 boot sector (read to $0B00 by the KERNAL's BOOT_CALL):
   +0  "CBM"
@@ -26,7 +27,9 @@ import sys
 SECTOR = 256
 
 # sectors per track, tracks 1..35 (side 2 of a .d71 repeats it)
-def sectors_per_track(track: int) -> int:
+def sectors_per_track(track: int, kind: str = "d64") -> int:
+    if kind == "d81":
+        return 40
     t = track if track <= 35 else track - 35
     if t <= 17:
         return 21
@@ -38,21 +41,28 @@ def sectors_per_track(track: int) -> int:
 
 
 class Image:
-    def __init__(self, double_sided: bool):
-        self.ds = double_sided
-        self.tracks = 70 if double_sided else 35
+    def __init__(self, kind: str = "d64"):
+        if kind not in ("d64", "d71", "d81"):
+            raise ValueError(f"unknown image kind {kind}")
+        self.kind = kind
+        self.ds = kind == "d71"
+        self.tracks = {"d64": 35, "d71": 70, "d81": 80}[kind]
+        self.dirtrack = 40 if kind == "d81" else 18
         self.offsets = {}
         off = 0
         for t in range(1, self.tracks + 1):
             self.offsets[t] = off
-            off += sectors_per_track(t) * SECTOR
+            off += self.spt(t) * SECTOR
         self.data = bytearray(off)
         self.used = set()
+
+    def spt(self, track: int) -> int:
+        return sectors_per_track(track, self.kind)
 
     def ofs(self, track: int, sector: int) -> int:
         if not 1 <= track <= self.tracks:
             raise ValueError(f"track {track} out of range")
-        if not 0 <= sector < sectors_per_track(track):
+        if not 0 <= sector < self.spt(track):
             raise ValueError(f"sector {sector} out of range on track {track}")
         return self.offsets[track] + sector * SECTOR
 
@@ -68,26 +78,72 @@ class Image:
         return bytes(self.data[o:o + SECTOR])
 
     def format(self, name: str, disk_id: str) -> None:
+        if self.kind == "d81":
+            # 1581: header 40/0, BAM 40/1 (tracks 1-40) and 40/2 (41-80),
+            # first directory sector 40/3
+            for s in range(3):
+                self.used.add((40, s))
+            self.write(40, 3, bytes([0x00, 0xFF]))
+            self._write_bam(name, disk_id)
+            return
         # directory: one empty sector, 18/1, end of chain
         self.write(18, 1, bytes([0x00, 0xFF]))
         if self.ds:
             # 1571: track 53 holds side 2's BAM bitmaps; the whole track is
             # reserved, as the 1571 formats it
-            for s in range(sectors_per_track(53)):
+            for s in range(self.spt(53)):
                 self.used.add((53, s))
         self.used.add((18, 0))
         self._write_bam(name, disk_id)
 
     def _bitmap(self, track: int):
-        n = sectors_per_track(track)
+        n = self.spt(track)
         bits = 0
         for s in range(n):
             if (track, s) not in self.used:
                 bits |= 1 << s
         free = bin(bits).count("1")
-        return free, bytes([bits & 0xFF, (bits >> 8) & 0xFF, (bits >> 16) & 0xFF])
+        nbytes = (n + 7) // 8 if self.kind == "d81" else 3
+        return free, bits.to_bytes(nbytes, "little")
+
+    @staticmethod
+    def _pet(text: str, n: int, pad: bytes) -> bytes:
+        return text.upper().encode("ascii", "replace")[:n].ljust(n, pad)
+
+    def _write_bam_d81(self, name: str, disk_id: str) -> None:
+        did = self._pet(disk_id, 2, b"0")
+        hdr = bytearray(SECTOR)
+        hdr[0], hdr[1] = 40, 3           # first directory sector
+        hdr[2] = 0x44                    # 'D': 1581 DOS format
+        hdr[0x04:0x14] = self._pet(name, 16, b"\xA0")
+        hdr[0x14:0x16] = b"\xA0\xA0"
+        hdr[0x16:0x18] = did
+        hdr[0x18] = 0xA0
+        hdr[0x19:0x1B] = b"3D"
+        hdr[0x1B:0x1D] = b"\xA0\xA0"
+        o = self.ofs(40, 0)
+        self.data[o:o + SECTOR] = hdr
+        for half, (link, first) in enumerate(((bytes([40, 2]), 1),
+                                              (bytes([0, 0xFF]), 41))):
+            bam = bytearray(SECTOR)
+            bam[0:2] = link
+            bam[2] = 0x44                # version 'D'
+            bam[3] = 0xBB                # its complement
+            bam[4:6] = did
+            bam[6] = 0xC0                # I/O byte: verify on, check header CRC
+            bam[7] = 0                   # auto-loader flag off
+            for t in range(first, first + 40):
+                free, bits = self._bitmap(t)
+                o = 0x10 + 6 * (t - first)
+                bam[o] = free
+                bam[o + 1:o + 6] = bits
+            o = self.ofs(40, 1 + half)
+            self.data[o:o + SECTOR] = bam
 
     def _write_bam(self, name: str, disk_id: str) -> None:
+        if self.kind == "d81":
+            self._write_bam_d81(name, disk_id)
+            return
         bam = bytearray(SECTOR)
         bam[0], bam[1] = 18, 1           # first directory sector
         bam[2] = 0x41                    # 'A': DOS format
@@ -120,8 +176,8 @@ class Image:
 
 
 def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str) -> Image:
-    double = out.lower().endswith(".d71")
-    img = Image(double)
+    kind = out.lower().rsplit(".", 1)[-1]
+    img = Image(kind if kind in ("d71", "d81") else "d64")
     img.format(name, disk_id)
 
     if boot[:3] != b"CBM":
@@ -130,8 +186,9 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str) -> Image
         raise SystemExit(f"boot sector is {len(boot)} bytes, max 256")
 
     nextra = (len(extra) + SECTOR - 1) // SECTOR
-    if nextra > sectors_per_track(1) - 1:
-        raise SystemExit(f"{nextra} extra sectors do not fit on track 1 (max 20)")
+    room = img.spt(1) - 1
+    if nextra > room:
+        raise SystemExit(f"{nextra} extra sectors do not fit on track 1 (max {room})")
     boot = bytearray(boot.ljust(SECTOR, b"\0"))
     boot[6] = nextra
     img.write(1, 0, boot)
@@ -144,7 +201,7 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str) -> Image
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("out", help="output image, .d64 or .d71")
+    ap.add_argument("out", help="output image, .d64, .d71 or .d81")
     ap.add_argument("--boot", required=True, help="boot sector binary (<= 256 bytes)")
     ap.add_argument("--extra", help="raw data for track 1 sector 1 onwards")
     ap.add_argument("--name", default="CPM22", help="disk name (16 chars)")

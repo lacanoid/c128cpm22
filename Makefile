@@ -47,8 +47,8 @@ $(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 config.
 	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h -o $@ $<
 	@echo "lint OK: $(B)/lint.lst"
 
-# --- smoke test: 8502 boot sector + Z80 code, as a bootable .d64 -------
-smoke: $(B)/smoke.d64
+# --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
+smoke: $(B)/smoke.d81
 
 $(B)/z80hello.p: src/test/z80hello.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/z80hello.lst -o $@ $<
@@ -62,7 +62,7 @@ $(B)/smoke.o: src/boot/smoke.s | $(B)
 $(B)/smoke-boot.bin: $(B)/smoke.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 
-$(B)/smoke.d64: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
+$(B)/smoke.d81: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/z80hello.bin --name "CPM22 SMOKE"
 
 # --- DRI CP/M 2.2 CCP and BDOS (sources from refs/cpm22) ---------------
@@ -84,10 +84,10 @@ $(B)/bdos.bin: $(B)/bdos.p
 	$(P2BIN) -l '$$00' -r '$$$(BDOS_ORG)-$$$(BDOS_END)' $< $@
 
 # --- running and checking ----------------------------------------------
-run: $(B)/smoke.d64
-	$(X128) -80col -8 $(abspath $<)
+run: $(B)/smoke.d81
+	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
 
-check-image: $(B)/smoke.d64
+check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
 test:

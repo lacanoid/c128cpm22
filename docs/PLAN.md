@@ -10,7 +10,7 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 
 - [x] Toolchain choice: asl (Z80, 8080), ca65 (8502), VICE, Python
 - [x] `tools/bootstrap.sh`, `tools/fetch-refs.sh` (pinned commits)
-- [x] `tools/mkd64.py`: bootable .d64/.d71 with BAM, tested
+- [x] `tools/mkd64.py`: bootable .d64/.d71/.d81 with BAM, tested
 - [x] Smoke test: boot sector -> Z80 -> back to the 8502 (`make run`)
 - [x] Drafts: `src/bios/diskdefs.z80`, `src/bios/reuebr.z80`
 - [ ] Assemble everything on the Mac and fix syntax (not done yet)

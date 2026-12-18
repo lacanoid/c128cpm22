@@ -44,7 +44,12 @@ hard-disk and REU support.
 ## Verified vs. not
 
 Verified:
-- `tools/mkd64.py`: unit tests (`make test`), .d64 and .d71 BAM layout.
+- `tools/mkd64.py`: unit tests (`make test`), .d64, .d71 and .d81 BAM
+  layout. The smoke test image is a .d81 (1581 in drive 8).
+- Smoke test (2026-12-18): asl builds `z80hello.z80`, ca65/ld65 build
+  `smoke.s`, and `build/smoke.d81` boots in VICE 3.10 x128 with a 1581 on
+  drive 8: boot message, Z80 hello on the VDC, `Z80 RAN AND CAME BACK: OK`.
+  x128 is not on PATH here: `make run X128=/Applications/vice-x86-64-sdl2-3.10/bin/x128`.
 - C128 facts with sources (docs/DESIGN.md has the citations): boot sector
   format; Z80 resumes at FFEE of the RAM it sees; Z80 ROM at 0000-0FFF in
   bank 0; CP/M 3's MMU table, common area and bank 0 layout (cxequ.lib).
@@ -52,11 +57,7 @@ Verified:
   12-byte name + first page/bank + last page/bank, "XEBR",3).
 
 **Not verified yet** (the first session could not run outside tools):
-- None of the assembly has been assembled. Expect small asl syntax fixes
-  in `src/bios/*.z80`, `src/test/z80hello.z80`; ca65 in `src/boot/smoke.s`.
-- `tools/bootstrap.sh` building asl on macOS (GNU make is needed for the
-  `!=` in asl's Makefile.def; the `binaries` target name is assumed).
-- The smoke test on x128 (`make run`).
+- `src/bios/*.z80` (`make lint`) has not been assembled yet.
 - reuebr.z80 logic only checked by reading and by a Python model of the
   geometry tiers; no Z80 execution yet.
 
