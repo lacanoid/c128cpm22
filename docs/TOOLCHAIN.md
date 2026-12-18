@@ -33,10 +33,13 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 
 | Target | Does |
 | --- | --- |
-| `make` | `lint` + `smoke` |
+| `make` | `lint` + `smoke` + `vdctest` |
 | `make lint` | assembles `src/bios/lint.z80` (all BIOS modules + stubs) at BIOS_ORG; fails if the BIOS passes FC00 |
 | `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
 | `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |
+| `make vdctest` | `build/vdctest.d81` (console driver test, config.mk's `VDCATTR`) and `build/vdctest-attr.d81` (attributes on) |
+| `make run-vdctest` | boot `build/vdctest.d81` in x128 |
+| `make shots` | boot smoke and both vdctest images unattended, in the background (no focus), screens to `build/*.png` (`tools/vicetest.sh`) |
 | `make check-image` | `c1541 -attach build/smoke.d81 -dir` |
 | `make cpm22` | `build/ccp.bin`, `build/bdos.bin` at config.mk's origins |
 | `make test` | `python3 -m unittest` over `tests/` |
@@ -50,6 +53,10 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
   whichever screen BASIC uses (`-80col` presses the 40/80 key).
 - x128's default drive 8 is a 1571 with true drive emulation; keep it on
   if the boot does not start (the boot reads raw blocks).
+- Unattended runs: `tools/vicetest.sh IMAGE OUT.png [CYCLES]` runs x128
+  with `-limitcycles` and `-exitscreenshot`, as a background app
+  (`SDL_MAC_BACKGROUND_APP=1`), so it does not take the focus. The VDC
+  cursor blinks, so a screenshot may catch it off.
 - VICE's monitor can show and step the Z80 as well as the 8502 (see the
   monitor's `cpu` command in the VICE manual).
 

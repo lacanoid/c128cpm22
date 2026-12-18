@@ -1,0 +1,164 @@
+;=====================================================================
+; vdctest.z80 - test of the VDC console driver (src/bios/vdc.z80)
+;
+; Booted like the smoke test (src/boot/smoke.s loads it to $3000 in
+; bank 0 and starts the Z80), it runs VDCINIT and sends a script
+; through CONOUT, then stops (the 8502 stays off). The screen should
+; show, from the top:
+;
+;   left, columns 0-8: SCROLL 07 .. SCROLL 27 (31 lines were printed,
+;     so the screen scrolled 6 times). SCROLL 18 is missing: row 11
+;     was deleted (ESC R) and a blank row inserted there (ESC E).
+;   right, from column 12, one test a row:
+;     row 0   ASCII 20h-4Fh       row 1   ASCII 50h-7Eh
+;     row 3   normal REVERSE normal (the middle word in reverse video)
+;     row 5   lower case text and the glyphs PETSCII lacks
+;     row 7   X at row 7 col 40, Y at col 79 (cursor addressing)
+;     row 9   "CLEAR EOL:" then nothing (a row of # was cleared)
+;     row 11  "INSERTED" on the inserted blank row
+;     row 14  "WRAP" in columns 76-79, then "PED" over the start of
+;             row 15 ("PEDOLL 22")
+;     row 17  "attr: HALF BLINK UNDERLINE HALF G3 colours:" and 16 #s.
+;             Attribute build (VDCATTR=1): HALF twice in half intensity
+;             (dark cyan), BLINK blinking, UNDERLINE and G3 underlined,
+;             the #s in the 16 colours (the first black, so unseen).
+;             Monochrome build: all plain cyan.
+;   from row 20 col 40 to the end cleared by ^W (SCROLL 28-31 gone),
+;   the cursor at row 20 col 40
+;=====================================================================
+
+        CPU   Z80
+
+        ORG   3000h
+
+START:  DI
+        LD    SP,3F00h
+        CALL  VDCINIT
+
+        LD    A,1               ; SCROLL 01 .. SCROLL 31, one per line
+        LD    (LINENO),A
+L1:     LD    HL,SCRMSG
+        CALL  PUTS
+        LD    A,(LINENO)
+        CALL  PUTDEC
+        LD    A,(LINENO)
+        CP    31
+        JR    Z,L2
+        LD    HL,CRLF
+        CALL  PUTS
+        LD    HL,LINENO
+        INC   (HL)
+        JR    L1
+
+L2:     LD    HL,ROW0           ; ASCII 20h-4Fh on row 0
+        CALL  PUTS
+        LD    A,20h
+        LD    B,50h-20h
+        CALL  RANGE
+        LD    HL,ROW1           ; 50h-7Eh on row 1
+        CALL  PUTS
+        LD    A,50h
+        LD    B,7Fh-50h
+        CALL  RANGE
+        LD    HL,SCRIPT
+        CALL  PUTS
+
+HANG:   JR    HANG
+
+; PUTS - send the 0-terminated string at HL
+PUTS:   LD    A,(HL)
+        OR    A
+        RET   Z
+        PUSH  HL
+        LD    C,A
+        CALL  CONOUT
+        POP   HL
+        INC   HL
+        JR    PUTS
+
+; RANGE - send B characters from A up
+RANGE:  PUSH  AF
+        PUSH  BC
+        LD    C,A
+        CALL  CONOUT
+        POP   BC
+        POP   AF
+        INC   A
+        DJNZ  RANGE
+        RET
+
+; PUTDEC - A (0-99) as two digits
+PUTDEC: LD    B,'0'-1
+PD1:    INC   B
+        SUB   10
+        JR    NC,PD1
+        ADD   A,10+'0'
+        PUSH  AF
+        LD    C,B
+        CALL  CONOUT
+        POP   AF
+        LD    C,A
+        JP    CONOUT
+
+ESC     EQU   1Bh
+AT      MACRO row,col           ; ESC = row col
+        DB    ESC,'=',20h+row,20h+col
+        ENDM
+COL     MACRO n                 ; a # in C64 colour n
+        DB    ESC,ESC,ESC,50h+n,"#"
+        ENDM
+
+SCRMSG: DB    "SCROLL ",0
+CRLF:   DB    0Dh,0Ah,0
+ROW0:   AT    0,12
+        DB    0
+ROW1:   AT    1,12
+        DB    0
+
+SCRIPT: AT    3,12
+        DB    "normal ",ESC,"B0","REVERSE",ESC,"C0"," normal"
+        AT    5,12
+        DB    "The quick brown fox jumps over the lazy dog. \\^_`{|}~"
+        AT    7,40
+        DB    "X"
+        AT    7,79
+        DB    "Y"
+        AT    9,12
+        DB    "CLEAR EOL: ##################################"
+        AT    9,23
+        DB    ESC,"T"
+        AT    11,0                ; delete row 11, then insert it again:
+        DB    ESC,"R"             ; rows 12-24 up one, a blank row 24
+        DB    ESC,"E"             ; rows 11-23 down one, blank row 11
+        AT    11,12
+        DB    "INSERTED"
+        AT    17,12
+        DB    "attr: ",ESC,"B1","HALF",ESC,"C1"," ",ESC,"B2","BLINK",ESC,"C2"
+        DB    " ",ESC,"B3","UNDERLINE",ESC,"C3"," ",ESC,")","HALF",ESC,"("
+        DB    " ",ESC,"G3","G3",ESC,"G0"," colours:"
+        COL   0
+        COL   1
+        COL   2
+        COL   3
+        COL   4
+        COL   5
+        COL   6
+        COL   7
+        COL   8
+        COL   9
+        COL   10
+        COL   11
+        COL   12
+        COL   13
+        COL   14
+        COL   15
+        DB    ESC,ESC,ESC,50h+3   ; back to cyan
+        AT    14,76
+        DB    "WRAPPED"
+        AT    20,40
+        DB    17h                 ; ^W: clear to end of screen
+        DB    0
+
+LINENO: DS    1
+
+        INCLUDE "vdc.z80"

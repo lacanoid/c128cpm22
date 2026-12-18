@@ -39,9 +39,12 @@ hard-disk and REU support.
   writes an existing EBR; makes a new one (XDOS top bank + CPM) only if
   there is none (`EBRAUTO`). Track 0 of the partition: format header in
   record 0, CCP+BDOS image from record 1 (fast warm boot).
-- **Console**: 80-column VDC only, monochrome: no 40-column VIC-II
-  driver, and VDC attributes off (R25 bit 6 clear), so the driver never
-  touches attribute RAM; the colour comes from R26.
+- **Console** (src/bios/vdc.z80, docs/DESIGN.md): 80-column VDC only,
+  ADM-3A/ADM-31/Kaypro sequences as cxem.asm. Build option `VDCATTR`
+  (config.mk): 0 = monochrome, the default (R25 bit 6 clear, colour
+  from R26, no attribute RAM); 1 = per-cell colour, blink, underline,
+  half intensity. VDCINIT rebuilds the font at 2000h as ASCII + reverse
+  (80-FF) from the KERNAL's set at 3000h.
 - **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
   with OUT, the 8502 fires the command, data bounces through the common
   buffer at FE00 (the DMA sees bank 0).
@@ -60,6 +63,13 @@ Verified:
 - `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at D200/DA00. This
   asl rejects the DRI sources' `.cpu 8080`, so the Makefile assembles a
   copy in build/ with a plain `cpu 8080`.
+- VDC console (`make vdctest shots`): both builds pass src/test/vdctest.z80
+  in VICE (all 95 ASCII glyphs, reverse, cursor addressing, clear EOL/EOS,
+  insert/delete line, scroll, wrap, blinking block cursor; attribute
+  build: half intensity, underline, 16 colours). BIOS with the driver
+  ends at F825 (monochrome) or F8B2 (attributes), of FBFF.
+- `make shots` / tools/vicetest.sh run x128 in the background
+  (SDL_MAC_BACKGROUND_APP): checked that it never took the focus.
 - C128 facts with sources (docs/DESIGN.md has the citations): boot sector
   format; Z80 resumes at FFEE of the RAM it sees; Z80 ROM at 0000-0FFF in
   bank 0; CP/M 3's MMU table, common area and bank 0 layout (cxequ.lib).
@@ -67,6 +77,8 @@ Verified:
   12-byte name + first page/bank + last page/bank, "XEBR",3).
 
 **Not verified yet** (the first session could not run outside tools):
+- Blink (ESC B 2) only seen in one frame, not seen blinking. COLTAB (C64
+  colour -> RGBI) is from memory, not checked against the KERNAL.
 - reuebr.z80 logic only checked by reading and by a Python model of the
   geometry tiers; no Z80 execution yet.
 

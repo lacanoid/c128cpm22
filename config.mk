@@ -21,3 +21,7 @@ BDOS_ORG  = DA00
 BDOS_END  = E7FF
 BIOS_ORG  = E800
 COMMON    = FC00
+
+# Console (src/bios/vdc.z80): 0 = monochrome, no attribute RAM (fastest);
+# 1 = attributes on: per-character colour, blink, underline, half intensity
+VDCATTR   = 0

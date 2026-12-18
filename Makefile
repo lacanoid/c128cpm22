@@ -5,6 +5,9 @@
 #   make           lint + smoke test image
 #   make cpm22     DRI CCP and BDOS at this system's addresses (needs refs)
 #   make run       boot the smoke test image in VICE (x128)
+#   make run-vdctest   boot the VDC console test (build/vdctest.d81)
+#   make shots     boot the test images unattended, in the background,
+#                  and save their screens as build/*.png
 #   make test      host-side tests (Python, standard library only)
 #   make clean     remove build/
 #
@@ -27,9 +30,9 @@ endif
 
 B := build
 
-.PHONY: all tools refs lint smoke cpm22 run check-image test clean distclean
+.PHONY: all tools refs lint smoke vdctest cpm22 run run-vdctest shots check-image test clean distclean
 
-all: lint smoke
+all: lint smoke vdctest
 
 tools:
 	tools/bootstrap.sh
@@ -43,8 +46,8 @@ $(B):
 # --- BIOS: assemble the modules with stubs (syntax/symbol/size check) ---
 lint: $(B)/lint.p
 
-$(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 config.mk | $(B)
-	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h -o $@ $<
+$(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 src/bios/vdc.z80 config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,VDCATTR=$(VDCATTR) -o $@ $<
 	@echo "lint OK: $(B)/lint.lst"
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
@@ -64,6 +67,35 @@ $(B)/smoke-boot.bin: $(B)/smoke.o src/boot/boot.cfg
 
 $(B)/smoke.d81: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/z80hello.bin --name "CPM22 SMOKE"
+
+# --- VDC console test: the smoke boot sector + src/test/vdctest.z80 ---
+# vdctest.d81 is built as config.mk's VDCATTR says, vdctest-attr.d81
+# always with attributes, so both builds get tested.
+VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
+vdctest: $(VDCTESTS)
+
+$(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
+
+$(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
+	$(ASL) -q -L -OLIST $(B)/vdctest-attr.lst -i src/bios -D VDCATTR=1 -o $@ $<
+
+$(VDCTESTS:.d81=.bin): $(B)/%.bin: $(B)/%.p
+	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
+
+$(VDCTESTS): $(B)/%.d81: $(B)/smoke-boot.bin $(B)/%.bin tools/mkd64.py
+	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/$*.bin --name "CPM22 VDCTEST"
+
+run-vdctest: $(B)/vdctest.d81
+	$(X128) -80col -drive8type 1581 -8 $(abspath $<)
+
+# --- unattended runs: boot each image in x128 in the background (no
+# focus), save its screen as build/*.png (tools/vicetest.sh)
+SHOTS := $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+shots: $(SHOTS)
+
+$(B)/%.png: $(B)/%.d81 tools/vicetest.sh
+	X128=$(X128) tools/vicetest.sh $< $@
 
 # --- DRI CP/M 2.2 CCP and BDOS (sources from refs/cpm22) ---------------
 cpm22: $(B)/ccp.bin $(B)/bdos.bin

@@ -116,13 +116,27 @@ uses exactly this path.
 - **Jump table**: the 17 CP/M 2.2 entries (BOOT, WBOOT, CONST, CONIN,
   CONOUT, LIST, PUNCH, READER, HOME, SELDSK, SETTRK, SETSEC, SETDMA,
   READ, WRITE, LISTST, SECTRAN).
-- **Console**: 80-column VDC only, no 40-column VIC-II driver, and
-  monochrome: VDC register 25 bit 6 (attribute enable) clear, so the
-  screen takes its colour from register 26 and the driver never writes
-  attribute RAM (decided 2026-12-18: saves BIOS space, keeps the console
-  code simple and halves the work of scrolling).
-  VDC driver on the Z80 (from cx80.asm / cxvt.asm), keyboard
-  scan (cxkey.asm, cxkycode.asm).
+- **Console**: src/bios/vdc.z80, 80-column VDC only (no 40-column
+  VIC-II driver). Terminal: the ADM-3A / ADM-31 / Kaypro II set of
+  Commodore's cxem.asm, plus its ESC ESC ESC colour sequence. Two builds
+  (`VDCATTR` in config.mk):
+  - **0, monochrome (default)**: VDC register 25 bit 6 (attribute
+    enable) clear; the whole screen in register 26's colour; attribute
+    RAM never written. One VDC write per character, half the scrolling
+    work, the smaller BIOS.
+  - **1, attributes**: per-cell colour, blink, underline and half
+    intensity in attribute RAM at 0800h. A second write per character.
+  - **Font**: with attributes off the VDC reaches only the set at 2000h
+    (uppercase/graphics). So VDCINIT rebuilds 2000h-2FFF as ASCII
+    (00-7F) plus reverse video (80-FF) by VDC block copy from the
+    KERNAL's lower/upper case set at 3000h; the eight ASCII glyphs
+    PETSCII lacks are bitmaps in vdc.z80. Both builds use this font
+    (alternate-set bit 0) and do reverse video through bit 7 of the
+    character. It relies on the KERNAL having loaded its fonts into the
+    VDC, which it does at reset.
+  - **Colours**: C64 colour numbers, mapped to RGBI with COLTAB (from
+    memory of the KERNAL's table; check it against the KERNAL).
+  Keyboard scan still to do (cxkey.asm, cxkycode.asm).
 - **Disks**: DPH/DPB tables (src/bios/diskdefs.z80), DEBLOCK, and the
   8502 mailbox for 1571 I/O (BIOS8502, as cxdisk.asm + fast8502.asm).
 - **REU**: src/bios/reuebr.z80 (docs/STORAGE.md).

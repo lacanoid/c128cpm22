@@ -1,0 +1,839 @@
+;=====================================================================
+; vdc.z80 - console output on the 80-column VDC (8563/8568)
+;
+; Two builds, chosen with VDCATTR (config.mk, passed as asl -D):
+;
+;   VDCATTR = 0  monochrome (default): attributes off (R25 bit 6 clear),
+;                one colour for the whole screen (R26), attribute RAM
+;                never written. Fastest: one VDC write per character.
+;   VDCATTR = 1  attributes on: each cell has its own colour, blink,
+;                underline and half intensity, kept in attribute RAM
+;                at 0800h. Each character costs a second write.
+;
+; Either way the VDC shows the 256-character set at 2000h (in the
+; attribute build the alternate-set bit is always 0). VDCINIT rebuilds
+; that set as an ASCII font: codes 00-7F are ASCII, 80-FF the same
+; glyphs in reverse video, which is how both builds do reverse video. The glyphs are block-copied inside the VDC from the
+; KERNAL's lower/upper case set at 3000h; the eight ASCII characters
+; PETSCII lacks come from OWNGLY. So the KERNAL must have loaded its
+; fonts into the VDC (it does at reset, before a boot sector runs).
+;
+; CONOUT (C = character) emulates the terminal Commodore's CP/M 3
+; offers (refs/c128cpm/cpm/cxem.asm: ADM-3A, ADM-31, Kaypro II):
+;
+;   ^H  cursor left             ESC = r c  cursor to row r-20h, col c-20h
+;   ^L  cursor right            ESC T, t   clear to end of line
+;   ^J  line feed (scrolls)     ESC Y, y   clear to end of screen
+;   ^K  cursor up               ESC :, *   home and clear screen
+;   ^M  carriage return         ESC E      insert line
+;   ^^  home                    ESC R      delete line
+;   ^Z  home and clear screen   ESC B n    attribute n on  (Kaypro)
+;   ^X  clear to end of line    ESC C n    attribute n off (Kaypro)
+;   ^W  clear to end of screen     n: 0 reverse, 1 half intensity,
+;                                     2 blink, 3 underline
+;   ESC G 4  reverse on         ESC G 2, 3 blink, underline on (ADM-31)
+;   ESC G 0  all attributes off ESC ), (   half intensity on, off
+;   ESC ESC ESC c  colour (C128 CP/M 3): c = 50h+n character colour,
+;                  60h+n background, n a C64 colour number 0-15
+;
+; The monochrome build does reverse video only; there ESC ESC ESC sets
+; the colour of the whole screen and the other attributes are ignored.
+; New cells (clearing, scrolling) get the current colour and no
+; attributes. Other control codes and ESC sequences are ignored. ^G (bell) is
+; ignored until there is a SID routine. Printing in column 80 wraps.
+; Scrolling and clearing use the VDC's block copy and block write.
+;
+; Every chip access is IN/OUT with the port in BC (docs/DESIGN.md), so
+; this works in any memory configuration. Like any CP/M 2.2 BIOS
+; routine, CONOUT may change all registers.
+;=====================================================================
+
+VDCADR   EQU 0D600h     ; register select (write), status (read; bit 7 = ready)
+VDCROWS  EQU 25
+VDCCOLS  EQU 80
+VDCSIZE  EQU VDCROWS*VDCCOLS
+VDCFONT  EQU 2000h      ; character set shown (R28 = 2xh, as the KERNAL sets it)
+VDCSRC   EQU 3000h      ; KERNAL's lower/upper case set: glyph source
+VDCATRB  EQU 0800h      ; attribute RAM (R20/R21, the KERNAL's value)
+VDCCOLR  EQU 70h        ; R26: light cyan (bits 7-4) on black (bits 3-0)
+VDCFG    EQU 07h        ; attribute build: the first character colour, light cyan
+
+        IFNDEF VDCATTR
+VDCATTR  EQU 0
+        ENDIF
+
+;---------------------------------------------------------------------
+; VDCINIT - cold boot: monochrome mode, ASCII font, clear screen
+;---------------------------------------------------------------------
+VDCINIT:
+        LD   A,25
+        CALL VDCR
+        IF   VDCATTR
+        OR   40h                ; attribute enable on
+        ELSE
+        AND  0BFh               ; attribute enable off: monochrome
+        ENDIF
+        LD   E,A
+        LD   A,25
+        CALL VDCW
+        IF   VDCATTR
+        LD   A,20               ; attribute RAM at VDCATRB
+        LD   E,VDCATRB>>8
+        CALL VDCW
+        LD   A,21
+        LD   E,VDCATRB&0FFh
+        CALL VDCW
+        LD   A,VDCFG
+        LD   (COLOR),A
+        XOR  A
+        LD   (ATRMSK),A
+        CALL MKATR
+        ENDIF
+        LD   A,26
+        LD   E,VDCCOLR
+        CALL VDCW
+        LD   A,10               ; cursor: blinking (bits 6-5 = 11), lines 0-7
+        LD   E,60h              ; (the KERNAL leaves it off between inputs)
+        CALL VDCW
+        LD   A,11
+        LD   E,7
+        CALL VDCW
+        LD   A,24              ; keep R24's scroll/reverse/blink bits
+        CALL VDCR
+        AND  7Fh
+        LD   (VDR24),A
+        XOR  A
+        LD   (ESCST),A
+        LD   (REVMSK),A
+        CALL CLRSCR
+        CALL MKFONT
+        JP   VDCCUR
+
+;---------------------------------------------------------------------
+; CONOUT - C = character
+;---------------------------------------------------------------------
+CONOUT:
+        LD   A,(ESCST)
+        OR   A
+        JR   NZ,ESCSEQ
+        LD   A,C
+        CP   20h
+        JR   C,VDCTL
+        CP   7Fh
+        RET  Z                  ; DEL: nothing
+        LD   HL,REVMSK
+        OR   (HL)
+        CALL PUTC
+        LD   HL,(CURADR)
+        INC  HL
+        LD   (CURADR),HL
+        LD   HL,CURCOL
+        INC  (HL)
+        LD   A,(HL)
+        CP   VDCCOLS
+        JR   C,VDCCUR
+        LD   (HL),0             ; wrap to the next line
+        CALL LF
+        JR   VDCCUR
+
+VDCTL:  LD   HL,CTLTAB
+; look A up in table HL (DB key, DW routine; DB 0 ends it) and jump
+; there; the routine returns to VDCCUR. Not found: just VDCCUR.
+VDDISP: LD   B,A
+VDD1:   LD   A,(HL)
+        OR   A
+        JR   Z,VDCCUR
+        INC  HL
+        CP   B
+        JR   Z,VDD2
+        INC  HL
+        INC  HL
+        JR   VDD1
+VDD2:   LD   A,(HL)
+        INC  HL
+        LD   H,(HL)
+        LD   L,A
+        LD   DE,VDCCUR
+        PUSH DE
+        JP   (HL)
+
+; VDCCUR - put the VDC's cursor at CURADR
+VDCCUR: LD   HL,(CURADR)
+        LD   A,14
+        LD   E,H
+        CALL VDCW
+        LD   A,15
+        LD   E,L
+        JP   VDCW
+
+; ESC sequences: ESCST 1 = after ESC, 2 = ESC = row, 3 = ESC = col,
+; 4 = ESC B n, 5 = ESC C n, 6 = ESC G n, 7 = ESC ESC, 8 = ESC ESC ESC
+ESCSEQ: LD   B,A
+        XOR  A
+        LD   (ESCST),A          ; the sequence ends unless a state is set
+        LD   A,C
+        DJNZ ESC2
+        LD   HL,ESCTAB
+        JR   VDDISP
+ESC2:   DJNZ ESC3
+        SUB  20h
+        LD   (ESCROW),A
+        LD   A,3
+        LD   (ESCST),A
+        RET
+ESC3:   DJNZ ESC4
+        SUB  20h
+        CP   VDCCOLS
+        JR   C,ESC3A
+        LD   A,VDCCOLS-1
+ESC3A:  LD   (CURCOL),A
+        LD   A,(ESCROW)
+        CP   VDCROWS
+        JR   C,ESC3B
+        LD   A,VDCROWS-1
+ESC3B:  LD   (CURROW),A
+        CALL SETADR
+        JR   VDCCUR
+ESC4:   DJNZ ESC5
+        JR   ATRON              ; ESC B n
+ESC5:   DJNZ ESC6
+        JR   ATROFF             ; ESC C n
+ESC6:   DJNZ ESC7
+        CP   '4'                ; ESC G n
+        JR   Z,REVON
+        CP   '0'
+        JR   NZ,ATRON           ; 2, 3: blink, underline
+        IF   VDCATTR
+        XOR  A                  ; ESC G 0: all off
+        LD   (ATRMSK),A
+        CALL MKATR
+        ENDIF
+        JR   REVOFF
+ESC7:   DJNZ ESC8
+        CP   1Bh                ; ESC ESC ESC?
+        RET  NZ
+        LD   A,8
+        LD   (ESCST),A
+        RET
+ESC8:   JP   SETCOL
+
+; ATRON, ATROFF - attribute A: '0' reverse, '1' half intensity,
+; '2' blink, '3' underline
+ATRON:  SUB  '0'
+        JR   Z,REVON
+        IF   VDCATTR
+        CALL ATRBIT
+        RET  NC
+        LD   A,(ATRMSK)
+        OR   B
+        JR   SETMSK
+        ELSE
+        RET
+        ENDIF
+ATROFF: SUB  '0'
+        JR   Z,REVOFF
+        IF   VDCATTR
+        CALL ATRBIT
+        RET  NC
+        LD   A,B
+        CPL
+        LD   B,A
+        LD   A,(ATRMSK)
+        AND  B
+        JR   SETMSK
+        ELSE
+        RET
+        ENDIF
+REVON:  LD   A,80h
+        LD   (REVMSK),A
+        RET
+REVOFF: XOR  A
+        LD   (REVMSK),A
+        RET
+
+        IF   VDCATTR
+HALFON: LD   A,'1'
+        JR   ATRON
+HALFOF: LD   A,'1'
+        JR   ATROFF
+
+; ATRBIT - A = 1, 2, 3 -> B = its bit in ATRMSK, carry set; else NC
+ATRBIT: LD   B,01h              ; half intensity (clears the I bit)
+        DEC  A
+        SCF
+        RET  Z
+        LD   B,10h              ; blink
+        DEC  A
+        SCF
+        RET  Z
+        LD   B,20h              ; underline
+        DEC  A
+        SCF
+        RET  Z
+        OR   A
+        RET
+
+; SETMSK, MKATR - CURATR = COLOR (less its I bit if half) | blink, underline
+SETMSK: LD   (ATRMSK),A
+MKATR:  LD   A,(ATRMSK)
+        AND  01h
+        CPL
+        LD   B,A
+        LD   A,(COLOR)
+        AND  B
+        LD   B,A
+        LD   A,(ATRMSK)
+        AND  30h
+        OR   B
+        LD   (CURATR),A
+        RET
+        ENDIF
+
+; SETCOL - ESC ESC ESC A: 50h-5Fh character colour, 60h-6Fh background
+SETCOL: SUB  50h
+        RET  C
+        CP   20h
+        RET  NC
+        LD   D,A                ; bit 4: background
+        AND  0Fh
+        LD   C,A
+        LD   B,0
+        LD   HL,COLTAB
+        ADD  HL,BC
+        LD   E,(HL)             ; E = VDC colour (RGBI)
+        BIT  4,D
+        JR   NZ,SETBG
+        IF   VDCATTR
+        LD   A,E
+        LD   (COLOR),A
+        JR   MKATR
+        ELSE
+        LD   A,E                ; the whole screen: R26 bits 7-4
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        LD   D,A
+        LD   A,26
+        CALL VDCR
+        AND  0Fh
+        OR   D
+        LD   E,A
+        LD   A,26
+        JP   VDCW
+        ENDIF
+SETBG:  LD   D,E                ; R26 bits 3-0
+        LD   A,26
+        CALL VDCR
+        AND  0F0h
+        OR   D
+        LD   E,A
+        LD   A,26
+        JP   VDCW
+
+; C64 colour number -> VDC RGBI (as the C128 KERNAL maps them)
+COLTAB: DB   00h,0Fh,08h,07h,0Bh,04h,02h,0Dh
+        DB   0Ah,0Ch,09h,01h,06h,05h,03h,0Eh
+
+CTLTAB: DB   08h
+        DW   LEFT
+        DB   0Ah
+        DW   LF
+        DB   0Bh
+        DW   UP
+        DB   0Ch
+        DW   RIGHT
+        DB   0Dh
+        DW   CR
+        DB   17h
+        DW   CLREOS
+        DB   18h
+        DW   CLREOL
+        DB   1Ah
+        DW   CLRSCR
+        DB   1Bh
+        DW   ESCST1
+        DB   1Eh
+        DW   HOME
+        DB   0
+
+ESCTAB: DB   '='
+        DW   ESCST2
+        DB   'T'
+        DW   CLREOL
+        DB   't'
+        DW   CLREOL
+        DB   'Y'
+        DW   CLREOS
+        DB   'y'
+        DW   CLREOS
+        DB   ':'
+        DW   CLRSCR
+        DB   '*'
+        DW   CLRSCR
+        DB   'E'
+        DW   INSLIN
+        DB   'R'
+        DW   DELLIN
+        DB   'B'
+        DW   ESCST4
+        DB   'C'
+        DW   ESCST5
+        DB   'G'
+        DW   ESCST6
+        DB   1Bh
+        DW   ESCST7
+        IF   VDCATTR
+        DB   ')'
+        DW   HALFON
+        DB   '('
+        DW   HALFOF
+        ENDIF
+        DB   0
+
+ESCST1: LD   A,1
+        JR   SETST
+ESCST2: LD   A,2
+        JR   SETST
+ESCST4: LD   A,4
+        JR   SETST
+ESCST5: LD   A,5
+        JR   SETST
+ESCST6: LD   A,6
+        JR   SETST
+ESCST7: LD   A,7
+SETST:  LD   (ESCST),A
+        RET
+
+;---------------------------------------------------------------------
+; cursor movement and screen editing
+;---------------------------------------------------------------------
+LEFT:   LD   HL,CURCOL
+        LD   A,(HL)
+        OR   A
+        RET  Z
+        DEC  (HL)
+        JR   SETADR
+
+RIGHT:  LD   HL,CURCOL
+        LD   A,(HL)
+        CP   VDCCOLS-1
+        RET  NC
+        INC  (HL)
+        JR   SETADR
+
+UP:     LD   HL,CURROW
+        LD   A,(HL)
+        OR   A
+        RET  Z
+        DEC  (HL)
+        JR   SETADR
+
+CR:     XOR  A
+        LD   (CURCOL),A
+        JR   SETADR
+
+HOME:   XOR  A
+        LD   (CURCOL),A
+        LD   (CURROW),A
+        JR   SETADR
+
+LF:     LD   HL,CURROW
+        LD   A,(HL)
+        CP   VDCROWS-1
+        JR   NC,SCROLL
+        INC  (HL)
+        JR   SETADR
+SCROLL: LD   HL,0               ; lines 1-24 up one
+        LD   DE,VDCCOLS
+        LD   BC,VDCSIZE-VDCCOLS
+        CALL SCRCPY
+        LD   A,VDCROWS-1
+        CALL CLRLIN
+        ; fall into SETADR
+
+; SETADR - CURADR = CURROW*80 + CURCOL
+SETADR: LD   A,(CURROW)
+        CALL ROWADR
+        LD   A,(CURCOL)
+        LD   E,A
+        LD   D,0
+        ADD  HL,DE
+        LD   (CURADR),HL
+        RET
+
+; ROWADR - HL = A*80 (screen RAM starts at 0); keeps A, BC
+ROWADR: LD   L,A
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   D,H
+        LD   E,L
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,DE
+        RET
+
+; CLRLIN - clear line A
+CLRLIN: CALL ROWADR
+        LD   DE,VDCCOLS
+        JR   BLANK
+
+CLRSCR: CALL HOME
+        LD   HL,0
+        LD   DE,VDCSIZE
+        JR   BLANK
+
+CLREOL: LD   A,(CURCOL)
+        LD   B,A
+        LD   A,VDCCOLS
+        SUB  B
+        LD   E,A
+        LD   D,0
+        LD   HL,(CURADR)
+        JR   BLANK
+
+CLREOS: LD   HL,(CURADR)
+        EX   DE,HL
+        LD   HL,VDCSIZE
+        OR   A
+        SBC  HL,DE              ; HL = cells left
+        EX   DE,HL              ; HL = CURADR, DE = count
+        ; fall into BLANK
+
+; BLANK - DE blank cells from HL (DE >= 1)
+BLANK:
+        IF   VDCATTR
+        PUSH HL
+        PUSH DE
+        LD   A,' '
+        CALL VDCFIL
+        POP  DE
+        POP  HL
+        LD   BC,VDCATRB
+        ADD  HL,BC
+        LD   A,(COLOR)          ; the colour, no other attributes
+        ELSE
+        LD   A,' '
+        ENDIF
+        JP   VDCFIL
+
+; SCRCPY - BC cells from DE to HL, upwards (characters and attributes)
+        IF   VDCATTR
+SCRCPY: PUSH HL
+        PUSH DE
+        PUSH BC
+        CALL VDCCPY
+        POP  BC
+        POP  DE
+        POP  HL
+        PUSH BC
+        LD   BC,VDCATRB
+        ADD  HL,BC
+        EX   DE,HL
+        ADD  HL,BC
+        EX   DE,HL
+        POP  BC
+        JP   VDCCPY
+        ENDIF
+
+; INSLIN - insert a blank line at the cursor's row; the lines from
+; there down move one down, the last is lost. The VDC copies upwards
+; only, so the lines move one at a time, from the bottom.
+INSLIN: LD   A,VDCROWS-1
+INS1:   LD   HL,CURROW
+        CP   (HL)
+        JR   Z,INS2
+        PUSH AF
+        CALL ROWADR             ; line A <- line A-1
+        LD   DE,-VDCCOLS
+        ADD  HL,DE
+        EX   DE,HL
+        LD   HL,VDCCOLS
+        ADD  HL,DE
+        LD   BC,VDCCOLS
+        CALL SCRCPY
+        POP  AF
+        DEC  A
+        JR   INS1
+INS2:   JR   CLRLIN
+
+; DELLIN - delete the cursor's line; the lines below move up one
+DELLIN: LD   A,(CURROW)
+        CP   VDCROWS-1
+        JR   NC,DEL1
+        CALL ROWADR             ; HL = this line
+        PUSH HL
+        LD   DE,VDCCOLS
+        ADD  HL,DE
+        EX   DE,HL              ; DE = next line
+        LD   HL,VDCSIZE-VDCCOLS
+        OR   A
+        SBC  HL,DE
+        LD   BC,VDCCOLS
+        ADD  HL,BC              ; HL = bytes from the next line to the end
+        LD   B,H
+        LD   C,L
+        POP  HL
+        CALL SCRCPY
+DEL1:   LD   A,VDCROWS-1
+        JP   CLRLIN
+
+;---------------------------------------------------------------------
+; VDC access
+;---------------------------------------------------------------------
+; PUTC - A to screen RAM at CURADR (and CURATR to its attribute).
+; Monochrome: the update address only has to be set when the VDC's
+; (VDUA) is not already there.
+PUTC:
+        IF   VDCATTR
+        PUSH AF
+        LD   HL,(CURADR)
+        CALL VDCUA
+        POP  AF
+        LD   E,A
+        LD   A,31
+        CALL VDCW
+        LD   HL,(CURADR)
+        LD   DE,VDCATRB
+        ADD  HL,DE
+        CALL VDCUA
+        LD   A,(CURATR)
+        LD   E,A
+        LD   A,31
+        JP   VDCW
+        ELSE
+        PUSH AF
+        LD   HL,(CURADR)
+        LD   DE,(VDUA)
+        OR   A
+        SBC  HL,DE
+        ADD  HL,DE              ; (Z kept)
+        CALL NZ,VDCUA
+        INC  HL
+        LD   (VDUA),HL
+        POP  AF
+        LD   E,A
+        LD   A,31
+        JP   VDCW
+        ENDIF
+
+; VDCSEL - select register A, wait until the VDC is ready; BC = VDCADR
+VDCSEL: LD   BC,VDCADR
+        OUT  (C),A
+VDS1:   IN   A,(C)
+        RLA
+        JR   NC,VDS1
+        RET
+
+; VDCW - register A = E (changes A, BC)
+VDCW:   CALL VDCSEL
+        INC  C
+        OUT  (C),E
+        RET
+
+; VDCR - A = register A (changes BC)
+VDCR:   CALL VDCSEL
+        INC  C
+        IN   A,(C)
+        RET
+
+; VDCUA - update address = HL (changes A, BC, E)
+VDCUA:  LD   A,18
+        LD   E,H
+        CALL VDCW
+        LD   A,19
+        LD   E,L
+        JR   VDCW
+
+; VDCFIL - DE bytes of A from VDC address HL (DE >= 1)
+VDCFIL: PUSH DE
+        PUSH AF
+        CALL VDCUA
+        LD   A,(VDR24)          ; block write
+        LD   E,A
+        LD   A,24
+        CALL VDCW
+        POP  AF
+        LD   E,A
+        LD   A,31               ; the first byte
+        CALL VDCW
+        POP  DE
+        DEC  DE                 ; R30 repeats it for the rest
+        JR   VDCRUN
+
+; VDCCPY - BC bytes from VDC address DE to HL, upwards (BC >= 1)
+        IF   VDCATTR=0
+SCRCPY:                         ; monochrome: characters only
+        ENDIF
+VDCCPY: PUSH BC
+        PUSH DE
+        CALL VDCUA
+        LD   A,(VDR24)          ; block copy
+        OR   80h
+        LD   E,A
+        LD   A,24
+        CALL VDCW
+        POP  HL
+        LD   A,32
+        LD   E,H
+        CALL VDCW
+        LD   A,33
+        LD   E,L
+        CALL VDCW
+        POP  DE
+        ; fall into VDCRUN
+
+; VDCRUN - run the block operation for DE more bytes, 255 at a time
+VDCRUN: LD   HL,0FFFFh          ; the update address moves: forget it
+        LD   (VDUA),HL
+VDR1:   LD   A,D
+        OR   A
+        JR   NZ,VDR2
+        OR   E
+        RET  Z
+        LD   A,30
+        JR   VDCW
+VDR2:   PUSH DE
+        LD   E,255
+        LD   A,30
+        CALL VDCW
+        POP  DE
+        LD   A,E
+        SUB  255
+        LD   E,A
+        JR   NC,VDR1
+        DEC  D
+        JR   VDR1
+
+;---------------------------------------------------------------------
+; MKFONT - build the ASCII font at VDCFONT (cold boot only)
+;---------------------------------------------------------------------
+MKFONT: LD   HL,OWNGLY
+        LD   (OWNPTR),HL
+        XOR  A
+MKF1:   LD   (MKFN),A
+        LD   B,20h              ; control codes: a blank glyph
+        CP   20h
+        JR   C,MKF2
+        LD   HL,FONTMAP-20h
+        LD   E,A
+        LD   D,0
+        ADD  HL,DE
+        LD   B,(HL)
+MKF2:   LD   A,B
+        INC  A
+        JR   Z,MKOWN
+        LD   L,B                ; copy screen code B's glyph
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   DE,VDCSRC
+        ADD  HL,DE
+        EX   DE,HL              ; DE = source glyph
+        CALL GLYPHA             ; HL = this code's glyph
+        PUSH HL
+        PUSH DE
+        LD   BC,16
+        CALL VDCCPY
+        POP  HL                 ; its reverse: screen code + 80h, at +800h
+        LD   DE,800h
+        ADD  HL,DE
+        EX   DE,HL
+        POP  HL
+        LD   BC,800h
+        ADD  HL,BC
+        LD   BC,16
+        CALL VDCCPY
+        JR   MKNXT
+MKOWN:  CALL GLYPHA             ; one of ours: 8 rows from OWNGLY
+        PUSH HL
+        CALL VDCUA
+        LD   B,0
+        CALL PUT8
+        POP  HL
+        LD   DE,800h
+        ADD  HL,DE
+        CALL VDCUA
+        LD   B,0FFh             ; reverse
+        CALL PUT8
+        LD   HL,(OWNPTR)
+        LD   DE,8
+        ADD  HL,DE
+        LD   (OWNPTR),HL
+MKNXT:  LD   A,(MKFN)
+        INC  A
+        JP   P,MKF1             ; codes 00-7F
+        LD   HL,0FFFFh
+        LD   (VDUA),HL
+        RET
+
+; GLYPHA - HL = VDCFONT + (MKFN)*16 (keeps DE)
+GLYPHA: LD   A,(MKFN)
+        LD   L,A
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   BC,VDCFONT
+        ADD  HL,BC
+        RET
+
+; PUT8 - 8 bytes from (OWNPTR), XOR B, to the update address
+PUT8:   LD   HL,(OWNPTR)
+        LD   D,8
+PUT81:  LD   A,(HL)
+        XOR  B
+        LD   E,A
+        PUSH BC
+        LD   A,31
+        CALL VDCW
+        POP  BC
+        INC  HL
+        DEC  D
+        JR   NZ,PUT81
+        RET
+
+; ASCII 20h-7Fh -> screen code in the lower/upper case set; 0FFh = the
+; next glyph in OWNGLY
+FONTMAP:
+        DB   20h,21h,22h,23h,24h,25h,26h,27h,28h,29h,2Ah,2Bh,2Ch,2Dh,2Eh,2Fh
+        DB   30h,31h,32h,33h,34h,35h,36h,37h,38h,39h,3Ah,3Bh,3Ch,3Dh,3Eh,3Fh
+        DB   00h,41h,42h,43h,44h,45h,46h,47h,48h,49h,4Ah,4Bh,4Ch,4Dh,4Eh,4Fh
+        DB   50h,51h,52h,53h,54h,55h,56h,57h,58h,59h,5Ah,1Bh,0FFh,1Dh,0FFh,0FFh
+        DB   0FFh,01h,02h,03h,04h,05h,06h,07h,08h,09h,0Ah,0Bh,0Ch,0Dh,0Eh,0Fh
+        DB   10h,11h,12h,13h,14h,15h,16h,17h,18h,19h,1Ah,0FFh,0FFh,0FFh,0FFh,20h
+
+; glyphs PETSCII lacks, in ASCII order: \ ^ _ ` { | } ~
+OWNGLY: DB   00h,60h,30h,18h,0Ch,06h,03h,00h    ; backslash
+        DB   18h,3Ch,66h,00h,00h,00h,00h,00h    ; ^
+        DB   00h,00h,00h,00h,00h,00h,00h,0FFh   ; _
+        DB   30h,18h,0Ch,00h,00h,00h,00h,00h    ; `
+        DB   0Eh,18h,18h,70h,18h,18h,0Eh,00h    ; {
+        DB   18h,18h,18h,18h,18h,18h,18h,18h    ; |
+        DB   70h,18h,18h,0Eh,18h,18h,70h,00h    ; }
+        DB   00h,76h,0DCh,00h,00h,00h,00h,00h   ; ~
+
+;---------------------------------------------------------------------
+; state
+;---------------------------------------------------------------------
+CURROW:  DS  1
+CURCOL:  DS  1
+CURADR:  DS  2                  ; CURROW*80 + CURCOL
+VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
+VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
+ESCST:   DS  1                  ; ESC sequence state, 0 = none
+ESCROW:  DS  1
+REVMSK:  DS  1                  ; 80h = reverse video
+MKFN:    DS  1                  ; MKFONT: the code being built
+OWNPTR:  DS  2
+        IF   VDCATTR
+COLOR:   DS  1                  ; character colour, RGBI
+ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity
+CURATR:  DS  1                  ; attribute byte for new characters
+        ENDIF
