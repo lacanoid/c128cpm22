@@ -1,0 +1,21 @@
+name: build
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y cc65 build-essential
+      - name: Toolchain (asl)
+        run: tools/bootstrap.sh
+      - name: Tests
+        run: make test
+      - name: Build
+        run: make all
+      - name: CP/M 2.2 CCP and BDOS
+        run: make refs cpm22
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: build/*.d64

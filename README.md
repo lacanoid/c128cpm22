@@ -60,6 +60,3 @@ licence Digital Research's successors released for CP/M; see
 `refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources in `refs/c128cpm`
 are used for reference. The code in this repository: _choose a licence
 before publishing_ (MIT or BSD-2 are common for such projects).
-# c128cpm22
-# c128cpm22
-# c128cpm22

@@ -1,0 +1,81 @@
+# Working notes: CP/M 2.2 for the C128
+
+Read this first when continuing the project. It records what was decided,
+why, what is verified and what is not. Update it at the end of each session.
+
+## The project in one paragraph
+
+A non-banked CP/M 2.2 for the Commodore 128: stock DRI CCP + BDOS
+(`refs/cpm22`, assembled at our addresses), a new Z80 BIOS, and an 8502
+helper (BIOS8502) for what the Z80 can't easily do (IEC disk I/O, the
+REU's DMA trigger). Commodore's CP/M 3 BIOS (`refs/c128cpm/cpm/cx*.asm`)
+is the hardware reference: copy its solutions, not its banked structure.
+The user's motivation: faster, nicer console I/O than CP/M 3, plus
+hard-disk and REU support.
+
+## Decisions so far
+
+- **Toolchain**: `asl` (Macroassembler AS) for all Z80 and 8080 code (the
+  DRI sources in refs/cpm22 are formatted for it); `ca65`/`ld65` for the
+  8502 side; VICE `x128` to run, `c1541` to inspect; `tools/mkd64.py`
+  (ours, stdlib Python) makes bootable images. No other build deps.
+- **Memory map** (`config.mk`, docs/DESIGN.md): CP/M in **RAM bank 1**
+  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP DA00, BDOS E200,
+  BIOS F000-FBFF, common page area FC00-FFFF. TPA 54.25 KB. CCP, BDOS,
+  BIOS must stay contiguous (CCP+800h = BDOS, BDOS+0E00h = BIOS).
+- **Common area** follows CP/M 3's layout (cxequ.lib): FC00 IM2 table,
+  FD00 parameter block / mailbox, FE00 256-byte disk buffer, FF00-FFFF
+  8502 and the switch routines (FFD0 enable_z80, FFDC return_z80, FFE0
+  enable_6502, FFEE return_6502). The MMU shares it (RCR top common).
+- **Disks** (docs/STORAGE.md, src/bios/diskdefs.z80): hard-disk partitions
+  are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
+  OFF 0), 512-byte device sectors, LBA = base + track*64 + sector/4.
+- **REU RAM disk** (src/bios/reuebr.z80): M: lives in the EBR partition
+  named `CPM` (sonido64/xdos64's REU partition scheme, refs/sonido64
+  docs/XDOS.md "The EBR"). Geometry is computed at cold boot from the
+  partition size (8 KB tracks, SPT 64, OFF 1, block size by tier). Never
+  writes an existing EBR; makes a new one (XDOS top bank + CPM) only if
+  there is none (`EBRAUTO`). Track 0 of the partition: format header in
+  record 0, CCP+BDOS image from record 1 (fast warm boot).
+- **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
+  with OUT, the 8502 fires the command, data bounces through the common
+  buffer at FE00 (the DMA sees bank 0).
+
+## Verified vs. not
+
+Verified:
+- `tools/mkd64.py`: unit tests (`make test`), .d64 and .d71 BAM layout.
+- C128 facts with sources (docs/DESIGN.md has the citations): boot sector
+  format; Z80 resumes at FFEE of the RAM it sees; Z80 ROM at 0000-0FFF in
+  bank 0; CP/M 3's MMU table, common area and bank 0 layout (cxequ.lib).
+- EBR layout read from sonido64's xdos64.s (P_TAB 16, B_TAB 80, entry =
+  12-byte name + first page/bank + last page/bank, "XEBR",3).
+
+**Not verified yet** (the first session could not run outside tools):
+- None of the assembly has been assembled. Expect small asl syntax fixes
+  in `src/bios/*.z80`, `src/test/z80hello.z80`; ca65 in `src/boot/smoke.s`.
+- `tools/bootstrap.sh` building asl on macOS (GNU make is needed for the
+  `!=` in asl's Makefile.def; the `binaries` target name is assumed).
+- The smoke test on x128 (`make run`).
+- reuebr.z80 logic only checked by reading and by a Python model of the
+  geometry tiers; no Z80 execution yet.
+
+## Next steps
+
+1. On the Mac: `tools/bootstrap.sh`, `make refs test all`, fix whatever
+   asl/ca65 report, `make run` until the smoke test passes. Then
+   `make cpm22` and compare `build/ccp.bin` size (2048) and `bdos.bin`
+   (3584).
+2. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
+   emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
+3. Step 1 of docs/PLAN.md: CP/M boot loader (8502) + BIOS skeleton with
+   CONOUT on the VDC, then the 1571 path through BIOS8502.
+
+## Conventions
+
+- Z80 sources: Zilog mnemonics, upper-case, `EQU/DB/DW/DS`, `IF/ENDIF`,
+  labels with colons; no assembler-specific macros unless needed.
+- 8502 sources: ca65, `-t none` (no PETSCII translation: upper-case ASCII
+  bytes are the same codes).
+- Hex in config.mk without prefix; the Makefile adds `0...h`.
+- Docs: one topic a file in docs/, decisions recorded here.

@@ -1,0 +1,126 @@
+# Design
+
+Hardware facts the port depends on, where each comes from, and the
+choices made from them. "CP/M 3" below means Commodore's C128 CP/M 3
+BIOS sources in `refs/c128cpm/cpm` (`cxequ.lib` is the equates file).
+
+## The two processors
+
+- The **Z80** starts first at power-up, runs its ROM (mapped at
+  0000-0FFF in bank 0), checks for a CP/M boot disk, C64 cartridges and
+  the C= key, and hands over to the 8502.
+- **Switching**: bit 0 of the MMU's mode register $D505 selects the CPU
+  (0 = Z80, 1 = 8502). The stopped CPU resumes right after its own write
+  when it gets the bus back. The 8502 writes $B0 to start the Z80; the
+  Z80 writes $B1 (with `OUT (C),A`, BC = D505h) to give the bus back.
+- **Where the Z80 resumes**: the system's Z80 switch routine sits at
+  FFE0-FFED in RAM, so after the first hand-over the Z80 resumes at
+  **FFEE**. A program that wants the Z80 to run its code puts `JP addr`
+  at FFEE (c128lib's reference on $D505; the VICE bug #1987 example; a
+  commodore-128.org forum example). The KERNAL keeps RST 08h ($CF) there.
+- The 8502 must map **RAM at FFEE** before starting the Z80 (e.g. $FF00 =
+  $3E); with the KERNAL ROM mapped the Z80 would execute ROM bytes.
+- The **Z80 reaches every chip with IN/OUT** and a full 16-bit port
+  address in BC (`LD BC,0D600h / OUT (C),A`): VIC, SID, MMU, VDC, CIAs,
+  REU. So memory at D000-DFFF can be plain RAM for CP/M.
+- In **RAM bank 0 the Z80 sees its ROM at 0000-0FFF**; CP/M 3 therefore
+  runs its TPA in **bank 1**, where page zero is RAM.
+
+## MMU values used by CP/M 3
+
+From `cxequ.lib` (`MMU$tbl$M`):
+
+| Register | Value | Meaning |
+| --- | --- | --- |
+| CR ($D500) | 3Fh | bank 0, all RAM, no I/O |
+| PCRA..PCRD | 3Fh 7Fh 3Eh 7Eh | bank 0 RAM / bank 1 RAM / bank 0 + I/O / bank 1 + I/O (LCRs at FF01-FF04) |
+| MCR ($D505) | Z80 on | |
+| RCR ($D506) | common 8K top | (a comment elsewhere says 0Bh, 16K; the table uses 8K) |
+| P0L/P0H, P1L/P1H | 00/01, 01/01 | page 0 and page 1 pointed at bank 1 |
+
+Configuration byte ($FF00 / CR): bit 0 = I/O off, bit 1 = RAM at 4000,
+bits 2-3 = RAM at 8000, bits 4-5 = RAM at C000, bit 6 = RAM bank 1.
+$00 = KERNAL's normal map (all ROMs, I/O, bank 0), $3E = bank 0 RAM + I/O.
+
+**To understand before copying**: why CP/M 3 points page 0/1 at bank 1,
+and how that interacts with the 8502's own zero page and stack while
+BIOS8502 runs.
+
+## Memory map (config.mk)
+
+Bank 1, as the Z80 sees it while CP/M runs:
+
+| Range | What |
+| --- | --- |
+| 0000-00FF | page zero (JP WBOOT, IOBYTE, JP BDOS, FCB, DMA buffer) |
+| 0100-D9FF | TPA, 54.25 KB |
+| DA00-E1FF | CCP (2 KB) |
+| E200-EFFF | BDOS (3.5 KB) |
+| F000-FBFF | BIOS (3 KB) |
+| FC00-FFFF | common page area (shared with bank 0) |
+
+The common page area follows CP/M 3's own layout, so its BIOS8502
+techniques carry over:
+
+| Address | CP/M 3 use |
+| --- | --- |
+| FC00 | IM 2 interrupt table (to FDFD) |
+| FD00 | parameter block: the 8502 mailbox (command, drive, track, sector, count, data) |
+| FE00 | 256-byte disk buffer |
+| FF00-FF04 | MMU registers (always visible) |
+| FF60 / FF90 / FFD0 | interrupt / boot / BIOS stacks, growing down |
+| FFD0 | `enable_z80`: 8502 code |
+| FFDC | `return_z80` |
+| FFE0 | `enable_6502`: Z80 code |
+| FFEE | `return_6502`: where the Z80 resumes |
+
+Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
+colour / key tables, 1400 40-column screen, 2400 parameters, **2600
+BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
+warm boot.
+
+**TPA size**: 54.25 KB is the price of a flat 2.2 with a full BIOS in
+bank 1. CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
+live in bank 0. If TPA matters later: move the big BIOS parts (VDC
+driver, keyboard tables) to bank 0 and call them through a small
+trampoline in the common area.
+
+The RCR common size: CP/M 3 uses 8 KB; we need at least the top 1 KB
+(FC00-FFFF). Choose when the loader is written: a larger common area
+lets the BIOS share more with bank 0 without copying.
+
+## Boot
+
+The KERNAL's BOOT_CALL (also run at power-up from device 8) reads track 1
+sector 0 to $0B00. Format (C128 Programmer's Reference Guide; c128lib):
+
+| Offset | What |
+| --- | --- |
+| 0 | "CBM" |
+| 3 | load address of extra sectors (lo, hi) |
+| 5 | bank |
+| 6 | number of extra sectors (read from track 1 sector 1 onward) |
+| 7 | message, 0-terminated ("BOOTING message...") |
+| | file name, 0-terminated (empty: none) |
+| | code: JSR'd to |
+
+`tools/mkd64.py` writes the boot sector and the extra sectors and patches
+byte 6. The smoke test (`src/boot/smoke.s` + `src/test/z80hello.z80`)
+uses exactly this path.
+
+## BIOS structure (planned)
+
+- **Jump table**: the 17 CP/M 2.2 entries (BOOT, WBOOT, CONST, CONIN,
+  CONOUT, LIST, PUNCH, READER, HOME, SELDSK, SETTRK, SETSEC, SETDMA,
+  READ, WRITE, LISTST, SECTRAN).
+- **Console**: VDC driver on the Z80 (from cx80.asm / cxvt.asm), keyboard
+  scan (cxkey.asm, cxkycode.asm).
+- **Disks**: DPH/DPB tables (src/bios/diskdefs.z80), DEBLOCK, and the
+  8502 mailbox for 1571 I/O (BIOS8502, as cxdisk.asm + fast8502.asm).
+- **REU**: src/bios/reuebr.z80 (docs/STORAGE.md).
+
+## Open questions
+
+- RCR common size and where BIOS8502 lives (bank 0 at 2600 like CP/M 3?).
+- Interrupts: Z80 IM 2 with the table at FC00 (CP/M 3) or polling first?
+- 40-column support: CP/M 3 has it; we start with the VDC only.

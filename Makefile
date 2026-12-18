@@ -1,0 +1,100 @@
+# CP/M 2.2 for the Commodore 128 - build
+#
+#   make tools     build/install the toolchain (tools/bootstrap.sh)
+#   make refs      fetch the reference sources into refs/ (pinned commits)
+#   make           lint + smoke test image
+#   make cpm22     DRI CCP and BDOS at this system's addresses (needs refs)
+#   make run       boot the smoke test image in VICE (x128)
+#   make test      host-side tests (Python, standard library only)
+#   make clean     remove build/
+#
+# Tools can be overridden: make ASL=/opt/asl/bin/asl X128=/Applications/...
+
+include config.mk
+
+ASL    ?= $(if $(wildcard tools/bin/asl),tools/bin/asl,asl)
+P2BIN  ?= $(if $(wildcard tools/bin/p2bin),tools/bin/p2bin,p2bin)
+CA65   ?= ca65
+LD65   ?= ld65
+PYTHON ?= python3
+X128   ?= x128
+C1541  ?= c1541
+
+# asl finds its message files (*.msg) through AS_MSGPATH
+ifneq ($(wildcard tools/bin/as.msg),)
+export AS_MSGPATH := $(abspath tools/bin)
+endif
+
+B := build
+
+.PHONY: all tools refs lint smoke cpm22 run check-image test clean distclean
+
+all: lint smoke
+
+tools:
+	tools/bootstrap.sh
+
+refs:
+	tools/fetch-refs.sh
+
+$(B):
+	mkdir -p $(B)
+
+# --- BIOS: assemble the modules with stubs (syntax/symbol/size check) ---
+lint: $(B)/lint.p
+
+$(B)/lint.p: src/bios/lint.z80 src/bios/diskdefs.z80 src/bios/reuebr.z80 config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/lint.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h -o $@ $<
+	@echo "lint OK: $(B)/lint.lst"
+
+# --- smoke test: 8502 boot sector + Z80 code, as a bootable .d64 -------
+smoke: $(B)/smoke.d64
+
+$(B)/z80hello.p: src/test/z80hello.z80 | $(B)
+	$(ASL) -q -L -OLIST $(B)/z80hello.lst -o $@ $<
+
+$(B)/z80hello.bin: $(B)/z80hello.p
+	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
+
+$(B)/smoke.o: src/boot/smoke.s | $(B)
+	$(CA65) -t none -l $(B)/smoke.lst -o $@ $<
+
+$(B)/smoke-boot.bin: $(B)/smoke.o src/boot/boot.cfg
+	$(LD65) -C src/boot/boot.cfg -o $@ $<
+
+$(B)/smoke.d64: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
+	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/z80hello.bin --name "CPM22 SMOKE"
+
+# --- DRI CP/M 2.2 CCP and BDOS (sources from refs/cpm22) ---------------
+cpm22: $(B)/ccp.bin $(B)/bdos.bin
+
+refs/cpm22/ccp.asm refs/cpm22/bdos.asm:
+	tools/fetch-refs.sh
+
+$(B)/ccp.p: refs/cpm22/ccp.asm config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/ccp.lst -D origin=0$(CCP_ORG)h -o $@ $<
+
+$(B)/ccp.bin: $(B)/ccp.p
+	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
+
+$(B)/bdos.p: refs/cpm22/bdos.asm config.mk | $(B)
+	$(ASL) -q -L -OLIST $(B)/bdos.lst -D origin=0$(BDOS_ORG)h -o $@ $<
+
+$(B)/bdos.bin: $(B)/bdos.p
+	$(P2BIN) -l '$$00' -r '$$$(BDOS_ORG)-$$$(BDOS_END)' $< $@
+
+# --- running and checking ----------------------------------------------
+run: $(B)/smoke.d64
+	$(X128) -80col -8 $(abspath $<)
+
+check-image: $(B)/smoke.d64
+	$(C1541) -attach $< -dir
+
+test:
+	$(PYTHON) -m unittest discover -s tests -v
+
+clean:
+	rm -rf $(B)
+
+distclean: clean
+	rm -rf refs tools/bin tools/asl-src

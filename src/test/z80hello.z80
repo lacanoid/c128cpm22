@@ -1,0 +1,67 @@
+;=====================================================================
+; z80hello.z80 - Z80 half of the toolchain smoke test (AS / asl)
+;
+; Loaded to $3000 in bank 0 by the boot sector (src/boot/smoke.s), run
+; when the 8502 switches to the Z80. It:
+;   * turns the border red      (VIC $D020 through Z80 I/O space)
+;   * prints a line on the 80-column screen (VDC, row 12)
+;   * writes 'Z' to $3FF0       (the 8502 checks it)
+;   * gives the bus back to the 8502 ($B1 to $D505)
+;
+; All chips are reached with IN/OUT and full 16-bit port addresses
+; (BC), as Commodore's CP/M 3 BIOS does.
+;=====================================================================
+
+        cpu   z80
+
+MARK    equ   3FF0h
+VICBRD  equ   0D020h
+VDC     equ   0D600h            ; address/status; data at 0D601h
+MCR     equ   0D505h
+
+        org   3000h
+
+start:  di
+        ld    bc,VICBRD
+        ld    a,2               ; red
+        out   (c),a
+
+        ld    d,18              ; VDC update address = 12*80 = 03C0h
+        ld    e,03h
+        call  vdcset
+        ld    d,19
+        ld    e,0C0h
+        call  vdcset
+
+        ld    hl,msg
+next:   ld    a,(hl)
+        or    a
+        jr    z,done
+        cp    40h               ; ASCII upper case -> screen code
+        jr    c,put
+        sub   40h
+put:    ld    e,a
+        ld    d,31              ; VDC data register (auto-increment)
+        call  vdcset
+        inc   hl
+        jr    next
+
+done:   ld    a,'Z'
+        ld    (MARK),a
+        ld    bc,MCR
+        ld    a,0B1h            ; 8502 on; the Z80 stops here
+        out   (c),a
+        nop
+        jp    0FFEEh            ; if resumed again: the system's own entry
+
+; vdcset: VDC register D = E (waits for the VDC's ready bit)
+vdcset: ld    bc,VDC
+        out   (c),d
+vwait:  in    a,(c)
+        bit   7,a
+        jr    z,vwait
+        inc   c
+        out   (c),e
+        ret
+
+msg:    db    "HELLO FROM THE Z80 - CP/M 2.2 TOOLCHAIN OK",0

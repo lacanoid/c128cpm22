@@ -1,0 +1,199 @@
+;=====================================================================
+; diskdefs.z80 - CP/M 2.2 disk tables for a C128 BIOS
+;   * 8 MB hard-disk partitions (C:..F:)
+;   * REU RAM disk (M:) - geometry set at boot from its EBR partition
+;     (code: reuebr.z80)
+;
+; Zilog mnemonics, plain EQU/DB/DW/DS - should assemble with zmac,
+; z80asm, pasmo, sjasmplus (adjust directive spelling if needed).
+; Floppy DPHs (A:, B:) are assumed to live elsewhere in the BIOS.
+;=====================================================================
+
+;---------------------------------------------------------------------
+; Build options
+;---------------------------------------------------------------------
+NHDPART  EQU 4          ; number of 8 MB hard-disk partitions (0..4 here)
+
+;=====================================================================
+; DISK PARAMETER BLOCKS
+;
+; DPB layout (CP/M 2.2, 15 bytes):
+;   SPT dw  128-byte records per track
+;   BSH db  block shift      (3=1K 4=2K 5=4K 6=8K 7=16K)
+;   BLM db  block mask       (BLS/128 - 1)
+;   EXM db  extent mask      (depends on BLS and DSM>255)
+;   DSM dw  last block number (blocks - 1), excluding reserved tracks
+;   DRM dw  last directory entry number (entries - 1)
+;   AL0 db  directory block allocation bitmap, high byte
+;   AL1 db                                       low byte
+;   CKS dw  checksum vector size (0 = fixed media, no change check)
+;   OFF dw  reserved (system) tracks
+;
+; ALV size = DSM/8 + 1 bytes, CSV size = CKS bytes (per drive)
+;=====================================================================
+
+;---------------------------------------------------------------------
+; 8 MB hard-disk partition (shared by every HD drive)
+;
+; Geometry (logical, CP/M view):
+;   256 records/track = 32 KB/track, 256 tracks, OFF=0  -> 8 MB
+;   4 KB blocks -> 2048 blocks (DSM=2047, the 2.2 maximum)
+;   1024 directory entries = 32 KB = 8 blocks -> AL0=FFh
+;   ALV = 2047/8+1 = 256 bytes per drive
+;
+; Physical mapping assumes 512-byte device sectors (4 records each):
+;   LBA    = PARTBASE + track*64 + (sector >> 2)
+;   offset = (sector AND 3) * 128      ; position in host buffer
+; -> feed this to the DEBLOCK code, same path as MFM floppies.
+;---------------------------------------------------------------------
+HDALVSZ  EQU 256
+
+DPBHD:
+        DW  256         ; SPT
+        DB  5           ; BSH  (4K blocks)
+        DB  31          ; BLM
+        DB  1           ; EXM  (4K, DSM>255)
+        DW  2047        ; DSM  (2048 blocks)
+        DW  1023        ; DRM  (1024 entries)
+        DB  0FFh        ; AL0  (8 directory blocks)
+        DB  000h        ; AL1
+        DW  0           ; CKS  (fixed disk)
+        DW  0           ; OFF
+
+;---------------------------------------------------------------------
+; REU RAM disk (M:) - lives in the EBR partition named "CPM".
+; Only SPT, CKS and OFF are fixed; BSH..AL1 are filled in at cold
+; boot by PSETUP (reuebr.z80) from the partition's size.
+; The values below are for a 448K partition (banks 00-06 of a 512K
+; REU, xdos64's XDOS in bank 07): 56 tracks, 55 data tracks.
+;---------------------------------------------------------------------
+REUALVSZ EQU 256        ; worst case: 8 MB, 4K blocks, DSM=2045
+
+DPBREU:
+        DW  64          ; SPT  (8 KB tracks)            fixed
+        DB  4           ; BSH                            computed
+        DB  15          ; BLM                            computed
+        DB  1           ; EXM                            computed
+        DW  219         ; DSM                            computed
+        DW  255         ; DRM                            computed
+        DB  0F0h        ; AL0                            computed
+        DB  000h        ; AL1                            computed
+        DW  0           ; CKS  (nothing else writes it)  fixed
+        DW  1           ; OFF  (track 0 = system track)  fixed
+
+;=====================================================================
+; DISK PARAMETER HEADERS (16 bytes each)
+;   XLT dw  sector translate table (0 = none)
+;       dw  0,0,0   BDOS scratch
+;   DIRBUF dw  128-byte directory buffer (shared by all drives)
+;   DPB dw
+;   CSV dw  (unused when CKS=0, but must point somewhere harmless)
+;   ALV dw  per-drive allocation vector
+;=====================================================================
+
+DPHHD0: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD0
+DPHHD1: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD1
+DPHHD2: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD2
+DPHHD3: DW 0,0,0,0, DIRBUF, DPBHD, CSVDUMMY, ALVHD3
+
+DPHREU: DW 0,0,0,0, DIRBUF, DPBREU, CSVDUMMY, ALVREU
+
+;---------------------------------------------------------------------
+; Drive table for SELDSK: index by drive (C reg), 0 = no drive.
+; DPHFD0/DPHFD1 = your floppy DPHs, defined with the 1571 code.
+;---------------------------------------------------------------------
+DRVTAB:
+        DW  DPHFD0              ; A:  1571
+        DW  DPHFD1              ; B:  1571
+    IF NHDPART > 0
+        DW  DPHHD0              ; C:
+    ELSE
+        DW  0
+    ENDIF
+    IF NHDPART > 1
+        DW  DPHHD1              ; D:
+    ELSE
+        DW  0
+    ENDIF
+    IF NHDPART > 2
+        DW  DPHHD2              ; E:
+    ELSE
+        DW  0
+    ENDIF
+    IF NHDPART > 3
+        DW  DPHHD3              ; F:
+    ELSE
+        DW  0
+    ENDIF
+        DW  0,0,0,0,0,0         ; G: .. L:
+        DW  0                   ; M:  set to DPHREU by REUINIT
+        DW  0,0,0               ; N: O: P:
+
+; Partition start LBAs (512-byte sectors) for C:..F:
+; 8 MB = 16384 sectors per partition. Adjust to your device layout.
+HDBASE: DW  0,0             ; C:  LBA 0         (32-bit, low word first)
+        DW  4000h,0         ; D:  LBA 16384
+        DW  8000h,0         ; E:  LBA 32768
+        DW  0C000h,0        ; F:  LBA 49152
+
+;=====================================================================
+; Helper routines
+;=====================================================================
+
+;---------------------------------------------------------------------
+; SELDSK  in: C = drive (0..15)   out: HL = DPH, or 0 if no drive
+;---------------------------------------------------------------------
+SELDSK:
+        LD   HL,0
+        LD   A,C
+        CP   16
+        RET  NC                 ; bad drive -> HL=0
+        LD   (CURDRV),A
+        LD   L,A
+        ADD  HL,HL              ; *2
+        LD   DE,DRVTAB
+        ADD  HL,DE
+        LD   A,(HL)
+        INC  HL
+        LD   H,(HL)
+        LD   L,A                ; HL = DPH (0 if unused)
+        RET
+
+;---------------------------------------------------------------------
+; SECTRAN  in: BC = logical sector, DE = XLT   out: HL = physical
+; No translation for HD/REU (XLT=0). Floppy drives with a table
+; take the indexed path.
+;---------------------------------------------------------------------
+SECTRAN:
+        LD   A,D
+        OR   E
+        JR   NZ,SECTR1
+        LD   H,B
+        LD   L,C
+        RET
+SECTR1: EX   DE,HL
+        ADD  HL,BC
+        LD   L,(HL)
+        LD   H,0
+        RET
+
+;=====================================================================
+; RAM (uninitialised) - put above the BIOS code, keep clear of $FF00-$FF04
+;=====================================================================
+CURDRV:   DS 1
+CURTRK:   DS 2
+CURSEC:   DS 2
+DIRBUF:   DS 128                ; shared directory buffer
+CSVDUMMY: DS 1                  ; CKS=0 drives never use their CSV
+ALVHD0:   DS HDALVSZ
+ALVHD1:   DS HDALVSZ
+ALVHD2:   DS HDALVSZ
+ALVHD3:   DS HDALVSZ
+ALVREU:   DS REUALVSZ
+DMAADR:   DS 2                  ; set by SETDMA
+
+; TPA cost of this file's buffers (default: 4 partitions, 512K REU):
+;   DIRBUF 128 + ALV 4*256 + 256 + 1 = 1409 bytes
+;   (+ reuebr.z80's ~540 bytes of buffers, which may overlay the
+;   host sector buffer since they are used only at cold boot)
+; With NHDPART < 4, drop the unused ALVHDn (256 bytes each) to save TPA.
