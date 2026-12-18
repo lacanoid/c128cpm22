@@ -5,19 +5,19 @@
 # finds the BDOS at CCP+800h, the BDOS finds the BIOS at BDOS+0E00h.
 #
 #   0000-00FF  page zero
-#   0100-D9FF  TPA (54.25 KB)
-#   DA00-E1FF  CCP  (2 KB)
-#   E200-EFFF  BDOS (3.5 KB)
-#   F000-FBFF  BIOS (3 KB)
+#   0100-D1FF  TPA (52.25 KB)
+#   D200-D9FF  CCP  (2 KB)
+#   DA00-E7FF  BDOS (3.5 KB)
+#   E800-FBFF  BIOS (5 KB)
 #   FC00-FFFF  common page area, shared with bank 0 (MMU top common):
 #              mailbox, disk buffer, the CPU switch code at FFD0-FFEF
 #
 # To move the system down by n pages, lower all four *_ORG/_END values
 # by the same amount and keep the CCP/BDOS/BIOS spacing.
 
-CCP_ORG   = DA00
-CCP_END   = E1FF
-BDOS_ORG  = E200
-BDOS_END  = EFFF
-BIOS_ORG  = F000
+CCP_ORG   = D200
+CCP_END   = D9FF
+BDOS_ORG  = DA00
+BDOS_END  = E7FF
+BIOS_ORG  = E800
 COMMON    = FC00

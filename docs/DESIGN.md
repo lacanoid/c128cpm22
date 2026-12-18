@@ -53,10 +53,10 @@ Bank 1, as the Z80 sees it while CP/M runs:
 | Range | What |
 | --- | --- |
 | 0000-00FF | page zero (JP WBOOT, IOBYTE, JP BDOS, FCB, DMA buffer) |
-| 0100-D9FF | TPA, 54.25 KB |
-| DA00-E1FF | CCP (2 KB) |
-| E200-EFFF | BDOS (3.5 KB) |
-| F000-FBFF | BIOS (3 KB) |
+| 0100-D1FF | TPA, 52.25 KB |
+| D200-D9FF | CCP (2 KB) |
+| DA00-E7FF | BDOS (3.5 KB) |
+| E800-FBFF | BIOS (5 KB) |
 | FC00-FFFF | common page area (shared with bank 0) |
 
 The common page area follows CP/M 3's own layout, so its BIOS8502
@@ -79,8 +79,11 @@ colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot.
 
-**TPA size**: 54.25 KB is the price of a flat 2.2 with a full BIOS in
-bank 1. CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
+**TPA size**: 52.25 KB is the price of a flat 2.2 with a full BIOS in
+bank 1. The first map (CCP DA00, BIOS F000: 54.25 KB) left the BIOS 3 KB;
+the disk modules alone assembled to F000-FBC2, mostly allocation vectors
+(4 x 256 for the hard-disk partitions, plus M:) and buffers, so the
+system moved down 2 KB to give the BIOS 5 KB (2026-12-18). CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
 live in bank 0. If TPA matters later: move the big BIOS parts (VDC
 driver, keyboard tables) to bank 0 and call them through a small
 trampoline in the common area.
@@ -113,7 +116,12 @@ uses exactly this path.
 - **Jump table**: the 17 CP/M 2.2 entries (BOOT, WBOOT, CONST, CONIN,
   CONOUT, LIST, PUNCH, READER, HOME, SELDSK, SETTRK, SETSEC, SETDMA,
   READ, WRITE, LISTST, SECTRAN).
-- **Console**: VDC driver on the Z80 (from cx80.asm / cxvt.asm), keyboard
+- **Console**: 80-column VDC only, no 40-column VIC-II driver, and
+  monochrome: VDC register 25 bit 6 (attribute enable) clear, so the
+  screen takes its colour from register 26 and the driver never writes
+  attribute RAM (decided 2026-12-18: saves BIOS space, keeps the console
+  code simple and halves the work of scrolling).
+  VDC driver on the Z80 (from cx80.asm / cxvt.asm), keyboard
   scan (cxkey.asm, cxkycode.asm).
 - **Disks**: DPH/DPB tables (src/bios/diskdefs.z80), DEBLOCK, and the
   8502 mailbox for 1571 I/O (BIOS8502, as cxdisk.asm + fast8502.asm).
@@ -123,4 +131,3 @@ uses exactly this path.
 
 - RCR common size and where BIOS8502 lives (bank 0 at 2600 like CP/M 3?).
 - Interrupts: Z80 IM 2 with the table at FC00 (CP/M 3) or polling first?
-- 40-column support: CP/M 3 has it; we start with the VDC only.

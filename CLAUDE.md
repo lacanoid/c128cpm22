@@ -20,8 +20,10 @@ hard-disk and REU support.
   8502 side; VICE `x128` to run, `c1541` to inspect; `tools/mkd64.py`
   (ours, stdlib Python) makes bootable images. No other build deps.
 - **Memory map** (`config.mk`, docs/DESIGN.md): CP/M in **RAM bank 1**
-  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP DA00, BDOS E200,
-  BIOS F000-FBFF, common page area FC00-FFFF. TPA 54.25 KB. CCP, BDOS,
+  (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP D200, BDOS DA00,
+  BIOS E800-FBFF (5 KB), common page area FC00-FFFF. TPA 52.25 KB. Moved
+  down 2 KB from DA00/F000 because the disk modules' ALVs and buffers
+  alone filled a 3 KB BIOS (docs/DESIGN.md). CCP, BDOS,
   BIOS must stay contiguous (CCP+800h = BDOS, BDOS+0E00h = BIOS).
 - **Common area** follows CP/M 3's layout (cxequ.lib): FC00 IM2 table,
   FD00 parameter block / mailbox, FE00 256-byte disk buffer, FF00-FFFF
@@ -37,6 +39,9 @@ hard-disk and REU support.
   writes an existing EBR; makes a new one (XDOS top bank + CPM) only if
   there is none (`EBRAUTO`). Track 0 of the partition: format header in
   record 0, CCP+BDOS image from record 1 (fast warm boot).
+- **Console**: 80-column VDC only, monochrome: no 40-column VIC-II
+  driver, and VDC attributes off (R25 bit 6 clear), so the driver never
+  touches attribute RAM; the colour comes from R26.
 - **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
   with OUT, the 8502 fires the command, data bounces through the common
   buffer at FE00 (the DMA sees bank 0).
@@ -50,6 +55,11 @@ Verified:
   `smoke.s`, and `build/smoke.d81` boots in VICE 3.10 x128 with a 1581 on
   drive 8: boot message, Z80 hello on the VDC, `Z80 RAN AND CAME BACK: OK`.
   x128 is not on PATH here: `make run X128=/Applications/vice-x86-64-sdl2-3.10/bin/x128`.
+- `make lint` assembles `src/bios/*.z80` (four far JRs in reuebr.z80
+  became JP); the disk modules take E800-F3C2 of the 5 KB BIOS.
+- `make cpm22`: ccp.bin 2048 and bdos.bin 3584 bytes at D200/DA00. This
+  asl rejects the DRI sources' `.cpu 8080`, so the Makefile assembles a
+  copy in build/ with a plain `cpu 8080`.
 - C128 facts with sources (docs/DESIGN.md has the citations): boot sector
   format; Z80 resumes at FFEE of the RAM it sees; Z80 ROM at 0000-0FFF in
   bank 0; CP/M 3's MMU table, common area and bank 0 layout (cxequ.lib).
@@ -57,19 +67,14 @@ Verified:
   12-byte name + first page/bank + last page/bank, "XEBR",3).
 
 **Not verified yet** (the first session could not run outside tools):
-- `src/bios/*.z80` (`make lint`) has not been assembled yet.
 - reuebr.z80 logic only checked by reading and by a Python model of the
   geometry tiers; no Z80 execution yet.
 
 ## Next steps
 
-1. On the Mac: `tools/bootstrap.sh`, `make refs test all`, fix whatever
-   asl/ca65 report, `make run` until the smoke test passes. Then
-   `make cpm22` and compare `build/ccp.bin` size (2048) and `bdos.bin`
-   (3584).
-2. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
+1. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
    emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
-3. Step 1 of docs/PLAN.md: CP/M boot loader (8502) + BIOS skeleton with
+2. Step 1 of docs/PLAN.md: CP/M boot loader (8502) + BIOS skeleton with
    CONOUT on the VDC, then the 1571 path through BIOS8502.
 
 ## Conventions

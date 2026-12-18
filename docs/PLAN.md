@@ -32,7 +32,8 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 ## Step 2: make it nice
 
 - VDC driver: terminal emulation (ADM-3A, as Commodore's, or VT52),
-  scrolling by VDC block copy, attributes, a fast cursor.
+  scrolling by VDC block copy, a fast cursor. Monochrome: attributes
+  off (R25 bit 6), no attribute RAM.
 - Keyboard: timer-interrupt scan into a type-ahead buffer; the C128's
   extra keys ($D02F via the VIC).
 - Warm boot from bank 0 or the REU system track instead of disk.

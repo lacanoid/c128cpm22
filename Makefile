@@ -71,13 +71,18 @@ cpm22: $(B)/ccp.bin $(B)/bdos.bin
 refs/cpm22/ccp.asm refs/cpm22/bdos.asm:
 	tools/fetch-refs.sh
 
-$(B)/ccp.p: refs/cpm22/ccp.asm config.mk | $(B)
+# this asl does not take the sources' dotted ".cpu 8080": copy them with
+# a plain "cpu 8080" (the only change)
+$(B)/%.asm: refs/cpm22/%.asm | $(B)
+	sed -e 's/^[[:space:]]*\.cpu[[:space:]]/	cpu	/' $< > $@
+
+$(B)/ccp.p: $(B)/ccp.asm config.mk
 	$(ASL) -q -L -OLIST $(B)/ccp.lst -D origin=0$(CCP_ORG)h -o $@ $<
 
 $(B)/ccp.bin: $(B)/ccp.p
 	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
 
-$(B)/bdos.p: refs/cpm22/bdos.asm config.mk | $(B)
+$(B)/bdos.p: $(B)/bdos.asm config.mk
 	$(ASL) -q -L -OLIST $(B)/bdos.lst -D origin=0$(BDOS_ORG)h -o $@ $<
 
 $(B)/bdos.bin: $(B)/bdos.p

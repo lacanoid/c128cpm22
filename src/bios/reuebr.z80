@@ -89,11 +89,11 @@ REUDET:
         DEC  C
         IN   A,(C)
         CP   55h
-        JR   NZ,RDNO
+        JP   NZ,RDNO
         INC  C
         IN   A,(C)
         CP   0AAh
-        JR   NZ,RDNO
+        JP   NZ,RDNO
 
         LD   C,8                ; save the 9 bytes
 RD1:    LD   B,0
@@ -329,14 +329,14 @@ PSETUP:
         LD   L,0FFh
         OR   A
         SBC  HL,BC
-        JR   C,PBAD             ; last is past the REU's end
+        JP   C,PBAD             ; last is past the REU's end
         JR   NZ,PS1
         DEC  BC                 ; last = EBR page: give it up
 PS1:    LD   H,B
         LD   L,C
         OR   A
         SBC  HL,DE
-        JR   C,PBAD             ; last < first
+        JP   C,PBAD             ; last < first
         INC  HL                 ; HL = pages
         LD   B,5
 PS2:    SRL  H                  ; / 32 = 8 KB tracks
