@@ -32,7 +32,7 @@ endif
 
 B := build
 
-.PHONY: speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
 all: lint system smoke vdctest cpmimg
 
@@ -315,6 +315,14 @@ speed: $(B)/speed.png speed-attr $(if $(wildcard $(CPM3DISK)),$(B)/cpm3speed.png
 speed-attr:
 	$(MAKE) B=$(B)/attr VDCATTR=1 $(B)/attr/speed.png
 
+# zsys: the Z80 build, ZCPR 1.0 + ZSDOS 1.1 (docs/ZSYSTEM.md), in $(B)/zsys:
+# its system disk $(B)/zsys/cpm22.d81; zsys-speed: CKSPEED on it
+zsys:
+	$(MAKE) B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81 $(B)/zsys/cpmtest.d81 $(B)/zsys/utiltest.d81
+
+zsys-speed:
+	$(MAKE) B=$(B)/zsys ZSYS=1 $(B)/zsys/speed.png
+
 $(B)/speed.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKSPEED" --sub CKSPEED
 
@@ -421,6 +429,28 @@ refs/cpm22/ccp.asm refs/cpm22/bdos.asm:
 $(B)/%.asm: refs/cpm22/%.asm | $(B)
 	sed -e 's/^[[:space:]]*\.cpu[[:space:]]/	cpu	/' $< > $@
 
+ifeq ($(ZSYS),1)
+# the Z80 build (make zsys): ZCPR 1.0 and ZSDOS 1.1 from refs/zsystem in
+# the CCP and BDOS slots, converted to asl by tools/zsys2asl.py
+ZSRC = refs/zsystem
+$(ZSRC)/zcpr/zcpr.asm $(ZSRC)/zsdos/zsdos.z80 $(ZSRC)/zsdos/zsdos.lib:
+	tools/fetch-refs.sh
+
+$(B)/zcpr.asm: $(ZSRC)/zcpr/zcpr.asm tools/zsys2asl.py config.mk | $(B)
+	$(PYTHON) tools/zsys2asl.py zcpr $< $@ 0$(CCP_ORG)h
+
+$(B)/zsdos.asm: $(ZSRC)/zsdos/zsdos.z80 $(ZSRC)/zsdos/zsdos.lib tools/zsys2asl.py config.mk | $(B)
+	$(PYTHON) tools/zsys2asl.py zsdos $< $(ZSRC)/zsdos/zsdos.lib $@ 0$(BDOS_ORG)h
+
+$(B)/ccp.p: $(B)/zcpr.asm
+	$(ASL) -q -L -OLIST $(B)/ccp.lst -o $@ $<
+
+$(B)/bdos.p: $(B)/zsdos.asm
+	$(ASL) -q -L -OLIST $(B)/bdos.lst -o $@ $<
+
+$(B)/ccp.bin: $(B)/ccp.p
+	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
+else
 $(B)/ccp.p: $(B)/ccp.asm config.mk
 	$(ASL) -q -L -OLIST $(B)/ccp.lst -D origin=0$(CCP_ORG)h -o $@ $<
 
@@ -429,6 +459,7 @@ $(B)/ccp.bin: $(B)/ccp.p
 
 $(B)/bdos.p: $(B)/bdos.asm config.mk
 	$(ASL) -q -L -OLIST $(B)/bdos.lst -D origin=0$(BDOS_ORG)h -o $@ $<
+endif
 
 $(B)/bdos.bin: $(B)/bdos.p
 	$(P2BIN) -l '$$00' -r '$$$(BDOS_ORG)-$$$(BDOS_END)' $< $@

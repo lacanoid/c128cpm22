@@ -51,7 +51,32 @@ So the next speed-ups, in order of what they can give:
 2. **The timer interrupt.** Read CAPS LOCK less often (every 4th tick
    is still 15 times a second), or keep the 8502 call out of the tick.
 3. **The BDOS.** It is DRI's code; the ^S check calls CONST for each
-   character. A Z80 BDOS (ZSDOS) may be faster here.
+   character. ZSDOS is not faster here (below: 8% slower).
+
+## The Z80 build: ZSDOS + ZCPR
+
+`make zsys-speed` runs CKSPEED on the Z80 build (`make zsys`: ZCPR 1.0
+and ZSDOS 1.1 in the CCP and BDOS slots, the same BIOS;
+docs/ZSYSTEM.md). Measured the same day (2026-12-19) as the DRI build,
+monochrome, in VICE:
+
+| Test | DRI CCP + BDOS | ZCPR + ZSDOS |
+| --- | ---: | ---: |
+| 1 BDOS function 2 | **1051** (937) | **967** (1019) |
+| 2 BDOS 2, with colour changes | 1053 (935) | 967 (1018) |
+| 3 BIOS CONOUT, called directly | 1837 (536) | 1837 (536) |
+| 4 BIOS CONOUT, no scrolling | 1956 (504) | 1956 (503) |
+| Timer interrupt, share of the CPU | 11.3% | 11.3% |
+
+- ZSDOS's function 2 costs about 483 cycles a character against DRI's
+  401: **8% slower** through the BDOS. It does more for each character
+  (its own type-ahead check through CONST and its column count), and
+  the Z80 instructions it uses do not make up for it.
+- Tests 3 and 4 do not go through the BDOS, so they are the same: the
+  BIOS is the same.
+- Both builds are faster than the table above (1002 then, 1051 now) on
+  the same DRI code: the BIOS changed since that measurement (the
+  console tables, the 1581 driver); not looked into.
 
 ### What was measured
 

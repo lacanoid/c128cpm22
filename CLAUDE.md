@@ -161,8 +161,11 @@ hard-disk and REU support.
   banked CP/M 3, which is also where more TPA would come from); the
   sources from github.com/wwarthen/RomWBW (Source/ZSDOS, Source/ZCPR)
   were downloaded with the user's OK (2026-12-19) to refs/zsystem/
-  (commit 6ac9b1f, not committed); ZSDOS is ZMAC source (REL, linked
-  at D800), ZCPR is DRI MAC: both need porting to asl.
+  (commit 6ac9b1f, not committed, pinned in fetch-refs.sh).
+  **Built** (2026-12-19): `make zsys` (ZSYS=1, build/zsys/), converted
+  by tools/zsys2asl.py (refs/ untouched); boots, cpmtest and utiltest
+  pass in VICE; CKSPEED 967 chars/s vs DRI 1051 (docs/SPEED.md,
+  docs/ZSYSTEM.md). Not in images/ (ZCPR's licence unclear).
 - **MODE VIC [n|OFF]** (CONMODE 6, version 5): the VIC in hires bitmap
   mode straight over the track cache in bank 0 (the user: "the disk
   buffers are the bitmap"), colours from whatever memory is under the

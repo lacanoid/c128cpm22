@@ -62,10 +62,44 @@ placed in the public domain, no primary statement found).
 Left out: Turbo Pascal 3, MBASIC, SLR Z80ASM: their redistribution is not
 granted anywhere found.
 
+## The Z80 build (`make zsys`)
+
+ZSDOS 1.1 and ZCPR 1.0 from RomWBW (commit 6ac9b1f, pinned file by
+file in tools/fetch-refs.sh) go in the BDOS and CCP slots; the BIOS,
+loader and disks are the same. `make zsys` builds build/zsys/ (the
+system disk cpm22.d81, cpmtest.d81, utiltest.d81) with `ZSYS=1`; the
+sources in refs/ are not changed: tools/zsys2asl.py converts a copy
+into build/zsys/ for asl.
+
+- **ZSDOS** (ZMAC syntax): the library ZSDOS.LIB is put in place of
+  MACLIB; NAME/TITLE/PAGE and the segments go; ZRL off, so it is not
+  the relocatable NZCOM build: BIOS = ZSDOS + 0E00h, which is our map;
+  ORG DA00h. Operators (NOT AND OR XOR SHL MOD GT...) become asl's,
+  TRUE/FALSE are renamed (asl has its own), DEFS becomes DS. The
+  options are ZSDOS.LIB's as shipped: ZSDOS (not ZDDOS) 1.1, the
+  internal path A0:, fast relog, no clock. 3584 bytes, its high RAM
+  ends at E7FF.
+- **ZCPR 1.0** (DRI MAC, 8080 mnemonics): assembled as `CPU 8080`, as
+  DRI's CCP is; its macros for the Z80 instructions (JR, JRC, DJNZ,
+  LDIR, LDED, SBCD...) are dropped and each use becomes the real
+  instruction between `CPU Z80` and `CPU 8080`, so asl range-checks
+  the relative jumps. CPRLOC = D200h. It ends at D9EE (17 bytes free).
+  Its entry points are DRI's: +0 runs the command line, +3 clears it
+  (our WBOOT enters at +3), C = user and drive.
+
+Checked in VICE (2026-12-19): the system disk boots; the cpmtest run
+(DIR, TYPE, CKWRITE, SAVE, REN, ERA, inside `$$$.SUB`) and the utility
+run (HELP, STAT, PIP [V], ASM + LOAD) pass their checks
+(tests/check_cpmtest.py, check_utiltest.py). ZCPR shows itself in the
+`A$` prompt inside SUBMIT and its wide DIR with `|` between columns.
+Console speed: docs/SPEED.md (ZSDOS is 8% slower than DRI's BDOS).
+
+Not checked: a binary comparison with RomWBW's own builds (they are at
+other addresses and in other files: a second download), ZSDOS's
+public files and paths, `make shots` as a whole on it. Not published:
+images/ holds the DRI build only (ZCPR's licence is unclear).
+
 ## Next, if wanted
 
-1. Fetch ZSDOS and ZCPR 1.0 sources (pinned, as refs/cpm22), tell the
-   user the files and sizes first.
-2. Port them to asl, build a `CPU=Z80` variant of the system disk
-   (config.mk option), run `make shots` on it.
-3. A banked CP/M 3 + ZPM3 system is a much bigger, separate step.
+1. A clock driver for ZSDOS's dates (CIA TOD), ZSDOS's tools.
+2. A banked CP/M 3 + ZPM3 system is a much bigger, separate step.
