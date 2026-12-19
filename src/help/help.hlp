@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk: ASM DDT DUMP ED LOAD PIP STAT SUBMIT XSUB,
-MODE FONT CKTERM.
+MODE FONT XDIR CKTERM.
 About this system: C128 DISKS KEYS SCREEN.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
@@ -154,6 +154,18 @@ DUMP - show a file in hex and as characters
                    the characters (a dot for anything else)
 
 Any key stops it, ^S pauses.
+@XDIR
+XDIR - an extended directory
+
+  XDIR               the files of this drive and user area, sorted,
+                     with their size, records and attributes
+  XDIR B:CK*         only these (CK* is CK*.*)
+  XDIR [S]           also the SYS files (else only counted)
+
+Size is what the file takes on the disk (whole blocks), Recs its
+128-byte records; RO / RW, SYS / DIR, A = archived. Then the number of
+files, their total and the free space. Two columns on 80 columns, one
+on 40. When the screen is full a key goes on, ^C stops.
 @C128
 This CP/M on the C128
 

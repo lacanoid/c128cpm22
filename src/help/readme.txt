@@ -6,6 +6,13 @@ with a 1581 as drive 8). It is built from https://github.com/lacanoid/c128cpm22
 (make system; this copy: images/cpm22.d81). The same text is on the
 disk as README.TXT: TYPE README.TXT.
 
+zsdos.d81 is the same disk with a Z80 CCP and BDOS: ZCPR 1.0 and ZSDOS
+1.1 instead of DRI's (make zsys). Same BIOS, same programs. ZSDOS is
+GPL v2 or later: its source is RomWBW's Source/ZSDOS
+(https://github.com/wwarthen/RomWBW, commit 6ac9b1f). ZCPR 1.0 (the
+CCP-Group, 1981) was given away as user-group software; its licence
+is not stated.
+
 Starting it
 -----------
 - Boot: put the disk in drive 8 and switch the C128 on (or reset it).
@@ -37,6 +44,8 @@ HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
 PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB
                      Digital Research's CP/M 2.2 programs
 DUMP.COM             a file in hex and characters: DUMP name
+XDIR.COM             an extended directory: sorted, sizes, attributes,
+                     free space: XDIR [d:][afn] [S]
 SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 FONT.COM             loads or saves the screen font: FONT name,
                      FONT SAVE name, FONT DEFAULT (8 bytes a

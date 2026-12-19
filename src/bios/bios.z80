@@ -313,7 +313,14 @@ CDGNZ:  DB   0
 
 SIGNM:  DB   "M: ",0
 SIGNMK: DB   "K RAM disk (CP/M 3 format)",0Dh,0Ah,0
+        IFNDEF ZSYS
+ZSYS    EQU  0
+        ENDIF
+        IF   ZSYS               ; the Z80 build (make zsys)
+SIGNON: DB   "ZSDOS 1.1 + ZCPR 1.0 for the Commodore 128, ",0
+        ELSE
 SIGNON: DB   "CP/M 2.2 for the Commodore 128, ",0
+        ENDIF
 SIGNK:  DB   "K TPA",0Dh,0Ah,0
 SIGNEND: DB  0Dh,0Ah,0
 SYSBAD: DB   "CCP/BDOS not loaded: stopped.",0Dh,0Ah,0

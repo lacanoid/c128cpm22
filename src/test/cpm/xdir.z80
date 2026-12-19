@@ -1,0 +1,845 @@
+;=====================================================================
+; xdir.z80 - XDIR.COM: an extended directory
+;
+;   XDIR [d:][afn] [S]
+;
+; Lists the files of the current user area, sorted by name, with each
+; file's size in K (the blocks it takes), its 128-byte records and its
+; attributes (RO/RW, SYS/DIR, A = archived); then the count, the totals
+; and the free space of the drive. [S] also lists $SYS files (without
+; it they are counted, not listed). "XDIR CK*" is the same as
+; "XDIR CK*.*".
+;
+; Two columns on an 80-column screen, one on 40 columns (C128 CP/M
+; 2.2's CONMODE tells which; on another CP/M: two). Pauses when the
+; screen is full: a key goes on, ^C stops.
+;
+; Plain CP/M 2.2 BDOS calls otherwise (17/18 search, 35 file size, 27
+; allocation vector, 31 DPB), so it runs on any CP/M 2.2 (also under
+; ZSDOS). DRI's CCP runs its own DIR before looking for DIR.COM: hence
+; the name.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+FCB1    EQU   005Ch
+DMA     EQU   0080h
+MAXF    EQU   1024              ; files in the table (16 bytes each)
+PAGE    EQU   22                ; lines before "more"
+
+; a table entry: +0 name (11, attribute bits off), +11 attributes
+; (bit 0 RO, 1 SYS, 2 archived), +12 records (3 bytes, low first)
+
+START:  LD    HL,(6)            ; the stack: just below the BDOS
+        LD    SP,HL
+        XOR   A                 ; variables (a .COM file has no DS)
+        LD    (SYSF),A
+        LD    (NSYS),A
+        LD    (NSYS+1),A
+        LD    (OVER),A
+        LD    (NLINE),A
+        LD    (TREC),A
+        LD    HL,0
+        LD    (NFILES),HL
+        LD    (TREC+1),HL
+        LD    (TKB),HL
+        LD    A,2
+        LD    (NCOL),A
+
+        LD    HL,DMA            ; options: [S] in the command tail
+        LD    B,(HL)
+        INC   HL
+        LD    C,0               ; 1: inside [ ]
+OP1:    LD    A,B
+        OR    A
+        JR    Z,OP9
+        LD    A,(HL)
+        INC   HL
+        DEC   B
+        CP    '['
+        JR    NZ,OP2
+        LD    C,1
+        JR    OP1
+OP2:    CP    ']'
+        JR    NZ,OP3
+        LD    C,0
+        JR    OP1
+OP3:    DEC   C                 ; inside [ ] ?
+        INC   C
+        JR    Z,OP1
+        CP    'S'
+        JR    NZ,OP1
+        LD    A,1
+        LD    (SYSF),A
+        JR    OP1
+OP9:
+        CALL  WIDTH             ; 1 column on 40 columns
+
+        LD    C,25              ; the drive: d: or the current one
+        CALL  BDOS
+        INC   A
+        LD    E,A
+        LD    A,(FCB1)
+        OR    A
+        JR    NZ,DR1
+        LD    A,E
+DR1:    LD    (DRV),A           ; 1 = A:
+        DEC   A
+        LD    E,A               ; select it (for 27 and 31)
+        LD    C,14
+        CALL  BDOS
+        LD    E,0FFh            ; the user area
+        LD    C,32
+        CALL  BDOS
+        LD    (USR),A
+        LD    C,31              ; its DPB
+        CALL  BDOS
+        INC   HL
+        INC   HL
+        LD    A,(HL)            ; BSH
+        LD    (BSH),A
+        INC   HL
+        LD    A,(HL)            ; BLM
+        LD    (BLM),A
+        INC   HL
+        INC   HL                ; EXM
+        LD    E,(HL)            ; DSM
+        INC   HL
+        LD    D,(HL)
+        LD    (DSM),DE
+
+        LD    HL,FCB1+1         ; no name: all files; no type: all types
+        LD    A,(HL)
+        CP    '['               ; "XDIR [S]": the CCP took [S] as the name
+        JR    NZ,PT0
+        LD    B,11
+        CALL  QFILL
+PT0:    LD    HL,FCB1+1
+        LD    A,(HL)
+        CP    ' '
+        JR    NZ,PT1
+        LD    B,8
+        CALL  QFILL
+PT1:    LD    HL,FCB1+9
+        LD    A,(HL)
+        CP    ' '
+        JR    NZ,PT2
+        LD    B,3
+        CALL  QFILL
+PT2:    LD    A,'?'             ; every extent and module
+        LD    (FCB1+12),A
+        LD    (FCB1+14),A
+        XOR   A
+        LD    (FCB1+13),A
+
+        LD    DE,DMA
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB1           ; collect: search first / next
+        LD    C,17
+        CALL  BDOS
+SR1:    CP    0FFh
+        JR    Z,SR9
+        LD    L,A               ; the entry: DMA + A*32
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,DMA
+        ADD   HL,DE
+        CALL  ADDENT            ; (no BDOS calls in there)
+        LD    DE,FCB1
+        LD    C,18
+        CALL  BDOS
+        JR    SR1
+SR9:    CALL  CMPCT             ; $SYS files out, unless [S]
+
+        LD    HL,(NFILES)       ; each file's records (BDOS 35)
+        LD    A,H
+        OR    L
+        JR    Z,SZ9
+        LD    B,H
+        LD    C,L
+        LD    HL,TBL
+SZ1:    PUSH  BC
+        PUSH  HL
+        LD    DE,SFCB           ; SFCB: drive, the name, zeros
+        LD    A,(DRV)
+        LD    (DE),A
+        INC   DE
+        LD    BC,11
+        LDIR
+        LD    HL,SFCB+12
+        LD    B,24
+        XOR   A
+SZ2:    LD    (HL),A
+        INC   HL
+        DJNZ  SZ2
+        LD    DE,SFCB
+        LD    C,35
+        CALL  BDOS
+        POP   HL
+        PUSH  HL
+        LD    DE,12
+        ADD   HL,DE
+        LD    A,(SFCB+33)
+        LD    (HL),A
+        INC   HL
+        LD    A,(SFCB+34)
+        LD    (HL),A
+        INC   HL
+        LD    A,(SFCB+35)
+        LD    (HL),A
+        POP   HL
+        LD    DE,16
+        ADD   HL,DE
+        POP   BC
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,SZ1
+SZ9:
+
+;---------------------------------------------------------------------
+; the listing
+        LD    DE,MDIR           ; "Directory of A:, user 0"
+        CALL  PSTR
+        LD    A,(DRV)
+        ADD   A,'A'-1
+        CALL  PUTC
+        LD    DE,MUSER
+        CALL  PSTR
+        LD    A,(USR)
+        LD    L,A
+        LD    H,0
+        XOR   A
+        LD    B,1
+        CALL  PDEC
+        CALL  NEWLN
+        LD    HL,(NFILES)
+        LD    A,H
+        OR    L
+        JP    Z,NOFILE
+        CALL  NEWLN
+        LD    DE,MTITLE         ; the column titles
+        CALL  HDR
+        LD    DE,MDASH
+        CALL  HDR
+
+        LD    HL,TBL
+        LD    BC,(NFILES)
+        LD    A,(NCOL)
+        LD    (COLN),A
+LS1:    PUSH  BC
+        PUSH  HL
+        CALL  PENT
+        POP   HL
+        LD    DE,16
+        ADD   HL,DE
+        POP   BC
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    Z,LS3
+        LD    A,(COLN)          ; next column or next line
+        DEC   A
+        LD    (COLN),A
+        JR    Z,LS2
+        PUSH  BC
+        PUSH  HL
+        LD    DE,MGAP
+        CALL  PSTR
+        POP   HL
+        POP   BC
+        JR    LS1
+LS2:    PUSH  BC
+        PUSH  HL
+        CALL  NEWLN
+        POP   HL
+        POP   BC
+        LD    A,(NCOL)
+        LD    (COLN),A
+        JR    LS1
+LS3:    CALL  NEWLN
+
+        CALL  NEWLN             ; totals: "23 files, 92k, 600 records"
+        LD    HL,(NFILES)
+        XOR   A
+        LD    B,1
+        CALL  PDEC
+        LD    DE,MFILES
+        LD    HL,(NFILES)
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,TO1
+        LD    DE,MFILE1
+TO1:    CALL  PSTR
+        LD    HL,(TKB)
+        XOR   A
+        LD    B,1
+        CALL  PDEC
+        LD    DE,MKREC
+        CALL  PSTR
+        LD    HL,(TREC)
+        LD    A,(TREC+2)
+        LD    B,1
+        CALL  PDEC
+        LD    DE,MRECS
+        CALL  PSTR
+        LD    A,(OVER)
+        OR    A
+        JR    Z,TO2
+        LD    DE,MOVER
+        CALL  PSTR
+TO2:    CALL  NEWLN
+        JR    FREE
+
+NOFILE: LD    DE,MNOF
+        CALL  PSTR
+        CALL  NEWLN
+
+FREE:   LD    HL,(NSYS)         ; $SYS files not listed
+        LD    A,H
+        OR    L
+        JR    Z,FR0
+        XOR   A
+        LD    B,1
+        CALL  PDEC
+        LD    DE,MSYS
+        CALL  PSTR
+        CALL  NEWLN
+FR0:    LD    C,27              ; free space: the zero bits of the
+        CALL  BDOS              ; allocation vector, blocks 0..DSM
+        LD    DE,(DSM)
+        INC   DE
+        LD    (CNT),DE
+        LD    DE,0
+        LD    C,80h
+FR1:    LD    A,(HL)
+        AND   C
+        JR    NZ,FR2
+        INC   DE
+FR2:    RRC   C
+        JR    NC,FR3
+        INC   HL
+FR3:    PUSH  HL
+        LD    HL,(CNT)
+        DEC   HL
+        LD    (CNT),HL
+        LD    A,H
+        OR    L
+        POP   HL
+        JR    NZ,FR1
+        EX    DE,HL             ; free K = blocks << (BSH-3)
+        CALL  BLK2K
+        PUSH  HL
+        LD    DE,MFREE
+        CALL  PSTR
+        LD    A,(DRV)
+        ADD   A,'A'-1
+        CALL  PUTC
+        LD    DE,MFREE2
+        CALL  PSTR
+        POP   HL
+        XOR   A
+        LD    B,1
+        CALL  PDEC
+        LD    DE,MFREE3
+        CALL  PSTR
+        LD    HL,(DSM)          ; of (DSM+1) blocks
+        INC   HL
+        CALL  BLK2K
+        XOR   A
+        LD    B,1
+        CALL  PDEC
+        LD    DE,MFREE4
+        CALL  PSTR
+        CALL  NEWLN
+        JP    0
+
+;---------------------------------------------------------------------
+; QFILL - B times '?' from HL
+QFILL:  LD    (HL),'?'
+        INC   HL
+        DJNZ  QFILL
+        RET
+
+; WIDTH - NCOL = 1 if C128 CP/M 2.2's console is 40 columns wide
+WIDTH:  LD    HL,(1)            ; BIOS+3
+        LD    DE,51
+        ADD   HL,DE             ; BIOS+54: 'C128',1
+        LD    DE,SIG
+        LD    B,5
+WI1:    LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   DE
+        INC   HL
+        DJNZ  WI1
+        LD    HL,(1)            ; CONMODE (BIOS+51), C=0: HL = MODEBLK
+        LD    DE,48
+        ADD   HL,DE
+        LD    (WICALL+1),HL
+        LD    C,0
+WICALL: CALL  0
+        INC   HL                ; +1 NCOLS
+        LD    A,(HL)
+        CP    80
+        RET   NC
+        LD    A,1
+        LD    (NCOL),A
+        RET
+
+; ADDENT - the directory entry at HL into the table (sorted, one
+; entry a file)
+ADDENT: PUSH  HL                ; the name without attribute bits
+        INC   HL
+        LD    DE,KEY
+        LD    B,11
+AE1:    LD    A,(HL)
+        AND   7Fh
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  AE1
+        POP   HL
+        LD    C,0               ; attributes
+        LD    DE,9
+        ADD   HL,DE
+        BIT   7,(HL)            ; t1': RO
+        JR    Z,AE2
+        SET   0,C
+AE2:    INC   HL
+        BIT   7,(HL)            ; t2': SYS
+        JR    Z,AE3
+        SET   1,C
+AE3:    INC   HL
+        BIT   7,(HL)            ; t3': archived
+        JR    Z,AE4
+        SET   2,C
+AE4:    LD    A,C
+        LD    (KEY+11),A
+        LD    HL,TBL            ; the place: the first name above it
+        LD    BC,(NFILES)
+        LD    (IDX),BC          ; (all below it if none)
+        LD    DE,0
+AE5:    LD    A,B
+        OR    C
+        JR    Z,AE8
+        PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    DE,KEY
+        LD    B,11
+AE6:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,AE7
+        INC   DE
+        INC   HL
+        DJNZ  AE6
+AE7:    POP   HL
+        POP   DE
+        POP   BC
+        RET   Z                 ; already there (another extent)
+        JR    C,AE7A            ; KEY below this one: insert here
+        PUSH  DE
+        LD    DE,16
+        ADD   HL,DE
+        POP   DE
+        INC   DE
+        DEC   BC
+        JR    AE5
+AE7A:   LD    (IDX),DE
+AE8:    LD    HL,(NFILES)
+        LD    DE,MAXF
+        OR    A
+        SBC   HL,DE
+        JR    C,AE10
+        LD    A,1
+        LD    (OVER),A
+        RET
+AE10:   LD    HL,(NFILES)       ; move IDX..NFILES-1 up one entry
+        LD    DE,(IDX)
+        OR    A
+        SBC   HL,DE             ; entries to move
+        JR    Z,AE11
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    B,H
+        LD    C,L               ; bytes
+        LD    HL,(NFILES)       ; end of the table - 1
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,TBL-1
+        ADD   HL,DE
+        LD    D,H
+        LD    E,L
+        PUSH  HL
+        LD    HL,16
+        ADD   HL,DE
+        EX    DE,HL             ; DE = HL + 16
+        POP   HL
+        LDDR
+AE11:   LD    HL,(IDX)          ; the new entry at TBL + IDX*16
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,TBL
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,KEY
+        LD    BC,12
+        LDIR
+        XOR   A
+        LD    (DE),A
+        INC   DE
+        LD    (DE),A
+        INC   DE
+        LD    (DE),A
+        INC   DE
+        LD    (DE),A
+        LD    HL,(NFILES)
+        INC   HL
+        LD    (NFILES),HL
+        RET
+
+; CMPCT - without [S]: take the $SYS files out of the table, count them
+; (they are in it until now so that each is one entry, whatever its
+; extents)
+CMPCT:  LD    A,(SYSF)
+        OR    A
+        RET   NZ
+        LD    HL,(NFILES)
+        LD    (CNT),HL
+        LD    HL,0
+        LD    (KEEP),HL
+        LD    HL,TBL
+        LD    DE,TBL
+CM1:    LD    BC,(CNT)
+        LD    A,B
+        OR    C
+        JR    Z,CM9
+        DEC   BC
+        LD    (CNT),BC
+        PUSH  HL
+        LD    BC,11
+        ADD   HL,BC
+        BIT   1,(HL)
+        POP   HL
+        JR    Z,CM2
+        PUSH  HL
+        LD    HL,(NSYS)
+        INC   HL
+        LD    (NSYS),HL
+        POP   HL
+        LD    BC,16
+        ADD   HL,BC
+        JR    CM1
+CM2:    LD    BC,16             ; keep: copy down (DE <= HL)
+        LDIR
+        PUSH  HL
+        LD    HL,(KEEP)
+        INC   HL
+        LD    (KEEP),HL
+        POP   HL
+        JR    CM1
+CM9:    LD    HL,(KEEP)
+        LD    (NFILES),HL
+        RET
+
+; PENT - one file at HL: "NAME    .TYP     8k     64 RW DIR A"
+PENT:   PUSH  HL
+        LD    B,8
+PE1:    LD    A,(HL)
+        CALL  PUTC
+        INC   HL
+        DJNZ  PE1
+        LD    A,'.'
+        CALL  PUTC
+        LD    B,3
+PE2:    LD    A,(HL)
+        CALL  PUTC
+        INC   HL
+        DJNZ  PE2
+        LD    A,(HL)            ; attributes
+        LD    (ATT),A
+        INC   HL
+        LD    E,(HL)            ; records: A:HL
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    A,(HL)
+        EX    DE,HL
+        PUSH  AF
+        PUSH  HL
+        LD    E,A               ; totals: TREC += records
+        LD    BC,(TREC)
+        ADD   HL,BC
+        LD    (TREC),HL
+        LD    A,(TREC+2)
+        ADC   A,E
+        LD    (TREC+2),A
+        POP   HL
+        POP   AF
+        PUSH  AF
+        PUSH  HL
+        CALL  REC2K             ; size in K, from its blocks
+        PUSH  HL
+        LD    DE,(TKB)
+        ADD   HL,DE
+        LD    (TKB),HL
+        LD    DE,M2SP
+        CALL  PSTR
+        POP   HL
+        XOR   A
+        LD    B,5
+        CALL  PDEC
+        LD    A,'k'
+        CALL  PUTC
+        LD    A,' '
+        CALL  PUTC
+        POP   HL
+        POP   AF
+        LD    B,6
+        CALL  PDEC
+        LD    DE,MRW            ; RO / RW
+        LD    A,(ATT)
+        BIT   0,A
+        JR    Z,PE3
+        LD    DE,MRO
+PE3:    CALL  PSTR
+        LD    DE,MDIRA          ; SYS / DIR
+        LD    A,(ATT)
+        BIT   1,A
+        JR    Z,PE4
+        LD    DE,MSYSA
+PE4:    CALL  PSTR
+        LD    A,(ATT)           ; A: archived
+        BIT   2,A
+        LD    A,' '
+        JR    Z,PE5
+        LD    A,'A'
+PE5:    CALL  PUTC
+        POP   HL
+        RET
+
+; REC2K - records A:HL to K: the blocks they take, (r + BLM) >> BSH,
+; then << (BSH-3)
+REC2K:  LD    E,A
+        LD    A,(BLM)
+        ADD   A,L
+        LD    L,A
+        LD    A,H
+        ADC   A,0
+        LD    H,A
+        LD    A,E
+        ADC   A,0
+        LD    E,A
+        LD    A,(BSH)
+        LD    B,A
+RK1:    SRL   E
+        RR    H
+        RR    L
+        DJNZ  RK1
+; BLK2K - blocks HL to K: HL << (BSH-3)
+BLK2K:  LD    A,(BSH)
+        SUB   3
+        RET   Z
+        LD    B,A
+BK1:    ADD   HL,HL
+        DJNZ  BK1
+        RET
+
+; HDR - a title line: the string at DE once a column
+HDR:    LD    A,(NCOL)
+        LD    B,A
+HD1:    PUSH  BC
+        PUSH  DE
+        CALL  PSTR
+        POP   DE
+        POP   BC
+        DEC   B
+        JR    Z,HD2
+        PUSH  BC
+        PUSH  DE
+        LD    DE,MGAP
+        CALL  PSTR
+        POP   DE
+        POP   BC
+        JR    HD1
+HD2:    JP    NEWLN
+
+; NEWLN - CR LF; when the screen is full: "[more]", a key (^C stops)
+NEWLN:  LD    A,0Dh
+        CALL  PUTC
+        LD    A,0Ah
+        CALL  PUTC
+        LD    A,(NLINE)
+        INC   A
+        LD    (NLINE),A
+        CP    PAGE
+        RET   C
+        XOR   A
+        LD    (NLINE),A
+        LD    DE,MMORE
+        CALL  PSTR
+NL1:    LD    E,0FFh            ; wait for a key
+        LD    C,6
+        CALL  BDOS
+        OR    A
+        JR    Z,NL1
+        CP    3
+        JP    Z,0
+        LD    DE,MUNMORE
+        JP    PSTR
+
+; PUTC - A to the console; keeps BC DE HL
+PUTC:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+; PSTR - the $-terminated string at DE
+PSTR:   PUSH  BC
+        PUSH  HL
+        LD    C,9
+        CALL  BDOS
+        POP   HL
+        POP   BC
+        RET
+
+; PDEC - A:HL (24 bits) in decimal, right-aligned in B characters
+PDEC:   LD    (VAL),HL
+        LD    (VAL+2),A
+        LD    A,B
+        LD    (WID),A
+        LD    IX,POW
+        LD    DE,DBUF
+        LD    B,8
+PD1:    LD    C,'0'
+PD2:    LD    HL,(VAL)
+        LD    A,L
+        SUB   (IX+0)
+        LD    L,A
+        LD    A,H
+        SBC   A,(IX+1)
+        LD    H,A
+        LD    A,(VAL+2)
+        SBC   A,(IX+2)
+        JR    C,PD3
+        LD    (VAL),HL
+        LD    (VAL+2),A
+        INC   C
+        JR    PD2
+PD3:    LD    A,C
+        LD    (DE),A
+        INC   DE
+        INC   IX
+        INC   IX
+        INC   IX
+        DJNZ  PD1
+        LD    HL,DBUF           ; skip leading zeros (not the last)
+        LD    B,7
+PD4:    LD    A,(HL)
+        CP    '0'
+        JR    NZ,PD5
+        INC   HL
+        DJNZ  PD4
+PD5:    LD    C,B               ; C = digits to print
+        INC   C
+        LD    A,(WID)
+        SUB   C
+        JR    C,PD7
+        JR    Z,PD7
+        LD    B,A
+PD6:    LD    A,' '
+        CALL  PUTC
+        DJNZ  PD6
+PD7:    LD    B,C
+PD8:    LD    A,(HL)
+        CALL  PUTC
+        INC   HL
+        DJNZ  PD8
+        RET
+
+POW:    DB    80h,96h,98h       ; 10000000
+        DB    40h,42h,0Fh       ; 1000000
+        DB    0A0h,86h,01h      ; 100000
+        DB    10h,27h,00h       ; 10000
+        DB    0E8h,03h,00h      ; 1000
+        DB    64h,00h,00h       ; 100
+        DB    0Ah,00h,00h       ; 10
+        DB    01h,00h,00h       ; 1
+
+SIG:    DB    "C128",1
+MDIR:   DB    "Directory of $"
+MUSER:  DB    ":, user $"
+MTITLE: DB    "Name    .Typ    Size   Recs Attr    $"
+MDASH:  DB    "------------  ------ ------ --------$"
+MGAP:   DB    "    $"
+M2SP:   DB    "  $"
+MRW:    DB    " RW$"
+MRO:    DB    " RO$"
+MDIRA:  DB    " DIR $"
+MSYSA:  DB    " SYS $"
+MFILES: DB    " files, $"
+MFILE1: DB    " file, $"
+MKREC:  DB    "k, $"
+MRECS:  DB    " records$"
+MOVER:  DB    " (only the first 1024 files are listed)$"
+MNOF:   DB    "No file$"
+MSYS:   DB    " SYS file(s) not listed: XDIR [S] lists them$"
+MFREE:  DB    "Free on $"
+MFREE2: DB    ": $"
+MFREE3: DB    "k of $"
+MFREE4: DB    "k$"
+MMORE:  DB    "[more: a key, ^C stops]$"
+MUNMORE: DB   0Dh,"                       ",0Dh,"$"
+
+; variables: set in START (a .COM file has no DS tail)
+SYSF:   DB    0                 ; 1: [S]
+NSYS:   DW    0                 ; $SYS files not listed
+OVER:   DB    0                 ; 1: more than MAXF files
+NCOL:   DB    2
+COLN:   DB    0
+NLINE:  DB    0
+DRV:    DB    0
+USR:    DB    0
+BSH:    DB    0
+BLM:    DB    0
+DSM:    DW    0
+NFILES: DW    0
+IDX:    DW    0
+CNT:    DW    0
+KEEP:   DW    0
+TKB:    DW    0
+TREC:   DB    0,0,0
+ATT:    DB    0
+WID:    DB    0
+VAL:    DB    0,0,0
+DBUF:   DB    "00000000"
+KEY:    DB    "           ",0
+SFCB:   DB    0,"           ",0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+TBL     EQU   $                 ; the file table, up to MAXF * 16
+        END

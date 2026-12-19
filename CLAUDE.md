@@ -119,6 +119,11 @@ hard-disk and REU support.
 - **cpmimg** (tools/cpmimg.c, `make cpmimg`): the C host tool the user
   asked for (dir/get/put/era/format; ours .d81, CP/M 3 .d64/.d71/.d81,
   `format -3`). tests/test_cpmimg.py checks it against the Python code.
+- **XDIR.COM** (src/test/cpm/xdir.z80, the user asked for an extended
+  directory): sorted, size in K from blocks, records (BDOS 35), RO/SYS/
+  archive, totals, free space from the allocation vector; [S] = SYS
+  files too; 1 column in 40-column mode (CONMODE NCOLS), pauses. On both
+  disks. Checked in VICE on A:, B:, M:, 40 columns (2026-12-19).
 - **DUMP.COM** is ours (src/test/cpm/dump.z80: hex + characters); DRI's
   DUMP.COM is no longer on the disk.
 - **1581 first, then the 1571** (the user's order). A:/B: = devices 8/9,
@@ -165,7 +170,12 @@ hard-disk and REU support.
   **Built** (2026-12-19): `make zsys` (ZSYS=1, build/zsys/), converted
   by tools/zsys2asl.py (refs/ untouched); boots, cpmtest and utiltest
   pass in VICE; CKSPEED 967 chars/s vs DRI 1051 (docs/SPEED.md,
-  docs/ZSYSTEM.md). Not in images/ (ZCPR's licence unclear).
+  docs/ZSYSTEM.md). images/zsdos.d81 (the user asked, 2026-12-19; ZCPR's
+  licence unclear, ZSDOS's source named in images/readme.txt). Sign-on
+  "ZSDOS 1.1 + ZCPR 1.0" (bios.z80 ZSYS). ZSDOS's flag bit 6 (relaxed
+  path) is off: with it PIP B:=X left B:X.$$$. ZSDOS tools in
+  refs/zsystem/tools (user's OK); COPY ZXD ZSCONFIG FILEATTR RELOG on
+  the disk; docs/ZSDOS.md "ZSDOS for CP/M people" (the user asked).
 - **MODE VIC [n|OFF]** (CONMODE 6, version 5): the VIC in hires bitmap
   mode straight over the track cache in bank 0 (the user: "the disk
   buffers are the bitmap"), colours from whatever memory is under the

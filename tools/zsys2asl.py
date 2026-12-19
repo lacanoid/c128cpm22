@@ -16,6 +16,8 @@ assembles the converted copy in build/. What changes, line by line:
     AND, OR, XOR are also instructions)
   - TRUE / FALSE (asl's own) to ZTRUE / ZFALSE; DEFS to DS; a string of
     more than one character in single quotes to double quotes
+  - ZSDOS's flag byte (FLGBITS) without the relaxed path, bit 6 (PIP to
+    another drive goes wrong with it: see below)
   - a "*** ... TOO BIG ***" line (meant to stop the assembler) to ERROR
 
 Only the Python standard library is used.
@@ -111,6 +113,13 @@ def convert(lines, lib=None, org=None, kind="zsdos"):
                 rest = operands(rest)
         if kind == "zsdos" and label.upper() == "ZRL" and u == "EQU":
             rest = "ZFALSE"                          # not the ZRL build
+        if kind == "zsdos" and label.upper() == "FLGBITS" and u == "EQU":
+            # ZSDOS.LIB's flags without bit 6 ("relaxed path": any file
+            # not found is looked for on the path, A0:). With it, PIP
+            # B:=HELP.HLP finds A:HELP.HLP as its destination and leaves
+            # B:HELP.$$$ (found in VICE, 2026-12-19). Only $SYS files go
+            # through the path now; ZCPR finds .COM files on A: itself.
+            rest = "00101101B"
         out.append(label + sp1 + op + sp2 + rest + ("\t" + comment if comment else ""))
     return out
 

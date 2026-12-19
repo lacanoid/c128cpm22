@@ -87,6 +87,72 @@ Makefile    bd4bdb1650b8e7b7e3a7b85d92eac73ba2041cfe7b45bf7ca9f3f189bd9e5393
 Build.cmd   95b5835104e27931df72a2f70a406f2c18996b60b7012219320519d784ff9fb2
 EOF
 
+# refs/zsystem/tools: the ZSDOS 1.1 distribution's programs and docs
+# (RomWBW's ZSDOS disk, Source/Images/d_zsdos/u0, plus COPY and ZXD and
+# the two manuals), GPL as ZSDOS; the file name is the path's last part
+RWBWROOT=https://raw.githubusercontent.com/wwarthen/RomWBW/6ac9b1f9ab553b167e269ef02a7fc84b830b4075
+fetchtools() {
+    local dir=refs/zsystem/tools p sum f
+    mkdir -p "$dir"
+    while read -r p sum; do
+        [ -n "$p" ] || continue
+        f=$dir/$(basename "$p" | sed 's/%20/ /g')
+        if [ -f "$f" ] && [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$sum" ]; then
+            continue
+        fi
+        curl -fsS -m 120 -o "$f" "$RWBWROOT/$p"
+        if [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" != "$sum" ]; then
+            echo "$f: checksum mismatch" >&2
+            exit 1
+        fi
+    done
+    echo "$dir: ok"
+}
+fetchtools <<'EOF'
+Doc/CPM/ZSDOS%20Manual.pdf dbd7290143827f021d1f72316bf1500ed3d3133587e046445d02d3bf2bceab3e
+Doc/CPM/ZSDOS%20Programmers%20Manual.pdf b00a20044f0718a3c2ba1b735415d7d54d29d33d9791937b4511e0ed0dacc311
+Source/Images/Common/Z/u14/COPY.CFG 8ef4b1004098efd3ffd4de64085ba711b347023465cf6269b9c3bc6116fc47c0
+Source/Images/Common/Z/u14/ZXD.CFG fb627471cf5d3b9110da207c5574eb19ff2d13d972c6fcd5f5f871a7693786e2
+Source/Images/Common/Z/u15/COPY.COM 0bb5217a4178ac4eba1689b0c2549b2fa44de2be1dbe147f0dbaf35232f1a122
+Source/Images/Common/Z/u15/ZXD.COM 43199cc54d0c7ec0011cbf6ce8806e7d1a3dbcdea3ddc04deadd0de2ec24a4d0
+Source/Images/d_zsdos/ReadMe.txt 7d70ff62ece52b869f8eff9e1d69f89237a4a7f66eabfacc93f21aa0edda6a4c
+Source/Images/d_zsdos/u0/-README.0 4b890b5fe356233e06e229e0e5500f8bd41caf7a8eab1f2696433255c5591944
+Source/Images/d_zsdos/u0/BGPATCH.HEX d56dee55088069e5baf99e1e3dd18ad61498919ab936226a9c89c29ea566c7ae
+Source/Images/d_zsdos/u0/CLOCKS.DAT ddd2e5fee7d5688e38facf41b8bebb5bc7de101a9aefa59dd3e4d970ef10adff
+Source/Images/d_zsdos/u0/COPY.UPD ea5798235edd2e3e6de56331a8a6c889048b5c6797913d23e4c974798e7dd2d0
+Source/Images/d_zsdos/u0/DATSWEEP.COM 88fd13435a1a4c6184d7031a448c1bc78e4bd687e1b0f9ce1dfcde9d6e571544
+Source/Images/d_zsdos/u0/DSCONFIG.COM d950a784b5848f7703ac4bf08e74f918bcb56adf7c7b12d1570ac9d7002b5de1
+Source/Images/d_zsdos/u0/FA16.CFG ea8990b6077cd1ae4db4e99ceb181d7458b824fffb53c3e7f105d7bf5b2ee9a7
+Source/Images/d_zsdos/u0/FA16.DOC 7d08bc9a8e5a611e5f55dc4854b59bcc6e9861ee26efe292fafdc603cb4e73aa
+Source/Images/d_zsdos/u0/FA16A.FOR fdb3e02162c6b53f0625b4bb66ee687eb78d686148b56cd8cb54d09e0420028d
+Source/Images/d_zsdos/u0/FA16CFG.TXT 4f2971e0bbbab5187ceafa59cf464f7441c8c6eb5b5c6227a591e18d8a28849d
+Source/Images/d_zsdos/u0/FILEATTR.COM e868531d3ae403d7475ec2f94cc61b894b78938b4fc866b7bf63d04efe7e869d
+Source/Images/d_zsdos/u0/FILEDATE.CFG 0fdfbf0710fe4a6512516023a3783534ae67a0cbe883c766286d2ab2db6ce1b8
+Source/Images/d_zsdos/u0/FILEDATE.COM 20e658ec852b06b4c16c699de124f2cf068aee26816fdf66edbadffba4b678f2
+Source/Images/d_zsdos/u0/INITDIR.CFG fadc79d62a7b19075d0b07fef09a9d0026ca12981426239a15980737edb3614c
+Source/Images/d_zsdos/u0/INITDIR.COM f58c38738d6509429354edf11dcddb142288459319e8be78afabb07b5057bab8
+Source/Images/d_zsdos/u0/LDDS.COM 6381ee8194e219933e78402641217b5e87a7cdc127cfa201cc9dba0a16a95b97
+Source/Images/d_zsdos/u0/LDNZT.COM 115c8073b8f07fb2d985626805b92d2c27badfe04c63f5387103cba602786980
+Source/Images/d_zsdos/u0/LDP2D.COM 90216afe24472e925d10c415633d10471b0fb82d7c8cf170b718284f371c8c03
+Source/Images/d_zsdos/u0/LICENSE.TXT dffa9644cabd7f7e54057a0aa27edf90cba4c1a8688536dd2dc38442cb5b9053
+Source/Images/d_zsdos/u0/PUTBG.COM f2af1ac2182af5d1fa863d69348e94fa6add96dfffa5bad0404406562b7d90b1
+Source/Images/d_zsdos/u0/PUTDS.COM c4d97c528affb208d59497a3cae4883f94fcb37a75818cc4f86e6d3e7a83cd5c
+Source/Images/d_zsdos/u0/README.1ST 4777793f4e1ee0e361c2596566f62f5815f15a02bcc4f9859526a6e08c6b2b50
+Source/Images/d_zsdos/u0/RELOG.COM 9d8733f3cad22d86e1783bd75cd74cfc564b6d750a6b28be6e4094d66d6299e4
+Source/Images/d_zsdos/u0/SETTERM.COM 0c9101bbc391b4f506307c77f62419b80a2c988660f62b5d8560e41d8691911e
+Source/Images/d_zsdos/u0/SETUPZST.COM d3ac2f57e19dd125c0025f8c76794a932218a9776ea32b374742e1f158b3581d
+Source/Images/d_zsdos/u0/STAMPS.DAT abcfb639b78ff5c017e1e05feb35bc7de050f12fd4ea81ff07e9606f8b1958c7
+Source/Images/d_zsdos/u0/TD.CFG 0e76676aa28cdd08689267a18482249e9e60a3939026308252dbd98e3cd417c4
+Source/Images/d_zsdos/u0/TD.COM d6f662b7ef8f294cb3a64a141e2590507c5e1b725c94a7b7f73f47c2a6e2804e
+Source/Images/d_zsdos/u0/TERMBASE.DAT 6b741986a19859fa9ef5f6860d45e93c87dea7b27eb4365f016fa4ecac272774
+Source/Images/d_zsdos/u0/TESTCLOK.COM cc0664e40382ecd6656021ab3e50915530df793beb93e5570af879d4aa2fbc1c
+Source/Images/d_zsdos/u0/ZCAL.COM f44bacb8f83e87e92b7253f48b67197df6efba3e8b5924fd5ff09b8037bd9464
+Source/Images/d_zsdos/u0/ZPATH.COM a747ede62207687462cd5a3cd5784ebb48f6262cb4bf512331505736fcedceb0
+Source/Images/d_zsdos/u0/ZSCONFIG.COM c274ca3112bde39835c9f430c772aa657e60f30ad9114a32d26573411dd5159b
+Source/Images/d_zsdos/u0/ZSVSTAMP.COM 82abc591bc785a2ab1cff1d118401c5c9c2fbc617ecb13e2aca67adb3a7e6e04
+Source/Images/d_zsdos/u0/ZSVSTAMP.DOC 61ca75cd1d0998e6cfd9146024d3f19558952d5e61e5e91d5c9b7d631b9187d2
+EOF
+
 fetch cpm22    https://github.com/brouhaha/cpm22.git     01018abbccce0bdf4874b0b2ed1a048c5fcc2987
 fetch c128cpm  https://github.com/csoren/c128cpm.git     bf6a9c4498afe5ef50dce6ee124b65a02b75c117
 fetch sonido64 https://github.com/lacanoid/sonido64.git  b7aea46d43bdaea3d1873bc5bfe2421900c52dc9

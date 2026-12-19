@@ -76,8 +76,14 @@ into build/zsys/ for asl.
   the relocatable NZCOM build: BIOS = ZSDOS + 0E00h, which is our map;
   ORG DA00h. Operators (NOT AND OR XOR SHL MOD GT...) become asl's,
   TRUE/FALSE are renamed (asl has its own), DEFS becomes DS. The
-  options are ZSDOS.LIB's as shipped: ZSDOS (not ZDDOS) 1.1, the
-  internal path A0:, fast relog, no clock. 3584 bytes, its high RAM
+  options are ZSDOS.LIB's, ZSDOS (not ZDDOS) 1.1, the internal path
+  A0:, fast relog, no clock, with one change: the flag byte without
+  bit 6, the "relaxed path". With it ZSDOS looks for any file it does
+  not find along the path, so `PIP B:=HELP.HLP` found A:HELP.HLP as its
+  destination and left the copy as B:HELP.$$$ (also on M:; found with
+  `make shots`, 2026-12-19). Now only $SYS files go through the path;
+  ZCPR looks on A: for .COM files itself. The sign-on says "ZSDOS 1.1 +
+  ZCPR 1.0" (bios.z80, ZSYS=1). 3584 bytes, its high RAM
   ends at E7FF.
 - **ZCPR 1.0** (DRI MAC, 8080 mnemonics): assembled as `CPU 8080`, as
   DRI's CCP is; its macros for the Z80 instructions (JR, JRC, DJNZ,
@@ -96,8 +102,15 @@ Console speed: docs/SPEED.md (ZSDOS is 8% slower than DRI's BDOS).
 
 Not checked: a binary comparison with RomWBW's own builds (they are at
 other addresses and in other files: a second download), ZSDOS's
-public files and paths, `make shots` as a whole on it. Not published:
-images/ holds the DRI build only (ZCPR's licence is unclear).
+public files and paths. Published as images/zsdos.d81 (the user's
+choice), with the source of ZSDOS (GPL) named in images/readme.txt;
+ZCPR 1.0's licence is not stated anywhere found.
+
+The ZSDOS distribution's programs (42 files, 1.1 MB with the two
+manuals; RomWBW's ZSDOS disk) were downloaded with the user's OK to
+refs/zsystem/tools, pinned in fetch-refs.sh; COPY, ZXD, ZSCONFIG,
+FILEATTR and RELOG go on zsdos.d81. docs/ZSDOS.md: ZSDOS for CP/M
+people.
 
 ## Next, if wanted
 
