@@ -59,7 +59,7 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | `images/` | a built system disk, `cpm22.d81` (`make images`), and its readme |
 | `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs), `vicetest-swap.py` (the same, changing drive 9's disk mid-run), `cpm3d64.py` (files on Commodore's CP/M 3 1541 disks) |
 | `tests/` | host-side tests; `check_cpmtest.py` checks the disk the CP/M test run wrote |
-| `docs/` | design, plan, storage, toolchain, references |
+| `docs/` | design, plan, storage, console, speed, toolchain, references; [CPM3.md](docs/CPM3.md): how Commodore's C128 CP/M 3 works |
 | `refs/` | fetched reference sources and DRI's programs (not committed) |
 | `CLAUDE.md` | working notes for continuing the project with Claude |
 

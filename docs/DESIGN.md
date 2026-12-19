@@ -2,7 +2,8 @@
 
 Hardware facts the port depends on, where each comes from, and the
 choices made from them. "CP/M 3" below means Commodore's C128 CP/M 3
-BIOS sources in `refs/c128cpm/cpm` (`cxequ.lib` is the equates file).
+BIOS sources in `refs/c128cpm/cpm` (`cxequ.lib` is the equates file);
+docs/CPM3.md describes that system as a whole.
 
 ## The two processors
 

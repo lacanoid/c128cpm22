@@ -83,8 +83,9 @@ image:
 
 Checked: CCP.COM, KEYFIG.COM, FORMAT.COM and HELP.HLP (82K, most of the
 disk) read back byte for byte equal to copies extracted by other means
-(refs/c128cpm/releases). The 1571 double-sided format (2K blocks)
-should be the same per side; not worked out yet.
+(refs/c128cpm/releases). The 1571 double-sided format (2K blocks) is
+the same on each side, side 1 on DOS tracks 36-70; our 1571 driver
+uses it (docs/CPM3.md, "The GCR layouts").
 
 ## Hard-disk partitions
 

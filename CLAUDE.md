@@ -66,7 +66,8 @@ hard-disk and REU support.
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
   (char) / 30h+n (background), n = RGBI, as read from cxem.asm/cxkey.asm.
 - **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): interrupt driven, as
-  the user asked (polling loses keys, as CP/M 3 on the C128 does).
+  the user asked (CP/M 3 also scans in its interrupt, an 8-key state
+  machine, and still loses keys when you type fast: docs/CPM3.md).
   - The interrupt: CIA1 timer B at ~60 Hz (the KERNAL leaves timer A
     stopped), Z80 IM 2. KINT runs on its own stack and scans CIA1 + VIC
     D02F into a 16-byte type-ahead buffer. CONST and CONIN only read the
@@ -115,6 +116,10 @@ hard-disk and REU support.
   src/boot/startcpm.inc with the boot sector. `mkd64.py` without
   `--boot` makes a disk that can't boot (build/cpmrun.d81, for the
   `run"cpm"` test).
+- **docs/CPM3.md**: how Commodore's CP/M 3 works (sources + what we
+  checked on its disks): BIOS8502 commands, interrupts, disk formats
+  and login, USERF, SCB, and what we take from it. MFM formats: left
+  out for now (the user).
 - **CP/M 3 for comparisons**: Commodore's 28 May 87 boot disk from
   zimmers.net (the user's choice) in disks/ (git-ignored).
   tools/cpm3d64.py puts files on it; its 1541 layout is in
