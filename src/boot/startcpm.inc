@@ -50,9 +50,17 @@ ldcpm:  lda     #1              ; data to bank 1, file name in bank 0
         jsr     SETNAM
         lda     #0              ; load, not verify
         jsr     LOAD
-        bcs     fail
-
-        sei
+        bcc     @ok
+        jmp     fail
+@ok:    lda     $D7             ; booted on the 40-column screen?
+        bmi     @blank          ; (KERNAL: bit 7 set = 80 columns)
+        jsr     B85ORG+3        ; yes: BIOS8502's vicmsg, the note there
+@blank: sei
+        lda     $D011           ; the VIC blank from now on: CP/M uses
+        and     #$EF            ; the VDC only, and BIOS8502's 2 MHz
+        sta     $D011           ; would show garbage on it
+        lda     #0              ; black border: the 40-column monitor
+        sta     $D020           ; looks off
         lda     #0              ; 1 MHz (BASIC's FAST would leave 2 MHz)
         sta     $D030
         lda     #$3E            ; RAM bank 0 + I/O: RAM at FFD0

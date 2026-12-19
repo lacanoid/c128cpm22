@@ -53,7 +53,9 @@ hard-disk and REU support.
     sector); BIOS8502 command 4 starts the DMA.
   - The old design's CCP+BDOS copy on M:'s system track is gone.
 - **Console** (src/bios/vdc.z80, docs/DESIGN.md, docs/CONSOLE.md):
-  the VDC only (the user: leave the VIC alone), ADM-3A/ADM-31/Kaypro
+  the VDC only (the user: leave the VIC alone; the boot shows a note on
+  the VIC screen for 2 s if booted in 40 columns, then blanks it, as
+  the user asked), ADM-3A/ADM-31/Kaypro
   sequences as cxem.asm. Monochrome or colour and 80 or 40 columns are
   switched at run time by MODE.COM (the user asked for MS-DOS-like
   MODE MONO/CO80/CO40 + help) via BIOS entry 18 CONMODE + 'C128',1 at

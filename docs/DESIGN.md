@@ -157,10 +157,18 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   hand after FAST, on a JiffyDOS 1581.
 
 Then the loader:
-1. sets SEI and CR = 3Eh;
-2. sets PCRA-D and RCR (table above);
-3. writes FFD0-FFFF;
-4. jumps to enable_z80 (FFD0).
+1. **the VIC screen**: booted on the 40-column screen (the KERNAL's
+   `$D7` bit 7 clear), it calls BIOS8502's `vicmsg` (B85ORG+3: the boot
+   sector has no room). That clears the VIC screen and writes a note
+   that CP/M runs on the 80-column screen and to switch the monitor to
+   the RGBI output, for about 2 s (120 of the KERNAL's ticks). Then,
+   either way, the VIC is blanked (D011 bit 4) with a black border:
+   CP/M uses the VDC only, and BIOS8502's 2 MHz disk commands would show
+   garbage on it. Checked in VICE with `-40col -exitscreenshotvicii`;
+2. sets SEI and CR = 3Eh;
+3. sets PCRA-D and RCR (table above);
+4. writes FFD0-FFFF;
+5. jumps to enable_z80 (FFD0).
 
 The common page FFD0-FFFF is laid out as CP/M 3's:
 

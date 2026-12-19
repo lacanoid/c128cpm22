@@ -96,6 +96,90 @@ SETBNK  = $FF68
 
         .segment "CODE"
 
+        jmp     entry           ; B85ORG: the Z80's calls (return_z80)
+                                ; B85ORG+3: vicmsg, for the boot
+; vicmsg (B85ORG+3, called once by the boot, startcpm.inc, under the
+; KERNAL's map): booted on the 40-column screen, the VIC's (bank 0 0400,
+; colour D800) gets a note that CP/M is on the 80-column one, shown for
+; about 2 s (TIME's low byte counts the KERNAL's 60 Hz ticks), then
+; ldcpm blanks the VIC. Lower/upper case set (VM1 is what the KERNAL's
+; interrupt copies to D018 each frame).
+MODE40  = $D7                   ; KERNAL: bit 7 set = 80-column screen
+TIMELO  = $A2
+VICSCR  = $0400
+VICCOL  = $D800
+VM1     = $0A2C
+ZPS     = $FB                   ; FB-FE: free zero page
+ZPD     = $FD
+
+vicmsg: lda     #$16            ; screen 0400, lower/upper case set
+        sta     VM1
+        sta     $D018
+        ldx     #0
+@clr:   lda     #$20            ; spaces, white
+        sta     VICSCR,x
+        sta     VICSCR+$100,x
+        sta     VICSCR+$200,x
+        sta     VICSCR+$2E8,x
+        lda     #1
+        sta     VICCOL,x
+        sta     VICCOL+$100,x
+        sta     VICCOL+$200,x
+        sta     VICCOL+$2E8,x
+        inx
+        bne     @clr
+        lda     #<vlines
+        sta     ZPS
+        lda     #>vlines
+        sta     ZPS+1
+@line:  ldy     #0              ; .word screen address (0 ends), text, 0
+        lda     (ZPS),y
+        sta     ZPD
+        iny
+        lda     (ZPS),y
+        beq     @done
+        sta     ZPD+1
+        lda     ZPS             ; ZPS -> the text
+        clc
+        adc     #2
+        sta     ZPS
+        bcc     @t0
+        inc     ZPS+1
+@t0:    ldy     #0
+@ch:    lda     (ZPS),y
+        beq     @eol
+        cmp     #'a'            ; ASCII -> screen code (lower/upper set)
+        bcc     @put
+        sbc     #$60            ; a-z -> 01-1A (A-Z and the rest stay)
+@put:   sta     (ZPD),y
+        iny
+        bne     @ch
+@eol:   iny                     ; past the 0
+        tya
+        clc
+        adc     ZPS
+        sta     ZPS
+        bcc     @line
+        inc     ZPS+1
+        bne     @line
+@done:  lda     TIMELO          ; about 2 s
+        clc
+        adc     #120
+@wait:  cmp     TIMELO
+        bne     @wait
+        rts
+
+.macro  vline row, str
+        .word   VICSCR + row*40 + (40 - .strlen(str))/2
+        .byte   str, 0
+.endmacro
+vlines: vline   10, "CP/M 2.2 for the Commodore 128"
+        vline   12, "runs on the 80-column screen."
+        vline   14, "Switch the monitor to 80 columns"
+        vline   15, "(the RGBI output)."
+        .word   0
+
+
 entry:  ldx     #$FF            ; a fresh stack each call
         txs
         lda     B85CMD
@@ -701,7 +785,7 @@ wclk:   lda     #0
 ; --- KERNAL on ---------------------------------------------------------
 kon:    lda     #$02            ; timer B interrupt off
         sta     CIA1+13
-        lda     #1              ; 2 MHz (the VIC's picture is not used)
+        lda     #1              ; 2 MHz (the boot blanked the VIC)
         sta     $D030
         lda     #$00            ; ROMs + I/O
         sta     MMUCR
