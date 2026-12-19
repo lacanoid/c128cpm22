@@ -519,19 +519,37 @@ tread:  jsr     tvict
         sta     asec
         lda     #$00
         jsr     bcmd
-        lda     atn
-        sta     fbuf+5
-        pla
+        ldx     atn
+        stx     fbuf+5
+        lda     #1              ; pages a sector
+        sta     tpps
+.if FD81PHYS                    ; (config.mk)
+        cpx     #40             ; a 1581 track (logical mode asked for)?
+        bne     @go
+        lda     fbuf+2          ; physical mode streams from the drive's
+        and     #$7F            ; track cache (logical runs a job a
+        sta     fbuf+2          ; sector): 512-byte sectors 1..20, side
+        dec     fbuf+3          ; 0 then 1 (the drive turns over after
+        lda     #1              ; sector 10), as CP/M 3's fast8502;
+        sta     fbuf+4          ; physical tracks count from 0
+        ldx     #20
+        stx     fbuf+5
+        asl                     ; 2 pages a sector
+        sta     tpps
+.endif
+@go:    pla
         sta     asec
         jsr     bsend
         bcs     @x
-        ldx     atn
+        ldx     fbuf+5          ; sectors to come
 @sec:   jsr     toggle          ; this sector's status
         jsr     wbyte
         bcs     @e
         sta     bstat
         and     #$0E
         bne     @e
+        lda     tpps
+        sta     tpc
         ldy     #0
 @l:     lda     D2PRA           ; toggle CLK: the next byte
         eor     #$10
@@ -544,6 +562,8 @@ tread:  jsr     tvict
         iny
         bne     @l
         inc     @st+2
+        dec     tpc
+        bne     @l
         dex
         bne     @sec
         jsr     clkhi
@@ -1139,6 +1159,8 @@ ttrk:   .byte   0, 0, 0, 0      ;   which (burst track)
 tfl:    .byte   0, 0, 0, 0      ;   its burst bits (side)
 tage:   .byte   0, 0, 0, 0      ;   accesses since its last use
 tx:     .byte   0
+tpps:   .byte   0               ; tread: pages a sector (1, 2)
+tpc:    .byte   0
 tcr:    .byte   0
 curdev: .byte   0               ; device the channels are open on, 0: none
 fdev:   .byte   0               ; the CBM file's device (commands 6-9)

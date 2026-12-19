@@ -14,10 +14,8 @@
 ; -D from the Makefile: BIOSORG, INITORG, CCPORG, BDOSORG, VDCATTR,
 ; NHDPART.
 ;
-; Not written yet (stubs below): the 1571 format (A:, B: are 1581s for
-; now, fd1581.z80), the hard-disk driver (C:, D:), the REU transfer
-; layer (REUGET/REUPUT, so M: is not enabled), warm boot reloading
-; CCP+BDOS, LIST/PUNCH/READER.
+; Not written yet (stubs below): the hard-disk driver (C:, D:),
+; LIST/PUNCH/READER.
 ;=====================================================================
 
         cpu   z80

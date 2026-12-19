@@ -38,3 +38,9 @@ NHDPART   = 0
 # later): 0 = monochrome, no attribute RAM (fastest); 1 = colour:
 # per-character colour, blink, underline, half intensity
 VDCATTR   = 0
+
+# 1581 track reads (src/boot/bios8502.s tread): 0 = logical mode, a
+# burst read of 40 256-byte sectors; 1 = physical mode (CP/M 3's), 20
+# 512-byte sectors, both sides in one command. Measured in VICE: 1 is
+# about 5% faster; the 1581 ROM's per-byte handshake limits both.
+FD81PHYS  = 0

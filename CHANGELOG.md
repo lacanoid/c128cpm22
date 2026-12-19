@@ -5,6 +5,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+### Disks
+- FD81PHYS (config.mk, off by default): 1581 track reads in physical
+  mode (CP/M 3's), one burst command for both sides of a track. Only
+  about 5% faster: the 1581 ROM's per-byte handshake is the limit.
+
 ## v0.1 (2026-12-19): the first release
 
 ### System
@@ -71,8 +76,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - XDIR.COM, DUMP.COM, cpmimg (the host tool), MODE VIC, CP/M 3's 1581
   disks in A:/B:, loadable fonts (FONT.COM), ESC ?, the ^G bell, a note
   on the VIC screen at boot.
-- A track cache in bank 0, MODE.COM; the REU RAM disk M: in CP/M 3's
-  layout.
+- The 1571, burst disk I/O, a track cache, warm boot from a copy of
+  CCP+BDOS in bank 0, MODE.COM; the REU RAM disk M: in CP/M 3's layout.
 - Starting CP/M from BASIC (RUN"CPM"), DRI's utilities, HELP, CKSPEED.
 - The 1581 driver: boots to A>, reads and writes A:/B:.
 - The 8502 loader, BIOS8502 calls, the interrupt-driven keyboard.

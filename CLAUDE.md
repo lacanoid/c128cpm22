@@ -92,8 +92,10 @@ hard-disk and REU support.
     ("CANNOT CLOSE DESTINATION FILE"). Not looked into yet; the ZSDOS
     utiltest puts its own ASM/LOAD/SAMPLE.ASM in user 0 instead.
   - HELP and SOUND look for HELP.HLP / .SFX files in user 0 too.
-- **WBOOT** enters the CCP at CCP+3 (clear the buffer): with no CCP
-  reload, CCP+0 re-ran the 4th word of the last command line. VDCINIT rebuilds the font at 2000h as ASCII + reverse
+- **WBOOT** reloads CCP+BDOS from the copy cold boot keeps in bank 0
+  (E000, under the KERNAL ROM; CKZAP.COM tests it) and enters the CCP
+  at CCP+3 (clear the buffer: CCP+0 re-ran the 4th word of the last
+  command line). VDCINIT rebuilds the font at 2000h as ASCII + reverse
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
   (char) / 30h+n (background), n = RGBI, as read from cxem.asm/cxkey.asm.
 - **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): interrupt driven, as
@@ -127,8 +129,13 @@ hard-disk and REU support.
   - FFD0-FFFF hold CP/M 3's switch routines. The first start goes
     through FFEE: `LD (0FF02h),A`, `JP INITORG`.
 - **BIOS top level** is src/bios/bios.z80 (lint.z80 is gone): the jump
-  table, BOOT/WBOOT (no CCP reload yet; WBOOT flushes the disk buffer),
+  table, BOOT/WBOOT (WBOOT flushes the disk buffer, reloads CCP+BDOS),
   stubs for the missing drivers.
+- **Disk I/O is burst (U0) already** (commit a76a10f, 2026-12-19): the
+  1571 in CP/M 3's double-sided format next to the 1581 (picked per
+  drive by a burst INQUIRE at login), burst reads and writes at 2 MHz,
+  a whole-track cache in bank 0 (4 slots of 10K, 3000-CFFF, LRU). A
+  login (each warm boot) INQUIREs and forgets the drive's tracks.
 - **CP/M 3's 1581 disks** work in A:/B: too (the user: "make 1581 images
   compatible with each other"): at login a 1581 disk without our "CP/M
   AREA" partitions (CBM dir 40/3) gets CP/M 3's DPB (DSM 396, 128
@@ -370,11 +377,25 @@ keep it updated; each release gets a section (the user).
    the update address when the next character follows the last).
    Rarely used BIOS code into bank 0 when convenient (the user, to
    free resident room).
-2. The 1571 format (C128 GCR CP/M, as CP/M 3) next to the 1581, picked
-   per drive. WBOOT: reload CCP+BDOS from a copy (bank 0, the REU, or
-   the system tracks) instead of re-entering the CCP.
-3. Faster disk I/O: CP/M 3's burst (`U0`) commands instead of the
-   KERNAL's byte-by-byte U1/U2.
+2. (Done: the 1571, WBOOT reload, burst I/O and the track cache.)
+3. Faster 1581 (2026-12-19, measured in VICE with CKDISK): ours 5.3
+   KB/s (a 30K file 5.8 s, 200K 39 s), CP/M 3 3.5 KB/s (8.7 s, 58 s).
+   A raw burst read takes 43 ms a sector even when the drive has it in
+   its buffer: the 1581 ROM's burst send (~160 us a byte) is the
+   limit, not rotation.
+   - Tried: physical mode (CP/M 3's): one U0 command, 512-byte sectors
+     1-20 (both sides), physical track = DOS track - 1. Only 5% faster
+     (30K 5.5 s vs 5.8), passes make shots: a build option, FD81PHYS
+     in config.mk (the user), off by default.
+   - The 1581 ROM shifts a byte in 56 us (CIA timer A = 6) but its
+     per-byte handshake (wait for CLK, debounce, ATN) makes ~170 us.
+   - **Queued (the user: "yes, later, after some console and mouse
+     work")**: our own drive code (M-W, M-E): fill the track cache
+     $0C00-$1FFF per side (job $80, JSR $FF54), stream 20 pages with a
+     handshake per page, ~3x faster; resend after a drive reset or
+     disk change. Writes stay on the ROM's burst. Sources: Commodore's
+     1581 DOS (github.com/mist64/cbmsrc DOS_1581: burstc.src,
+     mrout.src, mcntl.src), cadaver.github.io/rants/drives.html.
 4. Bank 0 move: lay the drivers out so a later build option can wrap
    them in CP/M 3's (and ZPM3's) banked BIOS (the user, 2026-12-19). The
    goal (the user): "leave commodore's bios behind in the dust", so
