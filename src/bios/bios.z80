@@ -99,50 +99,21 @@ GOCPM:  PUSH HL
 
 ;---------------------------------------------------------------------
 ; FNTDEF - CONMODE 5 (vdc.z80): the built-in font back from its copy in
-; bank 0, 16 glyphs (128 bytes) at a time through BKBUF
+; bank 0; FNTHI - font codes 80-FF for the mode (SETMOD calls it when
+; the mode changes): MouseText in colour mode, the reverse glyphs in
+; monochrome. Both in bank 0 (bank0.z80 FNTDF0, FNTHI0).
 ;---------------------------------------------------------------------
-FNTDEF: LD   HL,FONTCPY         ; 00-7F, then 80-FF by the mode
-        LD   BC,0008h
-        CALL FNTB0
-        ; (falls into FNTHI)
-
-; FNTHI - font codes 80-FF for the colour mode: in colour mode (reverse
-; is an attribute bit) MouseText and blanks from GFXCPY, in monochrome
-; the built-in font's reverse glyphs from FONTCPY (a font FONT loaded
-; with its reverse half gets the built-in reverse half back). SETMOD
-; calls it when the mode changes.
-FNTHI:  LD   HL,FONTCPY+400h
+FNTDEF: LD   A,1
+        JR   FNTB0
+FNTHI:  LD   A,2
+FNTB0:  PUSH AF
         LD   A,(VATTR)
-        OR   A
-        JR   Z,FNH1
-        LD   HL,GFXCPY
-FNH1:   LD   BC,8008h           ; codes 80-FF, 8 blocks
-        ; (falls into FNTB0)
-
-; FNTB0 - glyphs from bank 0 HL to the VDC's font: C blocks of 16 from
-; code B, 128 bytes at a time through BKBUF
-FNTB0:  PUSH BC
-        LD   DE,BKBUF
-        LD   BC,128
-        CALL BK0GET             ; (HL moves on)
-        POP  BC
-        PUSH HL
-        PUSH BC
-        LD   E,B
-        LD   D,16
-        LD   B,0                ; as they are
-        LD   HL,BKBUF
-        CALL FNTPUT
-        POP  BC
-        POP  HL
-        LD   A,B
-        ADD  A,16
-        LD   B,A
-        DEC  C
-        JR   NZ,FNTB0
+        LD   C,A
+        POP  AF
+        CALL B0CALL
+        LD   HL,0FFFFh          ; the update address moved: forget it
+        LD   (VDUA),HL
         RET
-
-
 
 ;---------------------------------------------------------------------
 ; disk entry points not in diskdefs.z80
@@ -218,6 +189,16 @@ BIOSPART eval 2
 COLD:   DI
         LD   SP,INITORG         ; below this code, in the TPA
         CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
+        LD   HL,B0IMG           ; the bank 0 part to bank 0 (bank0.z80)
+        LD   DE,B0ORG
+        LD   B,(B0LEN+127)/128
+CB0:    PUSH BC
+        LD   BC,128
+        CALL BK0PUT
+        POP  BC
+        DJNZ CB0
+        XOR  A                  ; the mouse off (MSFLG is in the common
+        LD   (MSFLG),A          ; area: whatever was there)
         CALL VDCINIT
         LD   A,(VATTR)          ; (FNTPUT writes the reverse glyphs
         PUSH AF                 ; only in monochrome mode: FONTCPY
@@ -434,6 +415,17 @@ MTEXT:  DB   3Ch,7Eh,0FFh,0FFh,0FFh,0FFh,7Eh,3Ch  ; 40 solid circle
         include "kbd.z80"
         include "sound.z80"
         include "b85.z80"
+
+; the BIOS's bank 0 part, assembled for B0ORG (config.mk B0_ORG);
+; COLD copies it there
+B0IMG:
+        PHASE B0ORG
+        include "bank0.z80"
+        DEPHASE
+B0LEN   EQU  $-B0IMG
+        if    B0ORG+B0LEN > B0STK-64
+          error "the bank 0 part runs into its stack"
+        endif
 
 initend:
         if    initend > CCPORG

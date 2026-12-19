@@ -94,7 +94,39 @@ Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.4 KB with the CBM file
-commands; bios8502.cfg allows 2.5 KB), the track cache from 3000.
+commands; bios8502.cfg allows 2.5 KB), the track cache 3000-CFFF, the
+font copies D000-DBFF, the sound slots DC00-DFFF, the CCP+BDOS copy
+E000-F5FF, **the BIOS's bank 0 part F600-FBFF** (src/bios/bank0.z80,
+its stack the top 64 bytes). Free: 1C00-25FF (the KERNAL does not use
+it once CP/M runs).
+
+### The BIOS's bank 0 part
+
+Rarely used BIOS code lives in bank 0 (2026-12-19), to free the
+resident BIOS for drivers (the mouse next):
+
+- **Built:** src/bios/bank0.z80 is assembled for B0_ORG (F600, config.mk)
+  inside the cold-boot part of CPM22.SYS (PHASE). COLD copies it to
+  bank 0 with BK0PUT before it calls any of it.
+- **Called:** through B0CALL in the common area (b85.z80). A = the
+  function; BC, DE, HL and the flags pass both ways. B0CALL maps bank 0
+  (CR = PCRA), turns interrupts off (the handler is in bank 1), uses a
+  stack in bank 0 (B0STK, FC00 down) and clears B85IEN for the call.
+- **B85CALL keeps the caller's CR** (B85CR), so bank 0 code can call
+  BIOS8502 too.
+- **What bank 0 code sees:** bank 0 below FC00, the common area, and
+  bank 1's page 0 and 1. Not the resident BIOS's variables: the
+  resident stub passes them in registers and updates them afterwards.
+- **In it so far:** VICVW (CONMODE 6, MODE VIC) and the font restore,
+  FNTDEF / FNTHI (CONMODE 5, MODE MONO / CO80), whose data is in bank 0
+  already. 223 bytes; the resident BIOS went from 1 byte free to 163.
+  Then FDLOGIN's CBM-directory scan (its sector is FE00, common): 245
+  free. Then the mouse (docs/CONSOLE.md "Mouse"), almost all of it in
+  bank 0, run from the timer tick through B0CALL: 133 free; the bank 0
+  part is 1000 bytes with the pointer shapes (F600-F9E7, B0STK-64 =
+  FBC0 the limit).
+- **Cost:** INIT_ORG went down 1.25 KB (C800 to C300), 5 blocks more
+  of CPM22.SYS. No TPA: programs overwrite the cold-boot part anyway.
 
 **TPA size**: 52.25 KB is the price of a flat 2.2 with a full BIOS in
 bank 1. The first map (CCP DA00, BIOS F000: 54.25 KB) left the BIOS 3 KB;
@@ -108,9 +140,8 @@ BIOS ("Cold boot" below) and the system went back up 1 KB: BIOS 5 KB at
 E800, about 2.5 KB of it still free (2026-12-19). The console work
 (line drawing, MouseText, the cursor at the tick) filled it to FC00
 exactly, so `NHDPART` went to 0 until there is a hard-disk driver
-(2026-12-19: 552 bytes free again). Next, when convenient: rarely used
-BIOS code (CONMODE's font and mode functions, VICVW) into bank 0,
-called through a stub, as BK0GET/BK0PUT reach bank 0 now. CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
+(2026-12-19: 552 bytes free again). Then the sounds filled it to 1 byte,
+and the first bank 0 move (below) freed 163 (133 after the mouse). CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
 live in bank 0. If TPA matters later: move the big BIOS parts (VDC
 driver, keyboard tables) to bank 0 and call them through a small
 trampoline in the common area.
@@ -144,7 +175,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
 - **Boot sector**: the loader. Its extra sectors are BIOS8502
   (src/boot/bios8502.s), which the KERNAL loads to 2600 in bank 0
   (`B85_ORG`).
-- **`CPM22.SYS`**: a PRG file, INIT_ORG (C800) to the end of the
+- **`CPM22.SYS`**: a PRG file, INIT_ORG (C300) to the end of the
   resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
   It is one range because the cold-boot part sits just below the CCP.
   The loader loads it with the KERNAL's LOAD straight into bank 1
@@ -217,7 +248,7 @@ The BIOS comes in two parts (`BIOSPART` in each module, assembled
 together by src/bios/bios.z80):
 
 - **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
-- **Cold-boot code** at INIT_ORG (C800, in the TPA below the CCP):
+- **Cold-boot code** at INIT_ORG (C300, in the TPA below the CCP):
   B85INIT, VDCINIT and the font
   builder with its tables, KBINIT, REUINIT with the REU detection, EBR
   handling, geometry and directory format, and their buffers (EBRBUF,

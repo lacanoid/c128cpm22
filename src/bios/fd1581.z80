@@ -142,64 +142,26 @@ FDL2:   LD   (HL),B
 ; "CP/M AREA" partitions (tools/mkd64.py, cpmimg), else CP/M 3's (OFF
 ; 0, docs/STORAGE.md): then B = 2, DE = DPB3581. C = the drive; keeps
 ; C. A disk that can't be read stays ours (the error comes later).
+; The read and the scan are in bank 0 (bank0.z80 FDSCN0).
 FDL3:   PUSH BC
         PUSH DE
         CALL FDFLUSH            ; the host buffer is needed
         POP  DE
         POP  BC
-        PUSH BC
-        PUSH DE
         LD   A,C
         CALL FDDEVA
-        LD   (B85DAT),A
-        LD   A,40               ; track 40, sector 3, as RDHST would
-        LD   (B85DAT+1),A
-        LD   (B85DAT+5),A
-        LD   (B85DAT+6),A
-        LD   A,3
-        LD   (B85DAT+2),A
-        LD   (B85DAT+7),A
-        LD   A,80h
-        LD   (B85DAT+4),A
-        LD   A,B85RD
-        CALL B85CALL
-        LD   A,(B85DAT+3)
-        OR   A
-        JR   NZ,F3OURS
-        LD   HL,HSTBUF+2        ; 8 entries: type at +2, name at +5
-        LD   B,8
-F3L:    LD   A,(HL)
-        AND  7
-        CP   5                  ; a partition
-        JR   NZ,F3N
-        PUSH HL
         PUSH BC
-        INC  HL
-        INC  HL
-        INC  HL
-        LD   DE,CPMAREA
-        LD   B,9
-F3C:    LD   A,(DE)
-        CP   (HL)
-        JR   NZ,F3D
-        INC  HL
-        INC  DE
-        DJNZ F3C
-F3D:    POP  BC
-        POP  HL
-        JR   Z,F3OURS
-F3N:    LD   DE,32
-        ADD  HL,DE
-        DJNZ F3L
+        PUSH DE
+        LD   E,A
+        LD   A,3                ; bank 0 function 3
+        CALL B0CALL
         POP  DE
         POP  BC
+        OR   A
+        RET  Z                  ; ours
         LD   DE,DPB3581
         LD   B,2                ; 2: CP/M 3's 1581 format
         RET
-F3OURS: POP  DE
-        POP  BC
-        RET
-CPMAREA: DB  "CP/M AREA"
 
 ;---------------------------------------------------------------------
 ; FDDEV - the devices of A: and B: (MODE DRIVE). FDDEVA: A = drive A's

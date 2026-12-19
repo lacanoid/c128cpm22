@@ -1,0 +1,150 @@
+;=====================================================================
+; ckmouse.z80 - CKMOUSE.COM: the 1351 mouse in port 1
+;
+; Turns the mouse on (CONMODE 10, src/bios/bank0.z80; colour mode
+; only), then shows the pointer's column, row and buttons whenever they
+; change, until a key is pressed. Leaves the mouse as it found it.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+
+        LD    HL,(0001h)        ; BIOS+3 (WBOOT)
+        LD    DE,48
+        ADD   HL,DE             ; HL = BIOS+51: CONMODE
+        LD    (CMC+1),HL
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    DE,SIG            ; 'C128' at BIOS+54
+        LD    B,4
+CHK:    LD    A,(DE)
+        CP    (HL)
+        JP    NZ,NOTOUR
+        INC   HL
+        INC   DE
+        DJNZ  CHK
+        LD    C,0               ; CONMODE version 8 or later
+        CALL  CMC
+        CP    8
+        JP    C,NOTOUR
+        LD    C,10              ; was it on?
+        LD    E,0FFh
+        CALL  CMC
+        LD    (WAS),A
+        LD    C,10              ; on
+        LD    E,1
+        CALL  CMC
+        OR    A
+        LD    DE,MMONO
+        JP    NZ,QUIT
+        LD    DE,MHEAD
+        LD    C,9
+        CALL  BDOS
+
+LOOP:   LD    C,6               ; a key ends it
+        LD    E,0FFh
+        CALL  BDOS
+        OR    A
+        JR    NZ,DONE
+        LD    C,10
+        LD    E,0FFh
+        CALL  CMC
+        LD    DE,(LAST)         ; changed?
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    NZ,SHOW
+        LD    B,A
+        LD    A,(LASTB)
+        CP    B
+        JR    Z,LOOP
+        LD    A,B
+SHOW:   LD    (LAST),HL
+        LD    (LASTB),A
+        PUSH  AF
+        PUSH  HL
+        LD    E,0Dh
+        LD    C,2
+        CALL  BDOS
+        LD    DE,MCOL
+        LD    C,9
+        CALL  BDOS
+        POP   HL
+        PUSH  HL
+        LD    A,H
+        CALL  PDEC
+        LD    DE,MROW
+        LD    C,9
+        CALL  BDOS
+        POP   HL
+        LD    A,L
+        CALL  PDEC
+        POP   AF
+        PUSH  AF
+        LD    DE,MLEFT
+        RRCA
+        JR    C,SH1
+        LD    DE,MNONE
+SH1:    LD    C,9
+        CALL  BDOS
+        POP   AF
+        LD    DE,MRIGHT
+        AND   2
+        JR    NZ,SH2
+        LD    DE,MNONE
+SH2:    LD    C,9
+        CALL  BDOS
+        JR    LOOP
+
+DONE:   LD    A,(WAS)           ; leave it as it was
+        INC   A
+        JR    NZ,DONE1
+        LD    C,10
+        LD    E,0
+        CALL  CMC
+DONE1:  LD    DE,MCRLF
+QUIT:   LD    C,9
+        CALL  BDOS
+        JP    0
+
+NOTOUR: LD    DE,MNOT
+        JR    QUIT
+
+CMC:    JP    0                 ; patched: BIOS+51, CONMODE
+
+; PDEC - A in decimal, 3 places, leading blanks
+PDEC:   LD    B,100
+        CALL  PD1
+        LD    B,10
+        CALL  PD1
+        ADD   A,'0'
+        LD    E,A
+        LD    C,2
+        JP    BDOS
+PD1:    LD    C,'0'-1
+PD2:    INC   C
+        SUB   B
+        JR    NC,PD2
+        ADD   A,B
+        PUSH  AF
+        LD    E,C
+        LD    C,2
+        CALL  BDOS
+        POP   AF
+        RET
+
+SIG:    DB    "C128"
+WAS:    DB    0
+LAST:   DW    0FFFFh
+LASTB:  DB    0FFh
+MHEAD:  DB    "CKMOUSE: move the mouse, press its buttons; a key ends."
+MCRLF:  DB    0Dh,0Ah,"$"
+MCOL:   DB    "column $"
+MROW:   DB    "  row $"
+MLEFT:  DB    "  LEFT $"
+MRIGHT: DB    "  RIGHT$"
+MNONE:  DB    "       $"
+MMONO:  DB    "CKMOUSE: colour mode only (MODE CO80)",0Dh,0Ah,"$"
+MNOT:   DB    "CKMOUSE: needs the C128 CP/M 2.2 BIOS, CONMODE 8",0Dh,0Ah,"$"

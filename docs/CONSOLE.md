@@ -314,7 +314,57 @@ monochrome the built-in font's reverse half (from its copy in bank 0:
 a 1K font FONT loaded gets the built-in reverse glyphs back), in
 colour mode MouseText. CKTERM's second screen shows all of it.
 
+## Mouse
+
+A Commodore 1351 in **control port 1**, in its proportional mode
+(src/bios/bank0.z80, the user's spec, 2026-12-19):
+
+- **Off until asked**: `MODE MOUSE ON` (often `MODE CO80 MOUSE ON`),
+  `MODE MOUSE OFF`; `MODE MOUSE COLOR=c` sets the pointer's colour
+  (yellow at boot), `MODE MOUSE SHAPE=s` its shape (the user): ARROW
+  (at boot), BLOCK (the whole cell inverted, as in PC text-mode
+  programs), LINE (the cell's bottom two rows), BOX (its outline),
+  CROSS. CKMOUSE.COM shows the position and buttons.
+- **Colour mode only**: the pointer is glyph FF of the alternate
+  character set (attribute bit 7, VDC 3FF0), made at each move from
+  the glyph of the cell under it with the shape's 8-byte mask XORed
+  over it. The
+  cell gets character FF and an attribute of bit 7, the pointer's
+  colour and the cell's own reverse/underline/blink; its old character
+  and attribute come back when the pointer leaves. Monochrome has no
+  attribute RAM, so no second set: CONMODE 10 answers 1 there.
+- **Character cells**: the pointer moves a whole cell at a time, as in
+  text-mode MS-DOS programs (the user: "character cell is fine"). The
+  driver keeps a finer position (X 0-319, Y 0-199: 4 or 8 a column, 8
+  a row) only to choose the cell, so slow moves still get there.
+- **Cheap for printing** (the user: hiding and showing the pointer
+  costs, so only when it must): a key press hides it (KEMIT sets MSFLG
+  bit 2, the tick does it); so does a character written into its very
+  cell (PUTCA compares one address) and a fill or block copy (VDCFIL,
+  VDCCPY: clears, scrolls, insert/delete), which may cover it. While
+  it is hidden this costs one flag test. Only a move shows it again.
+- **The tick** reads the SID's POTX/POTY before the keyboard scan
+  changes CIA1's port A (bits 6-7 pick the port whose pots the SID
+  reads; FF between scans has port 1's), each 7-bit delta as
+  Commodore's 1351 code (noise bit out, signed). It skips drawing while
+  CONOUT has the VDC (VDCBSY) and draws at the next tick.
+- **Buttons**: left = the joystick's fire line (DC01 bit 4), right =
+  its up line (bit 0). They pull keyboard rows low, so the scan masks
+  out rows that read low with no column driven.
+- **Programs** call CONMODE 10 (version 8): E = 0 off, 1 on (A = 0, or
+  1 in monochrome), 10h+c the colour, FFh read: A = buttons (bit 0
+  left, bit 1 right; FFh when off), H = column, L = row; 20h+n the
+  shape (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if none such).
+- **Common area**: MSFLG FD01 (bit 0 on, 1 shown, 2 hide), MSADR
+  FD02-FD03 (the pointer's cell), so CONOUT and the keyboard test them
+  without a bank switch; the rest of the state is in bank 0.
+- **VICE**: `-controlport1device 3` (the 1351) and `-mouse` (grab the
+  host's mouse; the menu toggles it too).
+
 ## History
+
+- 2026-12-19: the 1351 mouse in port 1 (MODE MOUSE, CKMOUSE, CONMODE
+  10).
 
 - 2026-12-19: sounds: sonido64's effect rows in 48 slots, ESC S n,
   SOUND.COM, the key click (CP/M 3's), MODE SOUND / BELL / CLICK.

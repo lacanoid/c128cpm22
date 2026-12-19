@@ -115,7 +115,7 @@ hard-disk and REU support.
 - **Cold boot** (docs/DESIGN.md): each BIOS module has a resident part
   and a cold-boot part (`BIOSPART` 1 / 2; undefined = both, for the test
   programs). The cold-boot part (VDCINIT, the font, KBINIT, REUINIT and
-  its buffers) is assembled at INIT_ORG = C800, below the CCP,
+  its buffers) is assembled at INIT_ORG = C300 (config.mk), below the CCP,
   runs once, then programs overwrite it. New cold-boot-only code goes
   in the cold-boot part.
 - **Loader** (src/boot/loader.s, docs/DESIGN.md "The CP/M loader"): the
@@ -310,15 +310,40 @@ Verified:
   to/from bank 0, 9 play. Checked in VICE (the voice state plays a
   255-frame looping row to the end); the sound itself not heard (no
   audio in the tests).
+- **Mouse** (2026-12-19, the user's spec; docs/CONSOLE.md "Mouse"): a
+  1351 in port 1, explicitly enabled (MODE MOUSE ON|OFF COLOR=c
+  SHAPE=ARROW|BLOCK|LINE|BOX|CROSS (the user asked for shapes),
+  CONMODE 10, version 8), colour mode only, the pointer = alternate-set
+  glyph FF (attribute bit 7) composited from the cell's glyph, its own
+  colour (the user), whole cells (the user). Hidden only when needed
+  (the user: "hiding and showing for each print will kill the
+  performance"): typing, a character into its cell, fills/copies; shown
+  again only by a move. Code in bank 0, run from the tick. Checked in
+  VICE by moving it through the monitor (MX/MY in bank 0): drawing,
+  moving, restoring the cell, typing-hide, colour. Real motion and the
+  buttons: not tested yet (needs the user, by hand).
 - **ESC G 8** line drawing (font 01-0B), **MouseText** (font 80-9F in
   colour mode, ESC M 1 maps 40-5F), colour-mode reverse from the
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
-- BIOS size (2026-12-19, with the sounds): resident E800-FBFF, **1
-  byte free** (`NHDPART` 0); the cold-boot part to D1F8 (limit D1FF).
+- BIOS size (2026-12-19, after the mouse): resident E800-FB79,
+  **133 bytes free** (`NHDPART` 0); the cold-boot part C300-D128
+  (limit D1FF), the bank 0 part 1000 bytes at F600 in bank 0 (limit
+  FBC0; it travels in the cold-boot part, so it grows INIT_ORG down).
   The sound player skips its voices once all three are idle (SNDIDC):
   tick 2.1%, BDOS 1236 chars/s mono, 858 colour (docs/SPEED.md).
   Anything new in the BIOS needs rarely used code moved to bank 0 first.
+- **Bank 0 part** (src/bios/bank0.z80, docs/DESIGN.md "The BIOS's bank
+  0 part"): assembled for B0_ORG F600 inside the cold-boot part, copied
+  to bank 0 by COLD, called through B0CALL (common area, A = function,
+  interrupts off, stack in bank 0). B85CALL now restores the caller's
+  CR (B85CR FD1B), so bank 0 code may call BIOS8502. Bank 0 code can't
+  see the resident variables: stubs pass them in registers. Moved so
+  far: VICVW, FNTDEF/FNTHI (checked in VICE: MODE VIC n / OFF / status,
+  FONT DEFAULT, MODE CO80 + CKTERM), FDLOGIN's CBM-directory scan
+  (FDSCN0), the mouse. Next candidates: FNTPUT/FNTGET
+  (need bank 1 data via BKBUF), SETMOD (uses many resident variables),
+  FDLOGIN's CBM-directory scan (FE00 is common).
 - **First boot** (2026-12-19, `make system shots`): the system disk
   boots in VICE.
   - Screen: the sign-on, then the DRI CCP's `Bdos Err On A: Select`
@@ -396,7 +421,8 @@ keep it updated; each release gets a section (the user).
      disk change. Writes stay on the ROM's burst. Sources: Commodore's
      1581 DOS (github.com/mist64/cbmsrc DOS_1581: burstc.src,
      mrout.src, mcntl.src), cadaver.github.io/rants/drives.html.
-4. Bank 0 move: lay the drivers out so a later build option can wrap
+4. Bank 0 move (started 2026-12-19: B0CALL + 163 bytes freed; then
+   the mouse driver, the user's next): lay the drivers out so a later build option can wrap
    them in CP/M 3's (and ZPM3's) banked BIOS (the user, 2026-12-19). The
    goal (the user): "leave commodore's bios behind in the dust", so
    banking must not cost the lead over Commodore's CP/M 3 BIOS (CKSPEED
@@ -430,6 +456,15 @@ keep it updated; each release gets a section (the user).
      source), Lighthouse of Doom (GPL), Kevin Boone's kcalc, cal,
      cwordle, life (GPL), NSWP 2.07 (PD, never sold). The user said yes
      to these downloads.
+   - Unix-like tools (researched 2026-12-19, web pages only): ls
+     (Kevin Boone's cpm-ls, GPLv3), cat/cp/mv/find/du (his cpmbox,
+     GPLv3), grep/more/head/sort + a shell with pipes and redirection
+     (SamaruX, github.com/MiguelVis/samarux, GPLv2+, Z80); wc/tail
+     (jayacotton/cpmtoolbox, MIT per GitHub, LICENSE unread). Missing
+     small ones (tee, touch, ...) we would write in Z80. Not shippable:
+     MicroShell (commercial), the CUG/SIG-M Software Tools (doubtful),
+     RomWBW's LS/WC (no licence). The user said yes to downloading
+     SamaruX, cpm-ls and cpmbox later; still state names and sizes.
    - Later: BBC BASIC Z80 (zlib; needs our own DIST.Z80 for CLS, cursor,
      TIME), BDS C (PD) and HI-TECH C 3.09 on a development disk.
    - Not shippable: Turbo Pascal for CP/M (never freed; a user's own

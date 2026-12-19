@@ -57,7 +57,7 @@ BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
 $(B)/bios.p: $(BIOSSRC) config.mk | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -117,7 +117,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
@@ -136,7 +136,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM
 #   2  applications, 3 games (to come)
-CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell
+CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \

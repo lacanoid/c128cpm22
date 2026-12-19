@@ -110,6 +110,9 @@ KINT:   LD   (KISP),SP
         IN   A,(C)
         AND  02h                ; timer B?
         JR   Z,KINT1
+        LD   A,(MSFLG)          ; the mouse, before the scan changes
+        RRCA                    ; port A (vdc.z80 MTICK)
+        CALL C,MTICK
         CALL KPOLL
         CALL VDCTIK             ; the cursor CONOUT moved (vdc.z80)
         CALL SNDTIK             ; a sound frame (sound.z80)
@@ -272,12 +275,15 @@ KSCAN:  LD   HL,KMAT
         LD   BC,VICKBD          ; extended lines off
         LD   A,0FFh
         OUT  (C),A
+        LD   BC,CIA1+1          ; rows low with no column on: port 1's
+        IN   E,(C)              ; joystick or mouse buttons, not keys
         LD   D,0FEh             ; columns 0-7 on port A
 KS1:    LD   BC,CIA1
         OUT  (C),D
         INC  C
         IN   A,(C)
         CPL
+        AND  E
         LD   (HL),A
         INC  HL
         RLC  D
@@ -291,6 +297,7 @@ KS2:    LD   BC,VICKBD
         LD   BC,CIA1+1
         IN   A,(C)
         CPL
+        AND  E
         LD   (HL),A
         INC  HL
         RLC  D
@@ -305,7 +312,9 @@ KS2:    LD   BC,VICKBD
 ;---------------------------------------------------------------------
 ; KEMIT - decode key A with KMODS and KCAPS, put it in the buffer
 ;---------------------------------------------------------------------
-KEMIT:  PUSH AF                 ; the key click (KCLICK, sound.z80)
+KEMIT:  LD   HL,MSFLG           ; typing hides the mouse pointer
+        SET  2,(HL)             ; (bank0.z80; MSFLG is common)
+        PUSH AF                 ; the key click (KCLICK, sound.z80)
         CALL KCLICK
         POP  AF
         LD   C,A                ; C = key number

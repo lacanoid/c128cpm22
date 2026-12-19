@@ -5,6 +5,21 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+### System
+- The BIOS has a bank 0 part (src/bios/bank0.z80, at F600 in bank 0,
+  called through B0CALL in the common area): MODE VIC and the font
+  restore moved there, freeing 163 bytes of resident BIOS (was 1).
+  The cold-boot part starts at C300 (was C800). The 1581 login's CBM
+  directory scan moved there too.
+
+### Console
+- A 1351 mouse in port 1: MODE MOUSE ON / OFF / COLOR=c / SHAPE=s,
+  colour mode only. The pointer moves by character cells, in its own
+  colour, as an arrow, block, line, box or cross drawn over
+  the character under it; typing hides it, moving the mouse shows it.
+  Programs read it through CONMODE 10 (version 8); CKMOUSE.COM tries
+  it. HELP MOUSE.
+
 ### Disks
 - FD81PHYS (config.mk, off by default): 1581 track reads in physical
   mode (CP/M 3's), one burst command for both sides of a track. Only

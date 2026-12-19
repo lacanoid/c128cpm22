@@ -27,9 +27,10 @@
 ; Common area (docs/DESIGN.md):
 ;   FC00  IM 2 table, FC00-FD00 (kbd.z80)
 ;   FD08  mailbox: B85CMD, B85DAT (16 bytes)
-;   FD18  B85SP, the caller's stack pointer; FD1A B85IEN
-;   FD20  B85CALL, then BK0GET / BK0PUT: copied here at cold boot by
-;         B85INIT
+;   FD18  B85SP, the caller's stack pointer; FD1A B85IEN; FD1B
+;         B85CR, the caller's CR; FD1C B0IEN, FD1D B0FN, FD1E B0SP
+;   FD20  B85CALL, then BK0GET / BK0PUT, B0CALL: copied here at cold
+;         boot by B85INIT
 ;   FDF0  B85STK top (grows down)
 ;   FDFD  JP KINT (kbd.z80)
 ;   FE00  disk buffer
@@ -61,6 +62,11 @@ B85CMD   EQU 0FD08h             ; mailbox: command
 B85DAT   EQU 0FD09h             ;          data (15 bytes)
 B85SP    EQU 0FD18h             ; caller's SP during a call
 B85IEN   EQU 0FD1Ah             ; 1: EI at the end of B85CALL
+B85CR    EQU 0FD1Bh             ; the caller's CR (bank 1, or bank 0 code)
+B0IEN    EQU 0FD1Ch             ; B0CALL: B85IEN while bank 0 code runs
+B0FN     EQU 0FD1Dh             ; B0CALL: the function
+B0SP     EQU 0FD1Eh             ; B0CALL: the caller's SP (2 bytes)
+B0STK    EQU 0FC00h             ; B0CALL: the stack, in bank 0
 B85CODE  EQU 0FD20h             ; B85CALL lives here
 B85STK   EQU 0FDF0h             ; stack top while the 8502 runs
 BKBUF    EQU 0FF10h             ; BK0GET/BK0PUT's buffer: REUBUF (reu.z80)
@@ -127,6 +133,8 @@ B85IMG:
 B85CALL:
         DI
         LD   (B85CMD),A
+        LD   A,(0FF00h)         ; the caller's CR: bank 1, or 0 for
+        LD   (B85CR),A          ; bank 0 code (B0CALL)
         LD   (B85SP),SP
         LD   SP,B85STK
         LD   (0FF03h),A         ; CR = PCRC: bank 0 + I/O
@@ -149,7 +157,8 @@ B85CALL:
         OUT  (C),E              ; P0H = 1
         DEC  C
         OUT  (C),D              ; P0L = 0: page 0 -> bank 1 page 0
-        LD   (0FF02h),A         ; CR = PCRB: bank 1, all RAM
+        LD   A,(B85CR)          ; CR back
+        LD   (0FF00h),A
         LD   SP,(B85SP)
 BKEI:   LD   A,(B85IEN)
         OR   A
@@ -199,6 +208,34 @@ ROWGET: LD   DE,0FF90h
         LD   (0FF01h),A         ; bank 0
         LDIR
         LD   (0FF02h),A         ; bank 1
+        RET
+
+; B0CALL - call the BIOS's bank 0 part (bank0.z80): A = its function,
+; BC, DE, HL as it takes them; A, BC, DE, HL, flags come back. Bank 0
+; is mapped (CR = PCRA, FF01: all RAM) with interrupts off, as the
+; interrupt handler lives in bank 1, on a stack in bank 0. Page 0 and
+; 1 stay bank 1's. B85IEN is 0 meanwhile, so a B85CALL from bank 0
+; code does not turn interrupts on.
+B0CALL: DI
+        LD   (B0FN),A
+        LD   A,(B85IEN)
+        LD   (B0IEN),A
+        XOR  A
+        LD   (B85IEN),A
+        LD   (B0SP),SP
+        LD   (0FF01h),A         ; bank 0
+        LD   SP,B0STK
+        LD   A,(B0FN)
+        CALL B0ORG
+        LD   (0FF02h),A         ; bank 1
+        LD   SP,(B0SP)
+        PUSH AF
+        LD   A,(B0IEN)
+        LD   (B85IEN),A
+        OR   A
+        JR   Z,B0C1
+        EI
+B0C1:   POP  AF
         RET
         DEPHASE
 B85LEN   EQU $-B85IMG

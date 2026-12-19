@@ -327,6 +327,24 @@ Options in brackets: [T] text (PETSCII <-> ASCII, CR <-> CR LF),
 [P] PUT a PRG file, [O] replace a CBM file, [Dn] drive n (else A:'s).
 CBM names may have * and ?: CBM GET READ* README.TXT [T]. A PUT that
 fails or is stopped (^C) scratches its CBM file: no splat file stays.
+@MOUSE
+MOUSE - a 1351 mouse in port 1
+
+  MODE CO80 MOUSE ON   turn it on (colour mode only: MODE CO80/CO40)
+  MODE MOUSE OFF       turn it off
+  MODE MOUSE COLOR=c   the pointer's colour, 0-15 or a name
+  MODE MOUSE SHAPE=s   the pointer: ARROW, BLOCK (the whole cell
+                       inverted, as on a PC), LINE, BOX or CROSS
+  CKMOUSE              shows where it points and its buttons
+The pointer is drawn over the character it points at. Typing hides
+it, and so does text written into its cell; moving the mouse shows
+it again. Programs read it through the BIOS (CONMODE 10).
+@CKMOUSE
+CKMOUSE - try the mouse
+
+  CKMOUSE   turns the mouse on (colour mode), then shows its column,
+            row and buttons as they change; any key ends it
+See also MOUSE.
 @CKTERM
 CKTERM - shows what the screen can do
 
@@ -450,6 +468,9 @@ MODE - console settings
   MODE VIC [n|OFF]   the 40-column (VIC) screen shows the disk track
                      cache in bank 0 as a bitmap, live: n = 0-5
                      (1 if none), OFF blanks it again
+  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]   a 1351 mouse in port 1,
+                     colour mode only; the pointer's colour and
+                     shape (HELP MOUSE)
   MODE SOUND VOL=n   the volume of all sounds, 0-15; OFF: none
   MODE BELL w ...    the ^G sound, MODE CLICK w ...  the key click:
      n               which sound slot (SOUND lists them); OFF: none

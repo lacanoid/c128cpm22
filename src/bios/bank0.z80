@@ -1,0 +1,645 @@
+;=====================================================================
+; bank0.z80 - the BIOS's bank 0 part: rarely used code, out of the
+; resident BIOS (bank 1, E800-FBFF)
+;
+; Assembled for B0ORG (F600 in bank 0, config.mk B0_ORG) inside the
+; cold-boot part of CPM22.SYS (bios.z80, PHASE); COLD copies it to
+; bank 0 before it calls any of it. Called through B0CALL (b85.z80,
+; the common area): A = the function, the rest in registers; bank 0
+; mapped, interrupts off, the stack at B0STK (the top of the 1.5K).
+;
+; Code here sees bank 0 below FC00 and the common area FC00-FFFF; page
+; 0 and 1 are bank 1's. Not the resident BIOS's variables (bank 1):
+; the resident stub passes what is needed in registers, and does what
+; must change there itself (VDUA, for the font functions).
+;
+; Functions:
+;   0  VICVW (vdc.z80, CONMODE 6): E = the view, A = 0 OK
+;   1  FNTDEF (CONMODE 5): the built-in font back; C = VATTR
+;   2  FNTHI: font codes 80-FF for the mode; C = VATTR
+;   They use the VDC: the caller holds VDCBSY (vdc.z80).
+;   3  FDSCN0 (fd1581.z80 FDL3): is the 1581 disk in device E ours?
+;      A = 0 ours (or unreadable), 1 CP/M 3's
+;   4  MTICK0: the mouse's tick (kbd.z80 KINT, while it is on): C =
+;      VDCBSY, B = NCOLS, D = VATTR; A = 1 if the VDC was used
+;   5  MHIDE0: hide the pointer (vdc.z80 MSHC; the caller holds
+;      VDCBSY); A = 1 if the VDC was used
+;   6  MCTL0 (CONMODE 10): E = 0 off, 1 on (D = VATTR, B = NCOLS;
+;      A = 0 OK, 1 monochrome: no pointer), FFh read: A = buttons
+;      (bit 0 left, bit 1 right; FFh: off), H = column, L = row;
+;      10h+n: the pointer's colour n (RGBI, 0-15); 20h+n: its shape
+;      (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if no such)
+;=====================================================================
+
+B0ENT:  OR   A
+        JP   Z,VICVW0
+        DEC  A
+        JP   Z,FNTDF0
+        DEC  A
+        JP   Z,FNTHI0
+        DEC  A
+        JP   Z,FDSCN0
+        DEC  A
+        JP   Z,MTICK0
+        DEC  A
+        JP   Z,MHIDE0
+        DEC  A
+        JP   Z,MCTL0
+        RET
+
+;---------------------------------------------------------------------
+; The 1351 mouse in port 1, proportional mode (docs/CONSOLE.md
+; "Mouse"). Its position is the SID's POTX/POTY (D419, D41A) modulo
+; 64 in bits 1-6 (bit 0 noise), read at each tick before the keyboard
+; scan changes CIA1's port A (bits 6-7 select the ports' pots; FFh
+; between scans selects port 1's too: port 2 has no pots in use). The
+; buttons are port 1's joystick lines (DC01: left = fire, bit 4; right
+; = up, bit 0); kbd.z80 KSCAN keeps them out of the keyboard matrix.
+; The pointer shows only in colour mode: the cell's glyph with an arrow
+; XORed over it, as glyph FFh of the alternate set (VDCFONT+1000h, the
+; attribute's bit 7), char FFh and the attribute's bit 7 in the cell
+; while it shows. Hidden by a key press (MSFLG bit 2, kbd.z80 KEMIT) and
+; by output that touches its cell (vdc.z80 MSHC); shown again only when
+; the mouse moves (the user: drawing it costs).
+;---------------------------------------------------------------------
+MSFLG    EQU 0FD01h             ; common: bit 0 on, 1 shown, 2 hide it
+MSADR    EQU 0FD02h             ; common: the pointer's cell (2 bytes)
+MALTFF   EQU VDCFONT+1FF0h      ; the alternate set's glyph FFh
+
+MTICK0: LD   A,B
+        LD   (MCOLS),A
+        LD   A,D
+        LD   (MVAT),A
+        XOR  A
+        LD   (MTCH),A
+        PUSH BC
+        LD   BC,CIA1+1          ; buttons, active low
+        IN   A,(C)
+        CPL
+        LD   E,A
+        AND  1                  ; right (up line) to bit 1
+        ADD  A,A
+        BIT  4,E                ; left (fire) to bit 0
+        JR   Z,MT1
+        INC  A
+MT1:    LD   (MBUT),A
+        LD   BC,0D419h          ; POTX
+        IN   A,(C)
+        LD   HL,OPX
+        CALL MDELTA
+        LD   E,A                ; E = dx
+        LD   BC,0D41Ah          ; POTY: up is +
+        IN   A,(C)
+        LD   HL,OPY
+        CALL MDELTA
+        NEG
+        LD   D,A                ; D = dy
+        OR   E
+        JR   Z,MT2              ; no move
+        LD   A,1
+        LD   (MMOV),A
+        PUSH DE
+        LD   A,E                ; X += dx, 0..319
+        CALL MSEXT
+        LD   DE,(MX)
+        ADD  HL,DE
+        LD   DE,320
+        CALL MCLAMP
+        LD   (MX),HL
+        POP  DE
+        LD   A,D                ; Y += dy, 0..199
+        CALL MSEXT
+        LD   A,(MY)
+        LD   E,A
+        LD   D,0
+        ADD  HL,DE
+        LD   DE,200
+        CALL MCLAMP
+        LD   A,L
+        LD   (MY),A
+MT2:    POP  BC
+        LD   A,C                ; the VDC busy (CONOUT interrupted)?
+        OR   A
+        JR   NZ,MTEND
+        LD   A,(MVAT)           ; monochrome: no pointer
+        OR   A
+        JR   Z,MTEND
+        LD   HL,MSFLG           ; a key was pressed: hide
+        BIT  2,(HL)
+        JR   Z,MT3
+        RES  2,(HL)
+        CALL MUND
+MT3:    LD   A,(MMOV)           ; moved (now or while the VDC was busy)
+        OR   A
+        JR   Z,MTEND
+        XOR  A
+        LD   (MMOV),A
+        CALL MDRAW
+MTEND:  LD   A,(MTCH)
+        RET
+
+; MDELTA - A = the new pot value, HL = the old one (updated): A = the
+; move, signed (Commodore's 1351 algorithm: 7 bits, the noise bit out)
+MDELTA: LD   B,(HL)
+        LD   (HL),A
+        SUB  B
+        AND  7Fh
+        CP   40h
+        JR   NC,MDN
+        SRL  A
+        RET
+MDN:    OR   0C0h
+        CP   0FFh
+        JR   Z,MDZ
+        SCF
+        RRA
+        RET
+MDZ:    XOR  A
+        RET
+
+; MSEXT - HL = A sign-extended
+MSEXT:  LD   L,A
+        LD   H,0
+        OR   A
+        RET  P
+        DEC  H
+        RET
+
+; MCLAMP - HL to 0..DE-1
+MCLAMP: BIT  7,H
+        JR   NZ,MCL0
+        OR   A
+        SBC  HL,DE
+        ADD  HL,DE
+        RET  C
+        EX   DE,HL
+        DEC  HL
+        RET
+MCL0:   LD   HL,0
+        RET
+
+; MCELL - C = the pointer's column, A = its row, HL = its cell's
+; address (X 0..319: 4 a column in 80 columns, 8 in 40; Y 0..199: 8 a
+; row)
+MCELL:  LD   HL,(MX)
+        SRL  H
+        RR   L
+        SRL  H
+        RR   L
+        LD   A,(MCOLS)
+        CP   80
+        JR   Z,MCE1
+        SRL  L
+MCE1:   LD   C,L
+        LD   A,(MY)
+        RRCA
+        RRCA
+        RRCA
+        AND  1Fh
+        PUSH AF
+        LD   L,A                ; HL = row * NCOLS
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   D,H
+        LD   E,L
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,DE              ; * 40
+        LD   A,(MCOLS)
+        CP   80
+        JR   NZ,MCE2
+        ADD  HL,HL
+MCE2:   LD   B,0
+        ADD  HL,BC
+        POP  AF
+        RET
+
+; MDRAW - the pointer at its cell (moved there if shown elsewhere)
+MDRAW:  CALL MCELL
+        LD   A,(MSFLG)
+        BIT  1,A
+        JR   Z,MDR1
+        LD   DE,(MSADR)
+        OR   A
+        SBC  HL,DE
+        ADD  HL,DE
+        RET  Z                  ; the same cell: nothing to do
+        PUSH HL
+        CALL MUND
+        POP  HL
+MDR1:   LD   (MSADR),HL
+        LD   A,1
+        LD   (MTCH),A
+        CALL B0UA               ; the cell's character
+        LD   A,31
+        CALL B0R
+        LD   (MCHR),A
+        LD   HL,(MSADR)         ; its attribute
+        LD   DE,VDCATRB
+        ADD  HL,DE
+        CALL B0UA
+        LD   A,31
+        CALL B0R
+        LD   (MATR),A
+        LD   A,(MCHR)           ; its glyph (the alternate set if bit 7)
+        LD   L,A
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   DE,VDCFONT
+        ADD  HL,DE
+        LD   A,(MATR)
+        RLA
+        JR   NC,MDR2
+        LD   DE,1000h
+        ADD  HL,DE
+MDR2:   CALL B0UA
+        LD   A,(MSHAPE)         ; DE = the shape's mask
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        LD   E,A
+        LD   D,0
+        LD   HL,MSHAPS
+        ADD  HL,DE
+        EX   DE,HL
+        LD   HL,MGLY
+        LD   B,8
+MDR3:   PUSH BC
+        LD   A,31
+        CALL B0R
+        POP  BC
+        EX   DE,HL
+        XOR  (HL)               ; the shape over it
+        EX   DE,HL
+        LD   (HL),A
+        INC  HL
+        INC  DE
+        DJNZ MDR3
+        LD   HL,MALTFF          ; to the alternate set's glyph FFh
+        CALL B0UA
+        LD   HL,MGLY
+        LD   D,8
+MDR4:   LD   E,(HL)
+        LD   A,31
+        CALL B0W
+        INC  HL
+        DEC  D
+        JR   NZ,MDR4
+        LD   HL,(MSADR)         ; the cell: char FFh, attribute + bit 7
+        LD   E,0FFh             ; and the pointer's own colour
+        CALL MPUT
+        LD   A,(MATR)
+        AND  70h                ; (reverse, underline, blink kept)
+        LD   HL,MCOLR
+        OR   (HL)
+        OR   80h
+        LD   E,A
+        CALL MPUTA
+        LD   HL,MSFLG
+        SET  1,(HL)
+        RET
+
+; MUND - the cell back as it was, if the pointer shows
+MHIDE0: XOR  A
+        LD   (MTCH),A
+        CALL MUND
+        LD   A,(MTCH)
+        RET
+MUND:   LD   HL,MSFLG
+        BIT  1,(HL)
+        RET  Z
+        RES  1,(HL)
+        LD   A,1
+        LD   (MTCH),A
+        LD   HL,(MSADR)
+        LD   A,(MCHR)
+        LD   E,A
+        CALL MPUT
+        LD   A,(MATR)
+        LD   E,A
+        ; (falls into MPUTA)
+; MPUTA - attribute E to the pointer's cell; MPUT - E to cell HL
+MPUTA:  LD   HL,(MSADR)
+        LD   BC,VDCATRB
+        ADD  HL,BC
+MPUT:   PUSH DE
+        CALL B0UA
+        POP  DE
+        LD   A,31
+        JP   B0W
+
+; MCTL0 - CONMODE 10: E = 0 off, 1 on, FFh read
+MCTL0:  LD   A,E
+        INC  A
+        JR   Z,MRD
+        LD   A,E
+        AND  0F0h
+        CP   20h
+        JR   NZ,MCT0
+        LD   A,E                ; 20h+n: the shape
+        AND  0Fh
+        CP   MSHAPN
+        LD   A,1
+        RET  NC
+        LD   A,E
+        AND  0Fh
+        LD   (MSHAPE),A
+        JR   MCT2
+MCT0:   CP   10h
+        JR   NZ,MCT1
+        LD   A,E                ; 10h+n: the colour
+        AND  0Fh
+        LD   (MCOLR),A
+MCT2:   CALL MUND               ; drawn again at the next tick
+        LD   A,(MSFLG)
+        AND  1
+        LD   (MMOV),A
+        XOR  A
+        RET
+MCT1:        LD   A,B
+        LD   (MCOLS),A
+        PUSH DE
+        CALL MUND
+        POP  DE
+        XOR  A
+        LD   (MSFLG),A          ; off
+        OR   E
+        RET  Z
+        LD   A,D                ; on: colour mode only
+        OR   A
+        LD   A,1
+        RET  Z
+        LD   HL,160             ; the middle of the screen
+        LD   (MX),HL
+        LD   A,100
+        LD   (MY),A
+        LD   BC,0D419h          ; no jump at the first tick
+        IN   A,(C)
+        LD   (OPX),A
+        INC  C
+        IN   A,(C)
+        LD   (OPY),A
+        LD   A,1
+        LD   (MMOV),A           ; show it
+        LD   (MSFLG),A          ; on
+        XOR  A
+        RET
+MRD:    LD   A,(MSFLG)
+        RRCA
+        LD   A,0FFh
+        RET  NC                 ; off
+        CALL MCELL
+        LD   H,C
+        LD   L,A
+        LD   A,(MBUT)
+        RET
+
+; B0R - A = VDC register A (changes BC)
+B0R:    LD   BC,VDCADR
+        OUT  (C),A
+B0R1:   IN   A,(C)
+        RLA
+        JR   NC,B0R1
+        INC  C
+        IN   A,(C)
+        RET
+
+MSHAPS: DB   80h,0C0h,0E0h,0F0h,0F8h,0E0h,0B0h,18h  ; 0 arrow
+        DB   0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh ; 1 block (PC-like)
+        DB   0,0,0,0,0,0,0FFh,0FFh                    ; 2 line
+        DB   0FFh,81h,81h,81h,81h,81h,81h,0FFh        ; 3 box
+        DB   10h,10h,10h,0FEh,10h,10h,10h,0           ; 4 cross
+MSHAPN   EQU 5
+MSHAPE: DB   0
+MX:     DW   160                ; 0..319
+MY:     DB   100                ; 0..199
+OPX:    DB   0                  ; the last POTX, POTY
+OPY:    DB   0
+MBUT:   DB   0                  ; bit 0 left, bit 1 right
+MMOV:   DB   0                  ; moved: draw at the next chance
+MCHR:   DB   0                  ; the pointer's cell as it was
+MATR:   DB   0
+MCOLS:  DB   80
+MCOLR:  DB   0Dh                ; the pointer's colour: yellow
+MVAT:   DB   0
+MTCH:   DB   0                  ; 1: the VDC was used
+MGLY:   DS   8
+        DB   0
+
+;---------------------------------------------------------------------
+; FDSCN0 - a 1581 disk is ours when its CBM directory (DOS 40/3) has
+; our "CP/M AREA" partitions (tools/mkd64.py, cpmimg), else CP/M 3's
+; (docs/STORAGE.md). E = the device. Reads the sector into HSTBUF
+; (FE00, common; the caller flushed it). A = 0 ours or not readable
+; (the error comes later), 1 CP/M 3's.
+;---------------------------------------------------------------------
+FDSCN0: LD   HL,B85DAT
+        LD   (HL),E             ; +0 device
+        INC  HL
+        LD   A,40               ; +1 track 40, +2 sector 3, as RDHST
+        LD   (HL),A
+        INC  HL
+        LD   (HL),3
+        INC  HL
+        INC  HL
+        LD   (HL),80h           ; +4 burst: the 1581 translates
+        INC  HL
+        LD   (HL),A             ; +5 burst track
+        INC  HL
+        LD   (HL),A             ; +6 sectors on it
+        INC  HL
+        LD   (HL),3             ; +7 its page in the cache
+        LD   A,B85RD
+        CALL B85CALL            ; (comes back to bank 0: B85CR)
+        LD   A,(B85DAT+3)
+        OR   A
+        JR   NZ,F3OURS
+        LD   HL,HSTBUF+2        ; 8 entries: type at +2, name at +5
+        LD   B,8
+F3L:    LD   A,(HL)
+        AND  7
+        CP   5                  ; a partition
+        JR   NZ,F3N
+        PUSH HL
+        PUSH BC
+        INC  HL
+        INC  HL
+        INC  HL
+        LD   DE,CPMAREA
+        LD   B,9
+F3C:    LD   A,(DE)
+        CP   (HL)
+        JR   NZ,F3D
+        INC  HL
+        INC  DE
+        DJNZ F3C
+F3D:    POP  BC
+        POP  HL
+        JR   Z,F3OURS
+F3N:    LD   DE,32
+        ADD  HL,DE
+        DJNZ F3L
+        LD   A,1                ; no partition of ours: CP/M 3's
+        RET
+F3OURS: XOR  A
+        RET
+CPMAREA: DB  "CP/M AREA"
+
+;---------------------------------------------------------------------
+; FNTDF0 - the built-in font back from FONTCPY: 00-7F, then 80-FF for
+; the mode (FNTHI0)
+;---------------------------------------------------------------------
+FNTDF0: PUSH BC
+        LD   HL,FONTCPY
+        LD   DE,8000h           ; 128 glyphs from code 0
+        CALL B0FNT
+        POP  BC
+        ; (falls into FNTHI0)
+
+; FNTHI0 - font codes 80-FF: in colour mode (C <> 0; reverse is an
+; attribute bit) MouseText and blanks from GFXCPY, in monochrome the
+; built-in font's reverse glyphs from FONTCPY
+FNTHI0: LD   HL,FONTCPY+400h
+        LD   A,C
+        OR   A
+        JR   Z,FNH0
+        LD   HL,GFXCPY
+FNH0:   LD   DE,8080h           ; 128 glyphs from code 80h
+        ; (falls into B0FNT)
+
+; B0FNT - D glyphs (0 = 256) of 8 bytes from HL to the VDC font, from
+; code E (VDCFONT: 16 bytes a code, the first 8 shown)
+B0FNT:  PUSH DE
+        PUSH HL
+        LD   L,E
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   BC,VDCFONT
+        ADD  HL,BC
+        CALL B0UA
+        POP  HL
+        LD   D,8
+B0F1:   LD   E,(HL)
+        LD   A,31
+        CALL B0W
+        INC  HL
+        DEC  D
+        JR   NZ,B0F1
+        POP  DE
+        INC  E
+        DEC  D
+        JR   NZ,B0FNT
+        RET
+
+; B0UA - VDC update address = HL; B0W - VDC register A = E (as vdc.z80's
+; VDCUA, VDCW: changes A, BC)
+B0UA:   LD   A,18
+        LD   E,H
+        CALL B0W
+        LD   A,19
+        LD   E,L
+B0W:    LD   BC,VDCADR
+        OUT  (C),A
+B0W1:   IN   A,(C)
+        RLA
+        JR   NC,B0W1
+        INC  C
+        OUT  (C),E
+        RET
+
+;---------------------------------------------------------------------
+; VICVW0 - CONMODE 6 (vdc.z80 VICVW): the VIC shows bank 0 as a hires
+; bitmap: E = the view (0-5, VICTAB), FFh = off (blanked, as after the
+; boot). The track cache is in bank 0 (BIOS8502), so its tracks show
+; as pixels; each cell's colours come from the 1K screen matrix, which
+; is whatever is in the other half of the VIC's 16K window. BIOS8502
+; stays at 2 MHz, so the picture breaks up while it works. A = 0 OK,
+; 1 no such view. E = FEh: A = the view now (FFh off).
+;---------------------------------------------------------------------
+VICVW0: LD   A,E
+        CP   0FEh
+        JR   Z,VVGET
+        CP   0FFh
+        JR   Z,VVOFF
+        CP   VICN
+        LD   A,1
+        RET  NC
+        LD   HL,VICTAB          ; 2 bytes a view: CIA2 bank bits, D018
+        LD   D,0
+        ADD  HL,DE
+        ADD  HL,DE
+        LD   BC,0DD00h          ; CIA2 port A bits 0-1: the VIC's 16K
+        IN   A,(C)              ; (the rest are the serial bus: kept)
+        AND  0FCh
+        OR   (HL)
+        OUT  (C),A
+        INC  HL
+        LD   A,(HL)
+        LD   BC,0D018h          ; matrix and bitmap in the window
+        OUT  (C),A
+        LD   BC,0D016h          ; hires, 40 columns
+        LD   A,08h
+        OUT  (C),A
+        LD   BC,0D020h          ; black border
+        XOR  A
+        OUT  (C),A
+        LD   BC,0D011h          ; bitmap mode, display on, 25 rows
+        LD   A,3Bh
+        OUT  (C),A
+        XOR  A
+        RET
+VVOFF:  LD   BC,0D011h          ; display off: blank
+        LD   A,0Bh
+        OUT  (C),A
+        XOR  A
+        RET
+; (E = FEh: A = the view now, FFh off)
+VVGET:  LD   BC,0D011h
+        IN   A,(C)
+        AND  10h
+        LD   A,0FFh
+        RET  Z
+        LD   BC,0DD00h
+        IN   A,(C)
+        AND  3
+        LD   D,A
+        LD   BC,0D018h
+        IN   A,(C)
+        AND  0FEh               ; (bit 0 reads 1)
+        LD   E,A
+        LD   HL,VICTAB
+        LD   B,0
+VVG1:   LD   A,(HL)
+        CP   D
+        INC  HL
+        JR   NZ,VVG2
+        LD   A,(HL)
+        CP   E
+        LD   A,B
+        RET  Z
+VVG2:   INC  HL
+        INC  B
+        LD   A,B
+        CP   VICN
+        JR   C,VVG1
+        LD   A,0FEh             ; something else: not one of ours
+        RET
+
+; per view: CIA2 port A bits 0-1 (3 - the 16K bank), D018 (matrix
+; offset / 1K in bits 4-7, bitmap at offset 2000h: bit 3). Not 8000:
+; the VIC sees the character ROM at 9000 there.
+VICTAB: DB   3, 18h             ; 0: 2000-3FFF (BIOS8502, slot 0's start)
+        DB   2, 80h             ; 1: 4000-5FFF (slot 0, slot 1's start)
+        DB   2, 08h             ; 2: 6000-7FFF (slot 1)
+        DB   1, 08h             ; 3: A000-BFFF (slot 2's end, slot 3)
+        DB   0, 80h             ; 4: C000-DFFF (slot 3's end, the font)
+        DB   0, 08h             ; 5: E000-FFFF (CCP+BDOS, FE00 buffer)
+VICN     EQU ($-VICTAB)/2

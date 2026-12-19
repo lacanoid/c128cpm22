@@ -14,6 +14,10 @@
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
 ;   MODE VIC [n | OFF]   the VIC shows bank 0 (the track cache) as a
 ;                     bitmap, view n = 0-5 (1 if none); OFF blanks it
+;   MODE MOUSE [ON | OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1
+;                     (colour mode only; CONMODE 10, version 8); c: the
+;                     pointer's colour, as COLOR; s: ARROW BLOCK LINE BOX
+;                     CROSS
 ;   MODE SOUND w ...  the sounds' volume: OFF ON VOL=0-15
 ;   MODE BELL w ...   the ^G sound; MODE CLICK w ...: the key click.
 ;                     w: a slot 0-47 (SOUND.COM lists them), OFF, or a
@@ -161,6 +165,31 @@ NX3:    LD    C,1
         LD    E,07h
         CALL  PUTC
 NX4:
+        LD    A,(MCHG)          ; MODE MOUSE, after the screen mode
+        OR    A
+        JR    Z,NX5
+        LD    A,(NMCOL)         ; the pointer's colour and shape first
+        OR    A
+        JR    Z,NX6
+        LD    E,A
+        LD    C,10
+        CALL  CMCALL
+NX6:    LD    A,(NMSHP)
+        OR    A
+        JR    Z,NX7
+        LD    E,A
+        LD    C,10
+        CALL  CMCALL
+NX7:
+        LD    A,(NMOUS)
+        LD    E,A
+        LD    C,10
+        CALL  CMCALL
+        OR    A
+        JR    Z,NX5
+        LD    DE,MMMONO         ; not in monochrome
+        CALL  PSTR
+NX5:
         LD    A,(VCHG)          ; MODE VIC
         OR    A
         JR    Z,NX2
@@ -618,6 +647,73 @@ DV1:    PUSH  DE
 DVBACK: LD    (TP),DE
         RET
 
+; DOMOUS - MOUSE [ON | OFF] [COLOR=c]: the 1351 in port 1 (on if
+; neither ON nor OFF)
+DOMOUS: LD    A,(VER)           ; CONMODE 10: version 8
+        CP    8
+        JP    C,NOTOUR
+        LD    A,1
+        LD    (MCHG),A
+        LD    (NMOUS),A
+DM1:    LD    HL,(TP)           ; its words
+        PUSH  HL
+        CALL  GETTOK
+        POP   DE
+        JR    Z,DMBACK
+        PUSH  DE
+        LD    HL,MOUTAB
+        CALL  LOOKUP
+        POP   DE
+        JR    C,DMBACK          ; not one: the next command
+        CALL  CURSET            ; (JP (HL))
+        JR    DM1
+DMBACK: LD    (TP),DE
+        RET
+DMON:   LD    A,1
+        LD    (NMOUS),A
+        RET
+DMOFF:  XOR   A
+        LD    (NMOUS),A
+        RET
+DMCOL:  CALL  GETTOK            ; COLOR=c: 0-15 or a name
+        JP    Z,NOARG
+        CALL  COLNUM
+        JP    C,BADTOK
+        OR    10h
+        LD    (NMCOL),A
+        RET
+DMSHP:  CALL  GETTOK            ; SHAPE=s
+        JP    Z,NOARG
+        LD    HL,SHPTAB
+        CALL  LOOKUP
+        JP    C,BADTOK
+        LD    A,L               ; (the "routine" is the shape's number)
+        OR    20h
+        LD    (NMSHP),A
+        RET
+SHPTAB: DB    "ARROW",0
+        DW    0
+        DB    "BLOCK",0
+        DW    1
+        DB    "LINE",0
+        DW    2
+        DB    "BOX",0
+        DW    3
+        DB    "CROSS",0
+        DW    4
+        DB    0
+MOUTAB: DB    "SHAPE",0
+        DW    DMSHP
+        DB    "ON",0
+        DW    DMON
+        DB    "OFF",0
+        DW    DMOFF
+        DB    "COLOR",0
+        DW    DMCOL
+        DB    "COLOUR",0
+        DW    DMCOL
+        DB    0
+
 ; DODRV - DRIVE A=d [B=d]: the devices of A: and B:
 DODRV:  LD    HL,(DBLK)
         LD    A,H
@@ -782,7 +878,18 @@ SH5:    LD    A,C
         INC   HL
         LD    D,(HL)
 SHV1:   CALL  PSTR
-SHV9:   LD    A,(VER)           ; the sounds (version 7)
+SHV9:   LD    A,(VER)           ; the mouse (version 8)
+        CP    8
+        JR    C,SHM9
+        LD    E,0FFh
+        LD    C,10
+        CALL  CMCALL
+        LD    DE,MMOFF
+        INC   A
+        JR    Z,SHM1
+        LD    DE,MMON
+SHM1:   CALL  PSTR
+SHM9:   LD    A,(VER)           ; the sounds (version 7)
         CP    7
         JR    C,SHS9
         LD    DE,MSND
@@ -1222,6 +1329,8 @@ CMDTAB: DB    "MONO",0
         DW    DOSHFT
         DB    "VIC",0
         DW    DOVIC
+        DB    "MOUSE",0
+        DW    DOMOUS
         DB    "DRIVE",0
         DW    DODRV
         DB    "SOUND",0
@@ -1388,6 +1497,13 @@ SIG:    DB    "C128"
 DCHG:   DB    0                 ; 1: MODE DRIVE changed a device
 VCHG:   DB    0                 ; 1: MODE VIC
 NVIC:   DB    1                 ; its view, FFh off
+MCHG:   DB    0                 ; 1: MODE MOUSE
+NMOUS:  DB    1                 ; 1 on, 0 off
+NMCOL:  DB    0                 ; 10h+c: COLOR=c
+NMSHP:  DB    0                 ; 20h+n: SHAPE=s
+MMON:   DB    "Mouse:    on, a 1351 in port 1",0Dh,0Ah,"$"
+MMOFF:  DB    "Mouse:    off (MODE MOUSE ON: a 1351 in port 1)",0Dh,0Ah,"$"
+MMMONO: DB    "MOUSE: colour mode only (MODE CO80 MOUSE ON)",0Dh,0Ah,"$"
 VER:    DB    0                 ; CONMODE's version
 MVIC0:  DB    "VIC:      off (MODE VIC n: bank 0 as a bitmap)",0Dh,0Ah,"$"
 MVICX:  DB    "VIC:      on, not one of MODE VIC's views",0Dh,0Ah,"$"
@@ -1461,6 +1577,8 @@ MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
         DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah
         DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
+        DB    "  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1",0Dh,0Ah
+        DB    "                     (colour mode); s: ARROW BLOCK LINE BOX CROSS",0Dh,0Ah
         DB    "  MODE SOUND w ...   OFF ON VOL=0-15: the volume of all sounds",0Dh,0Ah
         DB    "  MODE BELL w ...    the ^G sound; MODE CLICK w ...: key click",0Dh,0Ah
         DB    "                     w: a slot 0-47 (SOUND lists them), OFF,",0Dh,0Ah
