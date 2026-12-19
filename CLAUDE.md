@@ -69,7 +69,8 @@ hard-disk and REU support.
   2K = all 256); FONT DEFAULT = CONMODE 5, from a 2K copy cold boot
   keeps at D000 in bank 0 (bios.z80 FONTCPY). CONMODE version 4.
   Checked in VICE. Planned next (the user's idea): in colour mode
-  reverse from the attribute bit so 80-FF are free glyphs.
+  reverse from the attribute bit so 80-FF are free glyphs (done: MouseText
+  is in the second set).
 - **No mode wider than 80 columns**: the user wants every console mode
   to work in VICE, and VICE draws nothing under 8-pixel characters and
   shows at most 81 columns correctly (its row buffer wraps at 82 back to
@@ -135,7 +136,12 @@ hard-disk and REU support.
   1571 in CP/M 3's double-sided format next to the 1581 (picked per
   drive by a burst INQUIRE at login), burst reads and writes at 2 MHz,
   a whole-track cache in bank 0 (4 slots of 10K, 3000-CFFF, LRU). A
-  login (each warm boot) INQUIREs and forgets the drive's tracks.
+  login (each warm boot) re-reads the first sector of the drive's most
+  recently cached track: the same as the cache = the same disk, the
+  cache, type and DPB stay (no INQUIRE, no CBM-directory read); else
+  a full login (INQUIRE, cache forgotten). Warm boot login 3.4 s ->
+  0.66 s (CKWBOOT L, 2026-12-20). Risk accepted for now: a different
+  disk whose sector is identical (a copy) keeps the old cache.
 - **CP/M 3's 1581 disks** work in A:/B: too (the user: "make 1581 images
   compatible with each other"): at login a 1581 disk without our "CP/M
   AREA" partitions (CBM dir 40/3) gets CP/M 3's DPB (DSM 396, 128
@@ -159,6 +165,9 @@ hard-disk and REU support.
   XSUB by its fixed address (BIOSAT E800; XSUB moves 0001's vector).
   Checked in VICE (2026-12-19). Not done (the user: later, when the
   BIOS has room): closing the CBM file at a warm boot mid-transfer.
+  Queued (the user, 2026-12-20, after the warm boot fix): the prompt
+  becomes `#@` (# = the current IEC device, e.g. `8@`); typing a
+  device number there switches drives.
 - **MAC, Z80.LIB, RMAC, LINK, XREF, ZSID** (the user asked,
   2026-12-19). MAC and ZSID: DRI's, from
   cpm.z80.de (mac-b.zip, zsid14.zip; downloaded with the user's OK,
@@ -287,8 +296,8 @@ Verified:
   image): 128K, 512K, 2 MB, 16 MB REUs; CP/M 3 lists, types and writes
   our M:, ours reads CP/M 3's; an EBR with XDOS in bank 7 of a 512K REU
   leaves M: off and the REU untouched.
-- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): now 1236
-  chars/s mono, 858 colour, CP/M 3 263; timer interrupt 2.1% (CP/M 3
+- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): now 1232
+  chars/s mono, 1000 colour (attribute runs, ATRFL), CP/M 3 263; timer interrupt 2.1% (CP/M 3
   19.8%): CAPS LOCK every 8th tick (KCAPEV; 30 was tried, the user
   wanted 8), no scan while no key is
   down, the cursor moved at the tick (VDCBSY/CURDRT: the tick never
@@ -322,8 +331,9 @@ Verified:
   VICE by moving it through the monitor (MX/MY in bank 0): drawing,
   moving, restoring the cell, typing-hide, colour. Real motion and the
   buttons: not tested yet (needs the user, by hand).
-- **ESC G 8** line drawing (font 01-0B), **MouseText** (font 80-9F in
-  colour mode, ESC M 1 maps 40-5F), colour-mode reverse from the
+- **ESC G 8** line drawing (font 01-0B), **MouseText** (colour mode:
+  the second set's 40-5F, attribute bit 7, ESC M 1; font 1's 80-FF
+  blank and free, the user's idea, 2026-12-19), colour-mode reverse from the
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
 - BIOS size (2026-12-19, after the mouse): resident E800-FB79,
@@ -393,6 +403,15 @@ Verified:
 
 ## Next steps
 
+**This release (the user, 2026-12-19):** console speed (colour mode:
+attributes written in runs, ATRFL), MouseText and line drawing moved to
+the alternate fonts 2/3 so 80-FF are free (both done, 2026-12-19), and
+a first part of TWIN (the user: "twin in 0.2"), before the 1581 drive
+code, and SamaruX (the user: "add SamaruX to 0.2"; github.com/MiguelVis/
+samarux, GPL-2.0, v3.01 commit 4ce8d5f812fa, 2025-07-26: SX.COM 23K
+with external .x commands or SX2.COM 44K all built in; C for MESCC;
+ship its source and copying.txt beside it).
+
 The user's order (2026-12-19): the CBM DOS copy utility (done), HELP topics
 for the utilities that lack one, then commit and push (the user asked
 for it before the disk work), then 1581/1571 disk speed. CHANGELOG.md:
@@ -428,13 +447,33 @@ keep it updated; each release gets a section (the user).
    banking must not cost the lead over Commodore's CP/M 3 BIOS (CKSPEED
    against the 28 May 87 disk: now 1236 vs 263 chars/s, tick 2.1% vs
    19.8%).
-5. Console idea (the user, 2026-12-19): several switchable screens,
+5. Console idea (the user, 2026-12-19, after the warm boot fix): use
+   the 2 MHz 8502 more for code that must be fast, e.g. console output:
+   the Z80 collects text and attributes in a small buffer, BIOS8502
+   writes each run to the VDC in one call (fewer update-address
+   changes). A handoff costs ~0.36 ms (no-op B85CALL): the user, as
+   few handoffs as possible. CONOUT collects characters and attributes
+   in a common-area buffer, flushed when it fills, when the cursor
+   jumps or a scroll is due, before keyboard input, and at the tick:
+   one handoff per line or burst of text. Prototype, compare (CKSPEED).
+5a. Drive activity lights (the user, 2026-12-20): a status line, row 25
+   (console down to 24 rows, as CP/M 3) or a 26th VDC row (check it
+   in VICE). A light goes on at once when a drive is busy and off only
+   a while after (fewer status line updates, which are costly):
+   BIOS8502 sets a byte per drive, the tick draws (bank 0 code; the
+   resident BIOS has 1 byte left after the TWIN draw lock).
+5b. Console idea (the user, 2026-12-19): several switchable screens,
    virtual consoles as in Linux, switched with ALT (or C=) + a function
    key. The VDC's 64K holds several 80x25 screens + attributes (about 4K
    each): a switch is a start-address change. Needs resident room for
    each screen's cursor state and the key handling: after the bank 0
    move, with the 1351 mouse design.
-6. TWIN, Textmode WINdow (the user's idea, 2026-12-19; after the 1351
+6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
+   draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a
+   file browser, the user asked); their mouse and keys not tested by
+   hand yet; the user: VDI and AES out of the BIOS,
+   in the TPA with the program or a loadable extension, "only mouse
+   driver in bios"), Textmode WINdow (the user's idea, 2026-12-19; after the 1351
    mouse driver, which comes first, the user): a text-mode window
    system for user-friendly "GUI" programs, "sort of like GEM+VDI, but
    for text mode", inspired in part by Twin (Linux, M. Ghilardi, GPL:
@@ -471,7 +510,15 @@ keep it updated; each release gets a section (the user).
      copy runs, installed as Kaypro/ADM-3A), the original Ladder.
      Doubtful: VDE/ZDE (no modified copies), Colossal Cave builds (no
      licence stated), Vezza (source not out yet).
-8. Later, after some of the bugs are fixed (the user, 2026-12-19): a
+8. Hard disks: **later** (the user, 2026-12-19: "delay hard disks for
+   later ... we will go the REU route"). First C: (and D:) as 8 MB
+   areas in the REU after M:'s 512K, entered in the EBR, kept by VICE's
+   `-reuimage FILE -reuimagerw`; the REU DMA path of reu.z80. Needs 256
+   bytes of ALV in bank 1 a drive (the TPA or room made first). A CMD
+   HD / native-partition IEC driver maybe after that: the user has a
+   CMD HD ROM (not in roms/ yet) but no images; how to make one for
+   VICE was researched (report only).
+9. Later, after some of the bugs are fixed (the user, 2026-12-19): a
    read-only drive that shows a plain C64 disk's CBM files as CP/M
    files (CP/M directory entries built from the CBM directory, names
    cut to 8.3, the file read along its sector chain). Needs BIOS room.

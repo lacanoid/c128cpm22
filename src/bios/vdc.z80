@@ -163,12 +163,13 @@ VDCCUR: LD   A,(VDTICK)
 
 ; VDCTIK - from the timer interrupt: move the cursor if it was marked
 ; and nobody is using the VDC (CONOUT, CONMODE)
-VDCTIK: LD   A,(CURDRT)
-        OR   A
-        RET  Z
-        LD   A,(VDCBSY)
+VDCTIK: LD   A,(VDCBSY)
         OR   A
         RET  NZ
+        CALL ATRFL              ; colour: the attributes PUTCA owes
+        LD   A,(CURDRT)
+        OR   A
+        RET  Z
         XOR  A
         LD   (CURDRT),A
 VDCCRN: LD   HL,(CURADR)
@@ -346,12 +347,12 @@ GFM2:   RRCA                    ; bit 1: MouseText
         LD   A,(VATTR)
         OR   A
         RET  Z
-        LD   A,B
+        LD   A,B            ; 40-5F: the alternate set's (FNTHI0)
         SUB  40h
         CP   20h
         RET  NC
-        ADD  A,80h
-        LD   B,A
+        LD   A,80h
+        LD   (XATR),A
         RET
 GFM3:   LD   A,12               ; the code: 1 for the first
         SUB  C
@@ -391,16 +392,22 @@ MKA1:   LD   A,C
 
 ; SETCOL - ESC ESC ESC A: 20h-2Fh character colour, 30h-3Fh background.
 ; Colour mode: the colour of the characters written after it.
-; Monochrome: the colour of the whole screen (R26 bits 7-4).
+; Monochrome: ignored (the user: it coloured the whole screen; MODE
+; COLOR sets that, through CONMODE). The background is the whole
+; screen's in both modes.
 SETCOL: SUB  20h
         RET  C
         CP   20h
         RET  NC
         BIT  4,A
         JR   NZ,SETBG
+        LD   B,A
+        LD   A,(VATTR)
+        OR   A
+        RET  Z
+        LD   A,B
         LD   (COLOR),A
-        CALL MKATR
-        JR   SETR26
+        JP   MKATR              ; (R26's bits 7-4 unused in colour mode)
 SETBG:  AND  0Fh
         LD   (BGCOL),A
         ; fall into SETR26
@@ -792,7 +799,10 @@ CHRN:   LD   A,(CURCOL)
 ;   9  play sound slot E (SNDCPL, sound.z80)
 ;  10  the 1351 mouse in port 1 (bank0.z80 MCTL0; version 8): E = 0
 ;      off, 1 on (A = 0 OK, 1 not in monochrome mode), FFh read: A =
-;      buttons (bit 0 left, bit 1 right; FFh off), H = column, L = row
+;      buttons (bit 0 left, bit 1 right; FFh off), H = column, L = row;
+;      2 begin drawing (docs/TWIN.md "draw lock": CONOUT's attributes
+;      written, the pointer hidden, the tick off the VDC), 3 end it
+;      (the VDC's update address forgotten). No CONOUT in between.
 ; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
 ;   +0 VATTR   0 monochrome, 1 colour (attributes)
 ;   +1 NCOLS   80 or 40
@@ -807,11 +817,13 @@ CHRN:   LD   A,(CURCOL)
 ;   +9 CLKSLT  the sound slot each key plays, FFh none
 ;---------------------------------------------------------------------
 CONMODE:
-        LD   A,1
+        LD   A,(VDCBSY)         ; (counts: the draw lock holds it too)
+        INC  A
         LD   (VDCBSY),A
         CALL CONMD1
         PUSH AF
-        XOR  A
+        LD   A,(VDCBSY)
+        DEC  A
         LD   (VDCBSY),A
         POP  AF
         RET
@@ -821,7 +833,7 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,8
+        LD   A,9                ; version 9: the draw lock
         RET
 CMD1:   DEC  A
         JP   Z,SETMOD
@@ -843,9 +855,22 @@ CMD1:   DEC  A
         JP   Z,SNDCPL
         DEC  A
         RET  NZ
-        LD   A,6                ; 10: the mouse (bank0.z80 MCTL0)
+        LD   A,E                ; 10: E = 2, 3 the draw lock
+        SUB  2
+        JR   Z,DLBEG
+        DEC  A
+        JR   NZ,CM10
+        INC  A                  ; end: VDCBSY 0 at CONMODE's exit
+        LD   (VDCBSY),A
+        JR   CM10X
+DLBEG:  CALL ATRFL              ; begin: the attributes owed, the
+        CALL MSHC               ; pointer hidden, VDCBSY kept 1
+        LD   HL,VDCBSY
+        INC  (HL)
+        RET
+CM10:   LD   A,6                ; the mouse (bank0.z80 MCTL0)
         CALL MSB0
-        PUSH AF                 ; (MSB0 forgets VDUA only if A <> 0:
+CM10X:  PUSH AF                 ; (MSB0 forgets VDUA only if A <> 0:
         PUSH HL                 ;  forget it anyway, the pointer may
         LD   HL,0FFFFh          ;  have been hidden)
         LD   (VDUA),HL
@@ -1069,25 +1094,73 @@ CLKSLT:  DB  1                  ; the slot each key plays, FFh none
 ; colour mode). SETMOD points the JP at PUTCM or PUTCA.
 PUTC:   JP   PUTCM
 
-; PUTCA - colour: the character, then its attribute
-PUTCA:  PUSH AF
-        LD   HL,(CURADR)
+; PUTCA - colour: the character as in monochrome (PUTCM: no address
+; while characters follow each other), its attribute into a run (ATRA,
+; ATRN cells of ATRV) that ATRFL writes with one block fill: when the
+; run breaks, before fills and copies, before the mouse and at the tick
+PUTCA:  LD   HL,(CURADR)
+        LD   B,A
         LD   A,(MSFLG)          ; the mouse pointer in this cell?
         AND  2
         CALL NZ,MSPUT
-        CALL VDCUA
-        POP  AF
-        LD   E,A
-        LD   A,31
-        CALL VDCW
-        LD   HL,(CURADR)
-        LD   DE,VDCATRB
+        LD   A,B
+        CALL PUTCM
+        LD   HL,XATR            ; C = the attribute: CURATR, + bit 7
+        LD   A,(CURATR)         ; for MouseText (GFXMAP)
+        OR   (HL)
+        LD   (HL),0
+        LD   C,A
+        LD   HL,ATRN            ; one more cell of the run?
+        LD   A,(HL)
+        OR   A
+        JR   Z,PCA2
+        INC  A
+        JR   Z,PCA1             ; it has 255
+        LD   A,(ATRV)
+        CP   C
+        JR   NZ,PCA1
+        LD   E,(HL)             ; ATRA + ATRN = CURADR?
+        LD   D,0
+        LD   HL,(ATRA)
         ADD  HL,DE
-        CALL VDCUA
-        LD   A,(CURATR)
+        LD   DE,(CURADR)
+        OR   A
+        SBC  HL,DE
+        JR   NZ,PCA1
+        LD   HL,ATRN
+        INC  (HL)
+        RET
+PCA1:   CALL ATRFL
+PCA2:   LD   HL,(CURADR)        ; a new run
+        LD   (ATRA),HL
+        LD   A,C
+        LD   (ATRV),A
+        LD   A,1
+        LD   (ATRN),A
+        RET
+
+; ATRFL - write the attribute run, if any (keeps all registers)
+ATRFL:  PUSH AF
+        LD   A,(ATRN)
+        OR   A
+        JR   Z,ATF9
+        PUSH BC
+        PUSH DE
+        PUSH HL
         LD   E,A
-        LD   A,31
-        JP   VDCW
+        LD   D,0
+        XOR  A
+        LD   (ATRN),A
+        LD   HL,(ATRA)
+        LD   BC,VDCATRB
+        ADD  HL,BC
+        LD   A,(ATRV)
+        CALL VDCFL0
+        POP  HL
+        POP  DE
+        POP  BC
+ATF9:   POP  AF
+        RET
 
 ; PUTCM - monochrome: the update address only has to be set when the
 ; VDC's (VDUA) is not already there
@@ -1138,6 +1211,8 @@ MSH1:   POP  AF
         RET
 ; MTICK - the mouse's tick (kbd.z80 KINT, while it is on)
 MTICK:  LD   A,(VDCBSY)
+        OR   A
+        CALL Z,ATRFL            ; the cells as they are, for the pointer
         LD   C,A
         LD   A,4                ; bank 0: MTICK0
 ; MSB0 - bank 0 function A with B = NCOLS, D = VATTR; the update
@@ -1186,8 +1261,9 @@ VDCUA:  LD   A,18
         JR   VDCW
 
 ; VDCFIL - DE bytes of A from VDC address HL (DE >= 1)
-VDCFIL: CALL MSHC              ; the mouse pointer may be in it
-        PUSH DE
+VDCFIL: CALL ATRFL             ; attributes owed first
+        CALL MSHC              ; the mouse pointer may be in it
+VDCFL0: PUSH DE
         PUSH AF
         CALL VDCUA
         LD   A,(VDR24)          ; block write
@@ -1203,7 +1279,8 @@ VDCFIL: CALL MSHC              ; the mouse pointer may be in it
         JR   VDCRUN
 
 ; VDCCPY - BC bytes from VDC address DE to HL, upwards (BC >= 1)
-VDCCPY: CALL MSHC              ; the mouse pointer may be in it
+VDCCPY: CALL ATRFL             ; attributes owed first
+        CALL MSHC              ; the mouse pointer may be in it
         PUSH BC
         PUSH DE
         CALL VDCUA
@@ -1250,6 +1327,10 @@ VDR2:   PUSH DE
 CURROW:  DS  1
 CURCOL:  DS  1
 CURADR:  DS  2                  ; CURROW*NCOLS + CURCOL
+ATRA:    DS  2                  ; PUTCA's attribute run: from cell ATRA,
+ATRN:    DS  1                  ; ATRN cells (0 = none) of ATRV
+ATRV:    DS  1
+XATR:    DS  1                  ; 80h: this character is the alternate set's
 VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
 VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
 ESCST:   DS  1                  ; ESC sequence state, 0 = none

@@ -16,6 +16,9 @@
 #                  other macro libraries (cpm.z80.de, mac-b.zip)
 #   refs/zsidbin   DRI's ZSID 1.4 Z80 debugger (cpm.z80.de, zsid14.zip);
 #                  same licence as cpm22bin
+#   refs/samarux   SamaruX 3.01, a Unix-like shell and tools for CP/M
+#                  (Z80) by Miguel Garcia / FloppySoftware, GPL-2.0
+#                  (copying.txt): github.com/MiguelVis/samarux
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p refs
@@ -173,3 +176,7 @@ fetch sonido64 https://github.com/lacanoid/sonido64.git  b7aea46d43bdaea3d1873bc
 fetchzip cpm22bin http://www.cpm.z80.de/download/cpm22-b.zip 88735cca77e786505f53a63746ddbc5ca221eda79fd822fde5dc9f00a5bfba6f
 fetchzip macbin   http://www.cpm.z80.de/download/mac-b.zip   1318a9a18edef63467ceb1dfa61d4fe3a2d9d308d16f5e8bf53d29ed0668ff0e
 fetchzip zsidbin  http://www.cpm.z80.de/download/zsid14.zip  518757bd51faac030891a6ee4de7e7ddde9b562f4f26a9de794f334c29c2896a
+
+# refs/samarux: the repository archive at commit 4ce8d5f812fa (v3.01)
+fetchzip samarux https://codeload.github.com/MiguelVis/samarux/zip/4ce8d5f812faa023cced0595b38e8970bd130340 \
+    a3f935545b4ba56e245acd61123fc3a69c6564cc9aa987f58943d82afe94a1f4

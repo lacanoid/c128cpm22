@@ -50,9 +50,9 @@
 ; command, sectors 0..n-1) into one of four 10K slots in bank 0
 ; (3000-CFFF; 10K is a 1581 track), shared by the devices, the least
 ; recently used replaced. Later sectors of it are copied from there.
-; Writes go to the disk and into the cached track. An INQUIRE (each
-; login: warm boot, ^C, a new disk) or an error forgets the device's
-; tracks.
+; Writes go to the disk and into the cached track. A login (each warm
+; boot) keeps them when the disk is the same (tverify); an INQUIRE (a
+; new disk) or an error forgets the device's tracks.
 ;
 ; Disk I/O goes through the KERNAL, with the DOS's block commands on two
 ; channels kept open between calls: 15 (commands, error channel) and 2
@@ -358,6 +358,8 @@ c_write:
 
 ; --- log in: burst INQUIRE DISK ----------------------------------------
 c_inq:  jsr     getarg
+        lda     #0              ; +4 = 0: a full login
+        sta     B85DAT+4
         jsr     kon
         jsr     dopen
         bcc     @o
@@ -370,7 +372,16 @@ c_inq:  jsr     getarg
         sta     bstat
         jsr     canbst
         bcs     @x
-        jsr     binq
+        jsr     tverify         ; the same disk as at the last login?
+        bcs     @full
+        lda     #1              ; yes: its tracks stay cached, the last
+        sta     B85DAT+4        ; status stands, +4 = 1 (warm boots)
+        lda     adev
+        and     #7
+        tax
+        lda     qstat,x
+        jmp     dexit
+@full:  jsr     binq
         lda     bstat           ; a 1571 (256-byte sectors)?
         cmp     #$FF
         beq     @x
@@ -381,8 +392,64 @@ c_inq:  jsr     getarg
         ldy     #m1len
         jsr     dcmd
         jsr     binq
-@x:     lda     bstat
+@x:     lda     adev
+        and     #7
+        tax
+        lda     bstat
+        sta     qstat,x
         jmp     dexit
+
+; tverify: C = 0 if adev's most recently used cached track still holds
+; what the disk holds: its first sector, read again from the disk (one
+; burst sector, uncached), is the cached copy. Each warm boot logs the
+; disks in again; this keeps the cache over it. A new disk differs (or
+; fails to read until an INQUIRE): then the login is done in full.
+tverify:
+        lda     #$FF
+        sta     tbest
+        ldy     #$FF            ; no slot yet
+        ldx     #NSLOT-1
+@f:     lda     tval,x
+        beq     @n
+        lda     tdev,x
+        cmp     adev
+        bne     @n
+        lda     tage,x
+        cmp     tbest
+        bcs     @n
+        sta     tbest
+        txa
+        tay
+@n:     dex
+        bpl     @f
+        tya
+        bmi     @no
+        tax
+        stx     tx
+        lda     ttrk,x
+        sta     abtr
+        lda     tfl,x
+        sta     abfl
+        lda     #0
+        sta     asec
+        jsr     bread           ; to HSTBUF
+        bcs     @no
+        ldx     tx
+        lda     tpage,x
+        sta     @c+2
+        jsr     ram
+        ldy     #0
+@c:     lda     $FF00,y
+        cmp     HSTBUF,y
+        bne     @d
+        iny
+        bne     @c
+        jsr     rom
+        clc
+        rts
+@d:     jsr     rom
+@no:    sec
+        rts
 
 ; --- the mailbox's device, track, sector, while it can be read ----------
 getarg: lda     B85DEV
@@ -1168,4 +1235,6 @@ fsa:    .byte   0               ; from the mailbox
 flen:   .byte   0
 err1:   .byte   0
 err2:   .byte   0
-wbuf:   .res    256
+qstat:  .res    8               ; per device (AND 7): its last INQUIRE status
+tbest:  .byte   0
+wbuf    = $2500                 ; 256 bytes, bank 0's free 1C00-25FF

@@ -117,8 +117,9 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/files.com \
 	$(B)/alarms.sfx $(B)/game.sfx
+$(B)/twdemo.cp $(B)/files.cp: src/test/cpm/twin.z80
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
@@ -136,14 +137,14 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM
 #   2  applications, 3 games (to come)
-CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse
+CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile FILES.COM=$(B)/files.com --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \

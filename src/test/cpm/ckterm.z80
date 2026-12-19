@@ -487,13 +487,13 @@ SCR4:   DB    ESC,"G0"
         AT    6,46
         DB    "(monochrome: plain letters)"
         AT    10,2
-        DB    "Codes 80-9F as they are (colour: MouseText, "
+        DB    "Codes 80-9F as they are (colour: free for fonts, "
         DB    "monochrome: reverse 00-1F):"
         AT    11,4
         DB    0
 SCR5:   AT    13,2
-        DB    "Colour mode: reverse is an attribute, so codes 80-FF "
-        DB    "are glyphs of their own."
+        DB    "Colour mode: reverse is an attribute, MouseText in "
+        DB    "set 2, so 80-FF are free."
         AT    15,2
         DB    "ESC S n plays sound slot n-20h: ",PAUSE
         DB    "the bell, ",ESC,"S",20h,PAUSE,PAUSE

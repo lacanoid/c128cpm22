@@ -205,7 +205,7 @@ scrolls the screen, in all three.
 | ESC ) , ESC ( | half intensity on / off. On the ADM-31: write protect on / off, and protected text shows at reduced intensity | part: colour build | yes | yes |
 | ESC & , ESC ' | protect mode on / off | - | - | yes |
 | ESC B n , ESC C n | attribute n on / off: 0 reverse, 1 half intensity, 2 blink, 3 underline (the ADM-31: set block / conversation mode) | yes (1-3: colour build) | yes | other meaning |
-| ESC ESC ESC 20h+n | character colour n; the monochrome build colours the whole screen | yes | yes | - |
+| ESC ESC ESC 20h+n | character colour n; ignored in monochrome (MODE COLOR sets its colour) | yes | yes | - |
 | ESC ESC ESC 30h+n | background colour n (the whole screen: the VDC has one) | yes | yes | - |
 
 The colours n (0-15) are the VDC's RGBI values:
@@ -297,22 +297,27 @@ The glyphs are ours, at font codes 01-0B (control codes, never shown
 otherwise), so they work in both modes; in monochrome their reverse is
 at 81-8B. A font FONT loads replaces them.
 
-**MouseText** (the enhanced Apple IIe's and IIc's 32 symbols) is at
-font codes 80-9F in colour mode, where reverse video is the attribute
-bit and codes 80-FF are free. They print as those bytes, or, after
-**ESC M 1**, as 40-5F: the code Apple gave each symbol, so `@` is the
+**MouseText** (the enhanced Apple IIe's and IIc's 32 symbols) is in
+the **second character set** in colour mode: codes 40-5F of the set
+the attribute's bit 7 selects (VDC 3000h; the user's "fonts 2 and 3"
+are its two halves), so all of font 1's 80-FF are free for fonts (the
+user, 2026-12-19; until then MouseText was font 1's 80-9F). After
+**ESC M 1**, 40-5F print as MouseText: the code Apple gave each symbol,
+and the cell gets attribute bit 7, so `@` is the
 first (Apple's solid apple, a solid circle in ours: the two apple logos
 are circles) and `_` the last. ESC M 0 ends it. Apple's own switch
 (ESC alone on, ^X off, and only for inverse characters, which then
 show not inverted) clashes with ESC sequences and ^X (clear to end of
 line), so ours is new; MouseText in reverse works on ours. In monochrome
-80-FF are the reverse glyphs, so ESC M 1 has no effect there.
-Codes A0-FF are blank in colour mode, for fonts.
+80-FF are the reverse glyphs and there is no second set (no attribute
+RAM), so ESC M 1 has no effect there. Codes 80-FF are blank in colour
+mode, for fonts. The second set's glyph FF is the mouse pointer's.
 
 Switching modes (MODE MONO / CO80) puts the right set at 80-FF: in
 monochrome the built-in font's reverse half (from its copy in bank 0:
 a 1K font FONT loaded gets the built-in reverse glyphs back), in
-colour mode MouseText. CKTERM's second screen shows all of it.
+colour mode blanks, and MouseText into the second set. CKTERM's second
+screen shows all of it.
 
 ## Mouse
 
@@ -354,7 +359,10 @@ A Commodore 1351 in **control port 1**, in its proportional mode
 - **Programs** call CONMODE 10 (version 8): E = 0 off, 1 on (A = 0, or
   1 in monochrome), 10h+c the colour, FFh read: A = buttons (bit 0
   left, bit 1 right; FFh when off), H = column, L = row; 20h+n the
-  shape (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if none such).
+  shape (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if none such);
+  version 9: E = 2 / 3 begin / end drawing straight on the VDC (the
+  draw lock, docs/TWIN.md: CONOUT's attributes written, the pointer
+  hidden, the tick off the VDC until the end; no CONOUT in between).
 - **Common area**: MSFLG FD01 (bit 0 on, 1 shown, 2 hide), MSADR
   FD02-FD03 (the pointer's cell), so CONOUT and the keyboard test them
   without a bank switch; the rest of the state is in bank 0.
@@ -362,6 +370,9 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   host's mouse; the menu toggles it too).
 
 ## History
+
+- 2026-12-19: MouseText moved to the second character set (40-5F,
+  attribute bit 7): font 1's 80-FF are free in colour mode.
 
 - 2026-12-19: the 1351 mouse in port 1 (MODE MOUSE, CKMOUSE, CONMODE
   10).

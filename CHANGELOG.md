@@ -13,6 +13,20 @@ released yet is under "Unreleased". Dates are when the work was done.
   directory scan moved there too.
 
 ### Console
+- TWIN, text-mode windows, a first part (docs/TWIN.md): the BIOS's
+  draw lock (CONMODE 10, E = 2 / 3, version 9), the library twin.z80
+  (drawing, saved areas, events) and TWDEMO.COM: a menu bar, windows,
+  pull-down menus, alert boxes and sounds, with the mouse or the keys.
+- FILES.COM, a file browser with TWIN: drives, user areas, system
+  files on or off, sorted columns (4 or 2) with sizes, colours by type,
+  free space, a file's details; mouse or keys.
+- Monochrome mode ignores the character-colour code (ESC ESC ESC
+  20h+n): it used to colour the whole screen. MODE COLOR still does.
+- MouseText is in the second character set (attribute bit 7) in colour
+  mode, so codes 80-FF of the font are free for your own glyphs. Print
+  it with ESC M 1 (bytes 80-9F no longer show MouseText).
+- Colour mode is faster: 1000 characters a second through the BDOS
+  (was 858). Attributes are written in runs, by the VDC's block fill.
 - A 1351 mouse in port 1: MODE MOUSE ON / OFF / COLOR=c / SHAPE=s,
   colour mode only. The pointer moves by character cells, in its own
   colour, as an arrow, block, line, box or cross drawn over
@@ -21,6 +35,10 @@ released yet is under "Unreleased". Dates are when the work was done.
   it. HELP MOUSE.
 
 ### Disks
+- Faster return to the CCP: a warm boot's login keeps the track cache
+  when the disk is the same (BIOS8502 re-reads one sector and compares
+  it with the cached copy) and skips the burst INQUIRE and the CBM
+  directory check then. A login: 3.4 s before, 0.66 s now (CKWBOOT.COM).
 - FD81PHYS (config.mk, off by default): 1581 track reads in physical
   mode (CP/M 3's), one burst command for both sides of a track. Only
   about 5% faster: the 1581 ROM's per-byte handshake is the limit.

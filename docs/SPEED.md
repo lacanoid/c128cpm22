@@ -36,6 +36,7 @@ Test 1, monochrome, step by step (the colour build went 708 -> 862):
 | back to every 8th tick (the user: 30 was too slow to notice a toggle) | 1239 | 2292 | 1.9% |
 | the sound player (sound.z80) at each tick, nothing playing | 1206 | 2232 | 4.3% |
 | the player skips its voices once all three are idle | 1236 | 2284 | 2.1% |
+| the mouse driver (off) and the colour attribute runs | 1232 | 2271 | 2.5% |
 
 Reading CAPS LOCK less often than every 8th tick gives 0.2% of the CPU,
 so it stays at 7.5 times a second (KCAPEV, kbd.z80).
@@ -45,6 +46,17 @@ played: 2.4% of the CPU. Now it counts the idle voices (SNDIDC); when
 all three were idle it returns at once, until SFXPLY starts a row. What
 is left (0.2%) is the tick's frame count and that check. The colour
 build: 858 characters a second through the BDOS.
+
+**Colour mode, attribute runs** (2026-12-19): each character cost two
+update-address changes (character, then its attribute at +800h). Now
+PUTCA writes the character as monochrome does (no address change while
+characters follow each other) and only counts the attribute into a run
+of equal attributes in consecutive cells; ATRFL writes the run with one
+VDC block fill when it breaks, before any fill or copy (scrolls,
+clears), before the mouse looks at the screen, and at each tick. Colour
+build, test 1: **858 -> 1000** characters a second through the BDOS,
+CONOUT 1638 (test 3). The tick went 2.1% -> 2.5% (the run flush and the
+mouse flag).
 
 Moving the cursor at the tick: CONOUT sets VDCBSY while it works and
 only marks the cursor as moved (CURDRT); the tick writes R14/R15 when
@@ -101,6 +113,22 @@ monochrome, in VICE:
   the same DRI code: the BIOS changed since that measurement (the
   console tables, the 1581 driver); not looked into.
 
+**Again, 2026-12-20** (the user asked for ZSDOS in the results), both
+builds with today's BIOS (attribute runs, the mouse driver off), both
+console modes; characters a second, 8502 cycles a character in
+brackets:
+
+| Test | DRI, mono | ZSDOS, mono | DRI, colour | ZSDOS, colour |
+| --- | ---: | ---: | ---: | ---: |
+| 1 BDOS function 2 | **1232** (800) | **1127** (874) | **1000** (985) | **918** (1073) |
+| 2 BDOS 2, with colour changes | 1226 | 1126 | 1009 | 927 |
+| 3 BIOS CONOUT, called directly | 2271 | 2273 | 1638 | 1600 |
+| 4 BIOS CONOUT, no scrolling | 2441 | 2439 | 1807 | 1752 |
+| Timer interrupt | 2.5% | 2.5% | 2.5% | 2.5% |
+
+ZSDOS stays about 8-9% slower through the BDOS (74-88 cycles more a
+character); the BIOS rows match within VICE's noise.
+
 ### What was measured
 
 - **The test program:** CKSPEED.COM (`src/test/cpm/ckspeed.z80`). Each test
@@ -156,3 +184,28 @@ table.
 
 On an NTSC C128 the cycle counts still compare, but the ms and
 characters/s figures are about 4% low (the NTSC clock is 1,022,727 Hz).
+
+## Warm boot
+
+Each warm boot (a program's end, ^C) logs A: in again, and the CCP
+reads its directory (for $$$.SUB). CKWBOOT.COM (src/test/cpm/
+ckwboot.z80) times it with CIA2's timers: `CKWBOOT L` runs BDOS 13
+(reset), 14 (select A:) and 17 (search) ten times; `CKWBOOT S`, then
+commands, then `CKWBOOT` times whole commands. 2026-12-20, VICE,
+1581, monochrome:
+
+| | a login (L) | a CKHELLO command |
+| --- | ---: | ---: |
+| Before (INQUIRE each login) | 3.39 s | 1.32 s |
+| Same-disk check only | 2.02 s | 0.87 s |
+| And no CBM directory read | **0.66 s** | |
+
+The login used to INQUIRE, which forgot the drive's cached tracks, and
+read the CBM directory (DOS 40/3) through the cache, a whole track; the
+directory track was then read again in full. Now BIOS8502 re-reads the
+first sector of the drive's most recently cached track (one burst
+sector) and compares it with the cached copy: the same, and the cache,
+the drive type and the DPB stay. When the CBM directory is read, it is
+one sector, not its whole track. The remaining 0.66 s is mostly that
+one burst sector and the BDOS's directory scan from the cache. The
+CKHELLO column was measured before the last step.

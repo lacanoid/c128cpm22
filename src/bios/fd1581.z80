@@ -91,17 +91,19 @@ DPHFD1: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD1, ALVFD1
 ;---------------------------------------------------------------------
 FDLOGIN:
         PUSH HL
-        LD   A,(HSTWRT)         ; a clean host buffer is forgotten
-        OR   A
-        JR   NZ,FDL0
-        LD   (HSTACT),A
-FDL0:   LD   A,C
+        PUSH BC                 ; the host buffer written and forgotten:
+        CALL FDFLUSH            ; the login reads into it (BIOS8502's
+        POP  BC                 ; same-disk check)
+        LD   A,C
         CALL FDDEVA
         LD   (B85DAT),A
         PUSH BC
         LD   A,B85INQ
         CALL B85CALL
         POP  BC
+        LD   A,(B85DAT+4)       ; the same disk: DPB and type as before
+        DEC  A
+        JR   Z,FDLX
         LD   A,(B85DAT+3)
         LD   DE,DPB1581
         LD   B,0                ; 0: 1581
@@ -135,7 +137,7 @@ FDL2:   LD   (HL),B
         LD   (HL),E
         INC  HL
         LD   (HL),D
-        POP  HL
+FDLX:   POP  HL
         RET
 
 ; FDL3 - a 1581 disk is ours when its CBM directory (DOS 40/3) has our

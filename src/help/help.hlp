@@ -279,7 +279,7 @@ The screen: 80 or 40 columns (MODE), codes for programs
            + 8: line drawing: - | \ ^ ~ [ { ] } < > print as
            lines and corners (ESC G 8 on, ESC G 0 off)
   ESC M 1 / ESC M 0  MouseText on / off (colour mode): @ to _ print
-           as the Apple II's MouseText symbols (also codes 80h-9Fh)
+           as the Apple II's MouseText symbols
   ESC S n  play sound slot n-20h (HELP SOUND)
   ESC B n / ESC C n  on / off: 0 reverse 1 half 2 blink 3 underline
   ^_  new line (CR LF)       ^G  bell
@@ -339,6 +339,33 @@ MOUSE - a 1351 mouse in port 1
 The pointer is drawn over the character it points at. Typing hides
 it, and so does text written into its cell; moving the mouse shows
 it again. Programs read it through the BIOS (CONMODE 10).
+See also TWDEMO.
+@FILES
+FILES - browse the files of the drives and user areas
+
+  FILES [d:] [S]   start on drive d:, with system files (S)
+Sorted, in four columns (two in 40 columns), with their size in K,
+coloured by type; system files grey. At the bottom: how many, their
+size, the free space. The bar's buttons: Drive, User, System, Quit
+(click; the right button goes back).
+Keys: A-P a drive, 0-9 a user area, + and - the next or the one
+before, S system files on or off, the cursor keys choose a file,
+RETURN shows its records, size and attributes, Q or ESC quits.
+Mouse: click a file to choose it, click it again for its details.
+See also XDIR, TWDEMO.
+@TWDEMO
+TWDEMO - TWIN, text-mode windows: a demo
+
+  TWDEMO   a desktop with a menu bar, windows, menus, alert boxes
+           and sounds; a short tour first (a key or a click ends it)
+Mouse: click a menu title, a window (to the front), the box on its
+title bar (close it); drag a title bar to move the window.
+Keys: T W S D the menus (cursor keys, RETURN, ESC or an item's first
+letter in them), 1-4 a window, TAB the next one, the cursor keys move
+the front one, X closes it, Q or ESC quits.
+It switches to 80-column colour mode with the mouse on, and back at
+the end. TWIN is a library for programs (docs/TWIN.md).
+See also MOUSE.
 @CKMOUSE
 CKMOUSE - try the mouse
 

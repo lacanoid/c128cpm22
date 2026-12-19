@@ -424,6 +424,7 @@ MBUT:   DB   0                  ; bit 0 left, bit 1 right
 MMOV:   DB   0                  ; moved: draw at the next chance
 MCHR:   DB   0                  ; the pointer's cell as it was
 MATR:   DB   0
+B0FB:   DW   VDCFONT            ; B0FNT's set: VDCFONT or +1000h
 MCOLS:  DB   80
 MCOLR:  DB   0Dh                ; the pointer's colour: yellow
 MVAT:   DB   0
@@ -451,9 +452,9 @@ FDSCN0: LD   HL,B85DAT
         INC  HL
         LD   (HL),A             ; +5 burst track
         INC  HL
-        LD   (HL),A             ; +6 sectors on it
-        INC  HL
-        LD   (HL),3             ; +7 its page in the cache
+        LD   (HL),0             ; +6 0: this sector only, not its
+        INC  HL                 ; whole track (BIOS8502's cache)
+        LD   (HL),3             ; +7 (its page in the cache)
         LD   A,B85RD
         CALL B85CALL            ; (comes back to bank 0: B85CR)
         LD   A,(B85DAT+3)
@@ -501,16 +502,29 @@ FNTDF0: PUSH BC
         POP  BC
         ; (falls into FNTHI0)
 
-; FNTHI0 - font codes 80-FF: in colour mode (C <> 0; reverse is an
-; attribute bit) MouseText and blanks from GFXCPY, in monochrome the
-; built-in font's reverse glyphs from FONTCPY
+; FNTHI0 - font codes 80-FF: in monochrome (C = 0) the built-in font's
+; reverse glyphs from FONTCPY; in colour mode (reverse is an attribute
+; bit) blanks, free for fonts (the user), and MouseText from GFXCPY to
+; the alternate set's 40-5F (attribute bit 7, vdc.z80 GFXMAP)
 FNTHI0: LD   HL,FONTCPY+400h
+        LD   DE,8080h           ; 128 glyphs from code 80h
         LD   A,C
         OR   A
-        JR   Z,FNH0
+        JR   Z,B0FNT
+        LD   HL,GFXCPY+100h     ; 80-BF, C0-FF: GFXCPY's 512 zeros
+        LD   DE,4080h
+        CALL B0FNT
+        LD   HL,GFXCPY+100h
+        LD   DE,40C0h
+        CALL B0FNT
+        LD   HL,VDCFONT+1000h   ; MouseText, alternate set
+        LD   (B0FB),HL
         LD   HL,GFXCPY
-FNH0:   LD   DE,8080h           ; 128 glyphs from code 80h
-        ; (falls into B0FNT)
+        LD   DE,2040h
+        CALL B0FNT
+        LD   HL,VDCFONT
+        LD   (B0FB),HL
+        RET
 
 ; B0FNT - D glyphs (0 = 256) of 8 bytes from HL to the VDC font, from
 ; code E (VDCFONT: 16 bytes a code, the first 8 shown)
@@ -522,7 +536,7 @@ B0FNT:  PUSH DE
         ADD  HL,HL
         ADD  HL,HL
         ADD  HL,HL
-        LD   BC,VDCFONT
+        LD   BC,(B0FB)
         ADD  HL,BC
         CALL B0UA
         POP  HL

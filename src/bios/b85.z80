@@ -46,7 +46,8 @@
 ;   B85WR    3  write a DOS sector from FE00     sector; out: +3 0 = OK
 ;   B85REU   4  B85DAT -> the REU's command register (DF01): the DMA
 ;               set up by reu.z80, to or from REUBUF (FF10-FF8F)
-;   B85INQ   5  log the disk in B85DAT's device in: +3 = burst status,
+;   B85INQ   5  log the disk in B85DAT's device in (+4 = 1: the same
+;               disk as the last login, cache kept): +3 = burst status,
 ;               FFh if the drive has no burst
 ; B85RD/B85WR also take +4 burst command bits (80h 1581 logical, 10h
 ; side 1, FFh no burst) and +5 the burst track (src/boot/bios8502.s).

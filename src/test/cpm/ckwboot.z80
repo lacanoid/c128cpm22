@@ -1,0 +1,127 @@
+;=====================================================================
+; ckwboot.z80 - CKWBOOT.COM: how long do commands and warm boots take?
+;
+;   CKWBOOT S   start CIA2's timers A and B as a 32-bit counter of 8502
+;               cycles (as CKSPEED), free running across warm boots
+;   CKWBOOT     print the 8502 cycles since CKWBOOT S, in hex
+;   CKWBOOT L   time a warm boot's disk work ten times: BDOS 13 (reset
+;               the disks), 14 (select A:), 17 (search the directory,
+;               as the CCP looks for $$$.SUB); prints the total
+;
+; In a submit file: CKWBOOT S, then commands (each one ends in a warm
+; boot), then CKWBOOT: the time of all of them.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+CIA2    EQU   0DD00h
+TALO    EQU   CIA2+4
+TAHI    EQU   CIA2+5
+TBLO    EQU   CIA2+6
+TBHI    EQU   CIA2+7
+ICR     EQU   CIA2+13
+CRA     EQU   CIA2+14
+CRB     EQU   CIA2+15
+
+        LD    A,(005Dh)         ; the first argument's first letter
+        CP    'S'
+        JR    Z,START
+        CP    'L'
+        JR    NZ,SHOW
+        CALL  START1
+        LD    B,10
+LG1:    PUSH  BC
+        LD    C,13
+        CALL  BDOS
+        LD    C,14
+        LD    E,0
+        CALL  BDOS
+        LD    C,17
+        LD    DE,FCBALL
+        CALL  BDOS
+        POP   BC
+        DJNZ  LG1
+SHOW:
+        LD    BC,TBHI           ; cycles = FFFFFFFF - B:A
+        IN    A,(C)
+        CPL
+        LD    (CYC+3),A
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    (CYC+2),A
+        LD    BC,TAHI
+        IN    A,(C)
+        CPL
+        LD    (CYC+1),A
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    (CYC),A
+        LD    DE,MCYC
+        LD    C,9
+        CALL  BDOS
+        LD    HL,CYC+3
+        LD    B,4
+PR1:    PUSH  BC
+        PUSH  HL
+        LD    A,(HL)
+        CALL  PHEX
+        POP   HL
+        POP   BC
+        DEC   HL
+        DJNZ  PR1
+        LD    DE,MEND
+        LD    C,9
+        CALL  BDOS
+        JP    0
+
+START:  CALL  START1
+        JP    0
+START1: LD    BC,ICR
+        LD    A,03h             ; timer A, B interrupts (NMI) off
+        OUT   (C),A
+        XOR   A
+        LD    BC,CRA            ; stop both
+        OUT   (C),A
+        LD    BC,CRB
+        OUT   (C),A
+        LD    A,0FFh            ; both latches FFFF
+        LD    BC,TALO
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    BC,CRB            ; B: load, count A's underflows, run
+        LD    A,51h
+        OUT   (C),A
+        LD    BC,CRA            ; A: load, phi2, continuous, run
+        LD    A,11h
+        OUT   (C),A
+        RET
+
+PHEX:   PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  PNIB
+        POP   AF
+PNIB:   AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,PN1
+        ADD   A,7
+PN1:    LD    E,A
+        LD    C,2
+        JP    BDOS
+
+MCYC:   DB    "CKWBOOT: $"
+MEND:   DB    "h cycles",0Dh,0Ah,"$"
+CYC:    DB    0,0,0,0
+FCBALL: DB    0,"???????????",0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

@@ -1,0 +1,1867 @@
+;=====================================================================
+; twdemo.z80 - TWDEMO.COM: what TWIN (twin.z80, docs/TWIN.md) can do
+;
+; A desktop with a menu bar, four windows (text, the 16 colours,
+; MouseText and line glyphs, the mouse live), pull-down menus, alert
+; boxes and sounds of its own (slots 36-47, put back at the end). It
+; starts with a short tour, which any key or click cuts short; then:
+;   mouse: click a menu title, a window (to the front), its box (close
+;          it), drag its title bar (move it)
+;   keys:  T W S D the menus (cursor keys, RETURN, ESC, a letter in
+;          them), 1-4 a window, TAB the next, cursor keys move the top
+;          one, X closes it, Q or ESC quits
+; Switches to 80-column colour mode and the mouse on, if they were not,
+; and back at the end.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+
+S_OPEN  EQU   36                ; our sound slots (SNDS below)
+S_CLOSE EQU   37
+S_TICK  EQU   38
+S_CLICK EQU   39
+S_ALERT EQU   40
+S_TADA  EQU   42
+S_SWSH  EQU   46
+S_BOING EQU   47
+S_BELL  EQU   0                 ; the BIOS's bell
+SFXROW  EQU   0DC00h+36*12      ; bank 0: their rows and names
+SFXNM   EQU   0DE40h+36*8
+
+A_BAR   EQU   4Fh               ; attributes: the menu bar, menus
+A_HIL   EQU   43h               ;   a chosen item, an open title
+A_STAT  EQU   06h               ;   the status line
+A_ALRT  EQU   4Dh               ;   alert boxes
+A_IDLE  EQU   01h               ;   a window not at the front
+
+        LD    SP,STACK
+        CALL  TWINIT
+        LD    DE,MNOTUS
+        JP    C,MSGOUT
+        LD    C,0               ; the console's mode: 80-column colour,
+        CALL  TWCM              ; no cursor
+        LD    (MODEP),HL
+        LD    DE,OLDMD
+        LD    BC,3
+        LDIR
+        LD    HL,(MODEP)
+        LD    (HL),1            ; +0 colour
+        INC   HL
+        LD    (HL),80           ; +1 80 columns
+        INC   HL
+        LD    A,(HL)            ; +2 the cursor off (R10 bits 6-5 = 01)
+        AND   9Fh
+        OR    20h
+        LD    (HL),A
+        LD    C,1
+        CALL  TWCM
+        LD    HL,(MODEP)
+        INC   HL
+        LD    A,(HL)
+        CALL  TWCOLS
+        LD    C,10                ; the mouse: was it on? on now
+        LD    E,0FFh
+        CALL  TWCM
+        LD    (OLDMS),A
+        LD    C,10
+        LD    E,1
+        CALL  TWCM
+        CALL  SNDIN             ; our sounds in
+        CALL  TWTOD             ; the clock, for TWDLY and the events
+        LD    A,1
+        LD    (TWTIME),A
+        LD    A,(005Dh)         ; TWDEMO B: draw it all 20 times, quit
+        CP    'C'               ; (C: the windows closed)
+        JR    Z,BEN0
+        CP    'B'               ; (a benchmark: CKWBOOT S, TWDEMO B,
+        JR    NZ,NOBEN          ; CKWBOOT)
+        LD    HL,WINS+4
+        LD    DE,8
+        LD    B,4
+BEN1:   LD    (HL),1
+        ADD   HL,DE
+        DJNZ  BEN1
+BEN0:   LD    B,20
+BEN2:   PUSH  BC
+        CALL  DRAWALL
+        POP   BC
+        DJNZ  BEN2
+        JP    QUIT
+NOBEN:  CALL  DRAWALL
+        CALL  TOUR
+
+;---------------------------------------------------------------------
+; the event loop
+;---------------------------------------------------------------------
+MAIN:   CALL  TWEVNT
+        CP    EVTIME
+        JP    Z,ONTIME
+        PUSH  HL
+        LD    HL,(EVCNT)
+        INC   HL
+        LD    (EVCNT),HL
+        POP   HL
+        CP    EVKEY
+        JP    Z,KEYS
+        CP    EVDOWN
+        JP    Z,DOWN
+        CALL  LIVE              ; moved, a button up
+        JR    MAIN
+
+ONTIME: CALL  BARCLK
+        CALL  LIVE
+        JR    MAIN
+
+; LIVE - the Mouse window's figures, if it is at the front
+LIVE:   CALL  GETTOP
+        CP    3
+        RET   NZ
+        CALL  WADDR
+        CALL  TWBEG
+        CALL  WINNER
+        CALL  MSHOW
+        JP    TWEND
+
+;---------------------------------------------------------------------
+; keys
+;---------------------------------------------------------------------
+KEYS:   LD    A,C
+        LD    (LASTK),A
+        CALL  UPPER
+        LD    HL,MKEYS          ; T W S D: the menus
+        LD    B,4
+KY1:    CP    (HL)
+        JR    Z,KYM
+        INC   HL
+        DJNZ  KY1
+        CP    '1'
+        JR    C,KY2
+        CP    '5'
+        JR    NC,KY2
+        SUB   '1'
+        CALL  WOPEN
+        JR    MAIN
+KY2:    CP    09h
+        JR    NZ,KY3
+        CALL  NEXTW
+        JR    MAIN
+KY3:    CP    'X'
+        JR    NZ,KY4
+        CALL  GETTOP
+        CALL  WCLOSE
+        JR    MAIN
+KY4:    CP    'Q'
+        JR    Z,KYQ
+        CP    1Bh
+        JR    Z,KYQ
+        CP    03h
+        JR    Z,KYQ
+        LD    DE,0FF00h         ; the cursor keys: D = rows, E = columns
+        CP    05h
+        JR    Z,KYMV
+        LD    DE,0100h
+        CP    18h
+        JR    Z,KYMV
+        LD    DE,00FFh
+        CP    13h
+        JR    Z,KYMV
+        LD    DE,0001h
+        CP    04h
+        JP    NZ,MAIN
+KYMV:   CALL  GETTOP
+        CP    0FFh
+        JP    Z,MAIN
+        CALL  WADDR
+        LD    A,(IX+0)
+        ADD   A,D
+        LD    D,A
+        LD    A,(IX+1)
+        ADD   A,E
+        LD    E,A
+        CALL  WSET
+        JP    NC,MAIN
+        LD    E,S_SWSH
+        CALL  TWSND
+        JP    MAIN
+KYQ:    CALL  QUITQ
+        JP    MAIN
+KYM:    LD    A,1               ; from the keyboard
+        LD    (MKBD),A
+        LD    A,4               ; the menu: 4 - B
+        SUB   B
+        CALL  MENU
+        CALL  DOACT
+        JP    MAIN
+
+;---------------------------------------------------------------------
+; a button pressed: H = column, L = row
+;---------------------------------------------------------------------
+DOWN:   LD    A,L
+        OR    A
+        JR    NZ,DN1
+        CALL  BARHIT            ; the menu bar
+        JP    C,MAIN
+        PUSH  AF
+        XOR   A
+        LD    (MKBD),A
+        POP   AF
+        CALL  MENU
+        CALL  DOACT
+        JP    MAIN
+DN1:    CALL  WHIT              ; a window? (A, IX)
+        JR    NC,DN2
+        LD    E,S_BOING         ; the desktop
+        CALL  TWSND
+        JP    MAIN
+DN2:    LD    (HITW),A
+        LD    B,A
+        CALL  GETTOP
+        CP    B
+        JR    Z,DN3
+        LD    A,B               ; to the front
+        CALL  TOFRONT
+        CALL  DRAWALL
+        LD    E,S_CLICK
+        CALL  TWSND
+DN3:    LD    A,(HITW)
+        CALL  WADDR
+        LD    HL,(EVPOS)
+        LD    A,L               ; the title bar?
+        CP    (IX+0)
+        JP    NZ,MAIN
+        LD    A,(IX+1)          ; its box: close
+        ADD   A,2
+        CP    H
+        JR    NZ,DRAG
+        LD    A,(HITW)
+        CALL  WCLOSE
+        JP    MAIN
+
+; DRAG - move window IX with the pointer until the button is up: an
+; outline moves (what is under it saved and put back), the window is
+; drawn where it ends
+DRAG:   LD    A,H               ; where it was taken
+        SUB   (IX+1)
+        LD    (GRABX),A
+        LD    D,(IX+0)
+        LD    E,(IX+1)
+        LD    (OUTP),DE
+        CALL  OUTON
+        LD    E,S_SWSH
+        CALL  TWSND
+DG1:    CALL  TWEVNT
+        CP    EVUP
+        JR    Z,DG3
+        CP    EVMOVE
+        JR    NZ,DG1
+        LD    A,(GRABX)
+        LD    B,A
+        LD    A,H
+        SUB   B
+        LD    E,A
+        LD    D,L
+        LD    A,(HITW)
+        CALL  WADDR
+        CALL  WCLAMP
+        LD    HL,(OUTP)
+        OR    A
+        SBC   HL,DE
+        JR    Z,DG1
+        PUSH  DE
+        CALL  OUTOFF
+        POP   DE
+        LD    (OUTP),DE
+        CALL  OUTON
+        JR    DG1
+DG3:    CALL  OUTOFF
+        LD    A,(HITW)
+        CALL  WADDR
+        LD    DE,(OUTP)
+        CALL  WSET
+        JP    MAIN
+
+; OUTON - window IX's outline at OUTP; OUTOFF - away again
+OUTON:  CALL  TWBEG
+        LD    DE,(OUTP)
+        LD    B,(IX+2)
+        LD    C,(IX+3)
+        CALL  VSAVE
+        LD    A,0Fh
+        LD    (TWAT),A
+        CALL  VFRAME
+        JP    TWEND
+OUTOFF: CALL  TWBEG
+        CALL  VREST
+        JP    TWEND
+
+;---------------------------------------------------------------------
+; the tour
+;---------------------------------------------------------------------
+TOUR:   LD    E,S_TADA
+        CALL  TWSND
+        LD    A,10
+        CALL  TWDLY
+        JR    C,TSKIP
+        XOR   A
+TR1:    PUSH  AF
+        CALL  WOPEN
+        LD    A,6
+        CALL  TWDLY
+        POP   BC
+        JR    C,TSKIP
+        LD    A,B
+        INC   A
+        CP    4
+        JR    NZ,TR1
+        LD    A,2               ; the Sound menu, an item at a time
+        LD    (MCUR),A
+        CALL  MOPEN
+        LD    A,2
+TR2:    LD    (MSEL),A
+        CALL  TWBEG
+        CALL  MITEMS
+        CALL  TWEND
+        LD    E,S_TICK
+        CALL  TWSND
+        LD    A,4
+        CALL  TWDLY
+        JR    C,TR3
+        LD    A,(MSEL)
+        INC   A
+        CP    6
+        JR    NZ,TR2
+TR3:    PUSH  AF
+        CALL  MCLOSE
+        POP   AF
+        JR    C,TSKIP
+        LD    A,2               ; the Symbols window moves
+        CALL  TOFRONT
+        CALL  DRAWALL
+        LD    E,S_SWSH
+        CALL  TWSND
+        LD    B,8
+TR4:    PUSH  BC
+        LD    IX,WINS+2*8
+        LD    A,(IX+1)
+        ADD   A,2
+        LD    E,A
+        LD    D,(IX+0)
+        CALL  WSET
+        LD    A,1
+        CALL  TWDLY
+        POP   BC
+        JR    C,TSKIP
+        DJNZ  TR4
+        LD    A,30              ; an alert, gone by itself
+        LD    (ALTMO),A
+        LD    HL,AWELC
+        LD    A,1
+        CALL  ALERT
+        XOR   A
+        LD    (ALTMO),A
+TSKIP:  LD    HL,WINS+4         ; all open, at the end
+        LD    DE,8
+        LD    B,4
+TS1:    LD    (HL),1
+        ADD   HL,DE
+        DJNZ  TS1
+        JP    DRAWALL
+
+;---------------------------------------------------------------------
+; windows: records of 8 bytes (WINS): +0 row, +1 column, +2 height,
+; +3 width, +4 open, +5 colour, +6 the title; ZORD the order, back to
+; front
+;---------------------------------------------------------------------
+WADDR:  PUSH  DE                ; IX = window A's record
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    E,A
+        LD    D,0
+        LD    IX,WINS
+        ADD   IX,DE
+        POP   DE
+        RET
+
+; GETTOP - A = the front window, FFh none; keeps all else
+GETTOP: PUSH  BC
+        PUSH  HL
+        PUSH  IX
+        LD    HL,ZORD+3
+        LD    B,4
+GT1:    LD    A,(HL)
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    NZ,GT2
+        DEC   HL
+        DJNZ  GT1
+        LD    A,0FFh
+        JR    GT3
+GT2:    LD    A,(HL)
+GT3:    POP   IX
+        POP   HL
+        POP   BC
+        RET
+
+; TOFRONT - window A to the end of ZORD
+TOFRONT:
+        LD    C,A
+        LD    HL,ZORD
+        LD    B,4
+TF1:    LD    A,(HL)
+        CP    C
+        JR    Z,TF2
+        INC   HL
+        DJNZ  TF1
+        RET
+TF2:    DEC   B
+        JR    Z,TF4
+TF3:    INC   HL
+        LD    A,(HL)
+        DEC   HL
+        LD    (HL),A
+        INC   HL
+        DJNZ  TF3
+TF4:    LD    (HL),C
+        RET
+
+; WOPEN - window A open, at the front; WCLOSE - window A (FFh: none)
+; closed
+WOPEN:  PUSH  AF
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        LD    (IX+4),1
+        LD    E,S_OPEN
+        JR    Z,WO1
+        LD    E,S_CLICK
+WO1:    CALL  TWSND
+        POP   AF
+        CALL  TOFRONT
+        JP    DRAWALL
+WCLOSE: CP    0FFh
+        RET   Z
+        CALL  WADDR
+        LD    (IX+4),0
+        LD    E,S_CLOSE
+        CALL  TWSND
+        JP    DRAWALL
+
+; NEXTW - the backmost open window to the front
+NEXTW:  CALL  GETTOP
+        LD    C,A
+        LD    HL,ZORD
+        LD    B,4
+NW1:    LD    A,(HL)
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    Z,NW2
+        LD    A,(HL)
+        CP    C
+        RET   Z                 ; only the front one is open
+        JR    WOPEN
+NW2:    INC   HL
+        DJNZ  NW1
+        RET
+
+; WSET - window IX to row D, column E (signed: kept on the screen);
+; C = 1 if it moved (then all is drawn again). WCLAMP: D, E kept on
+; the screen only.
+WSET:   CALL  WCLAMP
+        LD    A,D
+        CP    (IX+0)
+        JR    NZ,WS6
+        LD    A,E
+        CP    (IX+1)
+        RET   Z                 ; (C = 0)
+WS6:    LD    (IX+0),D
+        LD    (IX+1),E
+        CALL  DRAWALL
+        SCF
+        RET
+WCLAMP: LD    A,D
+        BIT   7,A
+        JR    Z,WS1
+        XOR   A
+WS1:    OR    A
+        JR    NZ,WS2
+        INC   A                 ; row 1 at the least
+WS2:    LD    D,A
+        LD    A,24              ; 24 - height at the most
+        SUB   (IX+2)
+        CP    D
+        JR    NC,WS3
+        LD    D,A
+WS3:    LD    A,E
+        BIT   7,A
+        JR    Z,WS4
+        XOR   A
+WS4:    LD    E,A
+        LD    A,(TWNC)
+        SUB   (IX+3)
+        CP    E
+        RET   NC
+        LD    E,A
+        RET
+
+; WHIT - the front-most open window under H = column, L = row: C = 0,
+; A = it, IX = its record; C = 1 none
+WHIT:   LD    DE,ZORD+3
+        LD    B,4
+WH1:    LD    A,(DE)
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    Z,WH2
+        LD    A,L               ; row - top < height?
+        SUB   (IX+0)
+        JR    C,WH2
+        CP    (IX+2)
+        JR    NC,WH2
+        LD    A,H
+        SUB   (IX+1)
+        JR    C,WH2
+        CP    (IX+3)
+        JR    NC,WH2
+        LD    A,(DE)
+        OR    A
+        RET
+WH2:    DEC   DE
+        DJNZ  WH1
+        SCF
+        RET
+
+; TIDY - all windows where they started, open
+TIDY:   LD    HL,WINIT
+        LD    DE,WINS
+        LD    B,4
+TD1:    LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        PUSH  HL
+        LD    HL,7
+        ADD   HL,DE
+        EX    DE,HL
+        POP   HL
+        DJNZ  TD1
+        LD    HL,0100h
+        LD    (ZORD),HL
+        LD    HL,0302h
+        LD    (ZORD+2),HL
+        CALL  TSKIP
+        LD    E,S_OPEN
+        JP    TWSND
+
+;---------------------------------------------------------------------
+; DRAWALL - the menu bar, the desktop, the windows, the status line
+;---------------------------------------------------------------------
+DRAWALL:
+        CALL  TWBEG
+        CALL  BAR
+        LD    A,(DPAT)          ; the desktop
+        LD    HL,PATCH
+        CALL  TBYTE
+        LD    (TWCH),A
+        LD    A,(DPAT)
+        LD    HL,PATAT
+        CALL  TBYTE
+        LD    B,A
+        LD    A,(DPAT)
+        CP    2
+        LD    A,B
+        JR    Z,DW0
+        LD    HL,DCOL
+        OR    (HL)
+DW0:    LD    (TWAT),A
+        LD    DE,0100h
+        LD    BC,23*256+80
+        CALL  VBAR
+        LD    HL,ZORD
+        LD    B,4
+DW1:    LD    A,(HL)
+        PUSH  BC
+        PUSH  HL
+        CALL  WDRAW
+        POP   HL
+        POP   BC
+        INC   HL
+        DJNZ  DW1
+        LD    A,A_STAT          ; the status line
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    DE,1800h
+        LD    BC,0100h+80
+        CALL  VBAR
+        LD    HL,MSTAT
+        CALL  VTEXT
+        JP    TWEND
+
+; TBYTE - A = byte A of the table at HL
+TBYTE:  ADD   A,L
+        LD    L,A
+        JR    NC,TB1
+        INC   H
+TB1:    LD    A,(HL)
+        RET
+
+; BAR - the menu bar, all titles plain
+BAR:    LD    A,A_BAR
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    DE,0
+        LD    BC,0100h+80
+        CALL  VBAR
+        LD    A,0
+BR1:    PUSH  AF
+        LD    C,A_BAR
+        CALL  MTITLE
+        POP   AF
+        INC   A
+        CP    4
+        JR    NZ,BR1
+        LD    DE,0040h          ; the name, the clock
+        LD    A,A_BAR
+        LD    (TWAT),A
+        LD    HL,MNAME
+        CALL  VTEXT
+        XOR   A
+        LD    (LSEC),A
+        JP    BARCK1
+
+; BARCLK - the clock on the bar, when a second went by
+BARCLK: LD    BC,TOD10+1
+        IN    A,(C)
+        LD    HL,LSEC
+        CP    (HL)
+        RET   Z
+        CALL  TWBEG
+        CALL  BARCK1
+        JP    TWEND
+BARCK1: LD    BC,TOD10+2        ; minutes, seconds (BCD)
+        IN    A,(C)
+        LD    HL,NBUF
+        CALL  BCD2
+        LD    (HL),':'
+        INC   HL
+        DEC   C
+        IN    A,(C)
+        LD    (LSEC),A
+        CALL  BCD2
+        LD    (HL),0
+        LD    A,A_BAR
+        LD    (TWAT),A
+        LD    DE,004Ah
+        LD    HL,NBUF
+        JP    VTEXT
+
+; WDRAW - window A, if it is open
+WDRAW:  LD    (WCUR),A
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        RET   Z
+        CALL  GETTOP
+        LD    HL,WCUR
+        CP    (HL)
+        LD    A,(IX+5)
+        JR    Z,WD1
+        LD    A,A_IDLE
+WD1:    LD    (WCOL),A
+        LD    (TWAT),A
+        LD    D,(IX+0)
+        LD    E,(IX+1)
+        LD    B,(IX+2)
+        LD    C,(IX+3)
+        CALL  VBOX
+        PUSH  DE                ; the close box
+        INC   E
+        INC   E
+        LD    A,(WCOL)
+        OR    80h
+        LD    (TWAT),A
+        LD    A,5Eh
+        CALL  VCELL
+        POP   DE
+        LD    L,(IX+6)          ; the title, in the middle
+        LD    H,(IX+7)
+        CALL  STRLEN
+        LD    B,A
+        LD    A,C
+        SUB   B
+        SRL   A
+        ADD   A,E
+        LD    E,A
+        LD    A,(WCOL)
+        OR    40h
+        LD    (TWAT),A
+        CALL  VTEXT
+        CALL  WINNER
+        LD    A,(WCUR)          ; what is in it
+        OR    A
+        JP    Z,CONT0
+        DEC   A
+        JP    Z,CONT1
+        DEC   A
+        JP    Z,CONT2
+        JP    MSHOW
+
+; WINNER - D, E = where window IX's contents start
+WINNER: LD    D,(IX+0)
+        INC   D
+        LD    E,(IX+1)
+        INC   E
+        INC   E
+        RET
+
+; STRLEN - A = the length of the string at HL
+STRLEN: PUSH  HL
+        PUSH  BC
+        LD    B,0
+SL1:    LD    A,(HL)
+        OR    A
+        JR    Z,SL2
+        INC   HL
+        INC   B
+        JR    SL1
+SL2:    LD    A,B
+        POP   BC
+        POP   HL
+        RET
+
+; CONT0 - Welcome: lines of text
+CONT0:  LD    A,0Fh
+        LD    (TWAT),A
+        LD    HL,W0TXT
+        PUSH  DE
+        CALL  VTEXT
+        POP   DE
+        LD    A,07h
+        LD    (TWAT),A
+        LD    B,8
+C01:    INC   D
+        PUSH  DE
+        CALL  VTEXT
+        POP   DE
+        DJNZ  C01
+        RET
+
+; CONT1 - the 16 colours
+CONT1:  LD    A,0Fh
+        LD    (TWAT),A
+        LD    HL,W1TXT
+        PUSH  DE
+        CALL  VTEXT
+        POP   DE
+        INC   D
+        INC   D
+        LD    HL,CNAMES
+        LD    C,0
+C11:    PUSH  DE
+        LD    A,C               ; row: n AND 7, column: (n AND 8) * 2
+        AND   7
+        ADD   A,D
+        LD    D,A
+        LD    A,C
+        AND   8
+        ADD   A,A
+        ADD   A,E
+        LD    E,A
+        LD    A,C
+        OR    40h               ; a block of the colour
+        LD    (TWAT),A
+        LD    A,' '
+        CALL  VCELL
+        INC   E
+        LD    A,' '
+        CALL  VCELL
+        INC   E
+        INC   E
+        LD    A,C
+        OR    A
+        JR    NZ,C12
+        LD    A,A_IDLE          ; (black's name: dark grey)
+C12:    LD    (TWAT),A
+        CALL  VTEXT
+        POP   DE
+        INC   C
+        LD    A,C
+        CP    16
+        JR    NZ,C11
+        RET
+
+; CONT2 - MouseText, the line glyphs, styles
+CONT2:  LD    A,0Fh
+        LD    (TWAT),A
+        LD    HL,W2TXT
+        PUSH  DE
+        CALL  VTEXT
+        POP   DE
+        LD    A,8Dh             ; the second set, yellow
+        LD    (TWAT),A
+        LD    C,40h
+        INC   D
+        CALL  C2ROW
+        INC   D
+        CALL  C2ROW
+        INC   D
+        INC   D
+        LD    A,07h
+        LD    (TWAT),A
+        LD    HL,W2LIN
+        PUSH  DE
+        CALL  VTEXT
+        LD    A,05h
+        LD    (TWAT),A
+        LD    C,1
+C23:    LD    A,C
+        CALL  VCELL
+        INC   E
+        INC   E
+        INC   C
+        LD    A,C
+        CP    0Ch
+        JR    NZ,C23
+        POP   DE
+        INC   D
+        INC   D
+        LD    HL,W2STY
+        LD    B,4
+C24:    LD    A,(HL)            ; attribute, then the text
+        INC   HL
+        LD    (TWAT),A
+        CALL  VTEXT
+        INC   E
+        DJNZ  C24
+        RET
+
+; C2ROW - 16 characters from C at D, E, a column apart
+C2ROW:  PUSH  DE
+        LD    B,16
+C2R1:   LD    A,C
+        CALL  VCELL
+        INC   E
+        INC   E
+        INC   C
+        DJNZ  C2R1
+        POP   DE
+        RET
+
+; MSHOW - the Mouse window's figures at D, E
+MSHOW:  CALL  TWMOUS
+        LD    (MBUT),A
+        PUSH  HL
+        LD    HL,W3COL
+        CALL  LABEL
+        POP   HL
+        PUSH  HL
+        LD    A,H
+        CALL  DEC2
+        CALL  VALUE
+        LD    HL,W3ROW
+        CALL  LABEL2
+        POP   HL
+        LD    A,L
+        CALL  DEC2
+        CALL  VALUE
+        INC   D
+        LD    HL,W3BUT
+        CALL  LABEL
+        LD    A,(MBUT)
+        LD    C,07h
+        RRCA
+        JR    NC,MS1
+        LD    C,4Fh
+MS1:    LD    B,A
+        LD    A,C
+        LD    (TWAT),A
+        LD    HL,W3L
+        CALL  VTEXT
+        INC   E
+        LD    C,07h
+        LD    A,B
+        RRCA
+        JR    NC,MS2
+        LD    C,4Fh
+MS2:    LD    A,C
+        LD    (TWAT),A
+        LD    HL,W3R
+        CALL  VTEXT
+        INC   D
+        LD    HL,W3EV
+        CALL  LABEL
+        LD    HL,(EVCNT)
+        CALL  DEC5
+        CALL  VALUE
+        INC   D
+        LD    HL,W3TIM
+        CALL  LABEL
+        LD    HL,NBUF
+        LD    BC,TOD10+3        ; reading the hours holds the others
+        IN    A,(C)
+        DEC   C
+        IN    A,(C)
+        CALL  BCD2
+        LD    (HL),':'
+        INC   HL
+        DEC   C
+        IN    A,(C)
+        CALL  BCD2
+        LD    (HL),'.'
+        INC   HL
+        DEC   C
+        IN    A,(C)             ; (tenths: let go)
+        ADD   A,'0'
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+        CALL  VALUE
+        INC   D
+        LD    HL,W3KEY
+        CALL  LABEL
+        LD    A,(LASTK)
+        CALL  HEX2
+        CALL  VALUE
+        RET
+
+; LABEL - HL at D, E0 (the contents' column) in grey; LABEL2 - at E
+LABEL:  LD    A,(IX+1)
+        ADD   A,2
+        LD    E,A
+LABEL2: LD    A,07h
+        LD    (TWAT),A
+        JP    VTEXT
+; VALUE - NBUF at D, E in white
+VALUE:  LD    A,0Fh
+        LD    (TWAT),A
+        LD    HL,NBUF
+        JP    VTEXT
+
+;---------------------------------------------------------------------
+; menus: MTAB records of 5 bytes: bar column, items, width, the items'
+; strings (0 each; "-" a line)
+;---------------------------------------------------------------------
+MREC:   LD    HL,MTAB           ; HL = menu A's record
+        LD    B,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,B
+        LD    B,0
+        LD    C,A
+        ADD   HL,BC
+        RET
+
+; MTITLE - menu A's title on the bar in attribute C
+MTITLE: PUSH  AF
+        LD    A,C
+        LD    (TWAT),A
+        POP   AF
+        PUSH  AF
+        CALL  MREC
+        LD    E,(HL)
+        LD    D,0
+        POP   AF
+        LD    HL,MTITS
+        OR    A
+        JR    Z,MT2
+        LD    B,A
+MT1:    CALL  SKIPS
+        DJNZ  MT1
+MT2:    JP    VTEXT
+
+; SKIPS - HL past the string there
+SKIPS:  LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,SKIPS
+        RET
+
+; BARHIT - the menu under column H: A, C = 0; C = 1 none
+BARHIT: LD    D,H
+        LD    C,0
+BH1:    LD    A,C
+        PUSH  BC
+        CALL  MREC
+        POP   BC
+        LD    A,D
+        SUB   (HL)
+        JR    C,BH2
+        PUSH  AF
+        LD    A,C
+        LD    HL,MTLEN
+        CALL  TBYTE
+        LD    B,A
+        POP   AF
+        CP    B
+        JR    NC,BH2
+        LD    A,C
+        OR    A
+        RET
+BH2:    INC   C
+        LD    A,C
+        CP    4
+        JR    NZ,BH1
+        SCF
+        RET
+
+; MOPEN - menu MCUR down (its title lit, what is under it kept)
+MOPEN:  CALL  TWBEG
+        LD    A,(MCUR)
+        LD    C,A_HIL
+        CALL  MTITLE
+        CALL  MGEO
+        CALL  VSAVE
+        LD    A,A_BAR
+        LD    (TWAT),A
+        CALL  VBOX
+        CALL  MITEMS
+        JP    TWEND
+
+; MGEO - D, E, B, C = menu MCUR's box; MITW = its width, MITN items,
+; MITS its strings
+MGEO:   LD    A,(MCUR)
+        CALL  MREC
+        LD    E,(HL)
+        INC   HL
+        LD    A,(HL)
+        LD    (MITN),A
+        ADD   A,2
+        LD    B,A
+        INC   HL
+        LD    A,(HL)
+        LD    (MITW),A
+        ADD   A,2
+        LD    C,A
+        INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        LD    (MITS),HL
+        LD    D,1
+        RET
+
+; MITEMS - menu MCUR's items, MSEL lit
+MITEMS: CALL  MGEO
+        LD    HL,(MITS)
+        LD    D,2
+        LD    C,0               ; the item
+MI1:    PUSH  BC
+        LD    A,(HL)
+        CP    '-'
+        JR    NZ,MI2
+        INC   HL                ; a line: |- --- -|
+        INC   HL
+        PUSH  HL
+        LD    A,A_BAR
+        LD    (TWAT),A
+        CALL  VPOS
+        LD    A,(MITW)
+        ADD   A,2
+        LD    C,A
+        PUSH  HL
+        LD    HL,0B01h
+        LD    A,0Ah
+        CALL  VSETR
+        POP   HL
+        CALL  VROW
+        POP   HL
+        JR    MI5
+MI2:    LD    A,(MSEL)
+        CP    C
+        LD    A,A_BAR
+        JR    NZ,MI3
+        LD    A,A_HIL
+MI3:    LD    (TWAT),A
+        PUSH  DE
+        INC   E
+        LD    A,' '
+        LD    (TWCH),A
+        LD    A,(MITW)
+        LD    C,A
+        LD    B,1
+        CALL  VBAR
+        POP   DE
+        POP   BC
+        PUSH  BC
+        PUSH  DE
+        LD    A,C               ; a check mark?
+        CALL  MMARK
+        JR    NZ,MI4
+        INC   E
+        LD    A,(TWAT)
+        PUSH  AF
+        OR    80h
+        LD    (TWAT),A
+        LD    A,44h
+        CALL  VCELL
+        POP   AF
+        LD    (TWAT),A
+        DEC   E
+MI4:    INC   E
+        INC   E
+        CALL  VTEXT
+        POP   DE
+MI5:    POP   BC
+        INC   D
+        INC   C
+        LD    A,(MITN)
+        CP    C
+        JR    NZ,MI1
+        RET
+
+; MMARK - Z if item A of menu MCUR has a check mark
+MMARK:  LD    B,A
+        LD    A,(MCUR)
+        CP    2
+        JR    NZ,MM1
+        LD    A,B               ; Sound: "Sounds on"
+        OR    A
+        RET   NZ
+        LD    A,(TWSNDF)
+        XOR   1
+        RET
+MM1:    CP    3
+        RET   NZ
+        LD    A,(DPAT)          ; Desktop: the pattern
+        CP    B
+        RET
+
+; MCLOSE - menu MCUR up again
+MCLOSE: CALL  TWBEG
+        CALL  VREST
+        LD    A,(MCUR)
+        LD    C,A_BAR
+        CALL  MTITLE
+        JP    TWEND
+
+; MITEM - the item string C of menu MCUR: HL; Z if it is a line
+MITEM:  LD    HL,(MITS)
+        LD    A,C
+        OR    A
+        JR    Z,MIT2
+        LD    B,A
+MIT1:   CALL  SKIPS
+        DJNZ  MIT1
+MIT2:   LD    A,(HL)
+        CP    '-'
+        RET
+
+; MENU - menu A, until an item is chosen: A = the menu, C = the item;
+; C = FFh none. MKBD <> 0: opened from the keyboard (the first item
+; lit)
+MENU:   LD    (MCUR),A
+        LD    A,0FFh
+        LD    (MSEL),A
+        LD    A,(MKBD)
+        OR    A
+        JR    Z,MN0
+        XOR   A
+        LD    (MSEL),A
+MN0:    CALL  MOPEN
+        LD    E,S_TICK
+        CALL  TWSND
+MNL:    CALL  TWEVNT
+        LD    (LASTEV),A
+        CP    EVKEY
+        JP    Z,MNKEY
+        CP    EVTIME
+        JR    Z,MNL
+        LD    A,L               ; the pointer: in the items?
+        SUB   2
+        JR    C,MNOUT
+        LD    C,A
+        LD    A,(MITN)
+        DEC   A
+        CP    C
+        JR    C,MNOUT
+        PUSH  BC
+        CALL  MGEO
+        POP   BC
+        LD    A,H
+        SUB   E
+        JR    C,MNOUT
+        DEC   A
+        JR    Z,MNOUT
+        LD    B,A
+        LD    A,(MITW)
+        CP    B
+        JR    C,MNOUT
+        JR    Z,MNOUT
+        PUSH  BC
+        CALL  MITEM
+        POP   BC
+        JR    Z,MNOUT
+        LD    A,(LASTEV)        ; on item C: a button chooses it
+        CP    EVMOVE
+        JR    Z,MN1
+        JP    MNCH
+MN1:    LD    A,(MSEL)
+        CP    C
+        JR    Z,MNL
+        LD    A,C
+        CALL  MNSEL
+        JR    MNL
+MNOUT:  LD    A,L                ; not on an item
+        OR    A
+        JR    NZ,MNO2
+        CALL  BARHIT            ; on the bar: another menu?
+        JR    C,MNO2
+        LD    C,A
+        LD    A,(MCUR)
+        CP    C
+        JR    Z,MNO1
+        PUSH  BC
+        CALL  MCLOSE
+        POP   BC
+        LD    A,C
+        LD    (MCUR),A
+        LD    A,0FFh
+        LD    (MSEL),A
+        JR    MN0
+MNO1:   LD    A,(LASTEV)        ; its own title: a press closes it
+        CP    EVDOWN
+        JR    Z,MNNONE
+        JR    MNL
+MNO2:   LD    A,(LASTEV)
+        CP    EVDOWN
+        JR    Z,MNNONE
+        LD    A,(MSEL)          ; nothing lit
+        CP    0FFh
+        JP    Z,MNL
+        LD    A,0FFh
+        CALL  MNSEL
+        JP    MNL
+MNNONE: CALL  MCLOSE
+        LD    C,0FFh
+        RET
+
+MNKEY:  LD    A,C
+        CP    1Bh
+        JR    Z,MNNONE
+        CP    0Dh
+        JR    NZ,MK1
+        LD    A,(MSEL)
+        LD    C,A
+        CP    0FFh
+        JP    NZ,MNCH
+        JP    MNL
+MK1:    CP    05h               ; up
+        JR    NZ,MK3
+        LD    A,(MSEL)
+        CP    0FFh
+        JR    NZ,MK2
+        XOR   A
+MK2:    OR    A
+        JR    NZ,MK2B
+        LD    A,(MITN)
+MK2B:   DEC   A
+        LD    C,A
+        CALL  MITEM
+        LD    A,C
+        JR    Z,MK2
+        CALL  MNSEL
+        JP    MNL
+MK3:    CP    18h               ; down
+        JR    NZ,MK5
+        LD    A,(MSEL)
+MK4:    INC   A
+        LD    HL,MITN
+        CP    (HL)
+        JR    C,MK4B
+        XOR   A
+MK4B:   LD    C,A
+        CALL  MITEM
+        LD    A,C
+        JR    Z,MK4
+        CALL  MNSEL
+        JP    MNL
+MK5:    LD    B,1               ; right, left: the next menu
+        CP    04h
+        JR    Z,MK6
+        LD    B,3
+        CP    13h
+        JR    NZ,MK7
+MK6:    PUSH  BC
+        CALL  MCLOSE
+        POP   BC
+        LD    A,(MCUR)
+        ADD   A,B
+        AND   3
+        LD    (MCUR),A
+        XOR   A
+        LD    (MSEL),A
+        JP    MN0
+MK7:    CALL  UPPER             ; a letter: the item it starts
+        LD    E,A
+        LD    C,0
+MK8:    PUSH  BC
+        PUSH  DE
+        CALL  MITEM
+        POP   DE
+        POP   BC
+        JR    Z,MK9
+        LD    A,(HL)
+        CALL  UPPER
+        CP    E
+        JR    Z,MNCH
+MK9:    INC   C
+        LD    A,(MITN)
+        CP    C
+        JR    NZ,MK8
+        JP    MNL
+
+MNCH:   LD    A,C               ; item C chosen
+        LD    (MSEL),A
+        CALL  TWBEG
+        CALL  MITEMS
+        CALL  TWEND
+        LD    E,S_CLICK
+        CALL  TWSND
+        LD    A,1
+        CALL  TWDLY
+        CALL  MCLOSE
+        LD    A,(MSEL)
+        LD    C,A
+        LD    A,(MCUR)
+        RET
+
+; MNSEL - item A lit (FFh none), with a tick
+MNSEL:  LD    (MSEL),A
+        CALL  TWBEG
+        CALL  MITEMS
+        CALL  TWEND
+        LD    E,S_TICK
+        JP    TWSND
+
+;---------------------------------------------------------------------
+; DOACT - what item C of menu A does
+;---------------------------------------------------------------------
+DOACT:  LD    B,A
+        LD    A,C
+        CP    0FFh
+        RET   Z
+        LD    A,B
+        OR    A
+        JR    NZ,DA1
+        LD    A,C               ; TWIN
+        OR    A
+        JR    NZ,QUITQ
+        LD    HL,AABOUT
+        LD    A,1
+        JP    ALERT
+DA1:    DEC   A
+        JR    NZ,DA2
+        LD    A,C               ; Window
+        CP    4
+        JP    C,WOPEN
+        CP    5
+        JP    Z,NEXTW
+        CP    6
+        JR    NZ,DA1B
+        CALL  GETTOP
+        JP    WCLOSE
+DA1B:   JP    TIDY
+DA2:    DEC   A
+        JR    NZ,DA3
+        LD    A,C               ; Sound
+        OR    A
+        JR    NZ,DA2B
+        LD    A,(TWSNDF)
+        XOR   1
+        LD    (TWSNDF),A
+        LD    E,S_CLICK
+        JP    TWSND
+DA2B:   LD    HL,SNDMNU-2
+        CALL  TBYTE
+        LD    E,A
+        LD    C,9               ; (on even with the sounds off)
+        JP    TWCM
+DA3:    LD    A,C               ; Desktop
+        CP    3
+        JR    NC,DA3B
+        LD    (DPAT),A
+        JP    DRAWALL
+DA3B:   LD    A,(DCOLN)
+        INC   A
+        CP    6
+        JR    C,DA3C
+        XOR   A
+DA3C:   LD    (DCOLN),A
+        LD    HL,DCOLS
+        CALL  TBYTE
+        LD    (DCOL),A
+        JP    DRAWALL
+
+; QUITQ - ask, then quit
+QUITQ:  LD    HL,AQUIT
+        LD    A,2
+        CALL  ALERT
+        OR    A
+        RET   NZ
+        JP    QUIT
+
+;---------------------------------------------------------------------
+; ALERT - a box in the middle with the lines at HL (an empty one ends
+; them) and A buttons (1: OK, 2: OK and Cancel); A = 0 OK, 1 Cancel.
+; ALTMO <> 0: it goes by itself after that many tenths.
+;---------------------------------------------------------------------
+ALERT:  LD    (ALBUT),A
+        LD    (ALTXT),HL
+        LD    BC,0              ; B = lines, C = the longest
+AL1:    LD    A,(HL)
+        OR    A
+        JR    Z,AL2
+        CALL  STRLEN
+        CP    C
+        JR    C,AL1B
+        LD    C,A
+AL1B:   CALL  SKIPS
+        INC   B
+        JR    AL1
+AL2:    LD    A,C               ; width: the longest + 6, 24 at least
+        ADD   A,6
+        CP    24
+        JR    NC,AL3
+        LD    A,24
+AL3:    LD    C,A
+        LD    A,B               ; height: lines + 4
+        ADD   A,4
+        LD    B,A
+        LD    A,25
+        SUB   B
+        SRL   A
+        LD    D,A
+        LD    A,(TWNC)
+        SUB   C
+        SRL   A
+        LD    E,A
+        LD    (ALBOX),DE
+        LD    (ALBOX+2),BC
+        CALL  TWBEG
+        CALL  VSAVE
+        LD    A,A_ALRT
+        LD    (TWAT),A
+        CALL  VBOX
+        LD    HL,(ALTXT)        ; the lines, in the middle
+AL4:    INC   D
+        LD    A,(HL)
+        OR    A
+        JR    Z,AL5
+        CALL  STRLEN
+        LD    B,A
+        LD    A,(ALBOX+2)
+        SUB   B
+        SRL   A
+        ADD   A,E
+        PUSH  DE
+        LD    E,A
+        CALL  VTEXT
+        POP   DE
+        JR    AL4
+AL5:    INC   D                 ; the buttons' row
+        LD    A,D
+        LD    (ALROW),A
+        LD    A,(ALBUT)
+        LD    B,8
+        DEC   A
+        JR    Z,AL6
+        LD    B,18
+AL6:    LD    A,(ALBOX+2)
+        SUB   B
+        SRL   A
+        ADD   A,E
+        LD    E,A
+        LD    (ALCOL),A
+        LD    A,A_HIL
+        LD    (TWAT),A
+        LD    HL,BOK
+        CALL  VTEXT
+        LD    A,(ALBUT)
+        DEC   A
+        JR    Z,AL7
+        INC   E
+        INC   E
+        LD    A,A_BAR
+        LD    (TWAT),A
+        LD    HL,BCANC
+        CALL  VTEXT
+AL7:    CALL  TWEND
+        LD    E,S_ALERT
+        CALL  TWSND
+        LD    A,(ALTMO)
+        OR    A
+        JR    Z,AL8
+        CALL  TWDLY
+        XOR   A
+        JR    ALX
+AL8:    CALL  TWEVNT
+        CP    EVKEY
+        JR    NZ,AL10
+        LD    A,C
+        CALL  UPPER
+        CP    0Dh
+        JR    Z,ALOK
+        CP    'O'
+        JR    Z,ALOK
+        CP    'Y'
+        JR    Z,ALOK
+        CP    1Bh
+        JR    Z,ALCAN
+        CP    'C'
+        JR    Z,ALCAN
+        CP    'N'
+        JR    Z,ALCAN
+        JR    AL8
+AL10:   CP    EVUP              ; a button let go on a button
+        JR    NZ,AL8
+        LD    A,(ALROW)
+        CP    L
+        JR    NZ,AL8
+        LD    A,(ALCOL)
+        LD    B,A
+        LD    A,H
+        SUB   B
+        JR    C,AL8
+        CP    8
+        JR    C,ALOK
+        SUB   10
+        JR    C,AL8
+        CP    8
+        JR    NC,AL8
+        LD    A,(ALBUT)
+        DEC   A
+        JR    Z,AL8
+ALCAN:  LD    A,(ALBUT)         ; (one button: Cancel is OK)
+        DEC   A
+        JR    ALX
+ALOK:   XOR   A
+ALX:    PUSH  AF
+        CALL  TWBEG
+        LD    DE,(ALBOX)
+        LD    BC,(ALBOX+2)
+        CALL  VREST
+        CALL  TWEND
+        LD    E,S_CLICK
+        CALL  TWSND
+        POP   AF
+        RET
+
+;---------------------------------------------------------------------
+; numbers into NBUF (HL past them, a 0 after)
+;---------------------------------------------------------------------
+DEC2:   LD    HL,NBUF           ; A < 100, two digits
+        LD    B,'0'-1
+D21:    INC   B
+        SUB   10
+        JR    NC,D21
+        ADD   A,10+'0'
+        LD    (HL),B
+        INC   HL
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+        RET
+DEC5:   PUSH  DE                ; HL, five digits
+        EX    DE,HL
+        LD    HL,NBUF
+        LD    BC,-10000
+        CALL  D51
+        LD    BC,-1000
+        CALL  D51
+        LD    BC,-100
+        CALL  D51
+        LD    BC,-10
+        CALL  D51
+        LD    A,E
+        ADD   A,'0'
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+        POP   DE
+        RET
+D51:    LD    A,'0'-1
+        EX    DE,HL
+D52:    INC   A
+        ADD   HL,BC
+        JR    C,D52
+        SBC   HL,BC
+        EX    DE,HL
+        LD    (HL),A
+        INC   HL
+        RET
+HEX2:   LD    HL,NBUF
+        PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  HX1
+        POP   AF
+        CALL  HX1
+        LD    (HL),'h'
+        INC   HL
+        LD    (HL),0
+        RET
+HX1:    AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,HX2
+        ADD   A,7
+HX2:    LD    (HL),A
+        INC   HL
+        RET
+BCD2:   PUSH  AF                ; A in BCD at HL, two digits
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        ADD   A,'0'
+        LD    (HL),A
+        INC   HL
+        POP   AF
+        AND   0Fh
+        ADD   A,'0'
+        LD    (HL),A
+        INC   HL
+        RET
+
+UPPER:  CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+;---------------------------------------------------------------------
+; sounds: ours into slots 36-47, the old ones kept and put back
+;---------------------------------------------------------------------
+SNDIN:  LD    HL,SFXROW         ; keep the old ones
+        LD    DE,OLDSND
+        CALL  SNDGET
+        LD    HL,SNDS
+        LD    DE,SFXROW
+SNDPUT: LD    C,7               ; 144 bytes of rows, then 96 of names
+        LD    B,72
+        CALL  SNCALL
+        LD    C,7
+        LD    B,72
+        CALL  SNCALL
+        PUSH  HL
+        LD    HL,SFXNM-SFXROW-144
+        ADD   HL,DE
+        EX    DE,HL
+        POP   HL
+        LD    C,7
+        LD    B,96
+        JP    SNCALL
+SNDGET: LD    C,8
+        LD    B,72
+        CALL  SNCALG
+        LD    C,8
+        LD    B,72
+        CALL  SNCALG
+        PUSH  DE
+        LD    DE,SFXNM-SFXROW-144
+        ADD   HL,DE
+        POP   DE
+        LD    C,8
+        LD    B,96
+        JP    SNCALG
+SNCALL: PUSH  BC                ; CONMODE 7: B bytes HL -> bank 0 DE,
+        PUSH  DE                ; then both on by B
+        PUSH  HL
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+SNC1:   INC   HL
+        INC   DE
+        DJNZ  SNC1
+        RET
+SNCALG: PUSH  BC                ; CONMODE 8: B bytes bank 0 HL -> DE
+        PUSH  DE
+        PUSH  HL
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+        JR    SNC1
+
+;---------------------------------------------------------------------
+; the end: all as it was
+;---------------------------------------------------------------------
+QUIT:   LD    HL,OLDSND
+        LD    DE,SFXROW
+        CALL  SNDPUT
+        LD    A,(OLDMS)         ; the mouse off, if it was
+        CP    0FFh
+        JR    NZ,QU1
+        LD    C,10
+        LD    E,0
+        CALL  TWCM
+QU1:    LD    HL,OLDMD          ; the mode
+        LD    DE,(MODEP)
+        LD    BC,3
+        LDIR
+        LD    C,1
+        CALL  TWCM
+        LD    E,1Ah             ; a clear screen
+        LD    C,2
+        CALL  BDOS
+        JP    0
+
+MSGOUT: LD    C,9
+        CALL  BDOS
+        JP    0
+
+        INCLUDE "twin.z80"
+
+;---------------------------------------------------------------------
+; data
+;---------------------------------------------------------------------
+MNOTUS: DB    "TWDEMO needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
+MKEYS:  DB    "TWSD"
+MNAME:  DB    "TWIN demo",0
+MSTAT:  DB    " T W S D menus   1-4 windows   TAB next   cursor keys move"
+        DB    "   X close   Q quit",0
+
+; windows: row, column, height, width, open, colour, title
+WINS:   DB    3,4,11,52,0,07h
+        DW    T0
+        DB    6,44,12,34,0,0Dh
+        DW    T1
+        DB    13,6,9,40,0,05h
+        DW    T2
+        DB    15,52,7,26,0,0Bh
+        DW    T3
+WINIT:  DB    3,4, 6,44, 13,6, 15,52     ; where they start
+ZORD:   DB    0,1,2,3
+T0:     DB    " Welcome ",0
+T1:     DB    " Colours ",0
+T2:     DB    " Symbols ",0
+T3:     DB    " Mouse ",0
+W0TXT:  DB    "TWIN: Textmode WINdows for CP/M 2.2 on the C128",0
+        DB    "VDI: bars, boxes, frames, text, saved areas",0
+        DB    "AES: events, windows, menus, alerts, sounds",0
+        DB    "Only the mouse driver is in the BIOS: TWIN is a",0
+        DB    "library linked with the program (twin.z80).",0
+        DB    0
+        DB    "Drag a title bar to move a window, click its",0
+        DB    "box to close it, click a window to bring it",0
+        DB    "to the front. Menus: click, or T W S D.",0
+W1TXT:  DB    "The VDC's 16 colours (RGBI)",0
+CNAMES: DB    "Black",0,"Dark grey",0,"Dark blue",0,"Light blue",0
+        DB    "Dark green",0,"Light green",0,"Dark cyan",0,"Light cyan",0
+        DB    "Dark red",0,"Light red",0,"Dark purple",0,"Light purple",0
+        DB    "Brown",0,"Yellow",0,"Light grey",0,"White",0
+W2TXT:  DB    "MouseText, in the second set:",0
+W2LIN:  DB    "Lines: ",0
+W2STY:  DB    27h,"underline",0, 17h,"blink",0, 47h,"reverse",0
+        DB    8Fh,"@ABCD",0
+W3COL:  DB    "Column ",0
+W3ROW:  DB    "  Row ",0
+W3BUT:  DB    "Buttons ",0
+W3L:    DB    "left",0
+W3R:    DB    "right",0
+W3EV:   DB    "Events  ",0
+W3TIM:  DB    "Time    ",0
+W3KEY:  DB    "Key     ",0
+
+; menus: bar column, items, width, the items
+MTAB:   DB    1,3,16
+        DW    MITM0
+        DB    7,8,18
+        DW    MITM1
+        DB    15,8,12
+        DW    MITM2
+        DB    22,5,15
+        DW    MITM3
+MTLEN:  DB    6,8,7,9           ; the titles' lengths
+MTITS:  DB    " TWIN ",0," Window ",0," Sound ",0," Desktop ",0
+MITM0:  DB    "About TWIN...",0,"-",0,"Quit...     Q",0
+MITM1:  DB    "Welcome     1",0,"Colours     2",0,"Symbols     3",0
+        DB    "Mouse       4",0,"-",0,"Next      TAB",0
+        DB    "Close top   X",0,"Tidy up",0
+MITM2:  DB    "Sounds on",0,"-",0,"Open",0,"Close",0,"Alert",0
+        DB    "Fanfare",0,"Boing",0,"Bell",0
+MITM3:  DB    "Checkerboard",0,"Dots",0,"Plain",0,"-",0,"Next colour",0
+SNDMNU: DB    S_OPEN,S_CLOSE,S_ALERT,S_TADA,S_BOING,S_BELL
+
+AABOUT: DB    "TWDEMO 0.1",0
+        DB    0Bh," TWIN: Textmode WINdows ",0Ah,0
+        DB    "for CP/M 2.2 on the Commodore 128",0
+        DB    "github.com/lacanoid/c128cpm22",0
+        DB    0
+AQUIT:  DB    "Quit the TWIN demo?",0
+        DB    0
+AWELC:  DB    "Welcome to TWIN!",0
+        DB    "Have a look around.",0
+        DB    0
+BOK:    DB    "[  OK  ]",0
+BCANC:  DB    "[Cancel]",0
+
+; the desktop: patterns (character, attribute) and colours
+PATCH:  DB    56h,'.',' '
+PATAT:  DB    80h,00h,07h
+DCOLS:  DB    02h,04h,08h,01h,06h,0Ah
+
+; our sounds: sonido64 KLING rows (sound.z80), slots 36-47
+SNDS:   DB    0FFh,10h,00h,0Ch,60h,00h,10,00h,0F4h,00h,00h,0FFh  ; OPEN
+        DB    0FFh,10h,00h,18h,0A0h,0FFh,10,00h,0F4h,00h,00h,0FFh ; CLOSE
+        DB    0FFh,40h,00h,30h,00h,00h,1,00h,0A1h,08h,00h,0FFh   ; TICK
+        DB    0FFh,80h,00h,20h,00h,00h,2,00h,0A2h,00h,00h,0FFh   ; CLICK
+        DB    0FFh,40h,00h,1Ch,00h,00h,8,00h,0C6h,08h,00h,41     ; ALERT
+        DB    0FFh,40h,00h,15h,00h,00h,12,00h,0C6h,08h,00h,0FFh
+        DB    0FFh,10h,0C4h,22h,00h,00h,5,00h,0F4h,00h,00h,43    ; TADA
+        DB    0FFh,10h,0D4h,2Bh,00h,00h,5,00h,0F4h,00h,00h,44
+        DB    0FFh,10h,26h,34h,00h,00h,5,00h,0F4h,00h,00h,45
+        DB    0FFh,10h,9Eh,45h,00h,00h,20,00h,0F6h,00h,00h,0FFh
+        DB    0FFh,80h,00h,08h,40h,00h,6,00h,82h,00h,00h,0FFh    ; SWOOSH
+        DB    0FFh,40h,00h,0Ah,0F0h,0FFh,15,00h,0F6h,04h,05h,0FFh ; BOING
+        DB    "TWOPEN  TWCLOSE TWTICK  TWCLICK TWALERT TWALERT2"
+        DB    "TWTADA  TWTADA2 TWTADA3 TWTADA4 TWSWOOSHTWBOING "
+
+; variables
+DPAT:   DB    0
+DCOL:   DB    02h
+DCOLN:  DB    0
+LSEC:   DB    0
+LASTK:  DB    0
+LASTEV: DB    0
+MBUT:   DB    0
+EVCNT:  DW    0
+WCUR:   DB    0
+HITW:   DB    0
+WCOL:   DB    0
+GRABX:  DB    0
+OUTP:   DW    0
+MCUR:   DB    0
+MSEL:   DB    0FFh
+MKBD:   DB    0
+MITN:   DB    0
+MITW:   DB    0
+MITS:   DW    0
+ALBUT:  DB    0
+ALTXT:  DW    0
+ALBOX:  DW    0,0
+ALROW:  DB    0
+ALCOL:  DB    0
+ALTMO:  DB    0
+MODEP:  DW    0
+OLDMD:  DB    0,0,0
+OLDMS:  DB    0
+NBUF:   DB    0,0,0,0,0,0,0,0,0,0
+OLDSND: DS    240
+        DS    128
+STACK:

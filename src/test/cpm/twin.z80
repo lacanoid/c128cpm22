@@ -1,0 +1,725 @@
+;=====================================================================
+; twin.z80 - TWIN, Textmode WINdows: the library (docs/TWIN.md)
+;
+; INCLUDE it in a CP/M program (asl). Its two layers, as GEM's:
+;
+; VDI, drawing in character cells, straight on the VDC (colour mode:
+; one attribute byte a cell, VDC 0800h + the cell's address):
+;   TWBEG / TWEND   the BIOS's draw lock (CONMODE 10, E = 2 / 3): all
+;                   VDI calls go between them, no CONOUT in between
+;   TWCOLS  A = the screen's columns (80 at the start)
+;   VPOS    D = row, E = column -> HL = the cell's VDC address
+;   VBAR    fill rows D.., columns E.., B high, C wide with TWCH, TWAT
+;   VBOX    the same with a frame of line glyphs (font 01-0B)
+;   VFRAME  only the frame
+;   VTEXT   string HL (0 ends it) at D, E in TWAT; E moves past it
+;   VCELL   character A at D, E in TWAT
+;   VSAVE   keep the rectangle's characters and attributes in spare
+;           VDC RAM (1050-17FF, 1850-1FFF; a stack): C = 1 if no room
+;   VREST   put the last one VSAVE kept back
+; AES, events:
+;   TWINIT  find the BIOS (C = 1 if it is not ours, or too old)
+;   TWMOUS  A = buttons (bit 0 left, 1 right), H = column, L = row
+;   TWEVNT  wait for an event: A = EVKEY (C = the key), EVDOWN, EVUP
+;           (a button), EVMOVE (the pointer to another cell), EVTIME (a
+;           tenth of a second went by, if TWTIME <> 0); B = buttons,
+;           H = column, L = row
+;   TWSND   play sound slot E, if TWSNDF <> 0 (CONMODE 9)
+;   TWDLY   wait A tenths of a second (CIA1's time-of-day clock); C = 1
+;           if a key or a button cut it short
+;
+; Attributes (the VDC's): bits 3-0 the colour (RGBI), 10h blink, 20h
+; underline, 40h reverse, 80h the second set (MouseText at 40-5F). The
+; background is one colour for the whole screen.
+;=====================================================================
+
+EVKEY   EQU   1
+EVDOWN  EQU   2
+EVUP    EQU   3
+EVMOVE  EQU   4
+EVTIME  EQU   5
+
+VDCA    EQU   0D600h            ; VDC register select, status (bit 7)
+VDCATR  EQU   08h               ; attributes: + 0800h (high byte)
+TWSV0   EQU   1050h             ; the save area (attributes + 0800h)
+TWSV1   EQU   1800h
+CIA1    EQU   0DC00h
+TOD10   EQU   CIA1+8            ; time of day: tenths, s, min, h (BCD)
+
+;---------------------------------------------------------------------
+; TWINIT - the BIOS's entries; C = 1 if this is not our BIOS, or its
+; CONMODE is older than version 9 (the draw lock)
+;---------------------------------------------------------------------
+TWINIT: LD    HL,(0001h)        ; BIOS+3 (WBOOT)
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    (TWCST+1),HL      ; BIOS+6 CONST
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    (TWCIN+1),HL      ; BIOS+9 CONIN
+        LD    DE,42
+        ADD   HL,DE
+        LD    (TWCM+1),HL       ; BIOS+51 CONMODE
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    DE,TWSIG          ; 'C128' at BIOS+54
+        LD    B,4
+TWI1:   LD    A,(DE)
+        CP    (HL)
+        SCF
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  TWI1
+        LD    C,0
+        CALL  TWCM
+        CP    9
+        RET                     ; C = 1 if older
+TWSIG:  DB    "C128"
+
+TWCST:  JP    0                 ; patched: the BIOS's CONST
+TWCIN:  JP    0                 ;   CONIN
+TWCM:   JP    0                 ;   CONMODE
+
+;---------------------------------------------------------------------
+; TWBEG, TWEND - the draw lock (counted, so they nest)
+;---------------------------------------------------------------------
+TWBEG:  PUSH  AF
+        LD    A,(TWLCK)
+        INC   A
+        LD    (TWLCK),A
+        DEC   A
+        JR    NZ,TWB1
+        PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    C,10
+        LD    E,2
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+TWB1:   POP   AF
+        RET
+TWEND:  PUSH  AF
+        LD    A,(TWLCK)
+        DEC   A
+        LD    (TWLCK),A
+        JR    NZ,TWE1
+        PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    C,10
+        LD    E,3
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+TWE1:   POP   AF
+        RET
+
+;---------------------------------------------------------------------
+; the VDC: VSEL selects register A and waits (BC = the data port);
+; VREG writes D to register A; VRD reads register A; VADR sets the
+; update address to HL; VPUTB writes A there (it moves on by one)
+;---------------------------------------------------------------------
+VSEL:   LD    BC,VDCA
+        OUT   (C),A
+VSL1:   IN    A,(C)
+        RLA
+        JR    NC,VSL1
+        INC   C
+        RET
+VREG:   PUSH  BC
+        CALL  VSEL
+        OUT   (C),D
+        POP   BC
+        RET
+VRD:    PUSH  BC
+        CALL  VSEL
+        IN    A,(C)
+        POP   BC
+        RET
+VADR:   PUSH  DE
+        LD    A,18
+        LD    D,H
+        CALL  VREG
+        LD    A,19
+        LD    D,L
+        CALL  VREG
+        POP   DE
+        RET
+VPUTB:  PUSH  BC
+        PUSH  AF
+        LD    A,31
+        CALL  VSEL
+        POP   AF
+        OUT   (C),A
+        POP   BC
+        RET
+
+; VFILL - B bytes (0 = 256) of A from HL (the VDC's block fill); keeps
+; BC, DE, HL
+VFILL:  PUSH  BC
+        PUSH  DE
+        LD    E,A
+        CALL  VADR
+        LD    A,E
+        CALL  VPUTB             ; the first byte, then B-1 more
+        DEC   B
+        JR    Z,VFL1
+        LD    A,24              ; R24 bit 7 = 0: fill
+        CALL  VRD
+        AND   7Fh
+        LD    D,A
+        LD    A,24
+        CALL  VREG
+        LD    D,B
+        LD    A,30
+        CALL  VREG
+VFL1:   POP   DE
+        POP   BC
+        RET
+
+; VCOPY - B bytes (0 = 256) from VDC HL to VDC DE (the block copy);
+; keeps BC, DE, HL
+VCOPY:  PUSH  DE
+        EX    DE,HL
+        CALL  VADR              ; the update address: where to
+        EX    DE,HL
+        LD    A,24              ; R24 bit 7 = 1: copy
+        CALL  VRD
+        OR    80h
+        LD    D,A
+        LD    A,24
+        CALL  VREG
+        LD    A,32              ; from
+        LD    D,H
+        CALL  VREG
+        LD    A,33
+        LD    D,L
+        CALL  VREG
+        LD    A,30
+        LD    D,B
+        CALL  VREG
+        POP   DE
+        RET
+
+; VATR - HL += 0800h, the attributes' address
+VATR:   LD    A,H
+        ADD   A,VDCATR
+        LD    H,A
+        RET
+
+;---------------------------------------------------------------------
+; VPOS - HL = D * TWNC + E; keeps BC, DE
+;---------------------------------------------------------------------
+VPOS:   PUSH  DE
+        LD    A,D               ; the row's address from TWROWS
+        ADD   A,A
+        ADD   A,TWROWS & 0FFh
+        LD    L,A
+        LD    A,0
+        ADC   A,TWROWS >> 8
+        LD    H,A
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        LD    D,0
+        ADD   HL,DE
+        POP   DE
+        RET
+
+; TWCOLS - A columns a row (80 or 40): TWNC and the row table
+TWCOLS: LD    (TWNC),A
+        LD    E,A
+        LD    D,0
+        LD    HL,0
+        LD    IY,TWROWS
+        LD    B,25
+TWC1:   LD    (IY+0),L
+        LD    (IY+1),H
+        INC   IY
+        INC   IY
+        ADD   HL,DE
+        DJNZ  TWC1
+        RET
+
+;---------------------------------------------------------------------
+; VBAR - rows D.. (B of them), columns E.. (C, at least 1): TWCH in
+; TWAT. Keeps BC, DE, HL.
+;---------------------------------------------------------------------
+VBAR:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+VBR1:   CALL  VPOS
+        PUSH  BC
+        LD    B,C
+        LD    A,(TWCH)
+        CALL  VFILL
+        CALL  VATR
+        LD    A,(TWAT)
+        CALL  VFILL
+        POP   BC
+        INC   D
+        DJNZ  VBR1
+        POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+;---------------------------------------------------------------------
+; VROW - one row at HL, C wide (at least 2): VFL, C-2 x VFM, VFR, all
+; in TWAT. Keeps BC, DE, HL.
+;---------------------------------------------------------------------
+VROW:   PUSH  BC
+        PUSH  DE
+        CALL  VADR
+        LD    A,(VFL)
+        CALL  VPUTB
+        LD    B,C
+        DEC   B
+        DEC   B
+        JR    Z,VRW2
+        LD    A,(VFM)           ; the middle: one byte, then a block
+        CALL  VPUTB             ; fill of the rest (it goes on from
+        DEC   B                 ; the update address)
+        JR    Z,VRW2
+        LD    A,24
+        CALL  VRD
+        AND   7Fh
+        LD    D,A
+        LD    A,24
+        CALL  VREG
+        LD    D,B
+        LD    A,30
+        CALL  VREG
+VRW2:   POP   DE
+        LD    A,(VFR)
+        CALL  VPUTB
+        PUSH  HL
+        CALL  VATR
+        LD    B,C
+        LD    A,(TWAT)
+        CALL  VFILL
+        POP   HL
+        POP   BC
+        RET
+VFL:    DB    0
+VFM:    DB    0
+VFR:    DB    0
+
+; VSETR - VFL, VFM, VFR = H, L, A
+VSETR:  LD    (VFR),A
+        LD    A,H
+        LD    (VFL),A
+        LD    A,L
+        LD    (VFM),A
+        RET
+
+;---------------------------------------------------------------------
+; VBOX - rows D.. (B, at least 2), columns E.. (C, at least 2): a
+; frame of lines round blanks, in TWAT. VFRAME: the frame alone.
+; Both keep BC, DE, HL.
+;---------------------------------------------------------------------
+VBOX:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    HL,0601h          ; top: corner, line, corner
+        LD    A,08h
+        CALL  VSETR
+        CALL  VPOS
+        CALL  VROW
+        LD    HL,0220h          ; between: | blanks |
+        LD    A,02h
+        CALL  VSETR
+        DEC   B
+        DEC   B
+        JR    Z,VBX2
+VBX1:   INC   D
+        CALL  VPOS
+        CALL  VROW
+        DJNZ  VBX1
+VBX2:   INC   D
+        LD    HL,0701h          ; bottom
+        LD    A,09h
+        CALL  VSETR
+        CALL  VPOS
+        CALL  VROW
+        POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+VFRAME: PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    HL,0601h
+        LD    A,08h
+        CALL  VSETR
+        CALL  VPOS
+        CALL  VROW
+        PUSH  BC                ; the sides
+        DEC   B
+        DEC   B
+        JR    Z,VFR2
+VFR1:   INC   D
+        LD    A,02h
+        CALL  VCELL
+        PUSH  DE
+        LD    A,E
+        ADD   A,C
+        DEC   A
+        LD    E,A
+        LD    A,02h
+        CALL  VCELL
+        POP   DE
+        DJNZ  VFR1
+VFR2:   POP   BC
+        INC   D
+        LD    HL,0701h
+        LD    A,09h
+        CALL  VSETR
+        CALL  VPOS
+        CALL  VROW
+        POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+;---------------------------------------------------------------------
+; VCELL - character A at D, E in TWAT; keeps BC, DE, HL
+;---------------------------------------------------------------------
+VCELL:  PUSH  HL
+        PUSH  AF
+        CALL  VPOS
+        CALL  VADR
+        POP   AF
+        CALL  VPUTB
+        CALL  VATR
+        CALL  VADR
+        LD    A,(TWAT)
+        CALL  VPUTB
+        POP   HL
+        RET
+
+;---------------------------------------------------------------------
+; VTEXT - the string at HL (0 ends it) at D, E in TWAT. Out: HL past
+; the 0, E past the text. Keeps BC, D.
+;---------------------------------------------------------------------
+VTEXT:  PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        CALL  VPOS
+        CALL  VADR
+        EX    (SP),HL           ; HL = the string, the address kept
+        LD    A,31              ; R31 selected once, then a byte each
+        CALL  VSEL              ; time the VDC is ready
+        DEC   C
+        LD    E,0               ; E = the length
+VTX1:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,VTX2
+        LD    D,A
+VTX1W:  IN    A,(C)
+        RLA
+        JR    NC,VTX1W
+        INC   C
+        OUT   (C),D
+        DEC   C
+        INC   E
+        JR    VTX1
+VTX2:   LD    C,E
+        EX    (SP),HL           ; HL = the address, the string's end kept
+        LD    A,C
+        OR    A
+        JR    Z,VTX3
+        CALL  VATR
+        LD    B,C
+        LD    A,(TWAT)
+        CALL  VFILL
+VTX3:   POP   HL
+        POP   DE
+        LD    A,E
+        ADD   A,C
+        LD    E,A
+        POP   BC
+        RET
+
+;---------------------------------------------------------------------
+; VSAVE - keep rows D.. (B), columns E.. (C) in the save area, the
+; last on a stack of at most 8; C = 1 if there is no room. VREST - the
+; last one back on the screen. Both keep BC, DE, HL.
+;---------------------------------------------------------------------
+VSAVE:  PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    HL,(SVPTR)        ; the stack full?
+        LD    A,L
+        CP    SVEND & 0FFh
+        JR    Z,VSNO
+        LD    HL,(TWSP)         ; room: TWSP + B * C <= TWSV1?
+        PUSH  BC
+VSZ1:   LD    A,L
+        ADD   A,C
+        LD    L,A
+        JR    NC,VSZ2
+        INC   H
+VSZ2:   DJNZ  VSZ1
+        POP   BC
+        PUSH  DE
+        LD    DE,TWSV1+1
+        OR    A
+        SBC   HL,DE
+        POP   DE
+        JR    NC,VSNO
+        LD    HL,(SVPTR)        ; the record: E D C B, the address
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        INC   HL
+        LD    (HL),C
+        INC   HL
+        LD    (HL),B
+        INC   HL
+        LD    A,(TWSP)
+        LD    (HL),A
+        INC   HL
+        LD    A,(TWSP+1)
+        LD    (HL),A
+        INC   HL
+        LD    (SVPTR),HL
+VSR1:   PUSH  DE
+        CALL  VPOS              ; HL = the screen
+        LD    DE,(TWSP)         ; DE = the save area
+        PUSH  BC
+        LD    B,C
+        CALL  VCOPY
+        CALL  VATR
+        LD    A,D
+        ADD   A,VDCATR
+        LD    D,A
+        CALL  VCOPY
+        POP   BC
+        LD    HL,(TWSP)
+        LD    A,L
+        ADD   A,C
+        LD    L,A
+        JR    NC,VSR2
+        INC   H
+VSR2:   LD    (TWSP),HL
+        POP   DE
+        INC   D
+        DJNZ  VSR1
+        OR    A
+        JR    VSX
+VSNO:   SCF
+VSX:    POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+VREST:  PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    HL,(SVPTR)
+        LD    A,L
+        CP    SVSTK & 0FFh
+        JR    Z,VRX
+        LD    BC,-6
+        ADD   HL,BC
+        LD    (SVPTR),HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    C,(HL)
+        INC   HL
+        LD    B,(HL)
+        INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        LD    (TWSP),HL         ; the area is free again
+        LD    (VRP),HL
+VRR1:   PUSH  DE
+        CALL  VPOS
+        EX    DE,HL             ; DE = the screen
+        LD    HL,(VRP)          ; HL = the saved copy
+        PUSH  BC
+        LD    B,C
+        CALL  VCOPY
+        CALL  VATR
+        LD    A,D
+        ADD   A,VDCATR
+        LD    D,A
+        CALL  VCOPY
+        POP   BC
+        LD    HL,(VRP)
+        LD    A,L
+        ADD   A,C
+        LD    L,A
+        JR    NC,VRR2
+        INC   H
+VRR2:   LD    (VRP),HL
+        POP   DE
+        INC   D
+        DJNZ  VRR1
+VRX:    POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+;---------------------------------------------------------------------
+; TWMOUS - A = buttons (0 if the mouse is off), H = column, L = row
+; (the last known if it is off)
+;---------------------------------------------------------------------
+TWMOUS: PUSH  BC
+        PUSH  DE
+        LD    C,10
+        LD    E,0FFh
+        CALL  TWCM
+        POP   DE
+        POP   BC
+        CP    0FFh
+        RET   NZ
+        LD    HL,(EVPOS)
+        XOR   A
+        RET
+
+;---------------------------------------------------------------------
+; TWEVNT - wait for the next event (above)
+;---------------------------------------------------------------------
+TWEVNT: CALL  TWCST             ; a key?
+        OR    A
+        JR    Z,TEV2
+        CALL  TWCIN
+        LD    C,A
+        CALL  TWMOUS
+        LD    B,A
+        LD    A,EVKEY
+        RET
+TEV2:   CALL  TWMOUS
+        LD    B,A
+        LD    A,(EVBUT)         ; the buttons changed?
+        CP    B
+        JR    Z,TEV3
+        LD    A,B
+        LD    (EVBUT),A
+        LD    (EVPOS),HL
+        OR    A
+        LD    A,EVDOWN
+        RET   NZ
+        LD    A,EVUP
+        RET
+TEV3:   LD    DE,(EVPOS)        ; moved to another cell?
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    Z,TEV4
+        LD    (EVPOS),HL
+        LD    A,EVMOVE
+        RET
+TEV4:   LD    A,(TWTIME)        ; the timer
+        OR    A
+        JR    Z,TWEVNT
+        PUSH  BC
+        LD    BC,TOD10
+        IN    A,(C)
+        POP   BC
+        LD    E,A
+        LD    A,(EVTEN)
+        CP    E
+        JR    Z,TWEVNT
+        LD    A,E
+        LD    (EVTEN),A
+        LD    A,EVTIME
+        RET
+
+;---------------------------------------------------------------------
+; TWSND - sound slot E, if TWSNDF <> 0; keeps BC, DE, HL
+;---------------------------------------------------------------------
+TWSND:  LD    A,(TWSNDF)
+        OR    A
+        RET   Z
+        PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    C,9
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+        RET
+
+;---------------------------------------------------------------------
+; TWTOD - start CIA1's time-of-day clock at 1:00:00.0 (it may be
+; stopped); TWDLY - wait A tenths (C = 1: a key or a button)
+;---------------------------------------------------------------------
+TWTOD:  LD    BC,CIA1+15        ; CRB bit 7 = 0: writes set the clock
+        IN    A,(C)
+        AND   7Fh
+        OUT   (C),A
+        LD    BC,TOD10+3        ; hours (stops it), minutes, seconds,
+        LD    A,01h             ; tenths (starts it)
+        OUT   (C),A
+        XOR   A
+        DEC   C
+        OUT   (C),A
+        DEC   C
+        OUT   (C),A
+        DEC   C
+        OUT   (C),A
+        RET
+
+TWDLY:  LD    D,A
+TWD1:   LD    BC,TOD10
+        IN    A,(C)
+        LD    E,A
+TWD2:   PUSH  DE
+        CALL  TWCST
+        POP   DE
+        OR    A
+        JR    NZ,TWD9
+        PUSH  DE
+        CALL  TWMOUS
+        POP   DE
+        OR    A
+        JR    NZ,TWD9
+        LD    BC,TOD10
+        IN    A,(C)
+        CP    E
+        JR    Z,TWD2
+        DEC   D
+        JR    NZ,TWD1
+        OR    A
+        RET
+TWD9:   SCF
+        RET
+
+;---------------------------------------------------------------------
+; the library's variables
+;---------------------------------------------------------------------
+TWNC:   DB    80                ; columns (TWCOLS sets it)
+TWCH:   DB    ' '               ; VBAR's character
+TWAT:   DB    07h               ; the attribute drawn with
+TWLCK:  DB    0
+TWTIME: DB    0                 ; TWEVNT's EVTIME on
+TWSNDF: DB    1                 ; sounds on
+EVBUT:  DB    0
+EVPOS:  DW    0
+EVTEN:  DB    0
+TWSP:   DW    TWSV0
+VRP:    DW    0
+SVPTR:  DW    SVSTK
+SVSTK:  DB    0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0
+        DB    0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0
+SVEND:
+TWROWS: DW    0,80,160,240,320,400,480,560,640,720,800,880,960,1040
+        DW    1120,1200,1280,1360,1440,1520,1600,1680,1760,1840,1920
