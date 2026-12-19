@@ -37,6 +37,8 @@
 ;   ESC G n  ADM-31 attributes, n a mask: 1 underline, 2 blink, 4 reverse
 ;            (G0 all off, G4 reverse; GATTR)
 ;   ESC ), ( half intensity on, off
+;   ESC D, ESC L + 4 bytes  Kaypro graphics: skipped, as CP/M 3
+;   ^G       bell: a tone on SID voice 1 (BELL)
 ;   ESC ?    read the cursor (ADM-31): row+20h, column+20h, CR come
 ;            back as keyboard input (RDCUR, KBPUT)
 ;   ESC ESC ESC c  colour (C128 CP/M 3): c = 20h+n character colour,
@@ -139,7 +141,8 @@ VDCCUR: LD   HL,(CURADR)
         JP   VDCW
 
 ; ESC sequences: ESCST 1 = after ESC, 2 = ESC = row, 3 = ESC = col,
-; 4 = ESC B n, 5 = ESC C n, 6 = ESC G n, 7 = ESC ESC, 8 = ESC ESC ESC
+; 4 = ESC B n, 5 = ESC C n, 6 = ESC G n, 7 = ESC ESC, 8 = ESC ESC ESC,
+; 9 = the bytes after ESC D / ESC L, skipped (ESCSKN of them)
 ESCSEQ: LD   B,A
         XOR  A
         LD   (ESCST),A          ; the sequence ends unless a state is set
@@ -181,7 +184,14 @@ ESC7:   DJNZ ESC8
         LD   A,8
         LD   (ESCST),A
         RET
-ESC8:   JP   SETCOL
+ESC8:   DJNZ ESC9
+        JP   SETCOL
+ESC9:   LD   HL,ESCSKN          ; ESC D / ESC L: skip one more byte
+        DEC  (HL)
+        RET  Z
+        LD   A,9
+        LD   (ESCST),A
+        RET
 
 ; GATTR - ESC G n, the ADM-31's video attributes (its manual, table
 ; 4-6): n is a hex digit, a bit mask: 1 underline, 2 blink, 4 reverse,
@@ -305,7 +315,9 @@ SETR26: LD   A,(COLOR)
         LD   A,26
         JP   VDCW
 
-CTLTAB: DB   08h
+CTLTAB: DB   07h
+        DW   BELL
+        DB   08h
         DW   LEFT
         DB   0Ah
         DW   LF
@@ -365,6 +377,10 @@ ESCTAB: DB   '='
         DW   HALFOF
         DB   '?'
         DW   RDCUR
+        DB   'D'                ; Kaypro graphics: ESC D / ESC L and 4
+        DW   ESCSK4             ; bytes, read and dropped, as CP/M 3
+        DB   'L'
+        DW   ESCSK4
         DB   0
 
 ; RDCUR - ESC ?: the ADM-31's read cursor. The answer comes back as
@@ -377,6 +393,36 @@ RDCUR:  LD   A,(CURROW)
         CALL KBPUT
         LD   A,0Dh
         JP   KBPUT
+
+; ESCSK4 - ESC D, ESC L: the next 4 bytes are not shown
+ESCSK4: LD   A,4
+        LD   (ESCSKN),A
+        LD   A,9
+        JR   SETST
+
+; BELL - ^G: a short tone on SID voice 1, CP/M 3's (its key table's
+; sound bytes, cxkycode.asm entry 58): sawtooth, frequency 30xxh,
+; attack 2 ms, decay 750 ms to silence, volume 5. The tone fades by
+; itself, so nothing waits; a new ^G starts it again (gate off, on).
+BELL:   LD   BC,0D404h          ; voice 1 control: gate off
+        LD   A,20h
+        OUT  (C),A
+        LD   HL,BELTAB
+        LD   E,6
+BEL1:   LD   C,(HL)             ; register, value
+        INC  HL
+        LD   A,(HL)
+        INC  HL
+        OUT  (C),A
+        DEC  E
+        JR   NZ,BEL1
+        RET
+BELTAB: DB   00h,00h            ; frequency low
+        DB   01h,30h            ;           high
+        DB   05h,09h            ; attack 2 ms, decay 750 ms
+        DB   06h,00h            ; sustain 0, release 6 ms
+        DB   18h,15h            ; volume 5 (and CP/M 3's filter bit)
+        DB   04h,21h            ; sawtooth, gate on
 
 ESCST1: LD   A,1
         JR   SETST
@@ -910,6 +956,7 @@ CURADR:  DS  2                  ; CURROW*NCOLS + CURCOL
 VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
 VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
 ESCST:   DS  1                  ; ESC sequence state, 0 = none
+ESCSKN:  DS  1                  ; state 9: bytes still to skip
 ESCROW:  DS  1
 REVMSK:  DS  1                  ; 80h = reverse video
 ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity

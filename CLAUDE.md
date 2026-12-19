@@ -143,7 +143,8 @@ hard-disk and REU support.
   the ADM-31 manual (DP-211, downloaded with the user's OK to
   disks/adm31/, git-ignored). ESC ? (read cursor) answers row+20h,
   col+20h, CR through the type-ahead buffer (KBPUT); CKCUR.COM checks it
-  (passed in VICE, 2026-12-19). Missing: ^G bell, ESC D/L 4-byte skip.
+  (passed in VICE, 2026-12-19). ^G rings CP/M 3's SID tone; ESC D/L
+  skip their 4 bytes (CKBELL.COM; the skip seen in VICE).
   CKTERM.COM (src/test/cpm/ckterm.z80, `make
   build/term.png`) shows the features; no automatic check.
 - **images/**: a built system disk (`make images`) and readme.txt are

@@ -205,7 +205,7 @@ The screen: 80 or 40 columns (MODE), codes for programs
          keyboard input (CKCUR checks it)
   ESC G n  n = 1 underline + 2 blink + 4 reverse, ESC G 0 off
   ESC B n / ESC C n  on / off: 0 reverse 1 half 2 blink 3 underline
-  ^_  new line (CR LF)
+  ^_  new line (CR LF)       ^G  bell
   ESC ESC ESC c  colour: c = 20h+n text, 30h+n background
                  (n = 0-15, the VDC's colours)
 Set up a program as an ADM-3A, ADM-31 or Kaypro II terminal.

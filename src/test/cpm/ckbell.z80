@@ -1,0 +1,48 @@
+;=====================================================================
+; ckbell.z80 - CKBELL.COM: the bell (^G) and the ESC D / ESC L skip
+;
+; Prints A, ESC D + 4 bytes, B, ESC L + 4 bytes, C: the screen must
+; show "CKBELL: ABC" and nothing between. Then rings the bell three
+; times, a second apart (listen, or record VICE's sound).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+        LD    HL,MSG
+OUT1:   LD    A,(HL)
+        OR    A
+        JR    Z,RING
+        PUSH  HL
+        LD    E,A
+        LD    C,6               ; BDOS 6: no ^I/^S processing
+        CALL  5
+        POP   HL
+        INC   HL
+        JR    OUT1
+RING:   LD    B,3
+RNG1:   PUSH  BC
+        LD    E,07h
+        LD    C,6
+        CALL  5
+        LD    HL,0              ; about a second at 2 MHz-ish
+        LD    D,4
+WAIT:   DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,WAIT
+        DEC   D
+        JR    NZ,WAIT
+        POP   BC
+        DJNZ  RNG1
+        LD    DE,MDONE
+        LD    C,9
+        CALL  5
+        JP    0
+
+MSG:    DB    "CKBELL: A"
+        DB    1Bh,"D",21h,22h,"XY"     ; 4 bytes, not shown
+        DB    "B"
+        DB    1Bh,"L","ZZ",23h,24h     ; 4 bytes, not shown
+        DB    "C",0Dh,0Ah,0
+MDONE:  DB    "CKBELL: three bells rung",0Dh,0Ah,"$"
+        END

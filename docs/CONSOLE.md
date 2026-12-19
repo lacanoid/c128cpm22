@@ -81,7 +81,7 @@ to the characters written after the sequence.
 | Code | Function | Here | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
 | ^C 03h, ^D 04h | line turnaround (half duplex) | - | - | yes |
-| ^G 07h | bell | **no** | yes | yes |
+| ^G 07h | bell | yes: CP/M 3's tone on SID voice 1 (sawtooth, fades in about 0.75 s) | yes | yes |
 | ^H 08h | cursor left | yes | yes | yes |
 | ^I 09h | tab: in protect mode only, to the next unprotected field | - (the BDOS expands tabs to spaces) | - | yes |
 | ^J 0Ah | line feed (scrolls at the bottom) | yes | yes | yes |
@@ -153,7 +153,7 @@ The colours n (0-15) are the VDC's RGBI values:
 
 | Sequence | Function | Here | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
-| ESC D , ESC L + 4 bytes | Kaypro graphics; CP/M 3 reads the 4 bytes and draws nothing (the ADM-31: duplex, unformatted print) | **no**: the 4 bytes are printed | part | other meaning |
+| ESC D , ESC L + 4 bytes | Kaypro graphics (erase / draw a line); CP/M 3 reads the 4 bytes and draws nothing (the ADM-31: duplex, unformatted print) | skipped, as CP/M 3 (CKBELL checks it) | part | other meaning |
 | ESC U , ESC X / ESC u | program mode (show control codes) on / off | **no** | no | yes |
 | ESC " , ESC # | keyboard on / off | - | - | yes |
 | ESC 4 5 6 7 S | send line / page / message to the host | - | - | yes |
@@ -163,9 +163,6 @@ The colours n (0-15) are the VDC's RGBI values:
 
 ## What is missing, and worth adding
 
-- **^G**: a bell. CP/M 3 calls its BIOS8502 sound routine; a click
-  through the SID would do.
-- **ESC D / ESC L**: read and skip their 4 bytes, as CP/M 3 does.
 - **ESC q / ESC r** (insert mode) and **ESC + / ESC ;** (clear,
   without protected fields the same as ESC *) are cheap.
 - **ESC G 8-F**: the ADM-31's line-drawing set needs a second character
