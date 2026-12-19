@@ -1,0 +1,12 @@
+;=====================================================================
+; hello.z80 - HELLO.COM: the smallest CP/M program (BDOS 9)
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+        LD    DE,MSG
+        LD    C,9
+        CALL  5
+        RET
+
+MSG:    DB    "Hello from a CP/M program on the C128.",0Dh,0Ah,"$"

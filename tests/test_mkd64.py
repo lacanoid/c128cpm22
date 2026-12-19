@@ -173,3 +173,81 @@ class Errors(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Cpm1581(unittest.TestCase):
+    """--cpm1581: the CP/M 2.2 1581 format of src/bios/fd1581.z80."""
+
+    def setUp(self):
+        self.big = bytes((i * 7) & 0xFF for i in range(20000))     # 2 extents
+        self.img = mkd64.build(
+            "t.d81", boot_sector(), b"\x11" * 300, "CPM22", "22",
+            prgs=[("CPM22.SYS", b"\x00\xc8" + b"\x22" * 5000)],
+            cpm1581=True,
+            cpmfiles=[("A.TXT", b"hello\r\n", None), ("BIG.DAT", self.big, None),
+                      ("FAR.TXT", b"far", 380)],
+            sub=["DIR", "TYPE A.TXT"])
+        self.cpm = mkd64.Cpm1581.load(self.img)
+
+    def test_mapping(self):
+        d = mkd64.Cpm1581.dos
+        self.assertEqual(d(4, 0), (3, 0, 0))          # first data track
+        self.assertEqual(d(5, 1), (3, 20, 128))       # odd track: 2nd half
+        self.assertEqual(d(77, 39), (39, 39, 128))
+        self.assertEqual(d(78, 0), (41, 0, 0))        # skips DOS track 40
+        self.assertEqual(d(157, 39), (80, 39, 128))   # last record
+
+    def test_dpb_fits(self):
+        c = mkd64.Cpm1581
+        data = (c.TRACKS - c.OFF) * c.SPT * 128
+        self.assertEqual(data // c.BLS, c.DSM + 1)    # 154 tracks = 385 blocks
+
+    def test_system_on_tracks_1_2(self):
+        entry = self.img.read(40, 3)
+        names = [entry[32 * i + 5:32 * i + 14] for i in range(8)]
+        sys_ = entry[32 * names.index(b"CPM22.SYS"):][:32]
+        self.assertEqual(sys_[2], 0x82)
+        self.assertIn(sys_[3], (1, 2))
+        for name, (first, last) in (("CP/M AREA 1", (3, 39)), ("CP/M AREA 2", (41, 80))):
+            for slot in range(8):
+                e = entry[32 * slot:32 * slot + 32]
+                if e[5:5 + len(name)] == name.encode():
+                    break
+            else:
+                self.fail(name)
+            self.assertEqual(e[2], 0x85)
+            self.assertEqual(e[3], first)
+            self.assertEqual(int.from_bytes(e[30:32], "little"),
+                             sum(self.img.spt(t) for t in range(first, last + 1)))
+
+    def test_cp_m_area_used_in_bam(self):
+        for t in list(range(3, 40)) + list(range(41, 81)):
+            self.assertEqual(self.img._bitmap(t)[0], 0, f"track {t}")
+        self.assertGreater(self.img._bitmap(2)[0], 0)  # room left on 1-2
+
+    def test_files(self):
+        self.assertEqual(self.cpm.read_file("A.TXT")[:7], b"hello\r\n")
+        self.assertEqual(self.cpm.read_file("A.TXT")[7:128], b"\x1a" * 121)
+        self.assertEqual(self.cpm.read_file("BIG.DAT")[:len(self.big)], self.big)
+        self.assertEqual(self.cpm.read_file("FAR.TXT")[:3], b"far")
+
+    def test_extents(self):
+        ents = [self.cpm.dir[32 * i:32 * i + 32] for i in range(256)]
+        big = [e for e in ents if e[1:12] == b"BIG     DAT"]
+        self.assertEqual([(e[12], e[15]) for e in big], [(0, 128), (1, 29)])
+        far = [e for e in ents if e[1:12] == b"FAR     TXT"][0]
+        self.assertEqual(int.from_bytes(far[16:18], "little"), 380)
+
+    def test_submit(self):
+        sub = self.cpm.read_file("$$$.SUB")
+        self.assertEqual(sub[0:11], b"\x0aTYPE A.TXT")   # last command first
+        self.assertEqual(sub[128:132], b"\x03DIR")
+
+    def test_needs_d81(self):
+        with self.assertRaises(SystemExit):
+            mkd64.build("t.d64", boot_sector(), b"", "X", "22", cpm1581=True)
+
+    def test_block_taken(self):
+        with self.assertRaises(SystemExit):
+            mkd64.build("t.d81", boot_sector(), b"", "X", "22", cpm1581=True,
+                        cpmfiles=[("A", b"x", 2)])            # directory block

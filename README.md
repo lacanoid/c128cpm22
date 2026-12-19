@@ -12,10 +12,11 @@ alternative to Commodore's CP/M 3 (CP/M Plus). The goals:
   [sonido64/xdos64](https://github.com/lacanoid/sonido64)), and hard-disk
   partitions of up to 8 MB
 
-**Status: step 0, tooling.** The toolchain, the reference sources, a
-disk-image builder and a boot smoke test are in place; the BIOS disk
-tables and the REU RAM disk code are drafted. Nothing boots CP/M yet.
-See [docs/PLAN.md](docs/PLAN.md).
+**Status: boots to `A>` from a 1581 disk** (`make system`, then
+`make run-system`): the 80-column console, the interrupt-driven
+keyboard, and A:/B: on 1581 drives read and write. Not yet: the 1571
+format, the REU RAM disk, hard disks, the printer. See
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Quick start (macOS)
 
@@ -44,11 +45,11 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | Path | What |
 | --- | --- |
 | `config.mk` | the memory map: CCP, BDOS, BIOS origins |
-| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
+| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `fd1581.z80` (1581 drives, deblocking), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
 | `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
-| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test |
-| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files), `vicetest.sh` (unattended x128 runs) |
-| `tests/` | host-side tests |
+| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disk (HELLO.COM, WRTEST.COM) |
+| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs) |
+| `tests/` | host-side tests; `check_cpmtest.py` checks the disk the CP/M test run wrote |
 | `docs/` | design, plan, storage, toolchain, references |
 | `refs/` | fetched reference sources (not committed) |
 | `CLAUDE.md` | working notes for continuing the project with Claude |

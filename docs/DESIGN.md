@@ -269,8 +269,17 @@ mailbox read through VICE's monitor holds `01 73`.
   nothing.
   Cursor keys send the WordStar keys, INST/DEL ^H, RUN/STOP ^C. Function
   keys, HELP, CLR/HOME and ALT send nothing yet.
-- **Disks**: DPH/DPB tables (src/bios/diskdefs.z80), DEBLOCK, and the
-  8502 mailbox for 1571 I/O (BIOS8502, as cxdisk.asm + fast8502.asm).
+- **Disks**: DPH/DPB tables (src/bios/diskdefs.z80); the 1581 driver
+  with DEBLOCK (src/bios/fd1581.z80); sector I/O through BIOS8502
+  commands 2 and 3 and the KERNAL, as fast8502.asm does
+  (docs/STORAGE.md "1581"). Two things learned on the way:
+  - With CR = 00h (KERNAL in) the 8502 reads ROM at FC00-FFFF, not the
+    common RAM: BIOS8502 copies the mailbox (and the sector to write
+    from FE00) before it switches the KERNAL in. Writes go through to
+    the RAM.
+  - The KERNAL's serial code ends each byte with CLI. BIOS8502 masks
+    CIA1 timer B (the Z80's tick) while the KERNAL runs and sets the
+    timer up again on the way out, as CP/M 3 does.
 - **REU**: src/bios/reuebr.z80 (docs/STORAGE.md).
 
 ## Open questions

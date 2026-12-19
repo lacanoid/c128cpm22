@@ -38,6 +38,8 @@
 ; Commands (BIOS8502's table):
 ;   B85NOP   0  nothing
 ;   B85PRD   1  B85DAT = the 8502's processor port $01 (CAPS LOCK = bit 6)
+;   B85RD    2  read  a DOS sector to FE00   in: B85DAT device, track,
+;   B85WR    3  write a DOS sector from FE00     sector; out: +3 0 = OK
 ;=====================================================================
 
         IFNDEF BIOSPART
@@ -57,6 +59,8 @@ RET6502  EQU 0FFEEh             ; return_6502: where the Z80 goes on
 
 B85NOP   EQU 0
 B85PRD   EQU 1
+B85RD    EQU 2
+B85WR    EQU 3
 
 
 ;---------------------------------------------------------------------

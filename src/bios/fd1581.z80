@@ -1,0 +1,247 @@
+;=====================================================================
+; fd1581.z80 - CP/M on 1581 disks: A: = device 8, B: = device 9
+;
+; Format (docs/STORAGE.md "1581"): CP/M 3's 1581 mapping (cxdisk.asm
+; c1581$adj) on the DOS's 256-byte logical sectors, with two changes so
+; the disk can boot and stay a valid CBM disk:
+;   - OFF 4: CP/M tracks 0-3 = DOS tracks 1-2, the system tracks (boot
+;     sector, BIOS8502, CPM22.SYS as a CBM file)
+;   - DOS track 40 (directory, BAM) is skipped whole
+; CP/M track t (40 records = half a DOS track):
+;   DOS track  = t/2 + 1, plus 1 from track 40 on
+;   DOS sector = (t AND 1)*20 + record/2, offset (record AND 1)*128
+; DPB: 2K blocks, DSM 384 (154 data tracks = 770K), 256 directory
+; entries, CKS 64 (removable).
+;
+; Deblocking: the DRI algorithm (CP/M 2.2 Alteration Guide, appendix
+; G), host sector 256 bytes. The host buffer is the common buffer FE00,
+; where BIOS8502 reads and writes the sector: no copy between the CPUs.
+; Sectors go through BIOS8502 (B85RD/B85WR, KERNAL U1/U2).
+;=====================================================================
+
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
+
+F81SPT   EQU 40                 ; CP/M records per track
+F81DEV   EQU 8                  ; A: = device 8, B: = 9
+HSTBUF   EQU 0FE00h             ; common buffer (b85.z80)
+WRDIR    EQU 1                  ; BDOS write types
+WRUAL    EQU 2
+
+DPB1581:
+        DW   F81SPT             ; SPT
+        DB   4,15               ; BSH, BLM: 2K blocks
+        DB   0                  ; EXM (DSM > 255)
+        DW   384                ; DSM
+        DW   255                ; DRM: 256 entries
+        DB   0F0h,0             ; AL0, AL1: 4 directory blocks
+        DW   64                 ; CKS
+        DW   4                  ; OFF
+
+DPHFD0: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD0, ALVFD0
+DPHFD1: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD1, ALVFD1
+
+;---------------------------------------------------------------------
+; FDREAD / FDWRITE (C = write type)   out: A = 0 OK, 1 error
+;---------------------------------------------------------------------
+FDREAD: XOR  A
+        LD   (UNACNT),A
+        INC  A
+        LD   (READOP),A         ; read
+        LD   (RSFLAG),A         ; must read the host sector
+        LD   A,WRUAL
+        LD   (WRTYPE),A
+        JR   RWOPER
+
+FDWRITE:
+        XOR  A
+        LD   (READOP),A
+        LD   A,C
+        LD   (WRTYPE),A
+        CP   WRUAL              ; first write to an unallocated block?
+        JR   NZ,CHKUNA
+        LD   A,2048/128         ; records to come in it, no pre-read
+        LD   (UNACNT),A
+        LD   A,(CURDRV)
+        LD   (UNADSK),A
+        LD   HL,(CURTRK)
+        LD   (UNATRK),HL
+        LD   A,(CURSEC)
+        LD   (UNASEC),A
+CHKUNA: LD   A,(UNACNT)         ; still in the unallocated block?
+        OR   A
+        JR   Z,ALLOC
+        DEC  A
+        LD   (UNACNT),A
+        LD   A,(CURDRV)
+        LD   HL,UNADSK
+        CP   (HL)
+        JR   NZ,ALLOC
+        LD   HL,(CURTRK)
+        LD   DE,(UNATRK)
+        OR   A
+        SBC  HL,DE
+        JR   NZ,ALLOC
+        LD   A,(CURSEC)
+        LD   HL,UNASEC
+        CP   (HL)
+        JR   NZ,ALLOC
+        INC  (HL)               ; the next one expected
+        LD   A,(HL)
+        CP   F81SPT
+        JR   C,NOOVF
+        LD   (HL),0
+        LD   HL,(UNATRK)
+        INC  HL
+        LD   (UNATRK),HL
+NOOVF:  XOR  A                  ; no pre-read
+        LD   (RSFLAG),A
+        JR   RWOPER
+ALLOC:  XOR  A
+        LD   (UNACNT),A
+        INC  A
+        LD   (RSFLAG),A
+
+RWOPER: XOR  A
+        LD   (ERFLAG),A
+        LD   A,(CURSEC)         ; host sector = record / 2
+        SRL  A
+        LD   (SEKHST),A
+        LD   HL,HSTACT
+        LD   A,(HL)
+        LD   (HL),1
+        OR   A
+        JR   Z,FILHST           ; buffer empty
+        LD   A,(CURDRV)         ; the same host sector?
+        LD   HL,HSTDSK
+        CP   (HL)
+        JR   NZ,NOMTCH
+        LD   HL,(CURTRK)
+        LD   DE,(HSTTRK)
+        OR   A
+        SBC  HL,DE
+        JR   NZ,NOMTCH
+        LD   A,(SEKHST)
+        LD   HL,HSTSEC
+        CP   (HL)
+        JR   Z,MATCH
+NOMTCH: LD   A,(HSTWRT)         ; write the old one back first
+        OR   A
+        CALL NZ,WRHST
+FILHST: LD   A,(CURDRV)
+        LD   (HSTDSK),A
+        LD   HL,(CURTRK)
+        LD   (HSTTRK),HL
+        LD   A,(SEKHST)
+        LD   (HSTSEC),A
+        LD   A,(RSFLAG)
+        OR   A
+        CALL NZ,RDHST
+        XOR  A
+        LD   (HSTWRT),A
+MATCH:  LD   A,(CURSEC)         ; HL = HSTBUF + (record AND 1)*128
+        AND  1
+        RRCA
+        LD   L,A
+        LD   H,HSTBUF >> 8
+        LD   DE,(DMAADR)
+        LD   BC,128
+        LD   A,(READOP)
+        OR   A
+        JR   NZ,RWMOVE          ; read: host -> DMA
+        LD   A,1                ; write: DMA -> host
+        LD   (HSTWRT),A
+        EX   DE,HL
+RWMOVE: LDIR
+        LD   A,(WRTYPE)         ; directory writes go out at once
+        CP   WRDIR
+        JR   NZ,RWEND
+        LD   A,(ERFLAG)
+        OR   A
+        JR   NZ,RWEND
+        LD   (HSTWRT),A
+        CALL WRHST
+RWEND:  LD   A,(ERFLAG)
+        RET
+
+;---------------------------------------------------------------------
+; FDFLUSH - write a changed host sector back (WBOOT); FDHOME - HOME
+;---------------------------------------------------------------------
+FDFLUSH:
+        LD   A,(HSTWRT)
+        OR   A
+        CALL NZ,WRHST
+        XOR  A
+        LD   (HSTWRT),A
+        LD   (HSTACT),A         ; read again: the disk may change
+        LD   (UNACNT),A
+        RET
+
+FDHOME: LD   A,(HSTWRT)         ; nothing pending: forget the buffer
+        OR   A
+        RET  NZ
+        LD   (HSTACT),A
+        RET
+
+;---------------------------------------------------------------------
+; RDHST / WRHST - the host sector (HSTDSK, HSTTRK, HSTSEC) through
+; BIOS8502. Sets ERFLAG on an error.
+;---------------------------------------------------------------------
+RDHST:  LD   A,B85RD
+        JR   HSTIO
+WRHST:  LD   A,B85WR
+HSTIO:  PUSH AF
+        LD   A,(HSTDSK)
+        ADD  A,F81DEV
+        LD   (B85DAT),A         ; device
+        LD   HL,(HSTTRK)
+        LD   A,L
+        SRL  A                  ; DOS track = t/2 + 1, skipping 40
+        INC  A
+        CP   40
+        JR   C,HIO1
+        INC  A
+HIO1:   LD   (B85DAT+1),A
+        LD   A,L
+        AND  1
+        LD   A,0
+        JR   Z,HIO2
+        LD   A,20               ; odd CP/M track: second half
+HIO2:   LD   HL,HSTSEC
+        ADD  A,(HL)
+        LD   (B85DAT+2),A       ; DOS sector
+        POP  AF
+        CALL B85CALL
+        LD   A,(B85DAT+3)
+        OR   A
+        RET  Z
+        LD   A,1
+        LD   (ERFLAG),A
+        RET
+
+;---------------------------------------------------------------------
+; RAM
+;---------------------------------------------------------------------
+HSTACT:  DS  1                  ; host buffer holds a sector
+HSTWRT:  DS  1                  ; ... changed
+HSTDSK:  DS  1
+HSTTRK:  DS  2
+HSTSEC:  DS  1
+SEKHST:  DS  1
+UNACNT:  DS  1                  ; unallocated records left
+UNADSK:  DS  1
+UNATRK:  DS  2
+UNASEC:  DS  1
+ERFLAG:  DS  1
+RSFLAG:  DS  1
+READOP:  DS  1
+WRTYPE:  DS  1
+CSVFD0:  DS  64
+CSVFD1:  DS  64
+ALVFD0:  DS  384/8+1
+ALVFD1:  DS  384/8+1
+
+        ENDIF                   ; ---- end of part ----

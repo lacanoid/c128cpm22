@@ -1,0 +1,2 @@
+TEST.TXT: read from the 1581 through BIOS8502 and the deblocking code.
+Second line, still fine.

@@ -24,14 +24,19 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
    1), sets up the MMU and the switch routines, and starts the Z80 at
    the cold-boot entry (docs/DESIGN.md "The CP/M loader"). Boots in VICE
    to the CCP's `Bdos Err On A: Select`.
-   Later: boot from a CP/M-format disk, which has no CBM-DOS file to load.
+   The system disk is now also the CP/M disk (docs/STORAGE.md "1581").
 2. **BIOS skeleton** (src/bios/bios.z80): [x] the 17-entry jump table,
    page zero, BOOT, CONOUT on the VDC, CONIN/CONST, BIOS8502 calls
    (B85CALL). [ ] WBOOT reloading CCP+BDOS (from bank 0 or the REU),
    LIST.
-3. **Disk READ** through BIOS8502: 1571 / 1541, C128 GCR format, with
-   DEBLOCK (Alteration Guide algorithm) for 256-byte sectors. `DIR` works.
-4. **WRITE** with deblocking: test hard; this is where corruption shows.
+3. [x] **Disk READ** through BIOS8502, with DEBLOCK (Alteration Guide
+   algorithm) for 256-byte sectors: the 1581 first (src/bios/fd1581.z80,
+   A: and B:), boots to `A>`.
+4. [x] **WRITE** with deblocking. `make shots` boots build/cpmtest.d81,
+   whose `$$$.SUB` runs DIR, TYPE, HELLO.COM, WRTEST.COM (writes 200
+   records, reads them back), SAVE, REN, ERA; tests/check_cpmtest.py
+   then checks the written image.
+5. [ ] The 1571 (C128 GCR CP/M format, as CP/M 3) and the 1541.
 
 ## Step 2: make it nice
 

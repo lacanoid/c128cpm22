@@ -35,7 +35,7 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | --- | --- |
 | `make` | `lint` + `system` + `smoke` + `vdctest` |
 | `make lint` | assembles the BIOS, `src/bios/bios.z80` (all modules, stubs for what is missing): the resident part at BIOS_ORG, failing past FC00, and the cold-boot part at INIT_ORG, failing past CCP_ORG |
-| `make system` | `build/cpm22.d81`: the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) |
+| `make system` | `build/cpm22.d81`: a CP/M 1581 disk with the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) on the system tracks, HELLO.COM and WRTEST.COM in CP/M's directory; and `build/cpmtest.d81`, the same with test files and a `$$$.SUB` (run by `make shots`, then checked by tests/check_cpmtest.py) |
 | `make run-system` | boot `build/cpm22.d81` in x128 |
 | `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
 | `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |

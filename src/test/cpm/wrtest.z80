@@ -1,0 +1,162 @@
+;=====================================================================
+; wrtest.z80 - WRTEST.COM: write a file, read it back, compare
+;
+; Writes NREC records to WRTEST.DAT (record r, byte i = (r + i) AND
+; FFh), closes it, opens it again, reads and checks every record and
+; that the next read is the end of the file. Prints OK or what failed.
+; The file is left on the disk, so the host side can check it too
+; (tests/test_mkd64.py reads it from the image after a VICE run).
+; Through the BIOS this exercises deblocking both ways: writes into
+; unallocated blocks (no pre-read), host sectors across CP/M tracks,
+; directory updates.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+NREC    EQU   200
+
+        LD    HL,FCB+12         ; DS space is not in the .COM file:
+        LD    B,FCBEND-FCB-12   ; clear the FCB's EX..CR
+CLR:    LD    (HL),0
+        INC   HL
+        DJNZ  CLR
+        LD    DE,FCB            ; delete an old one
+        LD    C,19
+        CALL  BDOS
+        LD    DE,FCB            ; make
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        LD    HL,EMAKE
+        JP    Z,FAIL
+        LD    DE,BUF            ; DMA
+        LD    C,26
+        CALL  BDOS
+        XOR   A
+        LD    (REC),A
+WLOOP:  CALL  FILL
+        LD    DE,FCB
+        LD    C,21              ; write sequential
+        CALL  BDOS
+        OR    A
+        LD    HL,EWRITE
+        JP    NZ,FAIL
+        LD    HL,REC
+        INC   (HL)
+        LD    A,(HL)
+        CP    NREC
+        JR    NZ,WLOOP
+        LD    DE,FCB            ; close
+        LD    C,16
+        CALL  BDOS
+        INC   A
+        LD    HL,ECLOSE
+        JP    Z,FAIL
+
+        XOR   A                 ; open again from the start
+        LD    (FCB+12),A
+        LD    (FCB+14),A
+        LD    (FCB+32),A
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        LD    HL,EOPEN
+        JP    Z,FAIL
+        XOR   A
+        LD    (REC),A
+RLOOP:  LD    DE,FCB
+        LD    C,20              ; read sequential
+        CALL  BDOS
+        OR    A
+        LD    HL,EREAD
+        JP    NZ,FAIL
+        CALL  CHECK
+        LD    HL,EDATA
+        JP    NZ,FAIL
+        LD    HL,REC
+        INC   (HL)
+        LD    A,(HL)
+        CP    NREC
+        JR    NZ,RLOOP
+        LD    DE,FCB            ; one more: end of file
+        LD    C,20
+        CALL  BDOS
+        CP    1
+        LD    HL,EEOF
+        JP    NZ,FAIL
+        LD    DE,MOK
+        LD    C,9
+        CALL  BDOS
+        JP    0                 ; warm boot: the CCP's DMA is 80h again
+
+FAIL:   PUSH  HL                ; HL = what failed
+        LD    DE,MFAIL
+        LD    C,9
+        CALL  BDOS
+        POP   DE
+        LD    C,9
+        CALL  BDOS
+        LD    A,(REC)
+        CALL  HEX
+        LD    DE,CRLF
+        LD    C,9
+        CALL  BDOS
+        JP    0
+
+FILL:   LD    HL,BUF            ; byte i = REC + i
+        LD    A,(REC)
+        LD    C,A
+        LD    B,128
+F1:     LD    (HL),C
+        INC   C
+        INC   HL
+        DJNZ  F1
+        RET
+
+CHECK:  LD    HL,BUF            ; Z = the record is right
+        LD    A,(REC)
+        LD    C,A
+        LD    B,128
+C1:     LD    A,(HL)
+        CP    C
+        RET   NZ
+        INC   C
+        INC   HL
+        DJNZ  C1
+        XOR   A
+        RET
+
+HEX:    PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  NIB
+        POP   AF
+NIB:    AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        LD    E,A
+        LD    C,2
+        JP    BDOS
+
+MOK:    DB    "WRTEST: 200 records written, read back and checked: OK",0Dh,0Ah,"$"
+MFAIL:  DB    "WRTEST: FAIL: $"
+EMAKE:  DB    "make$"
+EWRITE: DB    "write at record $"
+ECLOSE: DB    "close$"
+EOPEN:  DB    "open$"
+EREAD:  DB    "read at record $"
+EDATA:  DB    "data at record $"
+EEOF:   DB    "no end of file after record $"
+CRLF:   DB    0Dh,0Ah,"$"
+
+FCB:    DB    0,"WRTEST  DAT"
+        DS    24
+FCBEND:
+REC:    DS    1
+BUF:    DS    128

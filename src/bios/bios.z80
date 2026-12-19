@@ -14,9 +14,10 @@
 ; -D from the Makefile: BIOSORG, INITORG, CCPORG, BDOSORG, VDCATTR,
 ; NHDPART.
 ;
-; Not written yet (stubs below): the 1571 driver (A:, B:), the hard-disk
-; driver (C:, D:), the REU transfer layer (REUGET/REUPUT, so M: is not
-; enabled), warm boot reloading CCP+BDOS, LIST/PUNCH/READER.
+; Not written yet (stubs below): the 1571 format (A:, B: are 1581s for
+; now, fd1581.z80), the hard-disk driver (C:, D:), the REU transfer
+; layer (REUGET/REUPUT, so M: is not enabled), warm boot reloading
+; CCP+BDOS, LIST/PUNCH/READER.
 ;=====================================================================
 
         cpu   z80
@@ -61,6 +62,7 @@ BOOT:   LD   SP,BIOSSTK
         JR   GOCPM
 
 WBOOT:  LD   SP,BIOSSTK
+        CALL FDFLUSH
 GOCPM:  LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS
         LD   (0000h),A
         LD   HL,WBOOTE
@@ -77,7 +79,8 @@ GOCPM:  LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS
 ;---------------------------------------------------------------------
 ; disk entry points not in diskdefs.z80
 ;---------------------------------------------------------------------
-DHOME:  LD   BC,0               ; HOME: track 0
+DHOME:  CALL FDHOME
+        LD   BC,0               ; HOME: track 0
 SETTRK: LD   (CURTRK),BC
         RET
 SETSEC: LD   (CURSEC),BC
@@ -85,13 +88,17 @@ SETSEC: LD   (CURSEC),BC
 SETDMA: LD   (DMAADR),BC
         RET
 
-; READ / WRITE: out A = 0 OK, 1 error. Only M: has a driver so far.
+; READ / WRITE: out A = 0 OK, 1 error. A:, B: 1581; M: REU.
 READ:   LD   A,(CURDRV)
+        CP   2
+        JP   C,FDREAD
         CP   DRVM
         JP   Z,REURD
         LD   A,1
         RET
 WRITE:  LD   A,(CURDRV)
+        CP   2
+        JP   C,FDWRITE
         CP   DRVM
         JP   Z,REUWR
         LD   A,1
@@ -112,12 +119,11 @@ LISTST: XOR  A                  ; not ready
         include "vdc.z80"
         include "kbd.z80"
         include "b85.z80"
+        include "fd1581.z80"
 
 ; --- stubs: replace as the real modules arrive ----------------------
 REUGET: ret                     ; REU -> C128 (src/bios/reu.z80, planned)
 REUPUT: ret                     ; C128 -> REU
-DPHFD0  equ   0                 ; 1571 drive A: (planned): no drive yet
-DPHFD1  equ   0                 ; 1571 drive B: (planned)
 
         ds    32
 BIOSSTK:                        ; BOOT/WBOOT stack (the CCP has its own)

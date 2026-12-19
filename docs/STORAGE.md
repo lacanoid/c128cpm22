@@ -3,7 +3,7 @@
 CP/M 2.2's BDOS sees every drive as 128-byte records described by a Disk
 Parameter Block (DPB); the BIOS maps records to the device. Limits:
 16 drives, 8 MB a drive. Code: `src/bios/diskdefs.z80`,
-`src/bios/reuebr.z80`.
+`src/bios/fd1581.z80`, `src/bios/reuebr.z80`.
 
 ## DPB rules used here
 
@@ -12,15 +12,57 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 - Allocation vector (ALV) = DSM/8 + 1 bytes of RAM per drive, taken from
   the TPA. Directory blocks are marked in AL0/AL1 from the top bit down.
 - **CKS = 0** for every fixed medium (hard disk, REU): no checksum
-  vector, no media-change check.
+  vector, no media-change check. Floppies: CKS = (DRM+1)/4.
 
 ## Drive letters (diskdefs.z80 DRVTAB)
 
 | Drive | What |
 | --- | --- |
-| A:, B: | 1571 (floppy DPHs to come with the disk code) |
+| A:, B: | 1581, devices 8 and 9 (`fd1581.z80`); the 1571 format comes later |
 | C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 2 by default, up to 4 for C:-F:) |
 | M: | REU RAM disk, enabled by `REUINIT` when its partition is found |
+
+## 1581 (A:, B:)
+
+The system disk is a 1581 disk that is both a CBM-DOS disk and a CP/M
+disk: the C128 boots it (boot sector, BIOS8502, `CPM22.SYS` as CBM
+files), and CP/M has the rest. Made by `tools/mkd64.py --cpm1581`.
+
+| DOS tracks | What |
+| --- | --- |
+| 1-2 | CP/M's system tracks (OFF 4): boot sector + BIOS8502 on track 1, then `CPM22.SYS` (and later a CCP+BDOS image for warm boot) |
+| 3-39, 41-80 | the CP/M data area: 154 CP/M tracks |
+| 40 | CBM-DOS header, BAM, directory: skipped by CP/M |
+
+The data area is marked used in the BAM and covered by two 1581
+partition entries (type CBM, "CP/M AREA 1" = tracks 3-39, "CP/M AREA 2"
+= 41-80), so neither a CBM-DOS save nor a validate touches it.
+
+Sector mapping: CP/M 3's (cxdisk.asm `c1581$adj`, a CP/M track is half a
+DOS track), on the DOS's 256-byte logical sectors, which the DOS maps
+to the 512-byte physical ones:
+
+    DOS track  = t/2 + 1, plus 1 from track 40 on     (t = CP/M track, 0-157)
+    DOS sector = (t AND 1)*20 + record/2, offset (record AND 1)*128
+
+DPB: SPT 40, 2K blocks (BSH 4, BLM 15, EXM 0), DSM 384 (770 KB),
+DRM 255 (4 directory blocks, AL0 F0h), CKS 64, OFF 4. ALV 49 bytes,
+CSV 64 bytes a drive.
+
+How it differs from CP/M 3's 1581 format: CP/M 3 uses OFF 0 and skips
+only the half of track 40 that holds the CBM directory, so its CP/M
+directory sits on DOS track 1, where the boot sector must be. A CP/M 3
+1581 disk can't boot this system; reading one (auto-detected by its
+directory) is left for later.
+
+I/O: the BIOS deblocks with DRI's algorithm (Alteration Guide) on
+256-byte host sectors, using the common buffer FE00 as the host
+buffer. BIOS8502 command 2/3 reads/writes one DOS sector through the
+KERNAL: channels 15 and 2 ("#") stay open, `U1 2 0 t s` / `B-P 2 0` +
+256 bytes + `U2 2 0 t s`, then the error channel. So any drive the
+KERNAL can address with block commands works, at the KERNAL's speed
+(fast serial on a 1571/1581). The burst commands CP/M 3 uses (`U0`) are
+the way to make it faster.
 
 ## Hard-disk partitions
 

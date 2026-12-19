@@ -82,8 +82,26 @@ hard-disk and REU support.
   - FFD0-FFFF hold CP/M 3's switch routines. The first start goes
     through FFEE: `LD (0FF02h),A`, `JP INITORG`.
 - **BIOS top level** is src/bios/bios.z80 (lint.z80 is gone): the jump
-  table, BOOT/WBOOT (no CCP reload yet), stubs for the missing drivers
-  (A:/B: have no DPH yet, so SELDSK returns 0).
+  table, BOOT/WBOOT (no CCP reload yet; WBOOT flushes the disk buffer),
+  stubs for the missing drivers.
+- **1581 first, then the 1571** (the user's order). A:/B: = devices 8/9,
+  src/bios/fd1581.z80, format in docs/STORAGE.md "1581":
+  - Our own format: CP/M 3's half-track mapping, but OFF 4 (DOS tracks
+    1-2 = system tracks, so the CP/M disk is the boot disk) and all of
+    DOS track 40 skipped. The CP/M area is used in the BAM and covered by
+    two CBM partition entries. Not CP/M 3 compatible (its OFF 0 puts the
+    CP/M directory on the boot track).
+  - DRI deblocking on 256-byte host sectors, FE00 as the host buffer.
+  - BIOS8502 commands 2/3 (read/write a DOS sector) through the KERNAL's
+    U1/U2 and B-P on channels 15 and 2, kept open (as fast8502.asm).
+  - With CR = 00h the 8502 sees ROM at FC00-FFFF: copy the mailbox (and
+    FE00) before switching the KERNAL in. That was the first bug: SETLFS
+    got device FFh.
+- **Test disk**: `mkd64.py --cpm1581 --cpmfile ... --sub ...` writes CP/M
+  files and a `$$$.SUB` for the CCP to run at boot, so CP/M itself is
+  tested unattended. CP/M test programs go in src/test/cpm/ (a .COM's
+  `DS` tail is not in the file: clear it; end with `JP 0`, as the CCP
+  keeps the program's DMA address after a RET).
 - **REU transfers**: as CP/M 3 (cxramdsk.asm): Z80 sets the REU registers
   with OUT, the 8502 fires the command, data bounces through the common
   buffer at FE00 (the DMA sees bank 0).
@@ -98,6 +116,14 @@ Verified:
   drive 8: boot message, Z80 hello on the VDC, `Z80 RAN AND CAME BACK: OK`.
   x128 is not on PATH here: `make run X128=/Applications/vice-x86-64-sdl2-3.10/bin/x128`.
 - `make lint` assembles `src/bios/bios.z80` and all modules.
+- **1581 driver** (2026-12-19, `make shots`): boots to `A>`; the
+  cpmtest.d81 `$$$.SUB` run passes in VICE: DIR, TYPE (also a file in
+  block 380, past DOS track 40), HELLO.COM, WRTEST.COM (200 records
+  written, read back, checked), SAVE, REN, ERA; tests/check_cpmtest.py
+  finds the right data on the image afterwards. 27 host tests pass.
+  Not tested: B: (device 9), disk change, write errors / no drive.
+- BIOS size with the 1581 driver: resident E800-F56E monochrome, F5E1
+  attributes (1.6 KB left below FC00); cold-boot part to D00A / D024.
 - **First boot** (2026-12-19, `make system shots`): the system disk
   boots in VICE.
   - Screen: the sign-on, then the DRI CCP's `Bdos Err On A: Select`
@@ -117,10 +143,8 @@ Verified:
   in VICE (all 95 ASCII glyphs, reverse, cursor addressing, clear EOL/EOS,
   insert/delete line, scroll, wrap, blinking block cursor; attribute
   build: half intensity, underline, 16 colours).
-- BIOS size (`make lint`, NHDPART 2, monochrome, with the jump table,
-  BOOT and B85 calls): resident E800-F2BE (with the interrupt keyboard), plus a 32-byte stack: about
-  2.3 KB left below FC00 for deblocking, the 1571 driver and the
-  tables. Cold-boot part C800-D009 monochrome, C800-D023 attributes (3 KB room: D200 is the limit).
+- BIOS size before the 1581 driver: resident E800-F2BE. Cold-boot part
+  room: D200 is the limit.
 - Keyboard, interrupt driven (timer B, IM 2): tested by hand in x128
   by the user (2026-12-19, `make run-kbdtest`). Typing, CAPS LOCK
   through the 8502 (toggled several times) and auto-repeat all work.
@@ -147,9 +171,11 @@ Verified:
 
 1. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
    emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
-2. Step 1.3 of docs/PLAN.md: the 1571 path through BIOS8502 (A:, B:),
-   with deblocking, so the CCP gets to `A>`. WBOOT: reload CCP+BDOS
-   from a copy (bank 0 or the REU) instead of re-entering the CCP.
+2. The 1571 format (C128 GCR CP/M, as CP/M 3) next to the 1581, picked
+   per drive. WBOOT: reload CCP+BDOS from a copy (bank 0, the REU, or
+   the system tracks) instead of re-entering the CCP.
+3. Faster disk I/O: CP/M 3's burst (`U0`) commands instead of the
+   KERNAL's byte-by-byte U1/U2.
 
 ## Conventions
 

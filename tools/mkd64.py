@@ -8,6 +8,8 @@ DOS will not hand them out to files later.
 
   mkd64.py OUT.d64 --boot bootsect.bin [--extra z80code.bin] [--name NAME] [--id ID]
            [--prg NAME=PATH,ADDR ...]
+  mkd64.py OUT.d81 --boot ... --cpm1581 [--cpmfile NAME.EXT=PATH[@BLOCK] ...]
+           [--sub COMMAND ...]
   mkd64.py OUT.d71 ...              (double-sided 1571 image)
   mkd64.py OUT.d81 ...              (3.5" 1581 image: 80 tracks of 40 sectors)
 
@@ -23,6 +25,15 @@ Byte +6 is patched here to match --extra, so the source can leave it 0.
 load address ADDR (hex), so the KERNAL's LOAD with a secondary address
 of 1 puts them at ADDR. Files go on the tracks next to the directory
 track, as the DOS would put them; at most 8 files (one directory sector).
+
+--cpm1581 makes a CP/M 2.2 1581 disk (src/bios/fd1581.z80,
+docs/STORAGE.md): DOS tracks 1-2 are the system tracks (boot sector,
+extra sectors, then the --prg files, as CBM files), DOS tracks 3-39 and
+41-80 the CP/M area, filled with E5h and listed in the CBM directory as
+two partitions ("CP/M AREA 1", "CP/M AREA 2") so the DOS never hands
+out or frees those sectors. --cpmfile adds files to CP/M's directory
+(user 0), from the first free block or from BLOCK; --sub writes a
+$$$.SUB that the CCP runs at boot, the commands in the order given.
 
 Only the Python standard library is used.
 """
@@ -196,11 +207,19 @@ class Image:
                         yield t, s
                     s = (s + step) % n
 
-    def add_prg(self, name: str, data: bytes) -> None:
-        """Write a closed PRG file (data includes the load address)."""
+    def _sys_sectors(self, tracks):
+        """Free sectors of the given tracks, in order (system tracks)."""
+        for t in tracks:
+            for s in range(self.spt(t)):
+                if (t, s) not in self.used:
+                    yield t, s
+
+    def add_prg(self, name: str, data: bytes, tracks=None) -> None:
+        """Write a closed PRG file (data includes the load address); on
+        the given tracks only, if any."""
         chunks = [data[i:i + 254] for i in range(0, len(data), 254)] or [b""]
         where = []
-        free = self._free_sectors()
+        free = self._sys_sectors(tracks) if tracks else self._free_sectors()
         for _ in chunks:
             try:
                 ts = next(free)
@@ -228,12 +247,154 @@ class Image:
         dirsec[o + 30:o + 32] = len(chunks).to_bytes(2, "little")
         self.write(dt, ds, dirsec)
 
+    def add_partition(self, name: str, first: int, last: int) -> None:
+        """A 1581 partition (type CBM) over whole tracks first..last."""
+        dt, ds = 40, 3
+        dirsec = bytearray(self.read(dt, ds))
+        for slot in range(8):
+            o = slot * 32
+            if dirsec[o + 2] == 0:
+                break
+        else:
+            raise SystemExit("directory full (8 files)")
+        dirsec[o + 2] = 0x85                         # CBM partition, closed
+        dirsec[o + 3], dirsec[o + 4] = first, 0
+        dirsec[o + 5:o + 21] = self._pet(name, 16, b"\xA0")
+        blocks = sum(self.spt(t) for t in range(first, last + 1))
+        dirsec[o + 30:o + 32] = blocks.to_bytes(2, "little")
+        self.write(dt, ds, dirsec)
+
     def finish(self, name: str, disk_id: str) -> None:
         self._write_bam(name, disk_id)
 
 
+class Cpm1581:
+    """CP/M 2.2 on a 1581 (src/bios/fd1581.z80): CP/M track t is half a
+    DOS track, 40 records; DOS track = t/2 + 1, skipping track 40; DOS
+    sector = (t & 1) * 20 + record / 2. DPB: SPT 40, 2K blocks, DSM 384,
+    DRM 255, OFF 4 (DOS tracks 1-2: system)."""
+
+    SPT = 40
+    BLS = 2048
+    DSM = 384
+    DRM = 255
+    OFF = 4
+    TRACKS = 158                    # 79 DOS tracks x 2
+    DIRBLKS = 4                     # (DRM + 1) * 32 / BLS
+    RPB = BLS // 128                # records per block
+
+    def __init__(self, img: "Image"):
+        if img.kind != "d81":
+            raise SystemExit("--cpm1581 needs a .d81 image")
+        self.img = img
+        self.dir = bytearray(b"\xE5" * ((self.DRM + 1) * 32))
+        self.nent = 0
+        self.used = set(range(self.DIRBLKS))
+        for t in range(self.OFF, self.TRACKS):        # E5 everywhere
+            for r in range(0, self.SPT, 2):
+                dt, ds, _ = self.dos(t, r)
+                img.write(dt, ds, b"\xE5" * SECTOR)
+        img.add_partition("CP/M AREA 1", 3, 39)
+        img.add_partition("CP/M AREA 2", 41, 80)
+
+    @staticmethod
+    def dos(track: int, rec: int):
+        """CP/M track, record -> DOS track, DOS sector, byte offset."""
+        t = track // 2 + 1
+        if t >= 40:
+            t += 1
+        return t, (track & 1) * 20 + rec // 2, (rec & 1) * 128
+
+    def put_record(self, n: int, data: bytes) -> None:
+        """Record n of the data area (block 0 = record 0)."""
+        t, s, o = self.dos(self.OFF + n // self.SPT, n % self.SPT)
+        sec = bytearray(self.img.read(t, s))
+        sec[o:o + 128] = bytes(data).ljust(128, b"\x1A")
+        self.img.write(t, s, sec)
+
+    def get_record(self, n: int) -> bytes:
+        t, s, o = self.dos(self.OFF + n // self.SPT, n % self.SPT)
+        return self.img.read(t, s)[o:o + 128]
+
+    @staticmethod
+    def _name(fname: str) -> bytes:
+        base, _, ext = fname.upper().partition(".")
+        if not base or len(base) > 8 or len(ext) > 3:
+            raise SystemExit(f"bad CP/M file name {fname}")
+        return base.ljust(8).encode("ascii") + ext.ljust(3).encode("ascii")
+
+    def add_file(self, fname: str, data: bytes, start=None) -> None:
+        recs = [data[i:i + 128] for i in range(0, len(data), 128)] or []
+        nblk = (len(recs) + self.RPB - 1) // self.RPB
+        if start is None:
+            start = 0
+            while any(b in self.used for b in range(start, start + nblk)):
+                start += 1
+        blocks = list(range(start, start + nblk))
+        if blocks and (blocks[-1] > self.DSM or any(b in self.used for b in blocks)):
+            raise SystemExit(f"{fname}: blocks {start}-{start + nblk - 1} not free")
+        self.used.update(blocks)
+        for i, r in enumerate(recs):
+            b = blocks[i // self.RPB]
+            self.put_record(b * self.RPB + i % self.RPB, r)
+        name = self._name(fname)
+        nx = max(1, (len(recs) + 127) // 128)           # 16K extents
+        for x in range(nx):
+            if self.nent > self.DRM:
+                raise SystemExit("CP/M directory full")
+            e = bytearray(32)
+            e[1:12] = name
+            e[12] = x & 0x1F                            # EX
+            e[14] = x >> 5                              # S2
+            e[15] = min(128, len(recs) - 128 * x)       # RC
+            for k, b in enumerate(blocks[8 * x:8 * x + 8]):
+                e[16 + 2 * k:18 + 2 * k] = b.to_bytes(2, "little")
+            self.dir[32 * self.nent:32 * self.nent + 32] = e
+            self.nent += 1
+
+    def add_submit(self, commands) -> None:
+        """$$$.SUB: the CCP reads the last record first."""
+        recs = b""
+        for c in reversed(commands):
+            c = c.upper().encode("ascii")
+            if len(c) > 125:
+                raise SystemExit(f"--sub {c!r}: too long")
+            recs += (bytes([len(c)]) + c + b"\0").ljust(128, b"\0")
+        self.add_file("$$$.SUB", recs)
+
+    def finish(self) -> None:
+        for i in range(len(self.dir) // 128):
+            self.put_record(i, self.dir[128 * i:128 * i + 128])
+
+    def read_file(self, fname: str) -> bytes:
+        """The data of a user-0 file, by its directory entries (tests)."""
+        name = self._name(fname)
+        exts = {}
+        for i in range(len(self.dir) // 32):
+            e = self.dir[32 * i:32 * i + 32]
+            if e[0] == 0 and e[1:12] == name:
+                exts[e[12] + 32 * e[14]] = e
+        out = b""
+        for x in sorted(exts):
+            e = exts[x]
+            blocks = [int.from_bytes(e[16 + 2 * k:18 + 2 * k], "little") for k in range(8)]
+            for r in range(e[15]):
+                out += self.get_record(blocks[r // self.RPB] * self.RPB + r % self.RPB)
+        return out
+
+    @classmethod
+    def load(cls, img: "Image") -> "Cpm1581":
+        """Read the CP/M directory of an existing image (tests)."""
+        c = cls.__new__(cls)
+        c.img = img
+        c.dir = bytearray()
+        for i in range((cls.DRM + 1) * 32 // 128):
+            c.dir += c.get_record(i)
+        return c
+
+
 def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
-          prgs=()) -> Image:
+          prgs=(), cpm1581=False, cpmfiles=(), sub=()) -> Image:
     kind = out.lower().rsplit(".", 1)[-1]
     img = Image(kind if kind in ("d71", "d81") else "d64")
     img.format(name, disk_id)
@@ -252,8 +413,20 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
     img.write(1, 0, boot)
     for i in range(nextra):
         img.write(1, 1 + i, extra[i * SECTOR:(i + 1) * SECTOR])
-    for fname, data in prgs:
-        img.add_prg(fname, data)
+    if cpm1581:
+        cpm = Cpm1581(img)
+        for fname, data in prgs:
+            img.add_prg(fname, data, tracks=(1, 2))   # the system tracks
+        for fname, data, start in cpmfiles:
+            cpm.add_file(fname, data, start)
+        if sub:
+            cpm.add_submit(sub)
+        cpm.finish()
+    else:
+        if cpmfiles or sub:
+            raise SystemExit("--cpmfile and --sub need --cpm1581")
+        for fname, data in prgs:
+            img.add_prg(fname, data)
 
     img.finish(name, disk_id)
     return img
@@ -268,7 +441,25 @@ def main(argv=None) -> int:
     ap.add_argument("--id", default="22", help="disk ID (2 chars)")
     ap.add_argument("--prg", action="append", default=[], metavar="NAME=PATH,ADDR",
                     help="add PATH as PRG file NAME loading at ADDR (hex)")
+    ap.add_argument("--cpm1581", action="store_true",
+                    help="a CP/M 2.2 1581 disk (.d81): system tracks + CP/M area")
+    ap.add_argument("--cpmfile", action="append", default=[], metavar="NAME.EXT=PATH[@BLOCK]",
+                    help="add PATH to the CP/M directory as NAME.EXT")
+    ap.add_argument("--sub", action="append", default=[], metavar="COMMAND",
+                    help="a command for $$$.SUB (run by the CCP at boot), in order")
     a = ap.parse_args(argv)
+
+    cpmfiles = []
+    for spec in a.cpmfile:
+        try:
+            fname, path = spec.split("=", 1)
+            start = None
+            if "@" in path:
+                path, blk = path.rsplit("@", 1)
+                start = int(blk, 0)
+        except ValueError:
+            raise SystemExit(f"--cpmfile {spec}: want NAME.EXT=PATH[@BLOCK]")
+        cpmfiles.append((fname, open(path, "rb").read(), start))
 
     prgs = []
     for spec in a.prg:
@@ -282,11 +473,13 @@ def main(argv=None) -> int:
 
     boot = open(a.boot, "rb").read()
     extra = open(a.extra, "rb").read() if a.extra else b""
-    img = build(a.out, boot, extra, a.name, a.id, prgs)
+    img = build(a.out, boot, extra, a.name, a.id, prgs, a.cpm1581, cpmfiles, a.sub)
     with open(a.out, "wb") as f:
         f.write(img.data)
     n = (len(extra) + SECTOR - 1) // SECTOR
     files = "".join(f", {f} ({(len(d) + 253) // 254} blocks)" for f, d in prgs)
+    if a.cpm1581:
+        files += f", CP/M: {len(cpmfiles)} file(s)" + (", $$$.SUB" if a.sub else "")
     print(f"{a.out}: boot sector + {n} extra sector(s){files}, {len(img.data)} bytes")
     return 0
 

@@ -55,7 +55,7 @@ $(B)/bios.p: $(BIOSSRC) config.mk | $(B)
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
 # CPM22.SYS = cold-boot part (INIT_ORG..INIT_END), CCP, BDOS, resident BIOS
-system: $(B)/cpm22.d81
+system: $(B)/cpm22.d81 $(B)/cpmtest.d81
 
 $(B)/bios-init.bin: $(B)/bios.p
 	$(P2BIN) -l '$$00' -r '$$$(INIT_ORG)-$$$(INIT_END)' $< $@
@@ -78,8 +78,33 @@ $(B)/bios8502.o: src/boot/bios8502.s config.mk | $(B)
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 
-$(B)/cpm22.d81: $(B)/loader.bin $(B)/bios8502.bin $(B)/cpm22.sys tools/mkd64.py
-	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --extra $(B)/bios8502.bin --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --name "CPM22"
+# CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
+CPMCOM := $(B)/hello.com $(B)/wrtest.com
+$(B)/%.cp: src/test/cpm/%.z80 | $(B)
+	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
+
+$(B)/%.com: $(B)/%.cp
+	$(P2BIN) -l '$$00' -r '$$0100-$$' $< $@
+
+SYSDISK = --boot $(B)/loader.bin --extra $(B)/bios8502.bin \
+	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
+	--cpmfile HELLO.COM=$(B)/hello.com --cpmfile WRTEST.COM=$(B)/wrtest.com
+SYSDEPS = $(B)/loader.bin $(B)/bios8502.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+
+# the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
+$(B)/cpm22.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22"
+
+# cpmtest.d81: the system disk plus test files and a $$$.SUB that the
+# CCP runs at boot; `make shots` boots a copy (cpmtest-run.d81, which
+# VICE writes to) and tests/check_cpmtest.py checks what was written
+$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 TEST" \
+	  --cpmfile TEST.TXT=src/test/cpm/test.txt \
+	  --cpmfile FAR.TXT=src/test/cpm/far.txt@380 \
+	  --sub DIR --sub "TYPE TEST.TXT" --sub "TYPE FAR.TXT" --sub HELLO \
+	  --sub WRTEST --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
+	  --sub "ERA Y.COM" --sub DIR
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
 smoke: $(B)/smoke.d81
@@ -145,11 +170,17 @@ run-kbdtest: $(B)/kbdtest.d81
 
 # --- unattended runs: boot each image in x128 in the background (no
 # focus), save its screen as build/*.png (tools/vicetest.sh)
-SHOTS := $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS := $(B)/cpmtest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 shots: $(SHOTS)
 
 $(B)/%.png: $(B)/%.d81 tools/vicetest.sh
 	X128=$(X128) tools/vicetest.sh $< $@
+
+# the CCP writes to the test disk: boot a copy, and give it time
+$(B)/cpmtest.png: $(B)/cpmtest.d81 tools/vicetest.sh
+	cp $< $(B)/cpmtest-run.d81
+	X128=$(X128) tools/vicetest.sh $(B)/cpmtest-run.d81 $@ 400000000
+	$(PYTHON) tests/check_cpmtest.py $(B)/cpmtest-run.d81
 
 # --- DRI CP/M 2.2 CCP and BDOS (sources from refs/cpm22) ---------------
 cpm22: $(B)/ccp.bin $(B)/bdos.bin

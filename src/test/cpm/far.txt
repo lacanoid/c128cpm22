@@ -1,0 +1,1 @@
+FAR.TXT: from block 380, DOS track 79, past the CBM directory track.
