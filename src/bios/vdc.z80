@@ -686,11 +686,15 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (2)
+;      devices of A: and B:, fd1581.z80); A = version (3)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
 ;      the new devices are logged in at the next warm boot
+;   3  load glyphs (FNTPUT): D glyphs (0 = 256) of 8 bytes, rows top
+;      down, from HL to codes E, E+1, ...; B bit 0 = 1: each one's
+;      reverse also goes to its code + 80h (a font of codes 00-7F)
+;   4  read glyphs (FNTGET): D glyphs (0 = 256) from codes E... to HL
 ; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
 ;   +0 VATTR   0 monochrome, 1 colour (attributes)
 ;   +1 NCOLS   80 or 40
@@ -708,12 +712,86 @@ CONMODE:
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,2
+        LD   A,3
         RET
 CMD1:   DEC  A
         JR   Z,SETMOD
         DEC  A
         JP   Z,FDSETD
+        DEC  A
+        JR   Z,FNTPUT
+        DEC  A
+        JR   Z,FNTGET
+        RET
+
+;---------------------------------------------------------------------
+; FNTPUT, FNTGET - CONMODE 3 and 4: glyphs to or from the font at
+; VDCFONT (16 bytes a character, the first 8 shown), 8 bytes each
+;---------------------------------------------------------------------
+FNTPUT: LD   A,B
+        LD   (FNFLG),A
+        XOR  A
+        JR   FNT0
+FNTGET: LD   A,1
+FNT0:   LD   (FNDIR),A
+FNT1:   PUSH DE
+        PUSH HL
+        LD   L,E                ; HL = VDCFONT + code*16
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   BC,VDCFONT
+        ADD  HL,BC
+        LD   (FNVA),HL
+        CALL VDCUA
+        POP  HL
+        LD   A,(FNDIR)
+        OR   A
+        JR   NZ,FNT3
+        XOR  A                  ; the glyph
+        CALL FNW8
+        LD   A,(FNFLG)
+        RRCA
+        JR   NC,FNT4
+        PUSH HL                 ; its reverse, at code + 80h
+        LD   HL,(FNVA)
+        LD   DE,800h
+        ADD  HL,DE
+        CALL VDCUA
+        POP  HL
+        LD   DE,-8
+        ADD  HL,DE
+        LD   A,0FFh
+        CALL FNW8
+        JR   FNT4
+FNT3:   LD   D,8                ; read 8 bytes
+FNT31:  LD   A,31
+        CALL VDCR
+        LD   (HL),A
+        INC  HL
+        DEC  D
+        JR   NZ,FNT31
+FNT4:   POP  DE
+        INC  E
+        DEC  D
+        JR   NZ,FNT1
+        LD   HL,0FFFFh          ; the update address moved: forget it
+        LD   (VDUA),HL
+        RET
+
+; FNW8 - 8 bytes from HL, XOR A, to the update address; HL + 8
+FNW8:   LD   (FNMSK),A
+        LD   D,8
+FNW1:   LD   A,(FNMSK)
+        XOR  (HL)
+        LD   E,A
+        LD   A,31
+        CALL VDCW
+        INC  HL
+        DEC  D
+        JR   NZ,FNW1
         RET
 
 ; SETMOD - program the VDC for MODEBLK
@@ -957,6 +1035,10 @@ VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = un
 VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
 ESCST:   DS  1                  ; ESC sequence state, 0 = none
 ESCSKN:  DS  1                  ; state 9: bytes still to skip
+FNVA:    DS  2                  ; FNTPUT/FNTGET: the glyph's VDC address
+FNFLG:   DS  1                  ;   B (bit 0: the reverse too)
+FNDIR:   DS  1                  ;   0 put, 1 get
+FNMSK:   DS  1                  ;   FNW8's XOR
 ESCROW:  DS  1
 REVMSK:  DS  1                  ; 80h = reverse video
 ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity

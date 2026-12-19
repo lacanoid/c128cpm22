@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk: ASM DDT DUMP ED LOAD PIP STAT SUBMIT XSUB,
-MODE CKTERM.
+MODE FONT CKTERM.
 About this system: C128 DISKS KEYS SCREEN.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
@@ -212,6 +212,16 @@ Set up a program as an ADM-3A, ADM-31 or Kaypro II terminal.
 CKTERM shows these features on the screen. In colour mode (MODE CO80)
 there are also blink, underline, half intensity and a colour for each
 character; monochrome (MODE MONO) is faster and shows reverse only.
+@FONT
+FONT - load or save the screen's character set
+
+  FONT name          load the font in file name (.FNT if no type)
+  FONT SAVE name     save the font on the screen (2K)
+  FONT               show this
+A font file has 8 bytes a character, the top row first, bit 7 on the
+left. A 1K file is codes 00-7F; 80-FF become their reverse video. A
+2K file is all 256 codes, as they are. Fonts stay through MODE's
+changes, until the next cold boot.
 @MODE
 MODE - console settings
 

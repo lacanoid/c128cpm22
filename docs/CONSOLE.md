@@ -39,8 +39,31 @@ columns clears the screen. The settings last until the next cold boot.
 
 How: the BIOS's jump table has an 18th entry, `CONMODE` at BIOS+51,
 followed by `'C128',1` (MODE checks it). `C=0` returns `HL` = the
-console's settings block and `DE` = the keyboard's; `C=1` programs the
-VDC from the block (`src/bios/vdc.z80` documents both).
+console's settings block, `DE` = the keyboard's, `BC` = the drives'
+devices and `A` = CONMODE's version (3); `C=1` programs the VDC from
+the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`
+load / read glyphs (FONT.COM). `src/bios/vdc.z80` documents them.
+
+## FONT.COM
+
+`FONT name` loads a character set from a file (type `.FNT` if none
+given); `FONT SAVE name` saves the one on the screen; `FONT` alone
+prints help (`src/test/cpm/font.z80`, `HELP FONT`).
+
+- A font file has 8 bytes a character, the top row first, bit 7 the
+  leftmost pixel (the VDC's own order).
+- **1K**: codes 00-7F; 80-FF become their reverse video, as the
+  built-in font, so reverse text still works in monochrome mode.
+- **2K**: all 256 codes, loaded as they are. FONT SAVE writes 2K, so
+  a saved font loads back exactly.
+- The glyphs go into the VDC's character RAM at 2000h (16 bytes a
+  code, 8 shown). They stay through MODE's mode and column changes, up
+  to the next cold boot, which builds the built-in font again.
+
+Checked in VICE (2026-12-19): FONT SAVE gives a 2K file whose glyphs
+match the BIOS's own (OWNGLY's backslash and its reverse); a bold 1K
+font made from it on the host loads, shows bold, keeps its reverse
+half, and stays bold through MODE CO40, CO80 and MONO.
 
 40 columns use the VDC's pixel-double mode (R25 bit 4) with R0 = 3Fh,
 R1 = 28h, R2 = 36h, R22 = 89h, R34 = 3Eh, R35 = 36h, from

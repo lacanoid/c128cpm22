@@ -35,6 +35,8 @@ HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
 PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB, DUMP
                      Digital Research's CP/M 2.2 programs
 SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
+FONT.COM             loads or saves the screen font: FONT name,
+                     FONT SAVE name (8 bytes a character, 1K or 2K)
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD: MODE ?
 CKTERM.COM             shows the screen's features: attributes, colours,

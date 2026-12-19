@@ -61,6 +61,11 @@ hard-disk and REU support.
   monochrome (R25 bit 6 clear, colour from R26, no attribute RAM);
   1 = per-cell colour, blink, underline, half intensity. 40 columns:
   rgb64's horizontal values (the user's run64 repo), KERNAL's vertical.
+- **Fonts**: FONT.COM (src/test/cpm/font.z80) loads/saves the VDC font
+  through CONMODE 3/4 (8 bytes a glyph; 1K file = 00-7F + reverse,
+  2K = all 256); CONMODE version 3. Checked in VICE. Planned next (the
+  user's ideas): 132 columns with a 6-pixel font, then in colour mode
+  reverse from the attribute bit so 80-FF are free glyphs.
 - **WBOOT** enters the CCP at CCP+3 (clear the buffer): with no CCP
   reload, CCP+0 re-ran the 4th word of the last command line. VDCINIT rebuilds the font at 2000h as ASCII + reverse
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
