@@ -1,0 +1,177 @@
+;=====================================================================
+; ckdisk.z80 - CKDISK.COM: how fast a file reads
+;
+;   CKDISK d:NAME.EXT   reads the file to its end (BDOS function 20)
+;                       and prints the records read and the time
+;
+; Time: CIA2's timers A and B as a 32-bit counter of 8502 cycles, as
+; CKSPEED.COM (src/test/cpm/ckspeed.z80); ms assumes a PAL C128.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+FCB     EQU   005Ch
+CIA2    EQU   0DD00h
+TALO    EQU   CIA2+4
+TAHI    EQU   CIA2+5
+TBLO    EQU   CIA2+6
+TBHI    EQU   CIA2+7
+ICR     EQU   CIA2+13
+CRA     EQU   CIA2+14
+CRB     EQU   CIA2+15
+
+        XOR   A
+        LD    (FCB+32),A        ; record 0
+        LD    DE,FCB
+        LD    C,15              ; open
+        CALL  BDOS
+        INC   A
+        JR    NZ,OPENED
+        LD    DE,MNOF
+        LD    C,9
+        CALL  BDOS
+        JP    0
+OPENED: LD    HL,0
+        LD    (RECS),HL
+        CALL  TSTART
+RLOOP:  LD    DE,FCB
+        LD    C,20              ; read sequential
+        CALL  BDOS
+        OR    A
+        JR    NZ,RDONE
+        LD    HL,(RECS)
+        INC   HL
+        LD    (RECS),HL
+        JR    RLOOP
+RDONE:  CALL  TSTOP
+        LD    HL,(RECS)
+        CALL  PDEC
+        LD    DE,MREC
+        LD    C,9
+        CALL  BDOS
+        LD    HL,(CYC)          ; ms = cycles / 985
+        LD    DE,(CYC+2)
+        LD    BC,985
+        CALL  DIV32
+        CALL  PDEC
+        LD    DE,MMS
+        LD    C,9
+        CALL  BDOS
+        JP    0
+
+; PDEC: HL in decimal
+PDEC:   XOR   A
+        LD    (LEAD),A
+        LD    BC,-10000
+        CALL  PD1
+        LD    BC,-1000
+        CALL  PD1
+        LD    BC,-100
+        CALL  PD1
+        LD    BC,-10
+        CALL  PD1
+        LD    A,L
+        ADD   A,'0'
+        JR    PCH
+PD1:    LD    A,'0'-1
+PD2:    INC   A
+        ADD   HL,BC
+        JR    C,PD2
+        SBC   HL,BC
+        CP    '0'
+        JR    NZ,PD3
+        LD    D,A
+        LD    A,(LEAD)
+        OR    A
+        RET   Z
+        LD    A,D
+PD3:    LD    (LEAD),A
+PCH:    PUSH  HL
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        RET
+
+TSTART: LD    BC,ICR
+        LD    A,03h             ; timer A, B interrupts (NMI) off
+        OUT   (C),A
+        XOR   A
+        LD    BC,CRA            ; stop both
+        OUT   (C),A
+        LD    BC,CRB
+        OUT   (C),A
+        LD    A,0FFh            ; both latches FFFF
+        LD    BC,TALO
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    BC,CRB            ; B: load, count A's underflows, run
+        LD    A,51h
+        OUT   (C),A
+        LD    BC,CRA            ; A: load, phi2, continuous, run
+        LD    A,11h
+        OUT   (C),A
+        RET
+
+TSTOP:  LD    BC,CRA            ; cycles = FFFFFFFF - B:A
+        XOR   A
+        OUT   (C),A             ; A stops, so B stays too
+        LD    BC,TBHI
+        IN    A,(C)
+        CPL
+        LD    D,A
+        DEC   C                 ; TBLO
+        IN    A,(C)
+        CPL
+        LD    E,A
+        LD    BC,TAHI
+        IN    A,(C)
+        CPL
+        LD    H,A
+        DEC   C                 ; TALO
+        IN    A,(C)
+        CPL
+        LD    L,A
+        LD    BC,CRB
+        XOR   A
+        OUT   (C),A
+        LD    (CYC),HL
+        LD    (CYC+2),DE
+        RET
+
+; DIV32: DE:HL (32 bits) / BC (1..7FFFh) -> DE:HL, shift and subtract
+DIV32:  LD    (DVD),HL
+        LD    (DVD+2),DE
+        LD    HL,0              ; remainder
+        LD    IX,DVD
+        LD    A,32
+D1:     SLA   (IX+0)            ; dividend <<= 1, its top bit to carry
+        RL    (IX+1)
+        RL    (IX+2)
+        RL    (IX+3)
+        ADC   HL,HL             ; remainder = 2*remainder + that bit
+        OR    A
+        SBC   HL,BC
+        JR    NC,D2
+        ADD   HL,BC             ; too small: put it back, bit 0
+        JR    D3
+D2:     INC   (IX+0)            ; quotient bit 1
+D3:     DEC   A
+        JR    NZ,D1
+        LD    HL,(DVD)
+        LD    DE,(DVD+2)
+        RET
+DVD:    DS    4
+
+MNOF:   DB    "CKDISK: no such file",0Dh,0Ah,"$"
+MREC:   DB    " records in $"
+MMS:    DB    " ms",0Dh,0Ah,"$"
+LEAD:   DB    0
+RECS:   DW    0
+CYC:    DW    0,0

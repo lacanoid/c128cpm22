@@ -23,6 +23,10 @@
         cpu   z80
 
 IOBYTE   EQU 0003h
+SYSCPY   EQU 0E000h             ; bank 0: the copy of CCP + BDOS, in
+                                ; RAM under the KERNAL ROM (3000-CFFF:
+                                ; BIOS8502's track cache)
+SYSLEN   EQU BIOSORG-CCPORG     ; CCP + BDOS, 5.5 KB (a multiple of 128)
 CDISK    EQU 0004h              ; current drive (low nibble), user (high)
 TBUFF    EQU 0080h
 
@@ -49,21 +53,36 @@ WBOOTE: JP   WBOOT
         JP   WRITE
         JP   LISTST
         JP   SECTRAN
+        JP   CONMODE            ; 18: console settings (vdc.z80), MODE.COM
+        DB   'C128',1           ; at BIOS+54: this BIOS, version 1
 
 ;---------------------------------------------------------------------
-; BOOT - from COLD, the end of the cold-boot code. WBOOT - for now the
-; CCP is not reloaded (no disk to load it from yet): a program that
-; overwrote it cannot return.
+; BOOT - from COLD, the end of the cold-boot code. WBOOT - ^C, JP 0.
 ;---------------------------------------------------------------------
 BOOT:   LD   SP,BIOSSTK
         XOR  A
         LD   (IOBYTE),A
         LD   (CDISK),A          ; drive A:, user 0
+        LD   HL,CCPORG          ; the CCP's "start with the command"
         JR   GOCPM
 
+; WBOOT reloads CCP and BDOS from the copy COLD made in bank 0 (SYSCPY),
+; so a program may overwrite them, as on any CP/M 2.2. It enters the
+; CCP at CCP+3, "clear the command buffer" (CCP+0 would run what is
+; left in it).
 WBOOT:  LD   SP,BIOSSTK
         CALL FDFLUSH
-GOCPM:  LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS
+        LD   HL,SYSCPY
+        LD   DE,CCPORG
+        LD   B,SYSLEN/128
+WBL:    PUSH BC
+        LD   BC,128
+        CALL BK0GET
+        POP  BC
+        DJNZ WBL
+        LD   HL,CCPORG+3
+GOCPM:  PUSH HL
+        LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS
         LD   (0000h),A
         LD   HL,WBOOTE
         LD   (0001h),HL
@@ -74,7 +93,7 @@ GOCPM:  LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS
         CALL SETDMA
         LD   A,(CDISK)
         LD   C,A
-        JP   CCPORG
+        RET                     ; to the CCP entry
 
 ;---------------------------------------------------------------------
 ; disk entry points not in diskdefs.z80
@@ -115,18 +134,21 @@ LISTST: XOR  A                  ; not ready
         RET
 
         include "diskdefs.z80"
-        include "reuebr.z80"
+        include "reu.z80"
         include "vdc.z80"
         include "kbd.z80"
         include "b85.z80"
         include "fd1581.z80"
 
-; --- stubs: replace as the real modules arrive ----------------------
-REUGET: ret                     ; REU -> C128 (src/bios/reu.z80, planned)
-REUPUT: ret                     ; C128 -> REU
-
         ds    32
 BIOSSTK:                        ; BOOT/WBOOT stack (the CCP has its own)
+; One byte assembled after every DS of the resident part, so that p2bin
+; (-l 00) writes them all into CPM22.SYS as zeros: the BIOS's variables
+; start at 0 at cold boot, as a C program's .bss. Without it the file
+; ended at the first DS, and those bytes were whatever was in RAM: in
+; the attribute build HSTWRT came up non-zero, the first read wrote a
+; garbage sector back, and the CCP stopped at "Bdos Err On A: Bad Sector".
+        db    0
 
 biosend:
         if    biosend > 0FC00h
@@ -165,7 +187,32 @@ COLD:   DI
         CP   0C3h               ; JP, JP / JP at +6
         LD   HL,SYSBAD
         JR   NZ,CBAD
-        LD   HL,SIGNEND
+        LD   HL,CCPORG          ; keep a copy of CCP + BDOS for WBOOT
+        LD   DE,SYSCPY
+        LD   B,SYSLEN/128
+CSAV:   PUSH BC
+        LD   BC,128
+        CALL BK0PUT
+        POP  BC
+        DJNZ CSAV
+        CALL REUINIT            ; M:, if there is a REU
+        JR   C,CNOM
+        LD   L,A                ; banks * 64 = K
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        PUSH HL
+        LD   HL,SIGNM
+        CALL CPUTS
+        POP  HL
+        CALL CDEC16
+        LD   HL,SIGNMK
+        CALL CPUTS
+CNOM:   LD   HL,SIGNEND
         CALL CPUTS
         JP   BOOT
 CBAD:   CALL CPUTS              ; no: stop here
@@ -195,12 +242,44 @@ CD1:    INC  B
         LD   C,A
         JP   CONOUT
 
+; CDEC16 - HL (< 1000) in decimal
+CDEC16: LD   DE,100
+        CALL CDG
+        LD   DE,10
+        CALL CDG
+        LD   A,L
+        ADD  A,'0'
+        LD   C,A
+        JP   CONOUT
+CDG:    LD   A,'0'-1
+CDG1:   INC  A
+        OR   A
+        SBC  HL,DE
+        JR   NC,CDG1
+        ADD  HL,DE
+        CP   '0'                ; no leading zeros
+        JR   NZ,CDG2
+        LD   B,A
+        LD   A,(CDGNZ)
+        OR   A
+        RET  Z
+        LD   A,B
+CDG2:   LD   (CDGNZ),A
+        LD   C,A
+        PUSH HL
+        CALL CONOUT
+        POP  HL
+        RET
+CDGNZ:  DB   0
+
+SIGNM:  DB   "M: ",0
+SIGNMK: DB   "K RAM disk (CP/M 3 format)",0Dh,0Ah,0
 SIGNON: DB   "CP/M 2.2 for the Commodore 128, ",0
 SIGNK:  DB   "K TPA",0Dh,0Ah,0
 SIGNEND: DB  0Dh,0Ah,0
 SYSBAD: DB   "CCP/BDOS not loaded: stopped.",0Dh,0Ah,0
 
-        include "reuebr.z80"
+        include "reu.z80"
         include "vdc.z80"
         include "kbd.z80"
         include "b85.z80"

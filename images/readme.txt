@@ -1,0 +1,60 @@
+CP/M 2.2 for the Commodore 128
+==============================
+
+cpm22.d81 is a bootable 3.5" disk for a 1581 drive (or VICE's x128
+with a 1581 as drive 8). It is built from https://github.com/lacanoid/c128cpm22
+(make system; this copy: images/cpm22.d81). The same text is on the
+disk as README.TXT: TYPE README.TXT.
+
+Starting it
+-----------
+- Boot: put the disk in drive 8 and switch the C128 on (or reset it).
+- From BASIC: RUN"CPM" (also after FAST, also with JiffyDOS).
+- VICE: x128 -80col -drive8type 1581 -8 cpm22.d81
+  Add -reu -reusize 512 for the RAM disk M:.
+
+It uses the 80-column chip (VDC) only: connect the RGBI monitor (in
+VICE, the VDC window). It starts in monochrome 80 columns; MODE CO80
+switches to colour, MODE CO40 to 40 columns on the same monitor.
+
+Drives
+------
+A:  the disk in drive 8 (a 1581), B: a 1581 as drive 9
+M:  a RAM disk in the REU (1700, 1750, 1764 or bigger), in the same
+    layout as Commodore's CP/M 3: files put there by one are seen by
+    the other after a reset. Up to 512K is used.
+
+The disk is a CP/M disk and a normal CBM disk at once: DIRECTORY in
+BASIC shows CPM, CPM22.SYS and two partitions holding the CP/M area.
+Other 1581 disks for CP/M: copy this one and ERA what you don't need.
+It is not CP/M 3's 1581 format.
+
+On the disk
+-----------
+HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
+PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB, DUMP
+                     Digital Research's CP/M 2.2 programs
+SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
+MODE.COM             console settings: MODE CO80 (colour), MODE CO40
+                     (40 columns), MODE COLOR, CURSOR, KBD: MODE ?
+CKTERM.COM             shows the screen's features: attributes, colours,
+                     cursor addressing, insert/delete character and line
+CKHELLO.COM, CKWRITE.COM, CKSPEED.COM
+                     test programs; CKSPEED times console output
+
+Keys and screen
+---------------
+CAPS LOCK works as caps lock. The screen understands the ADM-3A/ADM-31
+codes of Commodore's CP/M 3 (ESC = row col, ESC T, ESC Y, ESC E,
+ESC R ...): HELP SCREEN and HELP KEYS.
+
+Licences
+--------
+- This CP/M's own code (BIOS, loader, HELP, tools): MIT licence, see
+  the repository's LICENSE.
+- CP/M 2.2 (CCP, BDOS) and the DRI programs: Digital Research, Inc.;
+  DRDOS, Inc. allows their use and redistribution
+  (http://www.cpm.z80.de/license.html).
+
+Status: work in progress. Not there yet: 1571 and 1541 disks, hard
+disks, the printer, the function keys.

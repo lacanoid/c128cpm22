@@ -38,18 +38,31 @@ hard-disk and REU support.
 - **Disks** (docs/STORAGE.md, src/bios/diskdefs.z80): hard-disk partitions
   (C:, D:; `NHDPART` in config.mk, 2 by default, at most 4) are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
   OFF 0), 512-byte device sectors, LBA = base + track*64 + sector/4.
-- **REU RAM disk** (src/bios/reuebr.z80): M: lives in the EBR partition
-  named `CPM` (sonido64/xdos64's REU partition scheme, refs/sonido64
-  docs/XDOS.md "The EBR"). Geometry is computed at cold boot from the
-  partition size (8 KB tracks, SPT 64, OFF 1, block size by tier). Never
-  writes an existing EBR; makes a new one (XDOS top bank + CPM) only if
-  there is none (`EBRAUTO`). Track 0 of the partition: format header in
-  record 0, CCP+BDOS image from record 1 (fast warm boot).
-- **Console** (src/bios/vdc.z80, docs/DESIGN.md): 80-column VDC only,
-  ADM-3A/ADM-31/Kaypro sequences as cxem.asm. Build option `VDCATTR`
-  (config.mk): 0 = monochrome, the default (R25 bit 6 clear, colour
-  from R26, no attribute RAM); 1 = per-cell colour, blink, underline,
-  half intensity. VDCINIT rebuilds the font at 2000h as ASCII + reverse
+- **REU RAM disk** (src/bios/reu.z80, docs/STORAGE.md): **CP/M 3's
+  layout** (the user: "as compatible with CP/M 3 as possible"):
+  - from REU address 0, OFF 0, CP/M 3's DPBs (128K: 1K blocks, 64
+    entries; 512K+: 2K blocks, 256 blocks, 128 entries; 256K: the 512K
+    directory, 128 blocks); at most 512K, as CP/M 3.
+  - CP/M 3's directory label " ERTWINE VON" in entry 0 is the format
+    key: kept if there, else 4K of E5h and the label (last).
+  - The EBR (sonido64/xdos64) only fits beside it on REUs over 512K:
+    written there if missing (XDOS top bank, CPM 00-07). A valid EBR
+    with another partition in M:'s banks: no M:. Never writes an
+    existing EBR.
+  - Transfers through REUBUF (FF10-FF8F), not FE00 (the 1581's host
+    sector); BIOS8502 command 4 starts the DMA.
+  - The old design's CCP+BDOS copy on M:'s system track is gone.
+- **Console** (src/bios/vdc.z80, docs/DESIGN.md, docs/CONSOLE.md):
+  the VDC only (the user: leave the VIC alone), ADM-3A/ADM-31/Kaypro
+  sequences as cxem.asm. Monochrome or colour and 80 or 40 columns are
+  switched at run time by MODE.COM (the user asked for MS-DOS-like
+  MODE MONO/CO80/CO40 + help) via BIOS entry 18 CONMODE + 'C128',1 at
+  BIOS+54. `VDCATTR` (config.mk) is only the mode at cold boot: 0 =
+  monochrome (R25 bit 6 clear, colour from R26, no attribute RAM);
+  1 = per-cell colour, blink, underline, half intensity. 40 columns:
+  rgb64's horizontal values (the user's run64 repo), KERNAL's vertical.
+- **WBOOT** enters the CCP at CCP+3 (clear the buffer): with no CCP
+  reload, CCP+0 re-ran the 4th word of the last command line. VDCINIT rebuilds the font at 2000h as ASCII + reverse
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
   (char) / 30h+n (background), n = RGBI, as read from cxem.asm/cxkey.asm.
 - **Keyboard** (src/bios/kbd.z80, docs/DESIGN.md): interrupt driven, as
@@ -116,9 +129,18 @@ hard-disk and REU support.
   topic is that long yet).
 - **Ideas the user raised, queued**: C host tools for CBM CP/M images
   (as Commodore's ctools: list/get/put/erase/format, our 1581 and CP/M
-  3's 1541/1571 formats); a Z80 build with ZSDOS/ZCPR3 and Z-System
-  tools (check sources and licences, tell the user files and sizes
-  before downloading).
+  3's 1541/1571 formats); a Z80 build: researched in docs/ZSYSTEM.md
+  (ZSDOS GPL + ZCPR 1.0 fit our slots; ZPM3 needs a banked CP/M 3,
+  which is also where more TPA would come from). Tell the user files
+  and sizes before downloading. ADM-31: ESC Q/W and ^_ added (vdctest row 13);
+  ESC G n is now the ADM-31's mask (1 underline, 2 blink, 4 reverse;
+  CP/M 3 differs on G1/G3). docs/CONSOLE.md compares us, CP/M 3 and
+  the ADM-31 manual (DP-211, downloaded with the user's OK to
+  disks/adm31/, git-ignored). Missing: ^G bell, ESC D/L 4-byte skip,
+  ESC ? (read cursor). CKTERM.COM (src/test/cpm/ckterm.z80, `make
+  build/term.png`) shows the features; no automatic check.
+- **images/**: a built system disk (`make images`) and readme.txt are
+  committed (the user asked); README.TXT is on the disk too.
 - **Test disk**: `mkd64.py --cpm1581 --cpmfile ... --sub ...` writes CP/M
   files and a `$$$.SUB` for the CCP to run at boot, so CP/M itself is
   tested unattended. CP/M test programs go in src/test/cpm/ (a .COM's
@@ -140,7 +162,7 @@ Verified:
 - `make lint` assembles `src/bios/bios.z80` and all modules.
 - **1581 driver** (2026-12-19, `make shots`): boots to `A>`; the
   cpmtest.d81 `$$$.SUB` run passes in VICE: DIR, TYPE (also a file in
-  block 380, past DOS track 40), HELLO.COM, WRTEST.COM (200 records
+  block 380, past DOS track 40), CKHELLO.COM, CKWRITE.COM (200 records
   written, read back, checked), SAVE, REN, ERA; tests/check_cpmtest.py
   finds the right data on the image afterwards. 27 host tests pass.
   Same with a JiffyDOS 1581 ROM (roms/JiffyDOS_1581.bin, the user's;
@@ -152,11 +174,29 @@ Verified:
   an unknown topic, STAT, STAT DSK:, STAT *.*, PIP with [V], ASM + LOAD
   of SAMPLE.ASM and running it all work; tests/check_utiltest.py checks
   the files on the image.
-- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): 1036
-  characters/s against CP/M 3's 265, through BDOS function 2. Still
-  ~950 8502 cycles a character: profile next.
-- BIOS size with the 1581 driver: resident E800-F56E monochrome, F5E1
-  attributes (1.6 KB left below FC00); cold-boot part to D00A / D024.
+- **Disk tests** (2026-12-19, `make shots`): B: on drive 9 (PIP [V]
+  to it, a drive change inside `$$$.SUB`), a disk change mid-run
+  (CKSWAP.COM + tools/vicetest-swap.py through VICE's monitor), and by
+  hand: no drive 9, drive without disk, write-protected disk all give
+  "Bdos Err On B: Bad Sector" and wait, no hang.
+  - Found and fixed: the timer tick's CAPS LOCK call overwrote the
+    mailbox while the BIOS was filling it for a disk call (device 73h,
+    KERNAL hung): CAPSRD now saves and restores B85CMD/B85DAT.
+  - Found and fixed: the resident BIOS's DS variables were not in
+    CPM22.SYS, so they started as RAM garbage; the colour build could
+    not read A: at all. A `db 0` after the last DS makes p2bin zero
+    them. `make shots` now runs the CP/M test on the colour build too.
+- **M:** (2026-12-19, `make shots`, tests/check_reu.py on VICE's REU
+  image): 128K, 512K, 2 MB, 16 MB REUs; CP/M 3 lists, types and writes
+  our M:, ours reads CP/M 3's; an EBR with XDOS in bank 7 of a 512K REU
+  leaves M: off and the REU untouched.
+- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): now 1002
+  chars/s mono, 708 colour, CP/M 3 263; BDOS 43% / CONOUT 53% /
+  scrolling 3%; timer interrupt 12% (CP/M 3 19.8%). The first
+  CKSPEED.COM gave 1036 (CP/M 3 265); the 3% drop is not explained.
+- BIOS size (2026-12-19, with M:): resident E800-F535 monochrome
+  (code; with the zeroed DS area it ends ~F61x), F5A8 attributes; the
+  cold-boot part to CF62 / CF7C (limit D1FF).
 - **First boot** (2026-12-19, `make system shots`): the system disk
   boots in VICE.
   - Screen: the sign-on, then the DRI CCP's `Bdos Err On A: Select`
@@ -203,13 +243,12 @@ Verified:
 - Blink (ESC B 2) only seen in one frame, not seen blinking.
 - Keyboard repeat timing: timer B's period KTICK = 16667 CIA cycles is
   about 60 Hz (61 NTSC, 59 PAL); repeat works, its rate not measured.
-- reuebr.z80 logic only checked by reading and by a Python model of the
-  geometry tiers; no Z80 execution yet.
 
 ## Next steps
 
-1. Unit tests for the Z80 code: run `reuebr.z80` routines in a Python Z80
-   emulator (e.g. the `z80` package on PyPI) against a fake REU and EBR.
+1. Console speed (docs/SPEED.md): CONOUT's VDC traffic (skip setting
+   the update address when the next character follows the last), the
+   timer tick (CAPS LOCK through the 8502 every tick: 12% of the CPU).
 2. The 1571 format (C128 GCR CP/M, as CP/M 3) next to the 1581, picked
    per drive. WBOOT: reload CCP+BDOS from a copy (bank 0, the REU, or
    the system tracks) instead of re-entering the CCP.

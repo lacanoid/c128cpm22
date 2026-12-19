@@ -1,5 +1,18 @@
 ;=====================================================================
-; fd1581.z80 - CP/M on 1581 disks: A: = device 8, B: = device 9
+; fd1581.z80 - CP/M on 1581 and 1571 disks: A: = device 8, B: = 9
+;
+; Which drive it is is found when the BDOS logs the drive in (SELDSK,
+; E bit 0 = 0): BIOS8502's burst INQUIRE DISK; sector size 512 (status
+; bits 4-5 = 10) is a 1581, other fast drives are 1571s, and a drive
+; without burst is taken as a 1581 (U1/U2). The DPH gets that DPB.
+;
+; 1571: Commodore's CP/M 3 "C128 double sided" format (cxdisk.asm
+; dpb$c128$DS, docs/STORAGE.md "1571"), read and written as CP/M 3
+; does: 2K blocks, DSM 169, 128 directory entries, OFF 0. 256-byte
+; sectors L = 0..1359 (8 records each "track" of 1K): L < 680 on side
+; 0, DOS tracks 1-35, the rest the same way on side 1 (36-70); in a
+; track, position i is sector 5*i mod the track's sectors; positions 0
+; and 1 of track 1 (36) and 0 of track 18 (53) are left out.
 ;
 ; Format (docs/STORAGE.md "1581"): CP/M 3's 1581 mapping (cxdisk.asm
 ; c1581$adj) on the DOS's 256-byte logical sectors, with two changes so
@@ -16,7 +29,8 @@
 ; Deblocking: the DRI algorithm (CP/M 2.2 Alteration Guide, appendix
 ; G), host sector 256 bytes. The host buffer is the common buffer FE00,
 ; where BIOS8502 reads and writes the sector: no copy between the CPUs.
-; Sectors go through BIOS8502 (B85RD/B85WR, KERNAL U1/U2).
+; Sectors go through BIOS8502 (B85RD/B85WR): burst where the drive
+; has it, else KERNAL U1/U2.
 ;=====================================================================
 
         IFNDEF BIOSPART
@@ -26,7 +40,7 @@ BIOSPART EVAL 0
         IF   BIOSPART<>2        ; ---- resident ----
 
 F81SPT   EQU 40                 ; CP/M records per track
-F81DEV   EQU 8                  ; A: = device 8, B: = 9
+F81DEV   EQU 8                  ; A: = device 8, B: = 9 (FDDEV)
 HSTBUF   EQU 0FE00h             ; common buffer (b85.z80)
 WRDIR    EQU 1                  ; BDOS write types
 WRUAL    EQU 2
@@ -41,8 +55,103 @@ DPB1581:
         DW   64                 ; CKS
         DW   4                  ; OFF
 
+DPB1571:                        ; CP/M 3's dpb$c128$DS
+        DW   8                  ; SPT: a 1K "track"
+        DB   4,15               ; BSH, BLM: 2K blocks
+        DB   1                  ; EXM
+        DW   169                ; DSM
+        DW   127                ; DRM: 128 entries
+        DB   0C0h,0             ; AL0, AL1: 2 directory blocks
+        DW   32                 ; CKS
+        DW   0                  ; OFF
+
 DPHFD0: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD0, ALVFD0
 DPHFD1: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD1, ALVFD1
+
+;---------------------------------------------------------------------
+; FDLOGIN - from SELDSK (C = 0/1, HL = its DPH): which drive, which DPB.
+; Keeps HL.
+;---------------------------------------------------------------------
+FDLOGIN:
+        PUSH HL
+        LD   A,(HSTWRT)         ; a clean host buffer is forgotten
+        OR   A
+        JR   NZ,FDL0
+        LD   (HSTACT),A
+FDL0:   LD   A,C
+        CALL FDDEVA
+        LD   (B85DAT),A
+        PUSH BC
+        LD   A,B85INQ
+        CALL B85CALL
+        POP  BC
+        LD   A,(B85DAT+3)
+        LD   DE,DPB1581
+        LD   B,0                ; 0: 1581
+        CP   0FFh
+        JR   Z,FDL1             ; no burst: as a 1581, U1/U2
+        BIT  3,A                ; an error (no disk?): as a 1581 too
+        JR   NZ,FDL1
+        BIT  2,A
+        JR   NZ,FDL1
+        BIT  1,A
+        JR   NZ,FDL1
+        AND  30h
+        CP   20h
+        JR   Z,FDL1             ; 512-byte sectors: 1581
+        LD   DE,DPB1571
+        INC  B                  ; 1: 1571
+FDL1:   LD   HL,FDTYPE
+        LD   A,C
+        ADD  A,L
+        LD   L,A
+        JR   NC,FDL2
+        INC  H
+FDL2:   LD   (HL),B
+        POP  HL
+        PUSH HL
+        LD   BC,10              ; the DPH's DPB pointer
+        ADD  HL,BC
+        LD   (HL),E
+        INC  HL
+        LD   (HL),D
+        POP  HL
+        RET
+
+;---------------------------------------------------------------------
+; FDDEV - the devices of A: and B: (MODE DRIVE). FDDEVA: A = drive A's
+; device. FDSETD (CONMODE function 2): new devices from DE, DE+1; a
+; changed host sector goes to the old device first.
+;---------------------------------------------------------------------
+FDDEV:  DB   F81DEV, F81DEV+1
+FDDEVA: PUSH HL
+        LD   HL,FDDEV
+        ADD  A,L
+        LD   L,A
+        JR   NC,FDD1
+        INC  H
+FDD1:   LD   A,(HL)
+        POP  HL
+        RET
+FDSETD: PUSH DE
+        CALL FDFLUSH            ; (also forgets the host buffer)
+        POP  HL
+        LD   DE,FDDEV
+        LD   BC,2
+        LDIR
+        RET
+
+; FDTYP - A = the type of drive A (0 1581, 1 1571); Z if 1581
+FDTYP:  PUSH HL
+        LD   HL,FDTYPE
+        ADD  A,L
+        LD   L,A
+        JR   NC,FDT1
+        INC  H
+FDT1:   LD   A,(HL)
+        POP  HL
+        OR   A
+        RET
 
 ;---------------------------------------------------------------------
 ; FDREAD / FDWRITE (C = write type)   out: A = 0 OK, 1 error
@@ -90,9 +199,15 @@ CHKUNA: LD   A,(UNACNT)         ; still in the unallocated block?
         CP   (HL)
         JR   NZ,ALLOC
         INC  (HL)               ; the next one expected
-        LD   A,(HL)
-        CP   F81SPT
-        JR   C,NOOVF
+        LD   A,(CURDRV)
+        CALL FDTYP
+        LD   A,F81SPT
+        JR   Z,UNA1
+        LD   A,8                ; 1571: SPT 8
+UNA1:   CP   (HL)
+        JR   Z,UNA2
+        JR   NC,NOOVF
+UNA2:
         LD   (HL),0
         LD   HL,(UNATRK)
         INC  HL
@@ -195,8 +310,11 @@ RDHST:  LD   A,B85RD
 WRHST:  LD   A,B85WR
 HSTIO:  PUSH AF
         LD   A,(HSTDSK)
-        ADD  A,F81DEV
+        CALL FDDEVA
         LD   (B85DAT),A         ; device
+        LD   A,(HSTDSK)
+        CALL FDTYP
+        JR   NZ,HIO71
         LD   HL,(HSTTRK)
         LD   A,L
         SRL  A                  ; DOS track = t/2 + 1, skipping 40
@@ -213,7 +331,14 @@ HIO1:   LD   (B85DAT+1),A
 HIO2:   LD   HL,HSTSEC
         ADD  A,(HL)
         LD   (B85DAT+2),A       ; DOS sector
-        POP  AF
+        LD   (B85DAT+7),A       ; its page in BIOS8502's track cache
+        LD   A,40               ; sectors on the track
+        LD   (B85DAT+6),A
+        LD   A,80h              ; burst: the 1581 translates
+        LD   (B85DAT+4),A
+        LD   A,(B85DAT+1)
+        LD   (B85DAT+5),A
+HIOGO:  POP  AF
         CALL B85CALL
         LD   A,(B85DAT+3)
         OR   A
@@ -222,9 +347,88 @@ HIO2:   LD   HL,HSTSEC
         LD   (ERFLAG),A
         RET
 
+; 1571: L = track*4 + host sector; side 1 from 680
+HIO71:  LD   HL,(HSTTRK)
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   A,(HSTSEC)
+        LD   E,A
+        LD   D,0
+        ADD  HL,DE
+        LD   DE,680
+        LD   C,0                ; C = 35 * side
+        OR   A
+        SBC  HL,DE
+        JR   NC,H71S1
+        ADD  HL,DE
+        JR   H71S0
+H71S1:  LD   C,35
+H71S0:  INC  HL                 ; track 1's two boot sectors
+        INC  HL
+        LD   B,1                ; B = track 1-35
+H71T:   LD   A,B
+        CALL SPT71              ; E = sectors on track B
+        LD   D,0
+        LD   A,B
+        CP   18                 ; track 18: position 0 is left out
+        JR   NZ,H71A
+        DEC  E
+H71A:   OR   A
+        SBC  HL,DE
+        JR   C,H71F
+        INC  B
+        JR   H71T
+H71F:   ADD  HL,DE              ; L = position (less 1 on track 18)
+        LD   A,B
+        CP   18
+        JR   NZ,H71B
+        INC  L
+H71B:   LD   A,B
+        CALL SPT71              ; E = sectors on the track
+        LD   A,L
+        LD   (B85DAT+7),A       ; the track cache's page: the position
+        CALL SKEW5              ; (the 1571 sends a track in this order)
+        LD   (B85DAT+2),A
+        LD   A,E                ; sectors on the track (BIOS8502's cache)
+        LD   (B85DAT+6),A
+        LD   A,B
+        ADD  A,C
+        LD   (B85DAT+1),A       ; U1/U2: DOS track 1-70
+        LD   (B85DAT+5),A       ; burst: the same (GCR: side 1 = 36-70)
+        LD   A,C
+        OR   A
+        JR   Z,H71D
+        LD   A,10h              ; side 1
+H71D:   LD   (B85DAT+4),A
+        JR   HIOGO
+
+; SKEW5 - A = 5 * A mod E (position -> sector)
+SKEW5:  LD   D,A
+        ADD  A,A
+        ADD  A,A
+        ADD  A,D
+SK51:   CP   E
+        RET  C
+        SUB  E
+        JR   SK51
+
+; SPT71 - E = DOS sectors on track A (1-35)
+SPT71:  LD   E,21
+        CP   18
+        RET  C
+        LD   E,19
+        CP   25
+        RET  C
+        DEC  E
+        CP   31
+        RET  C
+        DEC  E
+        RET
+
 ;---------------------------------------------------------------------
 ; RAM
 ;---------------------------------------------------------------------
+FDTYPE:  DS  2                  ; per drive: 0 1581, 1 1571
 HSTACT:  DS  1                  ; host buffer holds a sector
 HSTWRT:  DS  1                  ; ... changed
 HSTDSK:  DS  1

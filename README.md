@@ -7,18 +7,23 @@ alternative to Commodore's CP/M 3 (CP/M Plus). The goals:
   register writes, VDC block copy for scrolling) and a buffered keyboard
 - **A simple, flat CP/M 2.2** with the stock DRI CCP and BDOS, for
   software that wants 2.2's internals
-- **More storage**: an REU RAM disk that lives in its own partition of
-  the REU's [EBR](docs/STORAGE.md#reu-ram-disk-and-the-ebr) (compatible with
-  [sonido64/xdos64](https://github.com/lacanoid/sonido64)), and hard-disk
+- **More storage**: an REU RAM disk in the same layout as Commodore's
+  CP/M 3 (files move between the two through a reset), sharing bigger
+  REUs with [sonido64/xdos64](https://github.com/lacanoid/sonido64)'s
+  [EBR](docs/STORAGE.md#reu-ram-disk-m-srcbiosreuz80), and hard-disk
   partitions of up to 8 MB
 
 **Status: boots to `A>` from a 1581 disk, with PIP, STAT, ED, ASM, DDT
 and the rest of DRI's programs, and a HELP of its own** (`make system`, then
 `make run-system`), or from BASIC with `RUN"CPM"`: the 80-column
-console (3.9 times as fast as Commodore's CP/M 3: [docs/SPEED.md](docs/SPEED.md)), the
-interrupt-driven keyboard, and A:/B: on 1581 drives read and write. Not yet: the 1571
-format, the REU RAM disk, hard disks, the printer. See
-[docs/PLAN.md](docs/PLAN.md).
+console (3.8 times as fast as Commodore's CP/M 3: [docs/SPEED.md](docs/SPEED.md); codes in [docs/CONSOLE.md](docs/CONSOLE.md)), the
+interrupt-driven keyboard, A:/B: on 1581 drives, and the REU RAM disk
+M: in CP/M 3's format. Not yet: the 1571 format, hard disks, the
+printer. See [docs/PLAN.md](docs/PLAN.md).
+
+**To try it without building:** [images/cpm22.d81](images/cpm22.d81)
+(see [images/readme.txt](images/readme.txt)); in VICE,
+`x128 -80col -drive8type 1581 -8 images/cpm22.d81 -reu -reusize 512`.
 
 ## Quick start (macOS)
 
@@ -47,13 +52,14 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | Path | What |
 | --- | --- |
 | `config.mk` | the memory map: CCP, BDOS, BIOS origins |
-| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `fd1581.z80` (1581 drives, deblocking), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
+| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reu.z80` (REU RAM disk M:), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `fd1581.z80` (1581 drives, deblocking), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
 | `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `cpmprg.s` (the same as a program: `RUN"CPM"`), `startcpm.inc` (their shared part), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
-| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disks (HELLO.COM, WRTEST.COM, SPEED.COM) |
-| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs), `cpm3d64.py` (files on Commodore's CP/M 3 1541 disks) |
+| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disks (CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKSWAP.COM, CKTERM.COM: the console's features; MODE.COM: console settings) |
+| `src/help/` | `help.hlp` (HELP.COM's text), `sample.asm`, `readme.txt` (README.TXT on the disk, images/readme.txt) |
+| `images/` | a built system disk, `cpm22.d81` (`make images`), and its readme |
+| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs), `vicetest-swap.py` (the same, changing drive 9's disk mid-run), `cpm3d64.py` (files on Commodore's CP/M 3 1541 disks) |
 | `tests/` | host-side tests; `check_cpmtest.py` checks the disk the CP/M test run wrote |
 | `docs/` | design, plan, storage, toolchain, references |
-| `src/help/` | `help.hlp` (the text for HELP.COM, `src/test/cpm/help.z80`), `sample.asm` (an example for ASM) |
 | `refs/` | fetched reference sources and DRI's programs (not committed) |
 | `CLAUDE.md` | working notes for continuing the project with Claude |
 

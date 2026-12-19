@@ -190,8 +190,11 @@ reserved sectors.
 
 ## Console speed
 
-3.9 times as fast as Commodore's CP/M 3 (1036 characters/s against
-265, `make speed`): docs/SPEED.md has the table and how it was measured.
+3.8 times as fast as Commodore's CP/M 3 (1002 characters/s against
+263 through the BDOS; 2.7 times in the colour build), `make speed`.
+docs/SPEED.md has the tables, where the time goes (BDOS 43%, CONOUT
+53%, scrolling 3%; the timer interrupt 12% of the CPU) and how it was
+measured.
 
 ## Cold boot
 
@@ -226,14 +229,22 @@ mailbox read through VICE's monitor holds `01 73`.
   READ, WRITE, LISTST, SECTRAN).
 - **Console**: src/bios/vdc.z80, 80-column VDC only (no 40-column
   VIC-II driver). Terminal: the ADM-3A / ADM-31 / Kaypro II set of
-  Commodore's cxem.asm, plus its ESC ESC ESC colour sequence. Two builds
-  (`VDCATTR` in config.mk):
-  - **0, monochrome (default)**: VDC register 25 bit 6 (attribute
+  Commodore's cxem.asm, plus its ESC ESC ESC colour sequence
+  (docs/CONSOLE.md lists every code, against CP/M 3 and the ADM-31).
+  ESC Q / ESC W (insert/delete a character) move the rest of the line
+  with VDC block copies; ESC Q goes through VDC RAM 1000h (1800h for
+  attributes), unused, since the VDC copies upwards only. Two modes,
+  switched at run time by MODE.COM through the BIOS's 18th entry,
+  CONMODE (docs/CONSOLE.md); `VDCATTR` in config.mk picks the one at
+  cold boot. Each in 80 or 40 columns (40: pixel double, R0-R2, R22,
+  R34-R35 from lacanoid/run64's rgb64; vertical registers kept).
+  - **monochrome (default)**: VDC register 25 bit 6 (attribute
     enable) clear; the whole screen in register 26's colour; attribute
-    RAM never written. One VDC write per character, half the scrolling
-    work, the smaller BIOS.
-  - **1, attributes**: per-cell colour, blink, underline and half
+    RAM not written. One VDC write per character, half the scrolling
+    work. PUTC is a JP that SETMOD points at PUTCM or PUTCA.
+  - **colour**: per-cell colour, blink, underline and half
     intensity in attribute RAM at 0800h. A second write per character.
+  - Columns are NCOLS (80/40) and SCRSZ (25*NCOLS), not constants.
   - **Font**: with attributes off the VDC reaches only the set at 2000h
     (uppercase/graphics). So VDCINIT rebuilds 2000h-2FFF as ASCII
     (00-7F) plus reverse video (80-FF) by VDC block copy from the
@@ -296,7 +307,7 @@ mailbox read through VICE's monitor holds `01 73`.
   - The KERNAL's serial code ends each byte with CLI. BIOS8502 masks
     CIA1 timer B (the Z80's tick) while the KERNAL runs and sets the
     timer up again on the way out, as CP/M 3 does.
-- **REU**: src/bios/reuebr.z80 (docs/STORAGE.md).
+- **REU**: src/bios/reu.z80, CP/M 3's layout (docs/STORAGE.md).
 
 ## Open questions
 

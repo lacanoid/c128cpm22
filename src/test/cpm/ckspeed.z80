@@ -1,0 +1,635 @@
+;=====================================================================
+; ckspeed.z80 - CKSPEED.COM: how fast is console output, and where does
+; the time go?
+;
+; Each test clears the screen (^Z), then dumps memory 0000-02FF as a
+; monitor would: 48 lines of address, 16 bytes in hex, the same 16 as
+; text, 73 characters a line, two screens, so it scrolls. Then a table:
+;
+;   1 BDOS 2          every character through BDOS function 2, as most
+;                     programs print (the number compared with CP/M 3)
+;   2 BDOS 2, colour  the same, with a colour change before the hex and
+;                     before the text of every line: ESC ESC ESC 20h+n,
+;                     the sequence of Commodore's CP/M 3 (cxem.asm), so
+;                     it runs on both
+;   3 BIOS CONOUT     the BIOS's CONOUT, called straight from its jump
+;                     table: 1 - 3 is the BDOS's part
+;   4 no scrolling    as 3, with the cursor put back at the top (ESC =)
+;                     every 20 lines: 3 - 4 is what scrolling costs
+;   and, first, the share of the CPU the timer interrupt takes (60 Hz keyboard
+;   scan, CAPS LOCK from the 8502): a Z80 loop timed with interrupts on,
+;   then off.
+;
+; Cycles: CIA2's timers A and B chained as a 32-bit counter of 8502
+; clock cycles (Z80 IN/OUT reach the C128's I/O at D000-DFFF in any
+; memory map), so the same .COM gives comparable numbers on this CP/M
+; 2.2 and on Commodore's CP/M 3. ms assumes a PAL C128 (985248 Hz); on
+; NTSC use the cycle counts. The characters counted include the escape
+; sequences.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+CIA2    EQU   0DD00h
+TALO    EQU   CIA2+4
+TAHI    EQU   CIA2+5
+TBLO    EQU   CIA2+6
+TBHI    EQU   CIA2+7
+ICR     EQU   CIA2+13
+CRA     EQU   CIA2+14
+CRB     EQU   CIA2+15
+NLINES  EQU   48
+ESC     EQU   1Bh
+HEXCOL  EQU   20h+15            ; colour for the hex: white
+TXTCOL  EQU   20h+5             ; for the text: light green
+NTESTS  EQU   4
+LOOPS   EQU   2                 ; interrupt test: LOOPS * 65536 turns
+
+        LD    SP,STACK
+        LD    HL,(1)            ; BIOS CONOUT = WBOOT + 9
+        LD    DE,9
+        ADD   HL,DE
+        LD    (CONV+1),HL
+
+        CALL  INTM              ; the interrupt's share, first
+        LD    IX,TESTS          ; --- the four output tests -----------
+        LD    IY,RESULT
+        LD    B,NTESTS
+T1:     PUSH  BC
+        LD    A,(IX+0)
+        LD    (FLAGS),A
+        LD    L,(IX+1)
+        LD    H,(IX+2)
+        LD    (OUTV+1),HL
+        LD    HL,0
+        LD    (NCH),HL
+        PUSH  IX
+        PUSH  IY
+        CALL  TSTART
+        CALL  DUMP
+        CALL  TSTOP
+        LD    HL,(CYC)          ; (INTM changes CYC)
+        LD    (CYCT),HL
+        LD    HL,(CYC+2)
+        LD    (CYCT+2),HL
+        CALL  INTM              ; and after each test
+        LD    HL,(CYCT)
+        LD    (CYC),HL
+        LD    HL,(CYCT+2)
+        LD    (CYC+2),HL
+        POP   IY
+        POP   IX
+        LD    HL,(CYC)          ; result: cycles (4), characters (2)
+        LD    (IY+0),L
+        LD    (IY+1),H
+        LD    HL,(CYC+2)
+        LD    (IY+2),L
+        LD    (IY+3),H
+        LD    HL,(NCH)
+        LD    (IY+4),L
+        LD    (IY+5),H
+        LD    DE,5
+        ADD   IX,DE
+        LD    DE,6
+        ADD   IY,DE
+        POP   BC
+        DJNZ  T1
+
+
+        LD    HL,BDOSC          ; --- the table, through the BDOS ------
+        LD    (OUTV+1),HL
+        XOR   A
+        LD    (FLAGS),A
+        LD    E,1Ah
+        CALL  PUTC
+        LD    DE,MHEAD
+        CALL  PSTR
+        LD    HL,TESTS          ; (pointers in memory: a BIOS may
+        LD    (TPTR),HL         ; use IX and IY)
+        LD    HL,RESULT
+        LD    (RPTR),HL
+        LD    A,NTESTS
+        LD    (COUNT),A
+R1:     LD    IX,(TPTR)
+        LD    E,(IX+3)          ; name
+        LD    D,(IX+4)
+        CALL  PSTR
+        LD    IY,(RPTR)
+        LD    L,(IY+4)          ; characters
+        LD    H,(IY+5)
+        LD    (NCHR),HL
+        LD    E,(IY+0)          ; cycles, for below
+        LD    D,(IY+1)
+        LD    (CYC),DE
+        LD    E,(IY+2)
+        LD    D,(IY+3)
+        LD    (CYC+2),DE
+        LD    DE,0
+        LD    A,6
+        CALL  PDECW
+        LD    HL,(CYC)
+        LD    DE,(CYC+2)
+        LD    A,10
+        CALL  PDECW
+        LD    HL,(CYC)          ; ms = cycles / 985
+        LD    DE,(CYC+2)
+        LD    BC,985
+        CALL  DIV32
+        LD    (MS),HL
+        LD    A,7
+        CALL  PDECW
+        LD    HL,(MS)           ; characters/s = characters*1000 / ms
+        LD    A,H
+        OR    L
+        JR    Z,R2
+        PUSH  HL
+        LD    HL,(NCHR)         ; characters * 1000, 32 bits
+        LD    DE,1000
+        CALL  MUL16
+        POP   BC
+        CALL  DIV32
+        LD    A,9
+        CALL  PDECW
+R2:     CALL  CRLF
+        LD    HL,(TPTR)
+        LD    DE,5
+        ADD   HL,DE
+        LD    (TPTR),HL
+        LD    HL,(RPTR)
+        LD    DE,6
+        ADD   HL,DE
+        LD    (RPTR),HL
+        LD    HL,COUNT
+        DEC   (HL)
+        JP    NZ,R1
+
+        LD    DE,MINT
+        CALL  PSTR
+        LD    HL,PMS
+        LD    (PMP),HL
+        LD    A,NTESTS+1
+        LD    (COUNT),A
+PI1:    LD    HL,(PMP)
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    (PMP),HL
+        LD    (PM),DE
+        EX    DE,HL
+        LD    DE,0
+        LD    BC,10
+        CALL  DIV32             ; whole per cent
+        PUSH  HL
+        LD    DE,0
+        XOR   A
+        CALL  PDECW
+        LD    E,'.'
+        CALL  PUTC
+        POP   HL                ; tenths = PM - 10 * that
+        ADD   HL,HL
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,(PM)
+        OR    A
+        SBC   HL,DE
+        LD    DE,0
+        XOR   A
+        CALL  PDECW
+        LD    E,'%'
+        CALL  PUTC
+        LD    E,' '
+        CALL  PUTC
+        LD    HL,COUNT
+        DEC   (HL)
+        JP    NZ,PI1
+        LD    DE,MINT2
+        CALL  PSTR
+        JP    0
+
+; INTM: the timer interrupt's share, (on - off) / on in tenths of a per
+; cent, to the next PMS entry
+INTM:   CALL  TSTART
+        CALL  SPIN              ; interrupts on, as they are
+        CALL  TSTOP
+        LD    HL,(CYC)
+        LD    (CYCON),HL
+        LD    HL,(CYC+2)
+        LD    (CYCON+2),HL
+        DI
+        CALL  TSTART
+        CALL  SPIN
+        CALL  TSTOP
+        EI
+        LD    HL,(CYC)
+        LD    (CYCOFF),HL
+        LD    HL,(CYC+2)
+        LD    (CYCOFF+2),HL
+        ; interrupts: (on - off) / on, in tenths of a per cent
+        LD    HL,(CYCON)        ; on - off
+        LD    DE,(CYCOFF)
+        OR    A
+        SBC   HL,DE
+        LD    (DIFF),HL
+        LD    HL,(CYCON+2)
+        LD    DE,(CYCOFF+2)
+        SBC   HL,DE
+        LD    (DIFF+2),HL
+        LD    HL,0              ; off no faster than on: 0
+        JR    C,INT0
+        LD    HL,(CYCON)        ; on / 1000
+        LD    DE,(CYCON+2)
+        LD    BC,1000
+        CALL  DIV32
+        LD    B,H
+        LD    C,L
+        LD    HL,(DIFF)         ; per mille = diff / (on / 1000)
+        LD    DE,(DIFF+2)
+        CALL  DIV32
+INT0:   EX    DE,HL
+        LD    HL,(PMP)
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        INC   HL
+        LD    (PMP),HL
+        RET
+
+; test table: flags (bit 0 colour, bit 1 no scrolling), output, name
+TESTS:  DB    0
+        DW    BDOSC,N1
+        DB    1
+        DW    BDOSC,N2
+        DB    0
+        DW    BIOSC,N3
+        DB    2
+        DW    BIOSC,N4
+
+;---------------------------------------------------------------------
+; DUMP - ^Z, then 48 lines of hex + text dump of 0000-02FF
+;---------------------------------------------------------------------
+DUMP:   LD    E,1Ah             ; clear screen
+        CALL  OUTC
+        LD    HL,0
+        LD    B,NLINES
+LINE:   PUSH  BC
+        LD    A,(FLAGS)         ; no scrolling: ESC = row col, row
+        AND   2                 ; (line mod 20)
+        JR    Z,LN1
+        LD    A,NLINES
+        SUB   B
+LN0:    CP    20
+        JR    C,LN01
+        SUB   20
+        JR    LN0
+LN01:   PUSH  AF
+        LD    E,ESC
+        CALL  OUTC
+        LD    E,'='
+        CALL  OUTC
+        POP   AF
+        ADD   A,20h
+        LD    E,A
+        CALL  OUTC
+        LD    E,20h
+        CALL  OUTC
+LN1:    LD    E,HEXCOL
+        CALL  COLOUR
+        LD    A,H               ; address
+        CALL  PHEX
+        LD    A,L
+        CALL  PHEX
+        LD    E,':'
+        CALL  OUTC
+        PUSH  HL
+        LD    B,16              ; " hh" x 16
+HEXB:   LD    E,' '
+        CALL  OUTC
+        LD    A,(HL)
+        CALL  PHEX
+        INC   HL
+        DJNZ  HEXB
+        POP   HL
+        LD    E,' '
+        CALL  OUTC
+        LD    E,' '
+        CALL  OUTC
+        LD    E,TXTCOL
+        CALL  COLOUR
+        LD    B,16              ; the same as text
+TXTB:   LD    A,(HL)
+        CP    20h
+        JR    C,DOT
+        CP    7Fh
+        JR    C,TXT1
+DOT:    LD    A,'.'
+TXT1:   LD    E,A
+        CALL  OUTC
+        INC   HL
+        DJNZ  TXTB
+        LD    A,(FLAGS)         ; scrolling: CR LF; else the next ESC =
+        AND   2
+        JR    NZ,LN2
+        LD    E,0Dh
+        CALL  OUTC
+        LD    E,0Ah
+        CALL  OUTC
+LN2:    POP   BC
+        DEC   B
+        JP    NZ,LINE
+        RET
+
+COLOUR: LD    A,(FLAGS)         ; E = 20h+n: ESC ESC ESC E, if colour
+        AND   1
+        RET   Z
+        PUSH  DE
+        LD    E,ESC
+        CALL  OUTC
+        LD    E,ESC
+        CALL  OUTC
+        LD    E,ESC
+        CALL  OUTC
+        POP   DE
+        JR    OUTC
+
+;---------------------------------------------------------------------
+; OUTC - E to the console the current test's way; counts it
+;---------------------------------------------------------------------
+OUTC:   PUSH  HL
+        PUSH  BC
+        LD    HL,(NCH)
+        INC   HL
+        LD    (NCH),HL
+OUTV:   CALL  BDOSC             ; patched: BDOSC or BIOSC
+        POP   BC
+        POP   HL
+        RET
+
+BDOSC:  LD    C,2
+        JP    BDOS
+BIOSC:  LD    C,E
+CONV:   JP    0                 ; patched: the BIOS's CONOUT
+
+PUTC:   JR    OUTC              ; the table goes the same way
+
+PSTR:   LD    C,9
+        JP    BDOS
+
+CRLF:   LD    E,0Dh
+        CALL  PUTC
+        LD    E,0Ah
+        JP    PUTC
+
+PHEX:   PUSH  AF                ; A as 2 hex digits
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  PNIB
+        POP   AF
+PNIB:   AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        LD    E,A
+        JP    OUTC
+
+;---------------------------------------------------------------------
+; the cycle counter: TSTART, TSTOP -> CYC (32 bits)
+;---------------------------------------------------------------------
+TSTART: LD    BC,ICR
+        LD    A,03h             ; timer A, B interrupts (NMI) off
+        OUT   (C),A
+        XOR   A
+        LD    BC,CRA            ; stop both
+        OUT   (C),A
+        LD    BC,CRB
+        OUT   (C),A
+        LD    A,0FFh            ; both latches FFFF
+        LD    BC,TALO
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    BC,CRB            ; B: load, count A's underflows, run
+        LD    A,51h
+        OUT   (C),A
+        LD    BC,CRA            ; A: load, phi2, continuous, run
+        LD    A,11h
+        OUT   (C),A
+        RET
+
+TSTOP:  LD    BC,CRA            ; cycles = FFFFFFFF - B:A
+        XOR   A
+        OUT   (C),A             ; A stops, so B stays too
+        LD    BC,TBHI
+        IN    A,(C)
+        CPL
+        LD    D,A
+        DEC   C                 ; TBLO
+        IN    A,(C)
+        CPL
+        LD    E,A
+        LD    BC,TAHI
+        IN    A,(C)
+        CPL
+        LD    H,A
+        DEC   C                 ; TALO
+        IN    A,(C)
+        CPL
+        LD    L,A
+        LD    BC,CRB
+        XOR   A
+        OUT   (C),A
+        LD    (CYC),HL
+        LD    (CYC+2),DE
+        RET
+
+SPIN:   LD    D,LOOPS           ; a fixed amount of Z80 work
+SP1:    LD    BC,0
+SP2:    DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,SP2
+        DEC   D
+        JR    NZ,SP1
+        RET
+
+;---------------------------------------------------------------------
+; arithmetic and numbers
+;---------------------------------------------------------------------
+; MUL16: HL * DE -> DE:HL
+MUL16:  LD    B,H
+        LD    C,L
+        LD    HL,0
+        LD    (MH),HL
+        LD    A,16
+MU1:    ADD   HL,HL             ; product <<= 1 (32 bits: MH:HL)
+        PUSH  HL
+        LD    HL,(MH)
+        ADC   HL,HL
+        LD    (MH),HL
+        POP   HL
+        EX    DE,HL             ; multiplier's top bit
+        ADD   HL,HL
+        EX    DE,HL
+        JR    NC,MU2
+        ADD   HL,BC
+        JR    NC,MU2
+        PUSH  HL
+        LD    HL,(MH)
+        INC   HL
+        LD    (MH),HL
+        POP   HL
+MU2:    DEC   A
+        JR    NZ,MU1
+        LD    DE,(MH)
+        RET
+MH:     DS    2
+
+; DIV32: DE:HL (32 bits) / BC (1..7FFFh) -> DE:HL, shift and subtract
+DIV32:  LD    (DVD),HL
+        LD    (DVD+2),DE
+        LD    HL,0              ; remainder
+        LD    IX,DVD
+        LD    A,32
+D1:     SLA   (IX+0)            ; dividend <<= 1, its top bit to carry
+        RL    (IX+1)
+        RL    (IX+2)
+        RL    (IX+3)
+        ADC   HL,HL             ; remainder = 2*remainder + that bit
+        OR    A
+        SBC   HL,BC
+        JR    NC,D2
+        ADD   HL,BC             ; too small: put it back, bit 0
+        JR    D3
+D2:     INC   (IX+0)            ; quotient bit 1
+D3:     DEC   A
+        JR    NZ,D1
+        LD    HL,(DVD)
+        LD    DE,(DVD+2)
+        RET
+DVD:    DS    4
+
+; PDECW: DE:HL as an unsigned decimal number, right-aligned in A
+; columns (0: no padding)
+PDECW:  LD    (NUM),HL
+        LD    (NUM+2),DE
+        LD    (WIDTH),A
+        LD    HL,DIGITS         ; the digits into DIGITS, then pad
+        LD    (DPTR),HL
+        LD    B,0               ; digits so far
+        LD    IX,POW10
+PD1:    LD    C,'0'-1
+PD2:    INC   C                 ; NUM -= power while no borrow
+        LD    HL,(NUM)
+        LD    E,(IX+0)
+        LD    D,(IX+1)
+        OR    A
+        SBC   HL,DE
+        LD    (TMP),HL
+        LD    HL,(NUM+2)
+        LD    E,(IX+2)
+        LD    D,(IX+3)
+        SBC   HL,DE
+        JR    C,PD3
+        LD    (NUM+2),HL
+        LD    HL,(TMP)
+        LD    (NUM),HL
+        JR    PD2
+PD3:    LD    A,C
+        CP    '0'
+        JR    NZ,PD4
+        LD    A,B               ; leading zero: skip
+        OR    A
+        JR    Z,PD5
+PD4:    LD    HL,(DPTR)
+        LD    (HL),C
+        INC   HL
+        LD    (DPTR),HL
+        INC   B
+PD5:    LD    DE,4
+        ADD   IX,DE
+        LD    A,(IX+0)
+        OR    (IX+1)
+        OR    (IX+2)
+        OR    (IX+3)
+        JR    NZ,PD1
+        LD    A,B
+        OR    A
+        JR    NZ,PD6
+        LD    HL,(DPTR)         ; the number 0
+        LD    (HL),'0'
+        INC   B
+PD6:    LD    A,(WIDTH)         ; spaces first
+        SUB   B
+        JR    C,PD8
+        JR    Z,PD8
+PD7:    PUSH  AF
+        PUSH  BC
+        LD    E,' '
+        CALL  PUTC
+        POP   BC
+        POP   AF
+        DEC   A
+        JR    NZ,PD7
+PD8:    LD    HL,DIGITS
+PD9:    LD    E,(HL)
+        PUSH  HL
+        PUSH  BC
+        CALL  PUTC
+        POP   BC
+        POP   HL
+        INC   HL
+        DJNZ  PD9
+        RET
+
+POW10:  DD    1000000000,100000000,10000000,1000000,100000
+        DD    10000,1000,100,10,1,0
+
+MHEAD:  DB    "CKSPEED: console output, 8502 cycles (PAL)",0Dh,0Ah,0Dh,0Ah
+        DB    "                      chars    cycles     ms  chars/s"
+        DB    0Dh,0Ah,"$"
+N1:     DB    "1 BDOS 2            $"
+N2:     DB    "2 BDOS 2, colour    $"
+N3:     DB    "3 BIOS CONOUT       $"
+N4:     DB    "4 BIOS, no scrolling$"
+MINT:   DB    0Dh,0Ah,"Timer interrupt, share of the CPU at the start and"
+        DB    " after each test:",0Dh,0Ah,"$"
+MINT2:  DB    0Dh,0Ah,"$"
+
+FLAGS:  DB    0
+TPTR:   DW    0
+RPTR:   DW    0
+COUNT:  DB    0
+NCH:    DW    0
+NCHR:   DW    0
+CYC:    DD    0
+CYCON:  DD    0
+CYCOFF: DD    0
+CYCT:   DD    0
+PMP:    DW    PMS
+PMS:    DW    0,0,0,0,0,0
+DIFF:   DD    0
+PM:     DW    0
+MS:     DW    0
+NUM:    DD    0
+TMP:    DW    0
+WIDTH:  DB    0
+DPTR:   DW    0
+DIGITS: DB    0,0,0,0,0,0,0,0,0,0,0
+RESULT: DB    0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+STACK:

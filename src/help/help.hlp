@@ -2,7 +2,8 @@ CP/M 2.2 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
-Programs on the system disk: ASM DDT DUMP ED LOAD PIP STAT SUBMIT XSUB.
+Programs on the system disk: ASM DDT DUMP ED LOAD PIP STAT SUBMIT XSUB,
+MODE CKTERM.
 About this system: C128 DISKS KEYS SCREEN.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
@@ -192,16 +193,42 @@ held. Not yet: function keys, HELP, ALT, CLR/HOME.
 CCP line editing: ^H delete, ^X delete the line, ^R retype it,
 ^E new screen line, ^C (first) warm boot, ^P printer on/off.
 @SCREEN
-The screen: 80 columns, codes for programs
+The screen: 80 or 40 columns (MODE), codes for programs
 
   ^H left  ^L right  ^K up  ^J line feed  ^M return  ^^ home
   ^Z  clear screen     ^X clear to end of line   ^W ... end of screen
   ESC = r c  cursor to row r-20h, column c-20h
   ESC T, ESC t  clear to end of line   ESC Y, ESC y  ... end of screen
   ESC : or ESC *  clear screen         ESC E  insert line  ESC R  delete
-  ESC G 4  reverse on   ESC G 0  off   (ESC B 0 / ESC C 0, Kaypro)
+  ESC Q  insert character              ESC W  delete character
+  ESC G n  n = 1 underline + 2 blink + 4 reverse, ESC G 0 off
+  ESC B n / ESC C n  on / off: 0 reverse 1 half 2 blink 3 underline
+  ^_  new line (CR LF)
   ESC ESC ESC c  colour: c = 20h+n text, 30h+n background
                  (n = 0-15, the VDC's colours)
 Set up a program as an ADM-3A, ADM-31 or Kaypro II terminal.
-A build with attributes (VDCATTR 1) also does blink, underline and
-half intensity, and colour per character.
+CKTERM shows these features on the screen. In colour mode (MODE CO80)
+there are also blink, underline, half intensity and a colour for each
+character; monochrome (MODE MONO) is faster and shows reverse only.
+@MODE
+MODE - console settings
+
+  MODE               show the settings
+  MODE ?             list the options
+  MODE MONO          monochrome, 80 columns: the fastest (BW80 too)
+  MODE CO80          colour: each character has its own colour,
+                     blink, underline, half intensity
+  MODE BW40, CO40    the same in 40 columns (big characters)
+  MODE 80, MODE 40   change the columns only
+  MODE COLOR f,b     characters f, background b: 0-15 or a name
+                     (BLACK BLUE GREEN CYAN RED PURPLE YELLOW WHITE ...)
+  MODE CURSOR w      BLOCK or LINE, BLINK FAST STEADY or OFF
+  MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r a second
+  MODE SHIFT L / R   move the picture a character left or right
+  MODE DRIVE A=8 B=10   which disk drive (device 8-30) is A: or B:;
+                     a 1571 or 1581 is found by itself
+Several in one line:  MODE CO40 COLOR WHITE,DBLUE CURSOR LINE
+Changing colour mode or columns clears the screen. In monochrome
+COLOR colours the whole screen; in colour mode, the new text.
+The settings last until the next cold boot: put MODE in a SUBMIT
+file to set them each time.

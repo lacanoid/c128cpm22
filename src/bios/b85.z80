@@ -28,10 +28,12 @@
 ;   FC00  IM 2 table, FC00-FD00 (kbd.z80)
 ;   FD08  mailbox: B85CMD, B85DAT (16 bytes)
 ;   FD18  B85SP, the caller's stack pointer; FD1A B85IEN
-;   FD20  B85CALL, copied here at cold boot by B85INIT
+;   FD20  B85CALL, then BK0GET / BK0PUT: copied here at cold boot by
+;         B85INIT
 ;   FDF0  B85STK top (grows down)
 ;   FDFD  JP KINT (kbd.z80)
 ;   FE00  disk buffer
+;   FF10  REUBUF, 128 bytes (reu.z80)
 ;   FFD0  enable_z80, FFDC return_z80 (8502), FFE0 enable_6502,
 ;         FFEE return_6502 (Z80): written by the loader
 ;
@@ -40,6 +42,12 @@
 ;   B85PRD   1  B85DAT = the 8502's processor port $01 (CAPS LOCK = bit 6)
 ;   B85RD    2  read  a DOS sector to FE00   in: B85DAT device, track,
 ;   B85WR    3  write a DOS sector from FE00     sector; out: +3 0 = OK
+;   B85REU   4  B85DAT -> the REU's command register (DF01): the DMA
+;               set up by reu.z80, to or from REUBUF (FF10-FF8F)
+;   B85INQ   5  log the disk in B85DAT's device in: +3 = burst status,
+;               FFh if the drive has no burst
+; B85RD/B85WR also take +4 burst command bits (80h 1581 logical, 10h
+; side 1, FFh no burst) and +5 the burst track (src/boot/bios8502.s).
 ;=====================================================================
 
         IFNDEF BIOSPART
@@ -54,6 +62,7 @@ B85SP    EQU 0FD18h             ; caller's SP during a call
 B85IEN   EQU 0FD1Ah             ; 1: EI at the end of B85CALL
 B85CODE  EQU 0FD20h             ; B85CALL lives here
 B85STK   EQU 0FDF0h             ; stack top while the 8502 runs
+BKBUF    EQU 0FF10h             ; BK0GET/BK0PUT's buffer: REUBUF (reu.z80)
 ENA6502  EQU 0FFE6h             ; enable_6502+6: hand the bus to the 8502
 RET6502  EQU 0FFEEh             ; return_6502: where the Z80 goes on
 
@@ -61,14 +70,25 @@ B85NOP   EQU 0
 B85PRD   EQU 1
 B85RD    EQU 2
 B85WR    EQU 3
+B85REU   EQU 4
+B85INQ   EQU 5                  ; log a disk in (burst INQUIRE)
 
 
 ;---------------------------------------------------------------------
 ; CAPSRD - A = the 8502's processor port $01 (for kbd.z80's KPOLL)
 ;---------------------------------------------------------------------
-CAPSRD: LD   A,B85PRD
+; It runs in the timer interrupt, which can come while the BIOS is
+; filling the mailbox for a disk call (device, track, sector), before
+; that call's B85CALL turns interrupts off: so it keeps the two bytes
+; it uses (command, B85DAT) and puts them back. Without that a disk
+; call went to device 73h (the port value) and the KERNAL hung.
+CAPSRD: LD   HL,(B85CMD)        ; B85CMD and B85DAT
+        PUSH HL
+        LD   A,B85PRD
         CALL B85CALL
         LD   A,(B85DAT)
+        POP  HL
+        LD   (B85CMD),HL
         RET
 
         ENDIF                   ; ---- end of part ----
@@ -130,11 +150,46 @@ B85CALL:
         OUT  (C),D              ; P0L = 0: page 0 -> bank 1 page 0
         LD   (0FF02h),A         ; CR = PCRB: bank 1, all RAM
         LD   SP,(B85SP)
-        LD   A,(B85IEN)
+BKEI:   LD   A,(B85IEN)
         OR   A
         RET  Z
         EI
         RET
+
+; BK0PUT - BC bytes (1-128) from bank 1 HL to bank 0 DE; BK0GET - from
+; bank 0 HL to bank 1 DE. Through BKBUF in the common area, with
+; interrupts off while bank 0 is mapped (CR = PCRA, FF01: bank 0, all
+; RAM). Page 0 and 1 stay pointed at bank 1, so not for bank 0's
+; 0000-01FF. No stack use while bank 0 is mapped. HL, DE end past the
+; bytes moved.
+BK0PUT: DI
+        PUSH BC
+        PUSH DE
+        LD   DE,BKBUF
+        LDIR                    ; bank 1 -> BKBUF
+        POP  DE
+        POP  BC
+        PUSH HL
+        LD   HL,BKBUF
+        LD   (0FF01h),A         ; bank 0
+        LDIR
+        LD   (0FF02h),A         ; bank 1
+        POP  HL
+        JR   BKEI
+BK0GET: DI
+        PUSH DE
+        PUSH BC
+        LD   DE,BKBUF
+        LD   (0FF01h),A         ; bank 0
+        LDIR                    ; bank 0 -> BKBUF
+        LD   (0FF02h),A         ; bank 1
+        POP  BC
+        POP  DE
+        PUSH HL
+        LD   HL,BKBUF
+        LDIR
+        POP  HL
+        JR   BKEI
         DEPHASE
 B85LEN   EQU $-B85IMG
 

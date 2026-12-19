@@ -182,7 +182,7 @@ KP4:    LD   A,(DE)
         LD   A,(KCNT)
         OR   A
         JR   NZ,KPEND
-        LD   A,KRATE
+        LD   A,(KRAT)
         LD   (KCNT),A
         LD   A,(KREP)
         CALL KEMIT
@@ -197,7 +197,7 @@ KPNEW:  RRCA                    ; A = new bits: the lowest one's number
         JR   KPNEW
 KPN1:   LD   A,B
         LD   (KREP),A
-        LD   A,KDELAY
+        LD   A,(KDLY)
         LD   (KCNT),A
         LD   A,(KREP)
         CALL KEMIT
@@ -441,6 +441,14 @@ KMODM:  DB   0FFh
         DB   0FFh & ~(1<<(KRSHFT&7))
         DB   0FFh & ~(1<<(KCTRL&7)) & ~(1<<(KCBM&7))
         DB   0FFh,0FFh,0FFh
+
+;---------------------------------------------------------------------
+; KBDBLK - repeat timing, set by MODE.COM (vdc.z80 CONMODE gives its
+; address): +0 ticks before a held key repeats, +1 ticks between repeats
+;---------------------------------------------------------------------
+KBDBLK:
+KDLY:    DB  KDELAY
+KRAT:    DB  KRATE
 
 ;---------------------------------------------------------------------
 ; state (KBINIT clears KVARS..KVARSZ)

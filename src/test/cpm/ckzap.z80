@@ -1,0 +1,25 @@
+;=====================================================================
+; ckzap.z80 - CKZAP.COM: overwrite CCP and BDOS, then warm boot
+;
+; Tests that WBOOT reloads them (from the copy in bank 0): the CCP
+; must come back and run the next command. Not for the system disk.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+        LD    DE,MSG
+        LD    C,9
+        CALL  5
+        LD    HL,(0006h)        ; BDOS entry: BDOS + 6
+        LD    DE,-0E06h         ; CCP = BDOS - 800h
+        ADD   HL,DE
+        LD    BC,1600h          ; CCP + BDOS, 5.5 KB
+ZAP1:   LD    (HL),0FFh
+        INC   HL
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,ZAP1
+        JP    0
+
+MSG:    DB    "CKZAP: CCP and BDOS overwritten, warm boot",0Dh,0Ah,"$"

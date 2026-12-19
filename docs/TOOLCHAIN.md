@@ -35,15 +35,17 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | --- | --- |
 | `make` | `lint` + `system` + `smoke` + `vdctest` |
 | `make lint` | assembles the BIOS, `src/bios/bios.z80` (all modules, stubs for what is missing): the resident part at BIOS_ORG, failing past FC00, and the cold-boot part at INIT_ORG, failing past CCP_ORG |
-| `make system` | `build/cpm22.d81`: a CP/M 1581 disk with the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) on the system tracks, HELLO.COM and WRTEST.COM in CP/M's directory; and `build/cpmtest.d81`, the same with test files and a `$$$.SUB` (run by `make shots`, then checked by tests/check_cpmtest.py) |
-| `make speed` | console speed: SPEED.COM at boot on this CP/M, and on Commodore's CP/M 3 if `disks/28may87-1.d64` is there (git-ignored; from zimmers.net); screens to `build/speed.png`, `build/cpm3speed.png` |
+| `make system` | `build/cpm22.d81`: a CP/M 1581 disk with the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) on the system tracks, CKHELLO.COM and CKWRITE.COM in CP/M's directory; and `build/cpmtest.d81`, the same with test files and a `$$$.SUB` (run by `make shots`, then checked by tests/check_cpmtest.py) |
+| `make speed` | console speed: CKSPEED.COM at boot on this CP/M (monochrome and colour builds), and on Commodore's CP/M 3 if `disks/28may87-1.d64` is there (git-ignored; from zimmers.net); screens to `build/speed.png`, `build/attr/speed.png`, `build/cpm3speed.png` (docs/SPEED.md) |
+| `make images` | copy the system disk and its readme to `images/` (committed) |
 | `make run-system` | boot `build/cpm22.d81` in x128 |
 | `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
 | `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |
-| `make vdctest` | `build/vdctest.d81` (console driver test, config.mk's `VDCATTR`), `build/vdctest-attr.d81` (attributes on), `build/kbdtest.d81` (keyboard) |
+| `make vdctest` | `build/vdctest.d81` (console driver test, config.mk's `VDCATTR`), `build/vdctest-attr.d81` (colour mode at boot), `build/kbdtest.d81` (keyboard) |
+| `make build/term.png`, `make build/modetest.png` | CKTERM.COM / a few MODE commands at boot, a screenshot to look at (no check) |
 | `make run-vdctest` | boot `build/vdctest.d81` in x128 |
 | `make run-kbdtest` | boot `build/kbdtest.d81` in x128: echoes keys (by hand) |
-| `make shots` | boot the system disk, the CP/M test disk (checked by tests/check_cpmtest.py), smoke and both vdctest images unattended, in the background (no focus), screens to `build/*.png` (`tools/vicetest.sh`; `VICE_OPTS` adds x128 options). With `roms/JiffyDOS_1581.bin` (git-ignored) the CP/M test also runs on a JiffyDOS 1581 |
+| `make shots` | boot the test disks unattended, in the background (no focus), screens to `build/*.png` (`tools/vicetest.sh`; `VICE_OPTS` adds x128 options), each checked on the image afterwards: the CP/M test (also from `RUN"CPM"` and on the colour build), the utilities, B: on drive 9 with a drive change in `$$$.SUB`, a disk change mid-run (`tools/vicetest-swap.py`), M: on a 512K REU (`tests/check_reu.py` reads the REU image), smoke and both vdctests. With `roms/JiffyDOS_1581.bin` (git-ignored) the CP/M test also runs on a JiffyDOS 1581; with `disks/28may87-1.d64`, M: goes to Commodore's CP/M 3 and back |
 | `make check-image` | `c1541 -attach build/smoke.d81 -dir` |
 | `make cpm22` | `build/ccp.bin`, `build/bdos.bin` at config.mk's origins |
 | `make test` | `python3 -m unittest` over `tests/` |

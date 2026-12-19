@@ -1,0 +1,827 @@
+;=====================================================================
+; mode.z80 - MODE.COM: console settings, in the spirit of MS-DOS's MODE
+;
+;   MODE              show the settings
+;   MODE ? | HELP     the options
+;   MODE MONO | BW80  monochrome, 80 columns
+;   MODE CO80         colour (attributes), 80 columns
+;   MODE BW40 | CO40  monochrome / colour, 40 columns
+;   MODE 80 | 40      columns only
+;   MODE COLOR f[,b]  character [and background] colour, 0-15 or a name
+;   MODE CURSOR ...   BLOCK LINE  BLINK FAST STEADY OFF
+;   MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r times a second
+;   MODE SHIFT L | R  move the picture a character left / right
+;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
+;
+; Several in one line: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE.
+; Everything is checked first; on an error nothing changes.
+;
+; It needs this BIOS: 'C128',1 at BIOS+54 and its entry 18 (BIOS+51),
+; CONMODE (src/bios/vdc.z80): C=0 gives HL = MODEBLK, DE = KBDBLK and,
+; from version 2 (A), BC = the drives' devices; C=1 applies MODEBLK;
+; C=2 sets the devices from DE. A change of colour mode or columns clears the
+; screen. Settings last until the next cold boot.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+TAIL    EQU   0080h
+
+; MODEBLK offsets (vdc.z80)
+MVATTR  EQU   0
+MNCOLS  EQU   1
+MCURS   EQU   2
+MCOLOR  EQU   3
+MBGCOL  EQU   4
+MHP80   EQU   5
+MHP40   EQU   6
+MBLKSZ  EQU   7
+
+START:  LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
+        LD    DE,-3
+        ADD   HL,DE
+        LD    (BIOS),HL
+        LD    DE,54             ; the signature
+        ADD   HL,DE
+        LD    DE,SIG
+        LD    B,4
+CHK1:   LD    A,(DE)
+        CP    (HL)
+        JP    NZ,NOTOUR
+        INC   HL
+        INC   DE
+        DJNZ  CHK1
+        LD    A,(HL)            ; version
+        OR    A
+        JP    Z,NOTOUR
+        LD    HL,(BIOS)         ; CMCALL: CALL BIOS+51
+        LD    DE,51
+        ADD   HL,DE
+        LD    (CMCALL+1),HL
+        LD    C,0
+        CALL  CMCALL
+        LD    (MBLK),HL
+        LD    (KBLK),DE
+        CP    2                 ; drive devices too?
+        JR    NC,ST1
+        LD    BC,0
+ST1:    LD    (DBLK),BC
+        LD    A,B
+        OR    C
+        JR    Z,ST2
+        LD    H,B
+        LD    L,C
+        LD    DE,NDRV
+        LDI
+        LDI
+ST2:    LD    HL,(MBLK)
+        LD    DE,NEW            ; work on copies
+        LD    BC,MBLKSZ
+        LDIR
+        LD    HL,(KBLK)
+        LD    BC,2
+        LDIR                    ; NEW+7: delay, NEW+8: rate ticks
+
+        LD    HL,TAIL           ; the command tail, 0 at its end
+        LD    E,(HL)
+        LD    D,0
+        INC   HL
+        LD    (TP),HL
+        ADD   HL,DE
+        LD    (HL),0
+        CALL  GETTOK
+        JP    Z,SHOW            ; no arguments
+
+CMD:    LD    HL,CMDTAB         ; TOK is a command
+        CALL  LOOKUP
+        JP    C,BADTOK
+        LD    DE,NEXT
+        PUSH  DE
+        JP    (HL)
+NEXT:   CALL  GETTOK
+        JR    NZ,CMD
+        LD    A,(DCHG)          ; A: and B: on one device?
+        OR    A
+        JR    Z,NX1
+        LD    HL,NDRV
+        LD    A,(HL)
+        INC   HL
+        CP    (HL)
+        JP    Z,SAMDRV
+NX1:
+
+        LD    HL,NEW            ; all good: write back, apply
+        LD    DE,(MBLK)
+        LD    BC,MBLKSZ
+        LDIR
+        LD    DE,(KBLK)
+        LD    BC,2
+        LDIR
+        LD    C,1
+        CALL  CMCALL
+        LD    A,(DCHG)
+        OR    A
+        JP    Z,0
+        LD    DE,NDRV
+        LD    C,2
+        CALL  CMCALL
+        JP    0
+
+CMCALL: CALL  0                 ; patched: BIOS+51
+        RET
+
+;---------------------------------------------------------------------
+; the commands (return to NEXT; jump to BADTOK etc. on an error)
+;---------------------------------------------------------------------
+DOMONO: XOR   A
+        LD    B,80
+        JR    SETSCR
+DOCO80: LD    A,1
+        LD    B,80
+        JR    SETSCR
+DOBW40: XOR   A
+        LD    B,40
+        JR    SETSCR
+DOCO40: LD    A,1
+        LD    B,40
+SETSCR: LD    (NEW+MVATTR),A
+SETCOL: LD    A,B
+        LD    (NEW+MNCOLS),A
+        RET
+DO80:   LD    B,80
+        JR    SETCOL
+DO40:   LD    B,40
+        JR    SETCOL
+
+DOHELP: POP   HL                ; (not back to NEXT)
+        LD    DE,MHELP
+        CALL  PSTR
+        JP    0
+
+; COLOR f[,b]
+DOCOLR: CALL  GETTOK
+        JP    Z,NOARG
+        CALL  COLNUM
+        JP    C,BADTOK
+        LD    (NEW+MCOLOR),A
+        LD    HL,(TP)           ; a background colour next?
+        PUSH  HL
+        CALL  GETTOK
+        JR    Z,DOC1
+        CALL  COLNUM
+        JR    C,DOC1
+        LD    (NEW+MBGCOL),A
+        POP   HL
+        RET
+DOC1:   POP   HL                ; no: leave that token for CMD
+        LD    (TP),HL
+        RET
+
+; CURSOR word ...: BLOCK LINE (UNDERLINE) BLINK (SLOW, ON) FAST STEADY OFF
+DOCURS: CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,CURTAB
+        CALL  LOOKUP
+        JP    C,BADTOK
+        CALL  APPCUR
+DCU2:   LD    HL,(TP)           ; more cursor words?
+        PUSH  HL
+        CALL  GETTOK
+        JR    Z,DOC1
+        LD    HL,CURTAB
+        CALL  LOOKUP
+        JR    C,DOC1            ; no: leave it for CMD
+        POP   DE
+        CALL  APPCUR
+        JR    DCU2
+APPCUR: LD    A,(NEW+MCURS)
+        CALL  CURSET
+        LD    (NEW+MCURS),A
+        RET
+CURSET: JP    (HL)
+CUBLK:  AND   0FEh
+        RET
+CULINE: OR    01h
+        RET
+CUSLOW: AND   9Fh
+        OR    60h
+        RET
+CUFAST: AND   9Fh
+        OR    40h
+        RET
+CUSTDY: AND   9Fh
+        RET
+CUOFF:  AND   9Fh
+        OR    20h
+        RET
+
+; KBD DELAY=n RATE=r (either or both)
+DOKBD:  CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,KBDTAB
+        CALL  LOOKUP
+        JP    C,BADTOK
+        CALL  KBVAL
+DKB2:   LD    HL,(TP)
+        PUSH  HL
+        CALL  GETTOK
+        JR    Z,DOC1
+        LD    HL,KBDTAB
+        CALL  LOOKUP
+        JR    C,DOC1
+        POP   DE
+        CALL  KBVAL
+        JR    DKB2
+; KBVAL - the number after DELAY / RATE (1-255) to routine HL
+KBVAL:  PUSH  HL
+        CALL  GETTOK
+        JP    Z,NOARG
+        CALL  NUMBER
+        POP   HL
+        JP    C,BADTOK
+        LD    A,C
+        OR    A
+        JP    Z,BADTOK
+        JP    (HL)
+KBDLY:  LD    (NEW+7),A         ; ticks before the first repeat
+        RET
+KBRATE: CP    61                ; repeats a second -> ticks between
+        JP    NC,BADTOK
+        LD    B,A
+        LD    C,0
+        LD    A,60
+KBR1:   SUB   B
+        JR    C,KBR2
+        INC   C
+        JR    KBR1
+KBR2:   LD    A,C
+        OR    A
+        JR    NZ,KBR3
+        INC   A
+KBR3:   LD    (NEW+8),A
+        RET
+
+; SHIFT L | R
+DOSHFT: CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,NEW+MHP80
+        LD    A,(NEW+MNCOLS)
+        CP    40
+        JR    NZ,DSH1
+        LD    HL,NEW+MHP40
+DSH1:   LD    A,(TOK)
+        CP    'L'               ; R2 up: the picture moves left
+        JR    NZ,DSH2
+        INC   (HL)
+        RET
+DSH2:   CP    'R'
+        JP    NZ,BADTOK
+        DEC   (HL)
+        RET
+
+; DODRV - DRIVE A=d [B=d]: the devices of A: and B:
+DODRV:  LD    HL,(DBLK)
+        LD    A,H
+        OR    L
+        JP    Z,NOTOUR          ; an older BIOS
+        CALL  GETTOK
+        JP    Z,NOARG
+        CALL  DRVLET
+        JP    C,BADTOK
+DRV1:   LD    (DIDX),A
+        CALL  GETTOK
+        JP    Z,NOARG
+        CALL  NUMBER
+        JP    C,BADTOK
+        LD    A,C
+        CP    8
+        JP    C,BADTOK
+        CP    31
+        JP    NC,BADTOK
+        LD    HL,NDRV
+        LD    A,(DIDX)
+        OR    A
+        JR    Z,DRV2
+        INC   HL
+DRV2:   LD    (HL),C
+        LD    A,1
+        LD    (DCHG),A
+        LD    HL,(TP)           ; another drive letter?
+        PUSH  HL
+        CALL  GETTOK
+        JR    Z,DRV3
+        CALL  DRVLET
+        JR    C,DRV3
+        POP   HL
+        JR    DRV1
+DRV3:   POP   HL                ; no: leave that token for CMD
+        LD    (TP),HL
+        RET
+
+; DRVLET - TOK is A, A:, B or B: -> A = 0 / 1; carry if not
+DRVLET: LD    HL,TOK
+        LD    A,(HL)
+        SUB   'A'
+        CP    2
+        CCF
+        RET   C
+        LD    B,A
+        INC   HL
+        LD    A,(HL)
+        CP    ':'
+        JR    NZ,DL1
+        INC   HL
+        LD    A,(HL)
+DL1:    OR    A
+        SCF
+        RET   NZ
+        LD    A,B
+        OR    A                 ; (NC)
+        RET
+
+;---------------------------------------------------------------------
+; errors
+;---------------------------------------------------------------------
+SAMDRV: LD    DE,MSAME
+        CALL  PSTR
+        JR    ERR2
+NOTOUR: LD    DE,MNOT
+        CALL  PSTR
+        JP    0
+NOARG:  LD    DE,MNOARG
+        CALL  PSTR
+        JR    ERR2
+BADTOK: LD    DE,MBAD
+        CALL  PSTR
+        LD    HL,TOK
+        CALL  PZSTR
+        LD    DE,MBAD2
+        CALL  PSTR
+ERR2:   LD    DE,MUSE
+        CALL  PSTR
+        JP    0
+
+;---------------------------------------------------------------------
+; SHOW - the settings
+;---------------------------------------------------------------------
+SHOW:   LD    DE,MSCR
+        CALL  PSTR
+        LD    A,(NEW+MNCOLS)
+        CALL  PDEC
+        LD    DE,MCOLS
+        CALL  PSTR
+        LD    DE,MMONO
+        LD    A,(NEW+MVATTR)
+        OR    A
+        JR    Z,SH1
+        LD    DE,MCOLM
+SH1:    CALL  PSTR
+        LD    DE,MCLR           ; colours
+        CALL  PSTR
+        LD    A,(NEW+MCOLOR)
+        CALL  PCOL
+        LD    DE,MBACK
+        CALL  PSTR
+        LD    A,(NEW+MBGCOL)
+        CALL  PCOL
+        LD    DE,MCUR           ; cursor
+        CALL  PSTR
+        LD    A,(NEW+MCURS)
+        LD    DE,MBLOCK
+        RRCA
+        JR    NC,SH2
+        LD    DE,MLINE
+SH2:    CALL  PSTR
+        LD    A,(NEW+MCURS)
+        AND   60h
+        LD    DE,MSTDY
+        JR    Z,SH3
+        LD    DE,MOFF
+        CP    20h
+        JR    Z,SH3
+        LD    DE,MFAST
+        CP    40h
+        JR    Z,SH3
+        LD    DE,MSLOW
+SH3:    CALL  PSTR
+        LD    DE,MKBD           ; keyboard
+        CALL  PSTR
+        LD    A,(NEW+7)
+        CALL  PDEC
+        LD    DE,MKBD2
+        CALL  PSTR
+        LD    A,(NEW+8)         ; 60 / ticks repeats a second
+        LD    B,A
+        LD    C,0
+        LD    A,60
+SH4:    SUB   B
+        JR    C,SH5
+        INC   C
+        JR    SH4
+SH5:    LD    A,C
+        CALL  PDEC
+        LD    DE,MKBD3
+        CALL  PSTR
+        LD    HL,(DBLK)         ; drives
+        LD    A,H
+        OR    L
+        JP    Z,0
+        LD    DE,MDRV
+        CALL  PSTR
+        LD    A,(NDRV)
+        CALL  PDEC
+        LD    DE,MDRV2
+        CALL  PSTR
+        LD    A,(NDRV+1)
+        CALL  PDEC
+        LD    DE,MCRLF
+        CALL  PSTR
+        JP    0
+
+; PCOL - colour A: its number and name
+PCOL:   PUSH  AF
+        CALL  PDEC
+        LD    E,' '
+        CALL  PUTC
+        POP   AF
+        ADD   A,A
+        LD    E,A
+        LD    D,0
+        LD    HL,COLNAM
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        JP    PZSTR
+
+;---------------------------------------------------------------------
+; the command line
+;---------------------------------------------------------------------
+; GETTOK - the next word to TOK (0-terminated, at most 15 characters);
+; Z if there is none. Spaces, commas, '=' and tabs separate words.
+GETTOK: LD    HL,(TP)
+GT1:    LD    A,(HL)
+        OR    A
+        JR    Z,GT9
+        CALL  ISSEP
+        JR    NZ,GT2
+        INC   HL
+        JR    GT1
+GT2:    LD    DE,TOK
+        LD    B,15
+GT3:    LD    A,(HL)
+        OR    A
+        JR    Z,GT4
+        CALL  ISSEP
+        JR    Z,GT4
+        CALL  UPPER
+        LD    (DE),A
+        INC   DE
+        INC   HL
+        DJNZ  GT3
+GT3A:   LD    A,(HL)            ; too long: skip the rest
+        OR    A
+        JR    Z,GT4
+        CALL  ISSEP
+        JR    Z,GT4
+        INC   HL
+        JR    GT3A
+GT4:    XOR   A
+        LD    (DE),A
+        LD    (TP),HL
+        INC   A                 ; NZ: a word
+        RET
+GT9:    LD    (TP),HL
+        XOR   A
+        LD    (TOK),A
+        RET                     ; Z
+
+ISSEP:  CP    ' '
+        RET   Z
+        CP    ','
+        RET   Z
+        CP    '='
+        RET   Z
+        CP    9
+        RET
+
+UPPER:  CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+; LOOKUP - TOK in table HL (DB "WORD",0 / DW routine, DB 0 ends):
+; HL = the routine, NC; carry if not there
+LOOKUP: LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        LD    DE,TOK
+LK1:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,LK3
+        OR    A
+        JR    Z,LK2             ; both end: found
+        INC   HL
+        INC   DE
+        JR    LK1
+LK2:    INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        OR    A                 ; NC
+        RET
+LK3:    LD    A,(HL)            ; skip to the next entry
+        INC   HL
+        OR    A
+        JR    NZ,LK3
+        INC   HL
+        INC   HL
+        JR    LOOKUP
+
+; NUMBER - TOK as a decimal number 0-255 -> C; carry if it isn't one
+NUMBER: LD    HL,TOK
+        LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        LD    C,0
+NU1:    LD    A,(HL)
+        OR    A
+        RET   Z                 ; (NC) A = 0: done, the number in C
+        SUB   '0'
+        RET   C
+        CP    10
+        CCF
+        RET   C
+        LD    B,A
+        LD    A,C               ; C = C*10 + B
+        CP    26
+        CCF
+        RET   C                 ; too big
+        ADD   A,A
+        LD    E,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,E
+        ADD   A,B
+        RET   C
+        LD    C,A
+        INC   HL
+        JR    NU1
+
+; COLNUM - TOK as a colour: 0-15 or a name -> A; carry if neither
+COLNUM: CALL  NUMBER
+        JR    C,CN1
+        LD    A,C
+        CP    16
+        CCF
+        RET
+CN1:    LD    HL,COLTAB
+        CALL  LOOKUP
+        RET   C
+        LD    A,L               ; (the "routine" is the colour number)
+        RET
+
+;---------------------------------------------------------------------
+; output
+;---------------------------------------------------------------------
+PSTR:   LD    C,9
+        JP    BDOS
+PUTC:   LD    C,2
+        JP    BDOS
+; PZSTR - the 0-terminated string at HL
+PZSTR:  LD    A,(HL)
+        OR    A
+        RET   Z
+        PUSH  HL
+        LD    E,A
+        CALL  PUTC
+        POP   HL
+        INC   HL
+        JR    PZSTR
+; PDEC - A in decimal
+PDEC:   LD    B,0               ; leading zeros off
+        LD    C,100
+        CALL  PD1
+        LD    C,10
+        CALL  PD1
+        ADD   A,'0'
+        LD    E,A
+        JP    PUTC
+PD1:    LD    D,'0'-1
+PD2:    INC   D
+        SUB   C
+        JR    NC,PD2
+        ADD   A,C
+        PUSH  AF
+        LD    A,D
+        CP    '0'
+        JR    NZ,PD3
+        LD    A,B
+        OR    A
+        JR    Z,PD4
+PD3:    LD    B,1
+        LD    E,D
+        CALL  PUTC
+PD4:    POP   AF
+        RET
+
+;---------------------------------------------------------------------
+; tables and text
+;---------------------------------------------------------------------
+CMDTAB: DB    "MONO",0
+        DW    DOMONO
+        DB    "BW80",0
+        DW    DOMONO
+        DB    "CO80",0
+        DW    DOCO80
+        DB    "BW40",0
+        DW    DOBW40
+        DB    "CO40",0
+        DW    DOCO40
+        DB    "80",0
+        DW    DO80
+        DB    "40",0
+        DW    DO40
+        DB    "COLOR",0
+        DW    DOCOLR
+        DB    "COLOUR",0
+        DW    DOCOLR
+        DB    "CURSOR",0
+        DW    DOCURS
+        DB    "KBD",0
+        DW    DOKBD
+        DB    "KEYS",0
+        DW    DOKBD
+        DB    "SHIFT",0
+        DW    DOSHFT
+        DB    "DRIVE",0
+        DW    DODRV
+        DB    "?",0
+        DW    DOHELP
+        DB    "HELP",0
+        DW    DOHELP
+        DB    0
+
+CURTAB: DB    "BLOCK",0
+        DW    CUBLK
+        DB    "LINE",0
+        DW    CULINE
+        DB    "UNDERLINE",0
+        DW    CULINE
+        DB    "BLINK",0
+        DW    CUSLOW
+        DB    "SLOW",0
+        DW    CUSLOW
+        DB    "ON",0
+        DW    CUSLOW
+        DB    "FAST",0
+        DW    CUFAST
+        DB    "STEADY",0
+        DW    CUSTDY
+        DB    "OFF",0
+        DW    CUOFF
+        DB    0
+
+KBDTAB: DB    "DELAY",0
+        DW    KBDLY
+        DB    "RATE",0
+        DW    KBRATE
+        DB    0
+
+; colour names (the "routine" word is the colour number)
+COLTAB: DB    "BLACK",0
+        DW    0
+        DB    "DGREY",0
+        DW    1
+        DB    "DGRAY",0
+        DW    1
+        DB    "DBLUE",0
+        DW    2
+        DB    "BLUE",0
+        DW    3
+        DB    "LBLUE",0
+        DW    3
+        DB    "DGREEN",0
+        DW    4
+        DB    "GREEN",0
+        DW    5
+        DB    "LGREEN",0
+        DW    5
+        DB    "DCYAN",0
+        DW    6
+        DB    "CYAN",0
+        DW    7
+        DB    "LCYAN",0
+        DW    7
+        DB    "DRED",0
+        DW    8
+        DB    "RED",0
+        DW    9
+        DB    "LRED",0
+        DW    9
+        DB    "DPURPLE",0
+        DW    10
+        DB    "PURPLE",0
+        DW    11
+        DB    "LPURPLE",0
+        DW    11
+        DB    "BROWN",0
+        DW    12
+        DB    "YELLOW",0
+        DW    13
+        DB    "GREY",0
+        DW    14
+        DB    "GRAY",0
+        DW    14
+        DB    "LGREY",0
+        DW    14
+        DB    "WHITE",0
+        DW    15
+        DB    0
+
+COLNAM: DW    N0,N1,N2,N3,N4,N5,N6,N7,N8,N9,N10,N11,N12,N13,N14,N15
+N0:     DB    "black",0
+N1:     DB    "dark grey",0
+N2:     DB    "dark blue",0
+N3:     DB    "light blue",0
+N4:     DB    "dark green",0
+N5:     DB    "light green",0
+N6:     DB    "dark cyan",0
+N7:     DB    "light cyan",0
+N8:     DB    "dark red",0
+N9:     DB    "light red",0
+N10:    DB    "dark purple",0
+N11:    DB    "light purple",0
+N12:    DB    "brown",0
+N13:    DB    "yellow",0
+N14:    DB    "light grey",0
+N15:    DB    "white",0
+
+SIG:    DB    "C128"
+DCHG:   DB    0                 ; 1: MODE DRIVE changed a device
+NDRV:   DB    8,9               ; new devices of A:, B:
+MNOT:   DB    "MODE: this is not C128 CP/M 2.2's BIOS.",0Dh,0Ah,"$"
+MNOARG: DB    "MODE: a word is missing at the end.",0Dh,0Ah,"$"
+MBAD:   DB    "MODE: what is ",'"',"$"
+MBAD2:  DB    '"',"?",0Dh,0Ah,"$"
+MUSE:   DB    "Nothing changed. MODE ? lists the options.",0Dh,0Ah,"$"
+MSCR:   DB    "Screen:   $"
+MCOLS:  DB    " columns, $"
+MMONO:  DB    "monochrome$"
+MCOLM:  DB    "colour$"
+MCLR:   DB    0Dh,0Ah,"Colours:  characters $"
+MBACK:  DB    ", background $"
+MCUR:   DB    0Dh,0Ah,"Cursor:   $"
+MBLOCK: DB    "block, $"
+MLINE:  DB    "line, $"
+MSTDY:  DB    "steady$"
+MOFF:   DB    "off$"
+MFAST:  DB    "fast blink$"
+MSLOW:  DB    "slow blink$"
+MKBD:   DB    0Dh,0Ah,"Keys:     repeat after $"
+MKBD2:  DB    "/60 s, $"
+MKBD3:  DB    " a second",0Dh,0Ah,"$"
+MDRV:   DB    "Drives:   A: device $"
+MDRV2:  DB    ", B: device $"
+MCRLF:  DB    0Dh,0Ah,"$"
+MSAME:  DB    "MODE: A: and B: cannot be the same device.",0Dh,0Ah,"$"
+
+MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
+        DB    "  MODE               show the settings",0Dh,0Ah
+        DB    "  MODE MONO | BW80   monochrome, 80 columns (fastest)",0Dh,0Ah
+        DB    "  MODE CO80          colour and attributes, 80 columns",0Dh,0Ah
+        DB    "  MODE BW40 | CO40   the same in 40 columns",0Dh,0Ah
+        DB    "  MODE 80 | 40       the columns only",0Dh,0Ah
+        DB    "  MODE COLOR f[,b]   characters [, background]: 0-15 or a name",0Dh,0Ah
+        DB    "  MODE CURSOR w ...  w: BLOCK LINE BLINK FAST STEADY OFF",0Dh,0Ah
+        DB    "  MODE KBD DELAY=n RATE=r   keys repeat after n/60 s,",0Dh,0Ah
+        DB    "                     then r times a second",0Dh,0Ah
+        DB    "  MODE SHIFT L | R   move the picture left / right",0Dh,0Ah
+        DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
+        DB    "Several at once: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE",0Dh,0Ah
+        DB    "Colours: 0 BLACK 1 DGREY 2 DBLUE 3 BLUE 4 DGREEN 5 GREEN",0Dh,0Ah
+        DB    "  6 DCYAN 7 CYAN 8 DRED 9 RED 10 DPURPLE 11 PURPLE",0Dh,0Ah
+        DB    "  12 BROWN 13 YELLOW 14 GREY 15 WHITE",0Dh,0Ah
+        DB    "Changing colour mode or columns clears the screen. In colour",0Dh,0Ah
+        DB    "mode a new character colour applies to new text.",0Dh,0Ah
+        DB    "Settings last until the next cold boot. HELP MODE: more.",0Dh,0Ah,"$"
+
+;---------------------------------------------------------------------
+; variables (not in the file)
+;---------------------------------------------------------------------
+BIOS:   DS    2
+MBLK:   DS    2
+KBLK:   DS    2
+TP:     DS    2
+DBLK:   DS    2                 ; the BIOS's drive devices, 0: none
+DIDX:   DS    1
+NEW:    DS    MBLKSZ+2
+TOK:    DS    16
+        END

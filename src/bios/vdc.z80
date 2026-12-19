@@ -1,14 +1,17 @@
 ;=====================================================================
 ; vdc.z80 - console output on the 80-column VDC (8563/8568)
 ;
-; Two builds, chosen with VDCATTR (config.mk, passed as asl -D):
+; Two modes, switched at run time:
 ;
-;   VDCATTR = 0  monochrome (default): attributes off (R25 bit 6 clear),
-;                one colour for the whole screen (R26), attribute RAM
-;                never written. Fastest: one VDC write per character.
-;   VDCATTR = 1  attributes on: each cell has its own colour, blink,
+;   monochrome: attributes off (R25 bit 6 clear), one colour for the
+;                whole screen (R26), attribute RAM not written.
+;                Fastest: one VDC write per character.
+;   colour:      attributes on: each cell has its own colour, blink,
 ;                underline and half intensity, kept in attribute RAM
 ;                at 0800h. Each character costs a second write.
+;   Either in 80 or 40 columns (40: R25 pixel double, R0-R2, R22).
+;   MODE.COM switches them (CONMODE); VDCATTR (config.mk) is the mode
+;   at cold boot.
 ;
 ; Either way the VDC shows the 256-character set at 2000h (in the
 ; attribute build the alternate-set bit is always 0). VDCINIT rebuilds
@@ -31,8 +34,9 @@
 ;   ^X  clear to end of line    ESC C n    attribute n off (Kaypro)
 ;   ^W  clear to end of screen     n: 0 reverse, 1 half intensity,
 ;                                     2 blink, 3 underline
-;   ESC G 4  reverse on         ESC G 2, 3 blink, underline on (ADM-31)
-;   ESC G 0  all attributes off ESC ), (   half intensity on, off
+;   ESC G n  ADM-31 attributes, n a mask: 1 underline, 2 blink, 4 reverse
+;            (G0 all off, G4 reverse; GATTR)
+;   ESC ), ( half intensity on, off
 ;   ESC ESC ESC c  colour (C128 CP/M 3): c = 20h+n character colour,
 ;                  30h+n background, n the VDC's RGBI colour 0-15
 ;                  (cxem.asm passes c to the same routine its colour
@@ -62,16 +66,16 @@ BIOSPART EVAL 0
         IF   BIOSPART<>2        ; ---- resident ----
 VDCADR   EQU 0D600h     ; register select (write), status (read; bit 7 = ready)
 VDCROWS  EQU 25
-VDCCOLS  EQU 80
-VDCSIZE  EQU VDCROWS*VDCCOLS
 VDCFONT  EQU 2000h      ; character set shown (R28 = 2xh, as the KERNAL sets it)
 VDCSRC   EQU 3000h      ; KERNAL's lower/upper case set: glyph source
 VDCATRB  EQU 0800h      ; attribute RAM (R20/R21, the KERNAL's value)
-VDCCOLR  EQU 70h        ; R26: light cyan (bits 7-4) on black (bits 3-0)
-VDCFG    EQU 07h        ; attribute build: the first character colour, light cyan
+VDCTMP   EQU 1000h      ; unused VDC RAM: ESC Q's copy of a line's end
+                        ; (its attributes at VDCTMP+VDCATRB = 1800h)
+VDCFG    EQU 07h        ; the first character colour: light cyan
+VDCBG    EQU 00h        ; and background: black
 
         IFNDEF VDCATTR
-VDCATTR  EQU 0
+VDCATTR  EQU 0          ; the mode at cold boot: 0 monochrome, 1 colour
         ENDIF
 
 ;---------------------------------------------------------------------
@@ -94,9 +98,10 @@ CONOUT:
         LD   (CURADR),HL
         LD   HL,CURCOL
         INC  (HL)
-        LD   A,(HL)
-        CP   VDCCOLS
-        JR   C,VDCCUR
+        LD   A,(NCOLS)
+        DEC  A                  ; the last column
+        CP   (HL)
+        JR   NC,VDCCUR
         LD   (HL),0             ; wrap to the next line
         CALL LF
         JR   VDCCUR
@@ -148,9 +153,12 @@ ESC2:   DJNZ ESC3
         RET
 ESC3:   DJNZ ESC4
         SUB  20h
-        CP   VDCCOLS
-        JR   C,ESC3A
-        LD   A,VDCCOLS-1
+        LD   B,A
+        LD   A,(NCOLS)
+        DEC  A
+        CP   B
+        JR   C,ESC3A            ; past the last column: the last
+        LD   A,B
 ESC3A:  LD   (CURCOL),A
         LD   A,(ESCROW)
         CP   VDCROWS
@@ -164,16 +172,7 @@ ESC4:   DJNZ ESC5
 ESC5:   DJNZ ESC6
         JR   ATROFF             ; ESC C n
 ESC6:   DJNZ ESC7
-        CP   '4'                ; ESC G n
-        JR   Z,REVON
-        CP   '0'
-        JR   NZ,ATRON           ; 2, 3: blink, underline
-        IF   VDCATTR
-        XOR  A                  ; ESC G 0: all off
-        LD   (ATRMSK),A
-        CALL MKATR
-        ENDIF
-        JR   REVOFF
+        JR   GATTR              ; ESC G n
 ESC7:   DJNZ ESC8
         CP   1Bh                ; ESC ESC ESC?
         RET  NZ
@@ -182,22 +181,48 @@ ESC7:   DJNZ ESC8
         RET
 ESC8:   JP   SETCOL
 
+; GATTR - ESC G n, the ADM-31's video attributes (its manual, table
+; 4-6): n is a hex digit, a bit mask: 1 underline, 2 blink, 4 reverse,
+; 8 the alternate character set (not here: ignored). It sets all three
+; at once (G0 = all off); half intensity (ESC ) / ESC B 1) is kept.
+; Unlike the real terminal's, they apply to the characters written
+; after it, as CP/M 3's do, not to a field up to the end of the line.
+; In monochrome mode only reverse shows; the rest is kept for colour.
+GATTR:  SUB  '0'
+        CP   10
+        JR   C,GAT1
+        SUB  'A'-'0'-10         ; A-F
+        CP   10
+        RET  C
+GAT1:   CP   16
+        RET  NC
+        LD   B,A
+        XOR  A
+        BIT  2,B
+        JR   Z,GAT2
+        LD   A,80h
+GAT2:   LD   (REVMSK),A
+        LD   A,(ATRMSK)
+        AND  01h
+        BIT  0,B
+        JR   Z,GAT3
+        OR   20h                ; underline
+GAT3:   BIT  1,B
+        JR   Z,GAT4
+        OR   10h                ; blink
+GAT4:   JR   SETMSK
+
 ; ATRON, ATROFF - attribute A: '0' reverse, '1' half intensity,
 ; '2' blink, '3' underline
 ATRON:  SUB  '0'
         JR   Z,REVON
-        IF   VDCATTR
         CALL ATRBIT
         RET  NC
         LD   A,(ATRMSK)
         OR   B
         JR   SETMSK
-        ELSE
-        RET
-        ENDIF
 ATROFF: SUB  '0'
         JR   Z,REVOFF
-        IF   VDCATTR
         CALL ATRBIT
         RET  NC
         LD   A,B
@@ -206,9 +231,6 @@ ATROFF: SUB  '0'
         LD   A,(ATRMSK)
         AND  B
         JR   SETMSK
-        ELSE
-        RET
-        ENDIF
 REVON:  LD   A,80h
         LD   (REVMSK),A
         RET
@@ -216,7 +238,6 @@ REVOFF: XOR  A
         LD   (REVMSK),A
         RET
 
-        IF   VDCATTR
 HALFON: LD   A,'1'
         JR   ATRON
 HALFOF: LD   A,'1'
@@ -252,42 +273,32 @@ MKATR:  LD   A,(ATRMSK)
         OR   B
         LD   (CURATR),A
         RET
-        ENDIF
 
-; SETCOL - ESC ESC ESC A: 20h-2Fh character colour, 30h-3Fh background
+; SETCOL - ESC ESC ESC A: 20h-2Fh character colour, 30h-3Fh background.
+; Colour mode: the colour of the characters written after it.
+; Monochrome: the colour of the whole screen (R26 bits 7-4).
 SETCOL: SUB  20h
         RET  C
         CP   20h
         RET  NC
-        LD   D,A                ; bit 4: background
-        AND  0Fh
-        LD   E,A                ; E = VDC colour (RGBI)
-        BIT  4,D
+        BIT  4,A
         JR   NZ,SETBG
-        IF   VDCATTR
-        LD   A,E
         LD   (COLOR),A
-        JR   MKATR
-        ELSE
-        LD   A,E                ; the whole screen: R26 bits 7-4
+        CALL MKATR
+        JR   SETR26
+SETBG:  AND  0Fh
+        LD   (BGCOL),A
+        ; fall into SETR26
+
+; SETR26 - R26 = COLOR (bits 7-4, the monochrome colour) | BGCOL
+SETR26: LD   A,(COLOR)
         RLCA
         RLCA
         RLCA
         RLCA
-        LD   D,A
-        LD   A,26
-        CALL VDCR
-        AND  0Fh
-        OR   D
         LD   E,A
-        LD   A,26
-        JP   VDCW
-        ENDIF
-SETBG:  LD   D,E                ; R26 bits 3-0
-        LD   A,26
-        CALL VDCR
-        AND  0F0h
-        OR   D
+        LD   A,(BGCOL)
+        OR   E
         LD   E,A
         LD   A,26
         JP   VDCW
@@ -312,6 +323,8 @@ CTLTAB: DB   08h
         DW   ESCST1
         DB   1Eh
         DW   HOME
+        DB   1Fh                ; ADM-31 new line: CR and LF
+        DW   CRLF1F
         DB   0
 
 ESCTAB: DB   '='
@@ -332,6 +345,10 @@ ESCTAB: DB   '='
         DW   INSLIN
         DB   'R'
         DW   DELLIN
+        DB   'Q'
+        DW   INSCHR
+        DB   'W'
+        DW   DELCHR
         DB   'B'
         DW   ESCST4
         DB   'C'
@@ -340,12 +357,10 @@ ESCTAB: DB   '='
         DW   ESCST6
         DB   1Bh
         DW   ESCST7
-        IF   VDCATTR
         DB   ')'
         DW   HALFON
         DB   '('
         DW   HALFOF
-        ENDIF
         DB   0
 
 ESCST1: LD   A,1
@@ -373,9 +388,11 @@ LEFT:   LD   HL,CURCOL
         JR   SETADR
 
 RIGHT:  LD   HL,CURCOL
-        LD   A,(HL)
-        CP   VDCCOLS-1
-        RET  NC
+        LD   A,(NCOLS)
+        DEC  A
+        CP   (HL)
+        RET  Z                  ; at the last column
+        RET  C
         INC  (HL)
         JR   SETADR
 
@@ -385,6 +402,10 @@ UP:     LD   HL,CURROW
         RET  Z
         DEC  (HL)
         JR   SETADR
+
+CRLF1F: XOR  A
+        LD   (CURCOL),A
+        JP   LF
 
 CR:     XOR  A
         LD   (CURCOL),A
@@ -401,15 +422,19 @@ LF:     LD   HL,CURROW
         JR   NC,SCROLL
         INC  (HL)
         JR   SETADR
-SCROLL: LD   HL,0               ; lines 1-24 up one
-        LD   DE,VDCCOLS
-        LD   BC,VDCSIZE-VDCCOLS
+SCROLL: CALL GETNC              ; lines 1-24 up one
+        LD   HL,(SCRSZ)
+        OR   A
+        SBC  HL,DE
+        LD   B,H
+        LD   C,L
+        LD   HL,0
         CALL SCRCPY
         LD   A,VDCROWS-1
         CALL CLRLIN
         ; fall into SETADR
 
-; SETADR - CURADR = CURROW*80 + CURCOL
+; SETADR - CURADR = CURROW*NCOLS + CURCOL
 SETADR: LD   A,(CURROW)
         CALL ROWADR
         LD   A,(CURCOL)
@@ -419,10 +444,9 @@ SETADR: LD   A,(CURROW)
         LD   (CURADR),HL
         RET
 
-; ROWADR - HL = A*80 (screen RAM starts at 0); keeps A, BC
+; ROWADR - HL = A*NCOLS (screen RAM starts at 0); keeps A, BC
 ROWADR: LD   L,A
         LD   H,0
-        ADD  HL,HL
         ADD  HL,HL
         ADD  HL,HL
         ADD  HL,HL
@@ -430,22 +454,34 @@ ROWADR: LD   L,A
         LD   E,L
         ADD  HL,HL
         ADD  HL,HL
-        ADD  HL,DE
+        ADD  HL,DE              ; A*40
+        LD   E,A
+        LD   A,(NCOLS)
+        CP   80
+        LD   A,E
+        RET  NZ
+        ADD  HL,HL              ; A*80
+        RET
+
+; GETNC - DE = NCOLS (keeps HL, BC)
+GETNC:  LD   A,(NCOLS)
+        LD   E,A
+        LD   D,0
         RET
 
 ; CLRLIN - clear line A
 CLRLIN: CALL ROWADR
-        LD   DE,VDCCOLS
+        CALL GETNC
         JR   BLANK
 
 CLRSCR: CALL HOME
         LD   HL,0
-        LD   DE,VDCSIZE
+        LD   DE,(SCRSZ)
         JR   BLANK
 
 CLREOL: LD   A,(CURCOL)
         LD   B,A
-        LD   A,VDCCOLS
+        LD   A,(NCOLS)
         SUB  B
         LD   E,A
         LD   D,0
@@ -454,32 +490,34 @@ CLREOL: LD   A,(CURCOL)
 
 CLREOS: LD   HL,(CURADR)
         EX   DE,HL
-        LD   HL,VDCSIZE
+        LD   HL,(SCRSZ)
         OR   A
         SBC  HL,DE              ; HL = cells left
         EX   DE,HL              ; HL = CURADR, DE = count
         ; fall into BLANK
 
-; BLANK - DE blank cells from HL (DE >= 1)
-BLANK:
-        IF   VDCATTR
+; BLANK - DE blank cells from HL (DE >= 1); in colour mode their
+; attributes get the colour, no other attributes
+BLANK:  LD   A,(VATTR)
+        OR   A
+        LD   A,' '
+        JP   Z,VDCFIL
         PUSH HL
         PUSH DE
-        LD   A,' '
         CALL VDCFIL
         POP  DE
         POP  HL
         LD   BC,VDCATRB
         ADD  HL,BC
-        LD   A,(COLOR)          ; the colour, no other attributes
-        ELSE
-        LD   A,' '
-        ENDIF
+        LD   A,(COLOR)
         JP   VDCFIL
 
-; SCRCPY - BC cells from DE to HL, upwards (characters and attributes)
-        IF   VDCATTR
-SCRCPY: PUSH HL
+; SCRCPY - BC cells from DE to HL, upwards (characters, and in colour
+; mode their attributes)
+SCRCPY: LD   A,(VATTR)
+        OR   A
+        JP   Z,VDCCPY
+        PUSH HL
         PUSH DE
         PUSH BC
         CALL VDCCPY
@@ -494,7 +532,6 @@ SCRCPY: PUSH HL
         EX   DE,HL
         POP  BC
         JP   VDCCPY
-        ENDIF
 
 ; INSLIN - insert a blank line at the cursor's row; the lines from
 ; there down move one down, the last is lost. The VDC copies upwards
@@ -505,17 +542,20 @@ INS1:   LD   HL,CURROW
         JR   Z,INS2
         PUSH AF
         CALL ROWADR             ; line A <- line A-1
-        LD   DE,-VDCCOLS
-        ADD  HL,DE
+        CALL GETNC
+        LD   B,D
+        LD   C,E                ; BC = NCOLS
+        LD   D,H
+        LD   E,L
         EX   DE,HL
-        LD   HL,VDCCOLS
-        ADD  HL,DE
-        LD   BC,VDCCOLS
+        OR   A
+        SBC  HL,BC
+        EX   DE,HL              ; DE = the line above
         CALL SCRCPY
         POP  AF
         DEC  A
         JR   INS1
-INS2:   JR   CLRLIN
+INS2:   JP   CLRLIN
 
 ; DELLIN - delete the cursor's line; the lines below move up one
 DELLIN: LD   A,(CURROW)
@@ -523,14 +563,12 @@ DELLIN: LD   A,(CURROW)
         JR   NC,DEL1
         CALL ROWADR             ; HL = this line
         PUSH HL
-        LD   DE,VDCCOLS
+        CALL GETNC
         ADD  HL,DE
         EX   DE,HL              ; DE = next line
-        LD   HL,VDCSIZE-VDCCOLS
+        LD   HL,(SCRSZ)
         OR   A
-        SBC  HL,DE
-        LD   BC,VDCCOLS
-        ADD  HL,BC              ; HL = bytes from the next line to the end
+        SBC  HL,DE              ; HL = cells from the next line to the end
         LD   B,H
         LD   C,L
         POP  HL
@@ -538,15 +576,200 @@ DELLIN: LD   A,(CURROW)
 DEL1:   LD   A,VDCROWS-1
         JP   CLRLIN
 
+; INSCHR (ESC Q) - insert a blank at the cursor: the rest of the line
+; moves right one, its last character is lost. The VDC copies upwards
+; only, so the part that moves goes to VDCTMP and back one further on.
+INSCHR: CALL CHRN               ; BC = cells right of the cursor
+        JR   Z,ICH1
+        PUSH BC
+        EX   DE,HL              ; from the cursor
+        LD   HL,VDCTMP
+        CALL SCRCPY
+        POP  BC
+        LD   HL,(CURADR)        ; back, one cell to the right
+        INC  HL
+        LD   DE,VDCTMP
+        CALL SCRCPY
+ICH1:   LD   HL,(CURADR)
+        LD   DE,1
+        JP   BLANK
+
+; DELCHR (ESC W) - delete the character at the cursor: the rest of the
+; line moves left one, a blank comes in at its end
+DELCHR: CALL CHRN
+        JR   Z,DCH1
+        LD   D,H
+        LD   E,L
+        INC  DE                 ; from the next cell
+        CALL SCRCPY
+DCH1:   LD   A,(CURROW)
+        CALL ROWADR
+        CALL GETNC
+        DEC  DE
+        ADD  HL,DE              ; the line's last cell
+        LD   DE,1
+        JP   BLANK
+
+; CHRN - BC = NCOLS-1-CURCOL (Z if 0), HL = CURADR
+CHRN:   LD   A,(CURCOL)
+        LD   B,A
+        LD   A,(NCOLS)
+        DEC  A
+        SUB  B
+        LD   C,A
+        LD   B,0
+        LD   HL,(CURADR)
+        RET
+
+;---------------------------------------------------------------------
+; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
+; entry 18 (BIOS + 51). C = function:
+;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
+;      devices of A: and B:, fd1581.z80); A = version (2)
+;   1  apply MODEBLK. A change of colour mode or columns clears the
+;      screen; the rest (cursor, colours, position) keeps it.
+;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
+;      the new devices are logged in at the next warm boot
+; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
+;   +0 VATTR   0 monochrome, 1 colour (attributes)
+;   +1 NCOLS   80 or 40
+;   +2 CURSTY  cursor: bits 6-5 R10's blink mode (00 steady, 01 off,
+;              10 fast, 11 slow blink), bit 0: 0 block, 1 underline
+;   +3 COLOR   character colour 0-15 (monochrome: the whole screen's)
+;   +4 BGCOL   background colour 0-15
+;   +5 HP80    R2 (horizontal position) for 80 columns
+;   +6 HP40    R2 for 40 columns
+;---------------------------------------------------------------------
+CONMODE:
+        LD   A,C
+        OR   A
+        JR   NZ,CMD1
+        LD   HL,MODEBLK
+        LD   DE,KBDBLK
+        LD   BC,FDDEV
+        LD   A,2
+        RET
+CMD1:   DEC  A
+        JR   Z,SETMOD
+        DEC  A
+        JP   Z,FDSETD
+        RET
+
+; SETMOD - program the VDC for MODEBLK
+SETMOD: LD   HL,MODEBLK         ; colour mode or columns changed?
+        LD   A,(LASTMD)
+        CP   (HL)
+        INC  HL
+        LD   A,(LASTMD+1)
+        JR   NZ,SMD0
+        CP   (HL)
+SMD0:   PUSH AF                 ; NZ: clear the screen at the end
+        LD   A,(VATTR)
+        LD   (LASTMD),A
+        LD   A,(NCOLS)
+        LD   (LASTMD+1),A
+        CP   40
+        LD   HL,H80TAB
+        LD   A,(HP80)
+        JR   NZ,SMD1
+        LD   HL,H40TAB
+        LD   A,(HP40)
+SMD1:   LD   (HPOS),A
+        LD   D,6                ; R0 R1 R2 R22 R34 R35 from the table
+SMD2:   LD   A,(HL)
+        INC  HL
+        LD   E,(HL)
+        INC  HL
+        CP   2
+        JR   NZ,SMD3
+        PUSH AF
+        LD   A,(HPOS)
+        LD   E,A
+        POP  AF
+SMD3:   PUSH DE
+        PUSH HL
+        CALL VDCW
+        POP  HL
+        POP  DE
+        DEC  D
+        JR   NZ,SMD2
+        LD   A,25               ; R25: attributes (bit 6), pixel double (4)
+        CALL VDCR
+        AND  0AFh
+        LD   E,A
+        LD   A,(VATTR)
+        OR   A
+        JR   Z,SMD4
+        SET  6,E
+SMD4:   LD   A,(NCOLS)
+        CP   40
+        JR   NZ,SMD5
+        SET  4,E
+SMD5:   LD   A,25
+        CALL VDCW
+        LD   A,20               ; attribute RAM at VDCATRB
+        LD   E,VDCATRB>>8
+        CALL VDCW
+        LD   A,21
+        LD   E,VDCATRB&0FFh
+        CALL VDCW
+        LD   A,(NCOLS)          ; SCRSZ = 25 * NCOLS
+        LD   HL,25*40
+        CP   80
+        JR   NZ,SMD6
+        LD   HL,25*80
+SMD6:   LD   (SCRSZ),HL
+        LD   HL,PUTCM           ; PUTC: monochrome or colour
+        LD   A,(VATTR)
+        OR   A
+        JR   Z,SMD7
+        LD   HL,PUTCA
+SMD7:   LD   (PUTC+1),HL
+        LD   HL,0FFFFh
+        LD   (VDUA),HL
+        LD   A,(CURSTY)         ; cursor: R10 mode and first line, R11 last
+        LD   E,A
+        AND  60h
+        BIT  0,E
+        JR   Z,SMD8
+        OR   07h                ; underline: line 7 only
+SMD8:   LD   E,A
+        LD   A,10
+        CALL VDCW
+        LD   A,11
+        LD   E,7
+        CALL VDCW
+        CALL MKATR
+        CALL SETR26
+        POP  AF
+        JP   NZ,CLRSCR
+        JP   VDCCUR
+
+; R0 R1 R2 R22 R34 R35 for 80 and 40 columns. 80: the KERNAL's. 40:
+; pixel double (R25 bit 4), from lacanoid/run64's rgb64 (c1571/rgb64);
+; the vertical registers stay the KERNAL's (PAL or NTSC). R2 comes
+; from HP80 / HP40.
+H80TAB: DB   0,7Fh, 1,50h, 2,66h, 22,78h, 34,7Dh, 35,64h
+H40TAB: DB   0,3Fh, 1,28h, 2,36h, 22,89h, 34,3Eh, 35,36h
+
+MODEBLK:
+VATTR:   DB  VDCATTR
+NCOLS:   DB  80
+CURSTY:  DB  60h                ; slow blink, block
+COLOR:   DB  VDCFG
+BGCOL:   DB  VDCBG
+HP80:    DB  66h
+HP40:    DB  36h
+
 ;---------------------------------------------------------------------
 ; VDC access
 ;---------------------------------------------------------------------
-; PUTC - A to screen RAM at CURADR (and CURATR to its attribute).
-; Monochrome: the update address only has to be set when the VDC's
-; (VDUA) is not already there.
-PUTC:
-        IF   VDCATTR
-        PUSH AF
+; PUTC - A to screen RAM at CURADR (and CURATR to its attribute in
+; colour mode). SETMOD points the JP at PUTCM or PUTCA.
+PUTC:   JP   PUTCM
+
+; PUTCA - colour: the character, then its attribute
+PUTCA:  PUSH AF
         LD   HL,(CURADR)
         CALL VDCUA
         POP  AF
@@ -561,8 +784,10 @@ PUTC:
         LD   E,A
         LD   A,31
         JP   VDCW
-        ELSE
-        PUSH AF
+
+; PUTCM - monochrome: the update address only has to be set when the
+; VDC's (VDUA) is not already there
+PUTCM:  PUSH AF
         LD   HL,(CURADR)
         LD   DE,(VDUA)
         OR   A
@@ -575,7 +800,6 @@ PUTC:
         LD   E,A
         LD   A,31
         JP   VDCW
-        ENDIF
 
 ; VDCSEL - select register A, wait until the VDC is ready; BC = VDCADR
 VDCSEL: LD   BC,VDCADR
@@ -622,9 +846,6 @@ VDCFIL: PUSH DE
         JR   VDCRUN
 
 ; VDCCPY - BC bytes from VDC address DE to HL, upwards (BC >= 1)
-        IF   VDCATTR=0
-SCRCPY:                         ; monochrome: characters only
-        ENDIF
 VDCCPY: PUSH BC
         PUSH DE
         CALL VDCUA
@@ -670,56 +891,24 @@ VDR2:   PUSH DE
 ;---------------------------------------------------------------------
 CURROW:  DS  1
 CURCOL:  DS  1
-CURADR:  DS  2                  ; CURROW*80 + CURCOL
+CURADR:  DS  2                  ; CURROW*NCOLS + CURCOL
 VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
 VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
 ESCST:   DS  1                  ; ESC sequence state, 0 = none
 ESCROW:  DS  1
 REVMSK:  DS  1                  ; 80h = reverse video
-        IF   VDCATTR
-COLOR:   DS  1                  ; character colour, RGBI
 ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity
 CURATR:  DS  1                  ; attribute byte for new characters
-        ENDIF
+SCRSZ:   DS  2                  ; 25 * NCOLS
+LASTMD:  DS  2                  ; VATTR, NCOLS as SETMOD last set them
+HPOS:    DS  1
         ENDIF                   ; ---- end of part ----
 
         IF   BIOSPART<>1        ; ---- cold boot only ----
 ;---------------------------------------------------------------------
-; VDCINIT - cold boot: monochrome mode, ASCII font, clear screen
+; VDCINIT - cold boot: the mode in MODEBLK, ASCII font, clear screen
 ;---------------------------------------------------------------------
 VDCINIT:
-        LD   A,25
-        CALL VDCR
-        IF   VDCATTR
-        OR   40h                ; attribute enable on
-        ELSE
-        AND  0BFh               ; attribute enable off: monochrome
-        ENDIF
-        LD   E,A
-        LD   A,25
-        CALL VDCW
-        IF   VDCATTR
-        LD   A,20               ; attribute RAM at VDCATRB
-        LD   E,VDCATRB>>8
-        CALL VDCW
-        LD   A,21
-        LD   E,VDCATRB&0FFh
-        CALL VDCW
-        LD   A,VDCFG
-        LD   (COLOR),A
-        XOR  A
-        LD   (ATRMSK),A
-        CALL MKATR
-        ENDIF
-        LD   A,26
-        LD   E,VDCCOLR
-        CALL VDCW
-        LD   A,10               ; cursor: blinking (bits 6-5 = 11), lines 0-7
-        LD   E,60h              ; (the KERNAL leaves it off between inputs)
-        CALL VDCW
-        LD   A,11
-        LD   E,7
-        CALL VDCW
         LD   A,24              ; keep R24's scroll/reverse/blink bits
         CALL VDCR
         AND  7Fh
@@ -727,7 +916,10 @@ VDCINIT:
         XOR  A
         LD   (ESCST),A
         LD   (REVMSK),A
-        CALL CLRSCR
+        LD   (ATRMSK),A
+        DEC  A
+        LD   (LASTMD),A         ; unknown: SETMOD clears the screen
+        CALL SETMOD             ; MODEBLK's settings (VDCATTR, 80 columns)
         CALL MKFONT
         JP   VDCCUR
 

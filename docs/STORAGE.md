@@ -3,7 +3,7 @@
 CP/M 2.2's BDOS sees every drive as 128-byte records described by a Disk
 Parameter Block (DPB); the BIOS maps records to the device. Limits:
 16 drives, 8 MB a drive. Code: `src/bios/diskdefs.z80`,
-`src/bios/fd1581.z80`, `src/bios/reuebr.z80`.
+`src/bios/fd1581.z80`, `src/bios/reu.z80`.
 
 ## DPB rules used here
 
@@ -20,7 +20,7 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 | --- | --- |
 | A:, B: | 1581, devices 8 and 9 (`fd1581.z80`); the 1571 format comes later |
 | C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 2 by default, up to 4 for C:-F:) |
-| M: | REU RAM disk, enabled by `REUINIT` when its partition is found |
+| M: | REU RAM disk in CP/M 3's layout, enabled by `REUINIT` when there is a REU (and no other EBR partition in its first 512K) |
 
 ## 1581 (A:, B:)
 
@@ -101,17 +101,45 @@ Device options: IEC devices (CMD HD, SD2IEC, the Ultimate's drive
 emulation) reuse the 8502 serial path with block commands; expansion-port
 storage is faster but must be checked for C128-mode support.
 
-## REU RAM disk and the EBR
+## REU RAM disk M: (src/bios/reu.z80)
 
-The REU is shared with C64-mode software through **sonido64/xdos64's
-EBR** (expansion boot record): `refs/sonido64/docs/XDOS.md`, sections
-"Partitions" and "The EBR"; code in `refs/sonido64/xdos/xdos64.s`
-(`rx_mount`, `rx_pfind`, `rx_tabin`). The REU keeps its contents through
-a reset (not power-off), so C64 mode and CP/M can hand data back and forth.
+M: uses **Commodore's CP/M 3 layout** (`refs/c128cpm/cpm/cxramdsk.asm`),
+so a RAM disk made under one system is read by the other. The REU keeps
+its contents through a reset (not a power-off), so you can boot CP/M 3,
+copy files to M:, reset, boot this CP/M and find them there, and back.
+`make shots` tests that both ways when CP/M 3's boot disk is in `disks/`.
 
-### The EBR (version 3)
+### Layout
 
-The REU's **last page** (last bank, page FF):
+- The disk starts at **REU address 0** (bank 0), no system tracks (OFF
+  0). Record n is at REU address n*128.
+- **Directory entry 0 is CP/M 3's directory label**: user byte 20h,
+  name `ERTWINE VON`, flags 1. Its first 12 bytes are CP/M 3's "key":
+  - there at cold boot: the disk is kept as it is;
+  - not there: the first 4K (32 records, CP/M 3's 16 tracks of 256
+    bytes) is filled with E5h, then the label goes into record 0. The
+    label is written last, so an interrupted format is done again.
+  - CP/M 2.2 ignores the label: user 20h is no user's, and its empty
+    block list takes nothing from the allocation vector.
+- The geometry is CP/M 3's, picked by the REU's size (found as
+  sonido64's `det_reu` does):
+
+| REU | Block | DSM | Directory | EXM | Size | CP/M 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 128K (1700) | 1K | 127 | 64 entries (AL0 C0) | 0 | 128K | dpb$RM$128 |
+| 256K (1764) | 2K | 127 | 128 entries (AL0 C0) | 1 | 256K | (CP/M 3 takes it for 512K) |
+| 512K and more | 2K | 255 | 128 entries (AL0 C0) | 1 | 512K | dpb$RM$512 |
+
+CP/M 3 decides 128K or 512K from the REU's status register and never
+uses more than 512K, so neither does M:. Our SPT is 64 (8 KB tracks);
+CP/M 3's is 2 (256-byte tracks). That changes the track and sector the
+BDOS asks for, not where a record is: both give REU address record*128.
+
+### The EBR
+
+sonido64/xdos64's EBR (expansion boot record, `refs/sonido64/docs/XDOS.md`
+"The EBR", `refs/sonido64/xdos/xdos64.s`) shares the REU with C64-mode
+software. It lives in the REU's last page:
 
 | Offset | What |
 | --- | --- |
@@ -122,62 +150,40 @@ The REU's **last page** (last bank, page FF):
 | 16 | 4 partitions x 16 bytes: name (12 bytes, 0 after it if shorter, first byte 0 = none), first page (page, bank), last page (page, bank), last included |
 | 80 | 7 blocks x 24 bytes - xdos64's |
 
-A range reaching the REU's end gives up its last page to the EBR (xdos64
-stores XDOS's default as 00:00-FE in the top bank). At most 4 partitions,
-no overlaps. REU size is found as sonido64's `det_reu` does: write each
-bank's number to its first byte from bank 255 down, read back from 0 up,
-restore every byte.
+On a REU of 512K or less that page is inside the 512K CP/M 3 uses for
+its RAM disk, so CP/M 3 compatibility and the EBR cannot both have it.
+What M: does:
 
-### What CP/M does with it
-
-- Looks for the partition named **`CPM`**.
-- **Never writes an existing EBR.** If there is no EBR at all and
-  `EBRAUTO = 1`, it writes a new one with xdos64's default (XDOS = the top
-  bank, 00-FE) plus `CPM` = banks 00 .. min(last-1, 127). xdos64 then
-  keeps that table (it uses the EBR's table unless given a command line),
-  and starts its own blocks empty (RX_RES 0).
-- If the EBR has no `CPM` partition: no M:. Add one from C64 mode, e.g.
-  `XDOS64 REU:XDOS 07,CPM 00 06` (512K REU). The command line replaces
-  the whole table, so always list CPM in it.
-
-### Layout inside the partition
-
-- 8 KB tracks: SPT 64 records, at most 1024 tracks (8 MB).
-- **Track 0 = system track (OFF 1)**: record 0 = format header
-  (`CP/M 2.2 RAMDISK`, base, tracks, DSM, DRM); records 1.. = CCP+BDOS
-  image for warm boot.
-- At cold boot the header is compared with the partition's current
-  geometry; if it differs (new partition, moved, resized) the directory
-  is filled with E5h, then the header written (last, so an interrupted
-  format is redone).
-- Record address = partition base + (track*64 + sector) * 128.
-
-### Geometry by partition size
-
-Data tracks DT = tracks - 1:
-
-| DT | Block size | Directory | EXM |
-| --- | --- | --- | --- |
-| up to 32 (256K) | 1K | 64 entries (AL0 C0) | 0 |
-| up to 256 (2M) | 2K | 256 entries (AL0 F0) | 1 if DSM<256, else 0 |
-| more (to 8M) | 4K | 512 entries (AL0 F0) | 1 |
-
-Examples (checked with a Python model of PSETUP):
-
-| Partition | Tracks | BLS | DSM | EXM | DRM | ALV | Data |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 128K REU, bank 0 | 8 | 1K | 55 | 0 | 63 | 7 | 56K |
-| 512K, banks 00-06 | 56 | 2K | 219 | 1 | 255 | 28 | 440K |
-| 2 MB, 00-1E | 248 | 2K | 987 | 0 | 255 | 124 | 1976K |
-| 16 MB, 00-7F | 1024 | 4K | 2045 | 1 | 511 | 256 | 8184K |
-
-ALV is reserved at its worst case (256 bytes).
+- **A valid EBR with a partition other than `CPM` starting in M:'s
+  banks** (for example xdos64's default, XDOS in the top bank of a 512K
+  REU): **no M:**, so that partition's data is not overwritten.
+- **No EBR, REU bigger than 512K, `EBRAUTO = 1`**: a new EBR, xdos64's
+  default (XDOS = the top bank, pages 00-FE) plus `CPM` = banks 00-07.
+  Tested on 2 MB and 16 MB REUs.
+- **No EBR on a REU of 512K or less**: none is written (CP/M 3 writes
+  none either).
+- An existing EBR is never written.
 
 ### Transfers
 
-As CP/M 3 (`refs/c128cpm/cpm/cxramdsk.asm`): the Z80 sets the REU's
-registers with OUT (C128 address, REU address, length), the 8502 fires
-the command, and the DMA goes to the bank the 8502 has mapped (bank 0).
-With CP/M in bank 1, data goes through the common buffer (FE00) and is
-copied with LDIR. `REUGET` / `REUPUT` hide this:
-`HL` = C128 address, `A:D:E` = REU bank/page/low, `BC` = length.
+As CP/M 3: the Z80 sets the REU's registers with OUT (C128 address, REU
+address, length), and BIOS8502 command 4 writes the command register
+(DF01), since the DMA needs the 8502's bus. The DMA reaches bank 0, so
+data goes through **REUBUF** (FF10-FF8F, common area), 128 bytes at a
+time, and the Z80 copies it to or from bank 1 with LDIR. Not FE00: that
+is the 1581 driver's host sector, which may hold a changed sector not
+yet written back. `REUGET` / `REUPUT`: `HL` = C128 address, `A:D:E` =
+REU bank/page/low, `BC` = length (any).
+
+### Checking it from the host
+
+VICE saves the REU's contents to a file (`-reuimage FILE -reuimagerw`).
+`tests/check_reu.py FILE` lists M: from it, and `check_reu.py FILE
+NAME.EXT HOSTFILE` checks a file's bytes.
+
+### Not done yet
+
+- Warm boot from the REU: the earlier design kept a CCP+BDOS copy on
+  M:'s first track, which CP/M 3's layout has no room for. It could go
+  above 512K on bigger REUs, or in bank 0.
+- The rest of a REU over 512K is unused by CP/M (XDOS can have it).

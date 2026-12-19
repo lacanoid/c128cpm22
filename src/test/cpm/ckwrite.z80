@@ -1,7 +1,7 @@
 ;=====================================================================
-; wrtest.z80 - WRTEST.COM: write a file, read it back, compare
+; ckwrite.z80 - CKWRITE.COM: write a file, read it back, compare
 ;
-; Writes NREC records to WRTEST.DAT (record r, byte i = (r + i) AND
+; Writes NREC records to CKWRITE.DAT (record r, byte i = (r + i) AND
 ; FFh), closes it, opens it again, reads and checks every record and
 ; that the next read is the end of the file. Prints OK or what failed.
 ; The file is left on the disk, so the host side can check it too
@@ -144,8 +144,8 @@ NIB:    AND   0Fh
         LD    C,2
         JP    BDOS
 
-MOK:    DB    "WRTEST: 200 records written, read back and checked: OK",0Dh,0Ah,"$"
-MFAIL:  DB    "WRTEST: FAIL: $"
+MOK:    DB    "CKWRITE: 200 records written, read back and checked: OK",0Dh,0Ah,"$"
+MFAIL:  DB    "CKWRITE: FAIL: $"
 EMAKE:  DB    "make$"
 EWRITE: DB    "write at record $"
 ECLOSE: DB    "close$"
@@ -155,7 +155,7 @@ EDATA:  DB    "data at record $"
 EEOF:   DB    "no end of file after record $"
 CRLF:   DB    0Dh,0Ah,"$"
 
-FCB:    DB    0,"WRTEST  DAT"
+FCB:    DB    0,"CKWRITE DAT"
         DS    24
 FCBEND:
 REC:    DS    1

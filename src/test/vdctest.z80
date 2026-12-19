@@ -16,11 +16,14 @@
 ;     row 7   X at row 7 col 40, Y at col 79 (cursor addressing)
 ;     row 9   "CLEAR EOL:" then nothing (a row of # was cleared)
 ;     row 11  "INSERTED" on the inserted blank row
+;     row 13  "A12BFGH", "REV" in reverse at col 29, "Z" at col 78
+;             (ESC W three times, then ESC Q twice, ESC Q at col 13)
 ;     row 14  "WRAP" in columns 76-79, then "PED" over the start of
 ;             row 15 ("PEDOLL 22")
 ;     row 17  "attr: HALF BLINK UNDERLINE HALF G3 colours:" and 16 #s.
 ;             Attribute build (VDCATTR=1): HALF twice in half intensity
-;             (dark cyan), BLINK blinking, UNDERLINE and G3 underlined,
+;             (dark cyan), BLINK blinking, UNDERLINE underlined, G3
+;             underlined and blinking (ADM-31: G n is a mask),
 ;             the #s in the 16 colours (the first black, so unseen).
 ;             Monochrome build: all plain cyan.
 ;   from row 20 col 40 to the end cleared by ^W (SCROLL 28-31 gone),
@@ -132,6 +135,16 @@ SCRIPT: AT    3,12
         DB    ESC,"E"             ; rows 11-23 down one, blank row 11
         AT    11,12
         DB    "INSERTED"
+        AT    13,12               ; insert/delete character:
+        DB    "ABCDEFGH"
+        AT    13,30
+        DB    ESC,"B0","REV",ESC,"C0"
+        AT    13,79
+        DB    "Z"
+        AT    13,14
+        DB    ESC,"W",ESC,"W",ESC,"W" ; "ABFGH", REV at 27, Z at 76
+        AT    13,13
+        DB    ESC,"Q",ESC,"Q","12"    ; "A12BFGH", REV at 29, Z at 78
         AT    17,12
         DB    "attr: ",ESC,"B1","HALF",ESC,"C1"," ",ESC,"B2","BLINK",ESC,"C2"
         DB    " ",ESC,"B3","UNDERLINE",ESC,"C3"," ",ESC,")","HALF",ESC,"("
@@ -161,4 +174,7 @@ SCRIPT: AT    3,12
 
 LINENO: DS    1
 
+KBDBLK  EQU   0                 ; (vdc.z80 CONMODE: no keyboard here)
+FDDEV   EQU   0                 ; (nor drives)
+FDSETD  EQU   0
         INCLUDE "vdc.z80"

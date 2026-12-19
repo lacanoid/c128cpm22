@@ -1,0 +1,42 @@
+;=====================================================================
+; ckswap.z80 - CKSWAP.COM: wait while a test script changes a disk
+;
+; Prints "CKSWAP", sets SWPREQ (5Ah) and waits until something outside
+; sets SWPACK to A5h: a VICE monitor script, which puts another image
+; in a drive in between (tools/vicetest-swap.py). Both bytes are in the
+; common area (FD01-FD07 is free: the IM 2 table ends at FD00, the
+; mailbox starts at FD08), so the monitor sees them in bank 0.
+; ^C at the console stops the wait.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+SWPREQ  EQU   0FD05h
+SWPACK  EQU   0FD06h
+
+        LD    DE,MSG
+        LD    C,9
+        CALL  BDOS
+        XOR   A
+        LD    (SWPACK),A
+        LD    A,5Ah
+        LD    (SWPREQ),A
+WAIT:   LD    A,(SWPACK)
+        CP    0A5h
+        JR    Z,DONE
+        LD    E,0FFh            ; ^C ends it
+        LD    C,6
+        CALL  BDOS
+        CP    03h
+        JR    NZ,WAIT
+DONE:   XOR   A
+        LD    (SWPREQ),A
+        LD    (SWPACK),A
+        LD    DE,MOK
+        LD    C,9
+        CALL  BDOS
+        JP    0
+
+MSG:    DB    "CKSWAP: waiting for the disk change$"
+MOK:    DB    " - done",0Dh,0Ah,"$"

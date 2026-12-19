@@ -27,16 +27,30 @@ class Layout(unittest.TestCase):
 
 
 class RoundTrip(unittest.TestCase):
-    def test_put_get(self):
-        d = cpm3d64.Disk(bytes(174848))
-        for i in range(cpm3d64.DIRENT):
+    def check(self, size, n):
+        d = cpm3d64.Disk(bytes(size))
+        for i in range(d.dirent_n):
             d.put_dirent(i, b"\xe5" * 32)
-        data = bytes((i * 13) & 0xFF for i in range(20000))     # 2 extents
+        data = bytes((i * 13) & 0xFF for i in range(n))
         d.put("X.DAT", data)
         self.assertEqual(d.get("X.DAT")[:len(data)], data)
+        self.assertEqual(len(d.get("X.DAT")), (n + 127) // 128 * 128)
         d.put("X.DAT", b"short")                                 # replaced
         self.assertEqual(d.get("X.DAT")[:5], b"short")
         self.assertEqual(len(d.files()), 1)
+
+    def test_put_get(self):
+        self.check(174848, 20000)       # .d64, 2 extents
+
+    def test_put_get_d71(self):
+        for n in (100, 16384, 16385, 32768, 40000, 300000):  # EXM 1
+            self.check(349696, n)
+
+    def test_d71_sides(self):
+        ofs = cpm3d64.offsets(2)
+        self.assertEqual(len(set(ofs)), 1360)
+        side1 = sum(cpm3d64.spt(t) for t in range(1, 36)) * 256
+        self.assertEqual(ofs[680], side1 + 10 * 256)   # track 36, pos. 2
 
 
 @unittest.skipUnless(os.path.exists(DISK), "disks/28may87-1.d64 not there")
@@ -46,6 +60,19 @@ class CommodoreDisk(unittest.TestCase):
         names = {n for _, n in d.files()}
         self.assertIn(b"CPM+    SYS", names)
         self.assertEqual(d.get("CCP.COM")[:1], b"\xc3")
+
+
+D71 = os.path.join(os.path.dirname(__file__), "..", "refs", "c128cpm",
+                   "releases", "cpm+128.d71")
+
+
+@unittest.skipUnless(os.path.exists(D71), "refs/c128cpm not fetched")
+class CommodoreD71(unittest.TestCase):
+    def test_both_sides(self):
+        d = cpm3d64.Disk(open(D71, "rb").read())
+        h = d.get("HELP.HLP")           # runs onto side 1
+        self.assertEqual(len(h), (256 + 256 + 128 + 22) * 128)
+        self.assertIn(b"CP/M", h[:2000])
 
 
 if __name__ == "__main__":

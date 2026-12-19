@@ -34,7 +34,7 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
    algorithm) for 256-byte sectors: the 1581 first (src/bios/fd1581.z80,
    A: and B:), boots to `A>`.
 4. [x] **WRITE** with deblocking. `make shots` boots build/cpmtest.d81,
-   whose `$$$.SUB` runs DIR, TYPE, HELLO.COM, WRTEST.COM (writes 200
+   whose `$$$.SUB` runs DIR, TYPE, CKHELLO.COM, CKWRITE.COM (writes 200
    records, reads them back), SAVE, REN, ERA; tests/check_cpmtest.py
    then checks the written image.
 5. [ ] The 1571 (C128 GCR CP/M format, as CP/M 3) and the 1541.
@@ -54,12 +54,17 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 
 ## Step 3: storage
 
-- REU RAM disk M: in the EBR partition `CPM` (`src/bios/reuebr.z80`):
-  the REU transfer layer (REUGET/REUPUT via BIOS8502), tests.
+- [x] REU RAM disk M: in Commodore's CP/M 3 layout (`src/bios/reu.z80`),
+  REUGET/REUPUT through BIOS8502 command 4; tested with 128K, 512K,
+  2 MB and 16 MB REUs and both ways with CP/M 3 (docs/STORAGE.md).
+- [x] Disk tests: B: on drive 9, a drive change in `$$$.SUB`, a disk
+  change mid-run, no drive, no disk, write protect.
 - More floppy formats: C64 CP/M, MFM (Kaypro, Osborne, ...) on the 1571.
 - Hard disk: IEC devices first (CMD HD, SD2IEC, Ultimate's drives) with
   block commands, then expansion-port storage.
 - `CPMREU.COM`: add a `CPM` partition to an existing EBR from CP/M.
+- A Z80 build (ZSDOS + ZCPR 1.0), later a banked CP/M 3 with ZPM3 for
+  more TPA: docs/ZSYSTEM.md.
 
 ## Step 4: polish
 

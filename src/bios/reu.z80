@@ -1,0 +1,562 @@
+;=====================================================================
+; reu.z80 - the REU RAM disk M:, in Commodore's CP/M 3 layout
+;
+; As CP/M 3 for the C128 (refs/c128cpm/cpm/cxramdsk.asm), so a RAM disk
+; made by one system is read by the other (the REU keeps its contents
+; through a reset):
+;   - the disk starts at REU address 0 (bank 0), no system tracks;
+;     record n is at REU address n*128
+;   - CP/M 3's geometry: 128K REU   1K blocks, 128 blocks, 64 entries
+;                        512K+ REU  2K blocks, 256 blocks, 128 entries
+;     (CP/M 3 never uses more than 512K). A 256K REU, which CP/M 3
+;     mistakes for 512K, gets the 512K directory with 128 blocks.
+;   - directory entry 0 is CP/M 3's directory label " ERTWINE VON"
+;     (DIRLBL). If its 12 bytes are there at cold boot, the disk is
+;     kept; if not, the directory is filled with E5h and the label
+;     written, as CP/M 3's RM$init does.
+; CP/M 2.2 does not use the label: its user byte (20h) is no user's.
+; Our SPT is 64 (8 KB tracks; CP/M 3's is 2), which changes nothing on
+; the REU: only the record number counts.
+;
+; The EBR (sonido64/xdos64, docs/STORAGE.md) lives in the REU's last
+; page, inside the 512K a 512K REU gives CP/M 3: so on REUs up to 512K
+; there is no room for it. M: and the EBR:
+;   - a valid EBR with a partition other than "CPM" in M:'s banks
+;     (bank < MBANKS): no M:, so XDOS's data is not overwritten
+;   - no EBR, REU bigger than 512K, EBRAUTO = 1: a new one, xdos64's
+;     default (XDOS = the top bank) plus CPM = M:'s banks
+;   - no EBR on a REU up to 512K: none written (CP/M 3 does not either)
+;
+; Transfers (REUGET/REUPUT), as CP/M 3: the Z80 sets the REU registers
+; with OUT; BIOS8502 command 4 writes the command register (the DMA
+; needs the 8502's bus); the DMA reaches bank 0, so data goes through
+; REUBUF (FF10, common area) and the Z80 copies it to or from bank 1.
+; Not FE00: that is the 1581 driver's host sector, which may hold a
+; changed sector not written back yet.
+;=====================================================================
+
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
+EBRAUTO  EQU 1          ; 1: no EBR on a REU over 512K: write one
+REUIO    EQU 0DF00h     ; REU registers, reached with IN/OUT (BC = port)
+REUBUF   EQU 0FF10h     ; 128-byte bounce buffer, common area
+SPTREU   EQU 64         ; records per track (8 KB tracks)
+DRVM     EQU 12         ; M: = drive 12
+REUSTA   EQU 90h        ; command: execute now, C128 -> REU (stash)
+REUFET   EQU 91h        ;          execute now, REU -> C128 (fetch)
+
+;---------------------------------------------------------------------
+; REUGET (REU -> C128) / REUPUT (C128 -> REU)
+; in: HL = address (bank 1), A = REU bank, D = REU page, E = REU low
+;     byte, BC = length (any; it goes in pieces of up to 128 bytes)
+;---------------------------------------------------------------------
+REUGET: PUSH AF
+        LD   A,REUFET
+        JR   REUX
+REUPUT: PUSH AF
+        LD   A,REUSTA
+REUX:   LD   (XCMD),A
+        POP  AF
+        LD   (XREU),DE          ; low byte, page
+        LD   (XREU+2),A         ; bank
+        LD   (XMEM),HL
+        LD   (XLEFT),BC
+RX1:    LD   HL,(XLEFT)         ; done?
+        LD   A,H
+        OR   L
+        RET  Z
+        LD   BC,128             ; this piece: min(left, 128)
+        OR   A
+        LD   A,H
+        OR   A
+        JR   NZ,RX2
+        LD   A,L
+        CP   128
+        JR   NC,RX2
+        LD   C,L
+RX2:    LD   (XLEN),BC
+        OR   A
+        SBC  HL,BC
+        LD   (XLEFT),HL
+        LD   A,(XCMD)
+        CP   REUSTA
+        JR   NZ,RX3
+        LD   HL,(XMEM)          ; stash: bank 1 -> REUBUF first
+        LD   DE,REUBUF
+        LDIR
+RX3:    LD   BC,REUIO+2         ; C128 address
+        LD   A,REUBUF & 0FFh
+        OUT  (C),A
+        INC  C
+        LD   A,REUBUF >> 8
+        OUT  (C),A
+        INC  C                  ; REU address
+        LD   HL,(XREU)
+        OUT  (C),L
+        INC  C
+        OUT  (C),H
+        INC  C
+        LD   A,(XREU+2)
+        OUT  (C),A
+        INC  C                  ; length
+        LD   HL,(XLEN)
+        OUT  (C),L
+        INC  C
+        OUT  (C),H
+        LD   C,0Ah              ; address control: count both up
+        XOR  A
+        OUT  (C),A
+        LD   A,(XCMD)           ; the 8502 starts the DMA
+        LD   (B85DAT),A
+        LD   A,B85REU
+        CALL B85CALL
+        LD   A,(XCMD)
+        CP   REUFET
+        JR   NZ,RX4
+        LD   HL,REUBUF          ; fetch: REUBUF -> bank 1
+        LD   DE,(XMEM)
+        LD   BC,(XLEN)
+        LDIR
+RX4:    LD   BC,(XLEN)          ; on to the next piece
+        LD   HL,(XMEM)
+        ADD  HL,BC
+        LD   (XMEM),HL
+        LD   HL,(XREU)
+        ADD  HL,BC
+        LD   (XREU),HL
+        JP   NC,RX1
+        LD   HL,XREU+2
+        INC  (HL)
+        JP   RX1
+
+;---------------------------------------------------------------------
+; REUREC - REU address of (CURTRK, CURSEC): record * 128
+; out: A = bank, D = page, E = low; carry set = track out of range
+;---------------------------------------------------------------------
+REUREC:
+        LD   HL,(CURTRK)
+        LD   DE,(PTRKS)
+        OR   A
+        SBC  HL,DE
+        CCF
+        RET  C                  ; track >= tracks
+        LD   HL,(CURTRK)
+        ADD  HL,HL              ; *64
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   A,(CURSEC)
+        LD   E,A
+        LD   D,0
+        ADD  HL,DE              ; record
+        XOR  A                  ; *128: H:L:A = bank:page:low
+        SRL  H
+        RR   L
+        RRA
+        LD   E,A
+        LD   D,L
+        LD   A,H
+        OR   A                  ; carry clear
+        RET
+
+;---------------------------------------------------------------------
+; BIOS READ / WRITE for M:   out: A = 0 OK, 1 error
+;---------------------------------------------------------------------
+REURD:  CALL REUREC
+        JR   C,REUERR
+        LD   HL,(DMAADR)
+        LD   BC,128
+        CALL REUGET
+        XOR  A
+        RET
+
+REUWR:  CALL REUREC
+        JR   C,REUERR
+        LD   HL,(DMAADR)
+        LD   BC,128
+        CALL REUPUT
+        XOR  A
+        RET
+
+REUERR: LD   A,1
+        RET
+
+PTRKS:  DW   0                  ; M:'s tracks (MBANKS * 8)
+XCMD:   DS   1
+XREU:   DS   3
+XMEM:   DS   2
+XLEFT:  DS   2
+XLEN:   DS   2
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>1        ; ---- cold boot only ----
+;---------------------------------------------------------------------
+; REUINIT - cold boot: find the REU, set M:'s geometry, check the EBR,
+; format the directory if there is no label, enable M:.
+; out: carry clear = M: ready (A = its size in 64K banks),
+;      carry set = no M:
+;---------------------------------------------------------------------
+REUINIT:
+        CALL REUDET             ; REU there? REULAST = last bank
+        RET  C
+        LD   BC,REUIO+9         ; no REU interrupts (as CP/M 3)
+        XOR  A
+        OUT  (C),A
+        LD   A,(REULAST)        ; MBANKS = min(banks, 8)
+        CP   8                  ; (not banks: 16 MB has 256)
+        LD   A,8
+        JR   NC,RI1
+        LD   A,(REULAST)
+        INC  A
+RI1:    LD   (MBANKS),A
+        CP   2
+        RET  C                  ; under 128K: no M:
+        CALL EBRREAD
+        JR   C,RI3              ; no EBR
+        CALL EBRCHK             ; someone else's data in M:'s banks?
+        RET  C
+        JR   RI4
+RI3:
+    IF EBRAUTO
+        LD   A,(REULAST)        ; over 512K: room for an EBR
+        CP   8
+        CALL NC,EBRNEW
+    ENDIF
+RI4:    LD   A,(MBANKS)         ; geometry
+        LD   HL,GEO128
+        CP   2
+        JR   Z,RI5
+        LD   HL,GEO256
+        CP   4
+        JR   Z,RI5
+        LD   HL,GEO512
+RI5:    LD   DE,DPBREU+2        ; BSH .. AL1
+        LD   BC,9
+        LDIR
+        LD   A,(MBANKS)         ; tracks = banks * 8
+        LD   L,A
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   (PTRKS),HL
+        CALL DSKCHK             ; label there? else format
+        LD   HL,DPHREU          ; enable M:
+        LD   (DRVTAB+2*DRVM),HL
+        LD   A,(MBANKS)
+        OR   A
+        RET
+
+;            BSH BLM EXM DSM     DRM     AL0  AL1
+GEO128: DB   3,  7,  0,  127,0,  63,0,   0C0h,0     ; CP/M 3's dpb$RM$128
+GEO256: DB   4,  15, 1,  127,0,  127,0,  0C0h,0     ; 512K's, half the blocks
+GEO512: DB   4,  15, 1,  255,0,  127,0,  0C0h,0     ; CP/M 3's dpb$RM$512
+
+;---------------------------------------------------------------------
+; DSKCHK - directory label at REU 0? If not: 4K (32 records) of E5h,
+; as CP/M 3 clears (16 of its 256-byte tracks), then the label in
+; record 0, last, so an interrupted format is done again next time.
+;---------------------------------------------------------------------
+DSKCHK:
+        LD   HL,SECBUF
+        XOR  A
+        LD   D,A
+        LD   E,A
+        LD   BC,32
+        CALL REUGET
+        LD   HL,SECBUF
+        LD   DE,DIRLBL
+        LD   B,12
+DC1:    LD   A,(DE)
+        CP   (HL)
+        JR   NZ,DFORMAT
+        INC  HL
+        INC  DE
+        DJNZ DC1
+        RET                     ; CP/M 3's key is there: keep the disk
+
+DFORMAT:
+        CALL E5BUF
+        LD   B,32               ; records 31 .. 0
+FM1:    PUSH BC
+        DEC  B
+        LD   A,B                ; REU address = record * 128
+        RRCA
+        AND  80h
+        LD   E,A
+        LD   A,B
+        SRL  A
+        LD   D,A
+        XOR  A
+        LD   HL,SECBUF
+        LD   BC,128
+        CALL REUPUT
+        POP  BC
+        DJNZ FM1
+        LD   HL,DIRLBL          ; then the label in entry 0
+        LD   DE,SECBUF
+        LD   BC,32
+        LDIR
+        LD   HL,SECBUF
+        XOR  A
+        LD   D,A
+        LD   E,A
+        LD   BC,128
+        JP   REUPUT
+
+E5BUF:  LD   HL,SECBUF
+        LD   B,128
+        LD   A,0E5h
+E51:    LD   (HL),A
+        INC  HL
+        DJNZ E51
+        RET
+
+; CP/M 3's directory label (cxramdsk.asm dir$label): label type 20h,
+; name "ERTWINE VON", "label exists", no password; date stamps 0 (CP/M
+; 3 writes the date it was built)
+DIRLBL: DB   " ERTWINE VON",1,0,0,0
+        DW   0,0,0,0
+        DW   0,0
+        DW   0,0
+
+;---------------------------------------------------------------------
+; REUDET - is there a REU, and how big (as sonido64's det_reu does:
+; write each bank's number to its first byte, 255 down to 0, read
+; them back from 0 up, then restore every byte).
+; out: carry clear, (REULAST) = last bank; carry set = no REU
+;---------------------------------------------------------------------
+REUDET:
+        LD   BC,REUIO+2         ; C128 address register: keeps a value?
+        LD   A,55h
+        OUT  (C),A
+        INC  C
+        LD   A,0AAh
+        OUT  (C),A
+        DEC  C
+        IN   A,(C)
+        CP   55h
+        JP   NZ,RDNO
+        INC  C
+        IN   A,(C)
+        CP   0AAh
+        JP   NZ,RDNO
+
+        LD   C,8                ; save the 9 bytes
+RD1:    LD   B,0
+        LD   HL,BANKS
+        ADD  HL,BC
+        LD   A,(HL)
+        PUSH BC
+        CALL GET1
+        POP  BC
+        LD   HL,SAVEB
+        LD   B,0
+        ADD  HL,BC
+        LD   (HL),A
+        DEC  C
+        JP   P,RD1
+
+        LD   C,8                ; tag banks 255,127,...,1,0
+RD2:    LD   B,0
+        LD   HL,BANKS
+        ADD  HL,BC
+        LD   A,(HL)
+        LD   (TMPB),A
+        PUSH BC
+        CALL PUT1
+        POP  BC
+        DEC  C
+        JP   P,RD2
+
+        LD   C,0                ; read up while each bank is its own
+RD3:    LD   B,0
+        LD   HL,BANKS
+        ADD  HL,BC
+        LD   A,(HL)
+        LD   (TMPC),A
+        PUSH BC
+        CALL GET1
+        LD   HL,TMPC
+        CP   (HL)
+        POP  BC
+        JR   NZ,RD4
+        INC  C
+        LD   A,C
+        CP   9
+        JR   NZ,RD3
+RD4:    PUSH BC                 ; C = banks that were their own
+
+        LD   C,8                ; restore, real banks last
+RD5:    LD   B,0
+        LD   HL,SAVEB
+        ADD  HL,BC
+        LD   A,(HL)
+        LD   (TMPB),A
+        LD   HL,BANKS
+        ADD  HL,BC
+        LD   A,(HL)
+        PUSH BC
+        CALL PUT1
+        POP  BC
+        DEC  C
+        JP   P,RD5
+
+        POP  BC
+        LD   A,C
+        OR   A
+        JR   Z,RDNO
+        DEC  A
+        LD   C,A
+        LD   B,0
+        LD   HL,BANKS
+        ADD  HL,BC
+        LD   A,(HL)
+        LD   (REULAST),A
+        OR   A                  ; carry clear
+        RET
+RDNO:   SCF
+        RET
+
+BANKS:  DB   0,1,3,7,15,31,63,127,255
+
+GET1:   ; A = bank -> A = byte at bank:0000
+        LD   HL,TMPB
+        LD   DE,0
+        LD   BC,1
+        CALL REUGET
+        LD   A,(TMPB)
+        RET
+
+PUT1:   ; A = bank, (TMPB) -> bank:0000
+        LD   HL,TMPB
+        LD   DE,0
+        LD   BC,1
+        JP   REUPUT
+
+;---------------------------------------------------------------------
+; EBRREAD - the REU's last page to EBRBUF, check "XEBR",3
+; out: carry clear = valid
+;---------------------------------------------------------------------
+EBRREAD:
+        LD   HL,EBRBUF
+        LD   A,(REULAST)
+        LD   D,0FFh
+        LD   E,0
+        LD   BC,256
+        CALL REUGET
+        LD   HL,EBRBUF
+        LD   DE,EBRSIG
+        LD   B,5
+ER1:    LD   A,(DE)
+        CP   (HL)
+        JR   NZ,ERNO
+        INC  HL
+        INC  DE
+        DJNZ ER1
+        OR   A
+        RET
+ERNO:   SCF
+        RET
+
+EBRSIG: DB   'XEBR',3
+
+;---------------------------------------------------------------------
+; EBRCHK - carry set if a partition other than "CPM" starts in one of
+; M:'s banks (first bank < MBANKS)
+;---------------------------------------------------------------------
+EBRCHK:
+        LD   HL,EBRBUF+16
+        LD   B,4
+EC1:    LD   A,(HL)             ; unused entry
+        OR   A
+        JR   Z,ECN
+        PUSH HL
+        LD   DE,PNAME           ; "CPM", 0 after it
+        LD   C,4
+EC2:    LD   A,(DE)
+        CP   (HL)
+        JR   NZ,EC3
+        INC  HL
+        INC  DE
+        DEC  C
+        JR   NZ,EC2
+        POP  HL                 ; ours: fine
+        JR   ECN
+EC3:    POP  HL
+        PUSH HL
+        LD   DE,13              ; first page's bank
+        ADD  HL,DE
+        LD   A,(MBANKS)
+        LD   C,A
+        LD   A,(HL)
+        POP  HL
+        CP   C
+        RET  C                  ; in M:'s banks
+ECN:    LD   DE,16
+        ADD  HL,DE
+        DJNZ EC1
+        OR   A
+        RET
+
+PNAME:  DB   'CPM',0            ; upper case: the same bytes in PETSCII
+
+;---------------------------------------------------------------------
+; EBRNEW - a fresh EBR, as xdos64 would make with no table given, plus
+; CPM:   XDOS = the last bank, pages 00..FE (FF is the EBR)
+;        CPM  = banks 00 .. MBANKS-1, whole banks (M:)
+; Other fields 0: xdos64 sees RX_RES = 0 and starts its blocks empty.
+;---------------------------------------------------------------------
+    IF EBRAUTO
+EBRNEW:
+        LD   HL,EBRBUF
+        LD   B,0
+        XOR  A
+EN1:    LD   (HL),A
+        INC  HL
+        DJNZ EN1                ; 256 zeros
+        LD   HL,EBRSIG
+        LD   DE,EBRBUF
+        LD   BC,5
+        LDIR
+        LD   HL,XDNAME          ; partition 0: XDOS, the top bank
+        LD   DE,EBRBUF+16
+        LD   BC,4
+        LDIR
+        LD   A,(REULAST)
+        LD   (EBRBUF+16+13),A   ; first: page 00, this bank
+        LD   (EBRBUF+16+15),A   ; last:  page FE, this bank
+        LD   A,0FEh
+        LD   (EBRBUF+16+14),A
+        LD   HL,PNAME           ; partition 1: CPM, M:'s banks
+        LD   DE,EBRBUF+32
+        LD   BC,3
+        LDIR
+        LD   A,(MBANKS)
+        DEC  A
+        LD   (EBRBUF+32+15),A   ; last bank
+        LD   A,0FFh
+        LD   (EBRBUF+32+14),A   ; last page (first = 00:00 already)
+        LD   HL,EBRBUF
+        LD   A,(REULAST)
+        LD   D,0FFh
+        LD   E,0
+        LD   BC,256
+        JP   REUPUT
+
+XDNAME: DB   'XDOS'
+    ENDIF
+
+REULAST: DS  1                  ; REU's last bank
+MBANKS:  DS  1                  ; M:'s 64K banks: 2, 4 or 8
+TMPB:    DS  1
+TMPC:    DS  1
+SAVEB:   DS  9
+SECBUF:  DS  128
+EBRBUF:  DS  256
+        ENDIF                   ; ---- end of part ----

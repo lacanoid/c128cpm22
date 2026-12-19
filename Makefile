@@ -32,7 +32,7 @@ endif
 
 B := build
 
-.PHONY: speed all tools refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean
+.PHONY: speed all tools refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
 all: lint system smoke vdctest
 
@@ -55,7 +55,8 @@ $(B)/bios.p: $(BIOSSRC) config.mk | $(B)
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
 # CPM22.SYS = cold-boot part (INIT_ORG..INIT_END), CCP, BDOS, resident BIOS
-system: $(B)/cpm22.d81 $(B)/cpmtest.d81 $(B)/cpmrun.d81 $(B)/utiltest.d81
+system: $(B)/cpm22.d81 $(B)/cpmtest.d81 $(B)/cpmrun.d81 $(B)/utiltest.d81 \
+	$(B)/drivetest.d81 $(B)/drivetest-b.d81 $(B)/swaptest.d81 $(B)/swaptest-2.d81
 
 $(B)/bios-init.bin: $(B)/bios.p
 	$(P2BIN) -l '$$00' -r '$$$(INIT_ORG)-$$$(INIT_END)' $< $@
@@ -85,6 +86,17 @@ $(B)/bios8502.o: src/boot/bios8502.s config.mk | $(B)
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 
+# README.TXT on the disk: src/help/readme.txt with CR LF and ^Z
+$(B)/readme.txt: src/help/readme.txt | $(B)
+	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
+
+# make images: the system disk and its readme into images/ (committed,
+# so the repository has a disk to try without building)
+images: $(B)/cpm22.d81 src/help/readme.txt
+	mkdir -p images
+	cp $(B)/cpm22.d81 images/cpm22.d81
+	cp src/help/readme.txt images/readme.txt
+
 # DRI's CP/M 2.2 programs for the system disk (make refs: refs/cpm22bin)
 DRIBIN  := refs/cpm22bin
 DRIUTIL := PIP.COM STAT.COM ED.COM ASM.COM LOAD.COM DDT.COM SUBMIT.COM \
@@ -93,7 +105,7 @@ DRIUTIL := PIP.COM STAT.COM ED.COM ASM.COM LOAD.COM DDT.COM SUBMIT.COM \
 # is the ASM example instead)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
-CPMCOM := $(B)/hello.com $(B)/wrtest.com $(B)/speed.com $(B)/help.com
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/mode.com
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
@@ -102,13 +114,14 @@ $(B)/%.com: $(B)/%.cp
 
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
-	--cpmfile HELLO.COM=$(B)/hello.com --cpmfile WRTEST.COM=$(B)/wrtest.com \
-	--cpmfile SPEED.COM=$(B)/speed.com \
+	--cpmfile CKHELLO.COM=$(B)/ckhello.com --cpmfile CKWRITE.COM=$(B)/ckwrite.com \
+	--cpmfile CKSPEED.COM=$(B)/ckspeed.com --cpmfile CKTERM.COM=$(B)/ckterm.com --cpmfile MODE.COM=$(B)/mode.com \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile SAMPLE.ASM=src/help/sample.asm \
+	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL),--cpmfile $(f)=$(DRIBIN)/$(f))
 SYSDISK = --boot $(B)/loader.bin --extra $(B)/bios8502.bin $(SYSFILES)
-SYSDEPS = src/help/help.hlp src/help/sample.asm $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -119,10 +132,10 @@ $(B)/cpm22.d81: $(SYSDEPS)
 # VICE writes to) and tests/check_cpmtest.py checks what was written
 CPMTEST = --cpmfile TEST.TXT=src/test/cpm/test.txt \
 	  --cpmfile FAR.TXT=src/test/cpm/far.txt@380 \
-	  --sub DIR --sub "TYPE TEST.TXT" --sub "TYPE FAR.TXT" --sub HELLO \
-	  --sub WRTEST --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
+	  --cpmfile CKZAP.COM=$(B)/ckzap.com --sub CKZAP --sub DIR --sub "TYPE TEST.TXT" --sub "TYPE FAR.TXT" --sub CKHELLO \
+	  --sub CKWRITE --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
 	  --sub "ERA Y.COM" --sub DIR
-$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt
+$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 TEST" $(CPMTEST)
 
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py
@@ -135,6 +148,47 @@ $(B)/utiltest.png: $(B)/utiltest.d81 tools/vicetest.sh
 	cp $< $(B)/utiltest-run.d81
 	X128=$(X128) tools/vicetest.sh $(B)/utiltest-run.d81 $@ 200000000
 	$(PYTHON) tests/check_utiltest.py $(B)/utiltest-run.d81
+
+# drivetest: a second 1581 as B: (device 9). drivetest-b.d81 is B:'s
+# disk; PIP copies to it, then the drive changes inside $$$.SUB.
+$(B)/drivetest.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 DRV" \
+	  --sub "DIR B:" --sub "PIP B:=HELP.HLP[V]" --sub "B:" --sub DIR \
+	  --sub "TYPE ONB.TXT" --sub "A:STAT B:*.*"
+
+$(B)/drivetest-b.d81: src/test/cpm/onb.txt tools/mkd64.py
+	$(PYTHON) tools/mkd64.py $@ --name "CPM22 B" --cpm1581 \
+	  --cpmfile ONB.TXT=src/test/cpm/onb.txt
+
+$(B)/drivetest.png: $(B)/drivetest.d81 $(B)/drivetest-b.d81 tools/vicetest.sh
+	cp $(B)/drivetest.d81 $(B)/drivetest-run.d81
+	cp $(B)/drivetest-b.d81 $(B)/drivetest-b-run.d81
+	X128=$(X128) VICE_OPTS="-drive9type 1581 -9 $(abspath $(B)/drivetest-b-run.d81)" \
+	  tools/vicetest.sh $(B)/drivetest-run.d81 $@ 250000000
+	$(PYTHON) tests/check_cpmfile.py $(B)/drivetest-b-run.d81 \
+	  HELP.HLP src/help/help.hlp ONB.TXT src/test/cpm/onb.txt
+
+# swaptest: CKSWAP.COM waits while tools/vicetest-swap.py puts another
+# disk in drive 9; then DIR, TYPE and PIP must see the new disk
+$(B)/swaptest.d81: $(SYSDEPS) $(B)/ckswap.com
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKSWAP" \
+	  --cpmfile CKSWAP.COM=$(B)/ckswap.com \
+	  --sub "DIR B:" --sub CKSWAP --sub "DIR B:" --sub "TYPE B:TWO.TXT" \
+	  --sub "PIP B:Z.TXT=SAMPLE.ASM" --sub "DIR B:"
+
+$(B)/swaptest-2.d81: src/test/cpm/two.txt tools/mkd64.py
+	$(PYTHON) tools/mkd64.py $@ --name "CPM22 B2" --cpm1581 \
+	  --cpmfile TWO.TXT=src/test/cpm/two.txt
+
+$(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 tools/vicetest-swap.py
+	cp $(B)/swaptest.d81 $(B)/swaptest-run.d81
+	cp $(B)/drivetest-b.d81 $(B)/swaptest-1-run.d81
+	cp $(B)/swaptest-2.d81 $(B)/swaptest-2-run.d81
+	X128=$(X128) VICE_OPTS="-9 $(abspath $(B)/swaptest-1-run.d81)" \
+	  $(PYTHON) tools/vicetest-swap.py $(B)/swaptest-run.d81 $@ \
+	  $(B)/swaptest-2-run.d81 200000000
+	$(PYTHON) tests/check_cpmfile.py $(B)/swaptest-2-run.d81 \
+	  Z.TXT src/help/sample.asm TWO.TXT src/test/cpm/two.txt
 
 # cpmrun.d81: the same without a boot sector, started by RUN"CPM"
 $(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt
@@ -204,41 +258,112 @@ run-kbdtest: $(B)/kbdtest.d81
 
 # --- unattended runs: boot each image in x128 in the background (no
 # focus), save its screen as build/*.png (tools/vicetest.sh)
-SHOTS := $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+CPM3DISK := disks/28may87-1.d64
+SHOTS := $(B)/reutest.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
+SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/swaptest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
 JIFFY1581 := roms/JiffyDOS_1581.bin
 ifneq ($(wildcard $(JIFFY1581)),)
 SHOTS += $(B)/cpmtest-jiffy.png
 endif
-shots: $(SHOTS)
+shots: $(SHOTS) cpmtest-attr
+
+# the CP/M test on the attribute build too (VDCATTR = 1, in $(B)/attr)
+cpmtest-attr:
+	$(MAKE) B=$(B)/attr VDCATTR=1 $(B)/attr/cpmtest.png
 
 $(B)/%.png: $(B)/%.d81 tools/vicetest.sh
 	X128=$(X128) tools/vicetest.sh $< $@
 
-# make speed: console output speed, SPEED.COM (src/test/cpm/speed.z80)
+# make speed: console output speed, CKSPEED.COM (src/test/cpm/ckspeed.z80)
 # at boot, on this CP/M (build/speed.png) and, if Commodore's CP/M 3
 # boot disk of 28 May 87 is in disks/ (git-ignored; zimmers.net
 # pub/cpm/sys/c128/system/28may87-1.d64.gz), on CP/M 3 in 80 columns
 # (build/cpm3speed.png). The result is the last line on each screen.
-CPM3DISK := disks/28may87-1.d64
-speed: $(B)/speed.png $(if $(wildcard $(CPM3DISK)),$(B)/cpm3speed.png)
+# speed-attr: the same with config.mk's VDCATTR = 1 (colour, attributes),
+# built in $(B)/attr, screen in $(B)/attr/speed.png
+speed: $(B)/speed.png speed-attr $(if $(wildcard $(CPM3DISK)),$(B)/cpm3speed.png)
+
+speed-attr:
+	$(MAKE) B=$(B)/attr VDCATTR=1 $(B)/attr/speed.png
 
 $(B)/speed.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 SPEED" --sub SPEED
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKSPEED" --sub CKSPEED
 
 $(B)/speed.png: $(B)/speed.d81 tools/vicetest.sh
-	X128=$(X128) tools/vicetest.sh $< $@ 100000000
+	X128=$(X128) tools/vicetest.sh $< $@ 150000000
 
-$(B)/cpm3speed.d64: $(CPM3DISK) $(B)/speed.com tools/cpm3d64.py
+# MODE.COM at boot, a few settings (looked at by hand, no check)
+$(B)/modetest.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 MODE" \
+	  --sub "MODE CO40 COLOR YELLOW,DBLUE CURSOR LINE STEADY" --sub MODE \
+	  --sub "MODE FOO" --sub DIR
+
+$(B)/modetest.png: $(B)/modetest.d81 tools/vicetest.sh
+	X128=$(X128) tools/vicetest.sh $< $@ 120000000
+
+# CKTERM.COM at boot: the console's features (looked at by hand, no check)
+$(B)/term.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKTERM" --sub CKTERM
+
+$(B)/term.png: $(B)/term.d81 tools/vicetest.sh
+	X128=$(X128) tools/vicetest.sh $< $@ 120000000
+
+$(B)/cpm3speed.d64: $(CPM3DISK) $(B)/ckspeed.com tools/cpm3d64.py
 	cp $(CPM3DISK) $@
-	printf 'SPEED\r\n' > $(B)/profile.sub
-	$(PYTHON) tools/cpm3d64.py $@ put SPEED.COM $(B)/speed.com
+	printf 'CKSPEED\r\n' > $(B)/profile.sub
+	$(PYTHON) tools/cpm3d64.py $@ put CKSPEED.COM $(B)/ckspeed.com
 	$(PYTHON) tools/cpm3d64.py $@ put PROFILE.SUB $(B)/profile.sub
 
 $(B)/cpm3speed.png: $(B)/cpm3speed.d64 tools/vicetest.sh
 	cp $< $(B)/cpm3speed-run.d64
-	VICE_OPTS="-drive8type 1541" X128=$(X128) tools/vicetest.sh $(B)/cpm3speed-run.d64 $@ 400000000
+	VICE_OPTS="-drive8type 1541" X128=$(X128) tools/vicetest.sh $(B)/cpm3speed-run.d64 $@ 600000000
+
+# reutest: M: on an empty 512K REU (VICE saves it to reutest.reu): the
+# BIOS formats it in CP/M 3's layout, PIP copies to it;
+# tests/check_reu.py reads the files back out of the REU image
+REUVICE = -reu -reusize 512 -reuimagerw -reuimage
+$(B)/reutest.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 REU" --sub "STAT M:" \
+	  --sub "PIP M:=SAMPLE.ASM[V]" --sub "PIP M:=HELP.HLP[V]" --sub "DIR M:"
+
+$(B)/reutest.png: $(B)/reutest.d81 tools/vicetest.sh
+	cp $< $(B)/reutest-run.d81
+	head -c 524288 /dev/zero > $(B)/reutest.reu
+	VICE_OPTS="$(REUVICE) $(abspath $(B)/reutest.reu)" X128=$(X128) \
+	  tools/vicetest.sh $(B)/reutest-run.d81 $@ 200000000
+	$(PYTHON) tests/check_reu.py $(B)/reutest.reu SAMPLE.ASM src/help/sample.asm \
+	  HELP.HLP src/help/help.hlp
+
+# reu3, reu3back (with CPM3DISK): that REU under Commodore's CP/M 3,
+# which lists and types our files and writes one with PIP (DRI's 2.2
+# PIP, put on a copy of its disk); then ours reads that file back
+$(B)/reu3.d64: $(CPM3DISK) $(DRIBIN)/PIP.COM tools/cpm3d64.py
+	cp $(CPM3DISK) $@
+	printf 'DIR M:\r\nTYPE M:SAMPLE.ASM\r\nPIP M:KEYFIG.TXT=KEYFIG.HLP\r\nDIR M:\r\n' > $(B)/reu3.sub
+	$(PYTHON) tools/cpm3d64.py $@ put PIP.COM $(DRIBIN)/PIP.COM
+	$(PYTHON) tools/cpm3d64.py $@ put PROFILE.SUB $(B)/reu3.sub
+	$(PYTHON) tools/cpm3d64.py $@ get KEYFIG.HLP $(B)/keyfig.hlp
+
+$(B)/reu3.png: $(B)/reu3.d64 $(B)/reutest.png
+	cp $(B)/reutest.reu $(B)/reu3.reu
+	cp $< $(B)/reu3-run.d64
+	VICE_OPTS="-drive8type 1541 $(REUVICE) $(abspath $(B)/reu3.reu)" X128=$(X128) \
+	  tools/vicetest.sh $(B)/reu3-run.d64 $@ 300000000
+	$(PYTHON) tests/check_reu.py $(B)/reu3.reu KEYFIG.TXT $(B)/keyfig.hlp \
+	  SAMPLE.ASM src/help/sample.asm
+
+$(B)/reu3back.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 REU3" --sub "DIR M:" \
+	  --sub "PIP A:=M:KEYFIG.TXT[V]"
+
+$(B)/reu3back.png: $(B)/reu3back.d81 $(B)/reu3.png
+	cp $(B)/reu3.reu $(B)/reu3back.reu
+	cp $< $(B)/reu3back-run.d81
+	VICE_OPTS="$(REUVICE) $(abspath $(B)/reu3back.reu)" X128=$(X128) \
+	  tools/vicetest.sh $(B)/reu3back-run.d81 $@ 200000000
+	$(PYTHON) tests/check_cpmfile.py $(B)/reu3back-run.d81 KEYFIG.TXT $(B)/keyfig.hlp
 
 # RUN"CPM" from BASIC, typed by VICE once BASIC is up
 $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh

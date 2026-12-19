@@ -1,0 +1,181 @@
+;=====================================================================
+; cksect.z80 - CKSECT.COM: raw sector reads through BIOS8502 (debug)
+;   20 reads of device 9 track 1 sector 10, then 20 sectors in the
+;   CP/M 3 1571 order (track 1: 10 15 20 4 9 14 19 3 8 13 18 2 7 12
+;   17 1 6 11 16 0), each timed in ms
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+BDOS    EQU   5
+B85CALL EQU   0FD20h
+B85DAT  EQU   0FD09h
+CIA2    EQU   0DD00h
+TALO    EQU   CIA2+4
+TAHI    EQU   CIA2+5
+TBLO    EQU   CIA2+6
+TBHI    EQU   CIA2+7
+ICR     EQU   CIA2+13
+CRA     EQU   CIA2+14
+CRB     EQU   CIA2+15
+
+        LD    HL,SAME
+        CALL  RUN
+        LD    HL,ORDER
+        CALL  RUN
+        JP    0
+
+RUN:    LD    (PTR),HL
+        CALL  TSTART
+        LD    B,20
+R1:     PUSH  BC
+        LD    HL,(PTR)
+        LD    A,(HL)
+        INC   HL
+        LD    (PTR),HL
+        LD    (B85DAT+2),A
+        LD    (B85DAT+5),A      ; (unused)
+        LD    A,9
+        LD    (B85DAT),A
+        LD    A,1
+        LD    (B85DAT+1),A
+        LD    (B85DAT+5),A
+        XOR   A
+        LD    (B85DAT+4),A
+        LD    A,2
+        CALL  B85CALL
+        LD    A,(B85DAT+3)
+        ADD   A,'0'
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   BC
+        DJNZ  R1
+        CALL  TSTOP
+        LD    E,' '
+        LD    C,2
+        CALL  BDOS
+        LD    HL,(CYC)
+        LD    DE,(CYC+2)
+        LD    BC,985
+        CALL  DIV32
+        CALL  PDEC
+        LD    DE,MMS
+        LD    C,9
+        JP    BDOS
+
+SAME:   DB    10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10
+ORDER:  DB    10,15,20,4,9,14,19,3,8,13,18,2,7,12,17,1,6,11,16,0
+PTR:    DW    0
+
+; PDEC: HL in decimal
+PDEC:   XOR   A
+        LD    (LEAD),A
+        LD    BC,-10000
+        CALL  PD1
+        LD    BC,-1000
+        CALL  PD1
+        LD    BC,-100
+        CALL  PD1
+        LD    BC,-10
+        CALL  PD1
+        LD    A,L
+        ADD   A,'0'
+        JR    PCH
+PD1:    LD    A,'0'-1
+PD2:    INC   A
+        ADD   HL,BC
+        JR    C,PD2
+        SBC   HL,BC
+        CP    '0'
+        JR    NZ,PD3
+        LD    D,A
+        LD    A,(LEAD)
+        OR    A
+        RET   Z
+        LD    A,D
+PD3:    LD    (LEAD),A
+PCH:    PUSH  HL
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        RET
+
+TSTART: LD    BC,ICR
+        LD    A,03h             ; timer A, B interrupts (NMI) off
+        OUT   (C),A
+        XOR   A
+        LD    BC,CRA            ; stop both
+        OUT   (C),A
+        LD    BC,CRB
+        OUT   (C),A
+        LD    A,0FFh            ; both latches FFFF
+        LD    BC,TALO
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    BC,CRB            ; B: load, count A's underflows, run
+        LD    A,51h
+        OUT   (C),A
+        LD    BC,CRA            ; A: load, phi2, continuous, run
+        LD    A,11h
+        OUT   (C),A
+        RET
+
+TSTOP:  LD    BC,CRA            ; cycles = FFFFFFFF - B:A
+        XOR   A
+        OUT   (C),A             ; A stops, so B stays too
+        LD    BC,TBHI
+        IN    A,(C)
+        CPL
+        LD    D,A
+        DEC   C                 ; TBLO
+        IN    A,(C)
+        CPL
+        LD    E,A
+        LD    BC,TAHI
+        IN    A,(C)
+        CPL
+        LD    H,A
+        DEC   C                 ; TALO
+        IN    A,(C)
+        CPL
+        LD    L,A
+        LD    BC,CRB
+        XOR   A
+        OUT   (C),A
+        LD    (CYC),HL
+        LD    (CYC+2),DE
+        RET
+
+; DIV32: DE:HL (32 bits) / BC (1..7FFFh) -> DE:HL, shift and subtract
+DIV32:  LD    (DVD),HL
+        LD    (DVD+2),DE
+        LD    HL,0              ; remainder
+        LD    IX,DVD
+        LD    A,32
+D1:     SLA   (IX+0)            ; dividend <<= 1, its top bit to carry
+        RL    (IX+1)
+        RL    (IX+2)
+        RL    (IX+3)
+        ADC   HL,HL             ; remainder = 2*remainder + that bit
+        OR    A
+        SBC   HL,BC
+        JR    NC,D2
+        ADD   HL,BC             ; too small: put it back, bit 0
+        JR    D3
+D2:     INC   (IX+0)            ; quotient bit 1
+D3:     DEC   A
+        JR    NZ,D1
+        LD    HL,(DVD)
+        LD    DE,(DVD+2)
+        RET
+DVD:    DS    4
+
+MMS:    DB    " ms",0Dh,0Ah,"$"
+LEAD:   DB    0
+CYC:    DW    0,0

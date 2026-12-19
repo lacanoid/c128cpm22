@@ -1,5 +1,5 @@
 ;=====================================================================
-; hello.z80 - HELLO.COM: the smallest CP/M program (BDOS 9)
+; ckhello.z80 - CKHELLO.COM: the smallest CP/M program (BDOS 9)
 ;=====================================================================
         CPU   Z80
         ORG   0100h

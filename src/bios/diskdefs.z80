@@ -1,8 +1,8 @@
 ;=====================================================================
 ; diskdefs.z80 - CP/M 2.2 disk tables for a C128 BIOS
 ;   * 8 MB hard-disk partitions (C:..F:)
-;   * REU RAM disk (M:) - geometry set at boot from its EBR partition
-;     (code: reuebr.z80)
+;   * REU RAM disk (M:) - CP/M 3's layout, geometry set at boot by REU size
+;     (code: reu.z80)
 ;
 ; Zilog mnemonics, plain EQU/DB/DW/DS - should assemble with zmac,
 ; z80asm, pasmo, sjasmplus (adjust directive spelling if needed).
@@ -65,25 +65,23 @@ DPBHD:
         DW  0           ; OFF
 
 ;---------------------------------------------------------------------
-; REU RAM disk (M:) - lives in the EBR partition named "CPM".
-; Only SPT, CKS and OFF are fixed; BSH..AL1 are filled in at cold
-; boot by PSETUP (reuebr.z80) from the partition's size.
-; The values below are for a 448K partition (banks 00-06 of a 512K
-; REU, xdos64's XDOS in bank 07): 56 tracks, 55 data tracks.
+; REU RAM disk (M:) - Commodore's CP/M 3 layout from REU address 0
+; (reu.z80). BSH..AL1 are set at cold boot by REUINIT for a 128K,
+; 256K or 512K+ REU; below: 512K, CP/M 3's dpb$RM$512.
 ;---------------------------------------------------------------------
-REUALVSZ EQU 256        ; worst case: 8 MB, 4K blocks, DSM=2045
+REUALVSZ EQU 256/8+1    ; at most 256 blocks
 
 DPBREU:
-        DW  64          ; SPT  (8 KB tracks)            fixed
-        DB  4           ; BSH                            computed
-        DB  15          ; BLM                            computed
-        DB  1           ; EXM                            computed
-        DW  219         ; DSM                            computed
-        DW  255         ; DRM                            computed
-        DB  0F0h        ; AL0                            computed
-        DB  000h        ; AL1                            computed
+        DW  64          ; SPT  (8 KB tracks; CP/M 3: 2)  fixed
+        DB  4           ; BSH  (2K blocks)               set at boot
+        DB  15          ; BLM                            set at boot
+        DB  1           ; EXM                            set at boot
+        DW  255         ; DSM                            set at boot
+        DW  127         ; DRM  (128 entries)             set at boot
+        DB  0C0h        ; AL0                            set at boot
+        DB  000h        ; AL1                            set at boot
         DW  0           ; CKS  (nothing else writes it)  fixed
-        DW  1           ; OFF  (track 0 = system track)  fixed
+        DW  0           ; OFF  (as CP/M 3)               fixed
 
 ;=====================================================================
 ; DISK PARAMETER HEADERS (16 bytes each)
@@ -115,8 +113,8 @@ DPHREU: DW 0,0,0,0, DIRBUF, DPBREU, CSVDUMMY, ALVREU
 ; DPHFD0/DPHFD1 = your floppy DPHs, defined with the 1571 code.
 ;---------------------------------------------------------------------
 DRVTAB:
-        DW  DPHFD0              ; A:  1571
-        DW  DPHFD1              ; B:  1571
+        DW  DPHFD0              ; A:  1581 or 1571 (fd1581.z80)
+        DW  DPHFD1              ; B:
     IF NHDPART > 0
         DW  DPHHD0              ; C:
     ELSE
@@ -170,6 +168,7 @@ SELDSK:
         CP   16
         RET  NC                 ; bad drive -> HL=0
         LD   (CURDRV),A
+        LD   B,E                ; bit 0: logged in already (DE is lost)
         LD   L,A
         ADD  HL,HL              ; *2
         LD   DE,DRVTAB
@@ -178,7 +177,12 @@ SELDSK:
         INC  HL
         LD   H,(HL)
         LD   L,A                ; HL = DPH (0 if unused)
-        RET
+        LD   A,C                ; A: or B: logged in for the first time?
+        CP   2
+        RET  NC
+        BIT  0,B
+        RET  NZ
+        JP   FDLOGIN            ; 1571 or 1581 (fd1581.z80)
 
 ;---------------------------------------------------------------------
 ; SECTRAN  in: BC = logical sector, DE = XLT   out: HL = physical
@@ -223,6 +227,6 @@ DMAADR:   DS 2                  ; set by SETDMA
 
 ; Space for this file's buffers (default: 2 partitions, up to 8 MB REU):
 ;   DIRBUF 128 + ALV 2*256 + 256 + 1 = 897 bytes
-;   (+ reuebr.z80's ~540 bytes of buffers, which may overlay the
+;   (+ reu.z80's ~400 bytes of cold-boot buffers, which may overlay the
 ;   host sector buffer since they are used only at cold boot)
 ; Each partition more (NHDPART up to 4) adds 256 bytes of ALV.
