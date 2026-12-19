@@ -1,0 +1,693 @@
+;=====================================================================
+; sound.z80 - SOUND.COM: the console's sound slots (src/bios/sound.z80)
+;
+;   SOUND               list the slots in use
+;   SOUND file [n]      load a sonido64 sound table (.SN64; type SFX if
+;                       none given) into the slots from n (2 if none:
+;                       0 and 1 are the bell and the key click)
+;   SOUND PLAY n|name   play a slot (by number or name)
+;   SOUND ?             the options
+;
+; A table: 00 C0, "SFX", 1, n, n rows of 12 bytes (sonido64's KLING
+; rows), n names of 8 bytes (docs/CONSOLE.md "Sounds"). Rows loaded at
+; slot k get their "next" moved by k (FFh if it falls outside).
+; It needs this BIOS: 'C128' at BIOS+54, CONMODE version 7 (BIOS+51):
+; C=7 / C=8 copy B bytes to / from bank 0, C=9 plays slot E. The slots
+; are in bank 0: 48 rows of 12 bytes at DC00, names of 8 bytes at DE40.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+FCB     EQU   005Ch
+TAIL    EQU   0080h
+NSFX    EQU   48
+SFXTAB  EQU   0DC00h
+SFXNAM  EQU   0DE40h
+BUF     EQU   2000h             ; the file (at most 5107 bytes)
+
+START:  LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
+        LD    DE,-3+54          ; the signature
+        ADD   HL,DE
+        LD    DE,SIG
+        LD    B,4
+CHK1:   LD    A,(DE)
+        CP    (HL)
+        JP    NZ,NOTOUR
+        INC   HL
+        INC   DE
+        DJNZ  CHK1
+        LD    HL,(0001h)        ; CMCALL: CALL BIOS+51
+        LD    DE,48
+        ADD   HL,DE
+        LD    (CMCALL+1),HL
+        LD    C,0
+        CALL  CMCALL
+        CP    7
+        JP    C,NOTOUR
+        LD    DE,8              ; MODEBLK+8: BELSLT, CLKSLT
+        ADD   HL,DE
+        LD    A,(HL)
+        LD    (BELS),A
+        INC   HL
+        LD    A,(HL)
+        LD    (CLKS),A
+
+        LD    HL,TAIL           ; the command tail, 0 at its end
+        LD    E,(HL)
+        LD    D,0
+        INC   HL
+        LD    (TP),HL
+        ADD   HL,DE
+        LD    (HL),0
+        CALL  GETTOK
+        JP    Z,LIST
+        LD    HL,CMDTAB
+        CALL  LOOKUP
+        JP    NC,JPHL
+        JP    LOAD
+
+JPHL:   JP    (HL)
+CMCALL: JP    0                 ; patched: BIOS+51
+
+;---------------------------------------------------------------------
+; SOUND PLAY n|name
+;---------------------------------------------------------------------
+DOPLAY: CALL  GETTOK
+        JP    Z,USAGE
+        CALL  NUMBER
+        JR    C,DPL2
+        LD    A,C
+        CP    NSFX
+        JP    NC,BADSLT
+DPL1:   LD    E,A
+        LD    C,9
+        CALL  CMCALL
+        JP    0
+DPL2:   LD    HL,TOK            ; a name: TOK padded to 8
+        LD    DE,NAMB
+        LD    B,8
+DPL3:   LD    A,(HL)
+        OR    A
+        JR    Z,DPL4
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  DPL3
+        JR    DPL5
+DPL4:   LD    A,' '
+DPL4A:  LD    (DE),A
+        INC   DE
+        DJNZ  DPL4A
+DPL5:   XOR   A
+DPL6:   LD    (SLOT),A
+        CALL  GETNAM            ; -> SHN
+        LD    HL,SHN
+        LD    DE,NAMB
+        LD    B,8
+DPL7:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,DPL8
+        INC   HL
+        INC   DE
+        DJNZ  DPL7
+        LD    A,(SLOT)
+        JR    DPL1
+DPL8:   LD    A,(SLOT)
+        INC   A
+        CP    NSFX
+        JR    C,DPL6
+        LD    DE,MNONAM
+        CALL  PSTR
+        JP    0
+
+;---------------------------------------------------------------------
+; SOUND ?
+;---------------------------------------------------------------------
+DOHELP: LD    DE,MHELP
+        CALL  PSTR
+        JP    0
+
+;---------------------------------------------------------------------
+; SOUND file [n]
+;---------------------------------------------------------------------
+LOAD:   LD    A,2               ; the first slot
+        LD    (FIRST),A
+        CALL  GETTOK
+        JR    Z,LD1
+        CALL  NUMBER
+        JP    C,USAGE
+        LD    A,C
+        CP    NSFX
+        JP    NC,BADSLT
+        LD    (FIRST),A
+LD1:    LD    A,(FCB+9)         ; no type: .SFX
+        CP    ' '
+        JR    NZ,LD2
+        LD    HL,TSFX
+        LD    DE,FCB+9
+        LD    BC,3
+        LDIR
+LD2:    XOR   A
+        LD    (FCB+12),A
+        LD    (FCB+32),A
+        LD    DE,FCB
+        LD    C,15              ; open
+        CALL  BDOS
+        INC   A
+        JR    NZ,LD2A
+        LD    E,0FFh            ; not here: in user 0 (where the
+        LD    C,32              ; system disk keeps ALARMS.SFX, GAME.SFX;
+        CALL  BDOS              ; the warm boot at the end sets the user
+        OR    A                 ; area back)
+        JP    Z,NOFILE
+        LD    E,0
+        LD    C,32
+        CALL  BDOS
+        XOR   A
+        LD    (FCB+12),A
+        LD    (FCB+32),A
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        JP    Z,NOFILE
+LD2A:   LD    HL,BUF
+LD3:    PUSH  HL                ; read it all (at most 48 records)
+        EX    DE,HL
+        LD    C,26              ; DMA
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20              ; read sequential
+        CALL  BDOS
+        POP   HL
+        OR    A
+        JR    NZ,LD4
+        LD    DE,128
+        ADD   HL,DE
+        LD    A,H
+        CP    (BUF+48*128)/256
+        JR    C,LD3
+LD4:    LD    DE,0080h
+        LD    C,26
+        CALL  BDOS
+        LD    HL,BUF+2          ; "SFX", 1
+        LD    DE,MAGIC
+        LD    B,4
+LD5:    LD    A,(DE)
+        CP    (HL)
+        JP    NZ,NOTSFX
+        INC   HL
+        INC   DE
+        DJNZ  LD5
+        LD    A,(HL)            ; n
+        OR    A
+        JP    Z,NOTSFX
+        LD    (NFILE),A
+        LD    B,A               ; how many fit: min(n, 48 - first)
+        LD    A,(FIRST)
+        LD    C,A
+        LD    A,NSFX
+        SUB   C
+        CP    B
+        JR    C,LD6
+        LD    A,B
+LD6:    LD    (NLOAD),A
+        LD    HL,BUF+7          ; the names follow the n rows
+        LD    A,(NFILE)
+        LD    DE,12
+LD7:    ADD   HL,DE
+        DEC   A
+        JR    NZ,LD7
+        LD    (NAMEP),HL
+        LD    HL,BUF+7
+        LD    (ROWP),HL
+        XOR   A
+        LD    (IDX),A
+LD8:    LD    HL,(ROWP)         ; a row, its next moved
+        LD    DE,ROWB
+        LD    BC,12
+        LDIR
+        LD    (ROWP),HL
+        LD    A,(ROWB+11)
+        CP    0FFh
+        JR    Z,LD10
+        LD    B,A
+        LD    A,(NLOAD)
+        DEC   A
+        CP    B
+        LD    A,0FFh
+        JR    C,LD9             ; not loaded: no next
+        LD    A,(FIRST)
+        ADD   A,B
+LD9:    LD    (ROWB+11),A
+LD10:   LD    A,(IDX)
+        LD    B,A
+        LD    A,(FIRST)
+        ADD   A,B
+        LD    (SLOT),A
+        CALL  ROWADR
+        EX    DE,HL
+        LD    HL,ROWB
+        LD    B,12
+        LD    C,7
+        CALL  CMCALL
+        LD    HL,(NAMEP)        ; its name, PETSCII to ASCII
+        LD    DE,NAMB
+        LD    B,8
+LD11:   LD    A,(HL)
+        CP    0C1h              ; PETSCII shifted letters
+        JR    C,LD12
+        CP    0DBh
+        JR    NC,LD12
+        SUB   80h
+LD12:   CP    ' '
+        JR    C,LD13
+        CP    7Fh
+        JR    C,LD14
+LD13:   LD    A,' '
+LD14:   CALL  UPPER
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  LD11
+        LD    (NAMEP),HL
+        LD    A,(SLOT)
+        CALL  NAMADR
+        EX    DE,HL
+        LD    HL,NAMB
+        LD    B,8
+        LD    C,7
+        CALL  CMCALL
+        LD    HL,IDX
+        INC   (HL)
+        LD    A,(NLOAD)
+        CP    (HL)
+        JP    NZ,LD8
+        LD    A,(NLOAD)         ; "n sounds into slots a-b"
+        CALL  PDEC
+        LD    DE,MLD1
+        CALL  PSTR
+        LD    A,(FIRST)
+        CALL  PDEC
+        LD    E,'-'
+        CALL  PUTC
+        LD    A,(FIRST)
+        LD    B,A
+        LD    A,(NLOAD)
+        ADD   A,B
+        DEC   A
+        CALL  PDEC
+        LD    A,(NLOAD)
+        LD    B,A
+        LD    A,(NFILE)
+        CP    B
+        LD    DE,MCRLF
+        JR    Z,LD15
+        LD    DE,MLD2           ; "; the rest did not fit"
+LD15:   CALL  PSTR
+        JP    0
+
+;---------------------------------------------------------------------
+; SOUND: the slots in use
+;---------------------------------------------------------------------
+LIST:   LD    DE,MLHEAD
+        CALL  PSTR
+        XOR   A
+        LD    (SLOT),A
+        LD    (LINES),A
+LS1:    LD    A,(SLOT)
+        CALL  ROWADR
+        LD    DE,SHB
+        LD    B,12
+        LD    C,8
+        CALL  CMCALL
+        LD    A,(SHB)           ; empty?
+        CP    3
+        JP    Z,LS9
+        CALL  GETNAM
+        LD    A,(SLOT)          ; nn NAME
+        CP    10
+        JR    NC,LS2
+        LD    E,' '
+        CALL  PUTC
+LS2:    LD    A,(SLOT)
+        CALL  PDEC
+        LD    E,' '
+        CALL  PUTC
+        LD    DE,SHN
+        CALL  PSTR
+        LD    DE,MVOICE         ; voice
+        CALL  PSTR
+        LD    A,(SHB)
+        OR    A
+        JP    P,LS3
+        LD    E,'*'
+        CALL  PUTC
+        JR    LS4
+LS3:    INC   A
+        CALL  PDEC
+LS4:    LD    E,' '
+        CALL  PUTC
+        LD    DE,MWQ            ; the waveform
+        LD    A,(SHB+1)
+        AND   0F0h
+        CP    10h
+        JR    NZ,LW1
+        LD    DE,MWTRI
+LW1:    CP    20h
+        JR    NZ,LW2
+        LD    DE,MWSAW
+LW2:    CP    40h
+        JR    NZ,LW3
+        LD    DE,MWPUL
+LW3:    CP    80h
+        JR    NZ,LW4
+        LD    DE,MWNOI
+LW4:    CALL  PSTR
+        LD    HL,(SHB+2)        ; Hz = frequency / 17
+        LD    C,17
+        CALL  DIV8
+        CALL  PDEC16
+        LD    DE,MHZ
+        CALL  PSTR
+        LD    A,(SHB+6)         ; length
+        CALL  PDEC
+        LD    DE,MFR
+        CALL  PSTR
+        LD    A,(SHB+11)        ; next
+        CP    0FFh
+        JR    Z,LS5
+        LD    DE,MNEXT
+        CALL  PSTR
+        LD    A,(SHB+11)
+        CALL  PDEC
+LS5:    LD    A,(SLOT)
+        LD    HL,BELS
+        CP    (HL)
+        LD    DE,MBELL
+        CALL  Z,PSTR
+        LD    A,(SLOT)
+        LD    HL,CLKS
+        CP    (HL)
+        LD    DE,MCLICK
+        CALL  Z,PSTR
+        LD    DE,MCRLF
+        CALL  PSTR
+        LD    HL,LINES          ; a page: wait for a key
+        INC   (HL)
+        LD    A,(HL)
+        CP    22
+        JR    C,LS9
+        LD    (HL),0
+        LD    DE,MMORE
+        CALL  PSTR
+        LD    C,1
+        CALL  BDOS
+        CP    3                 ; ^C
+        JP    Z,0
+        LD    DE,MCRLF
+        CALL  PSTR
+LS9:    LD    HL,SLOT
+        INC   (HL)
+        LD    A,(HL)
+        CP    NSFX
+        JP    C,LS1
+        JP    0
+
+;---------------------------------------------------------------------
+; helpers
+;---------------------------------------------------------------------
+; ROWADR - HL = slot A's row in bank 0; NAMADR - its name
+ROWADR: LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,DE
+        LD    DE,SFXTAB
+        ADD   HL,DE
+        RET
+NAMADR: LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,SFXNAM
+        ADD   HL,DE
+        RET
+; GETNAM - slot SLOT's name to SHN
+GETNAM: LD    A,(SLOT)
+        CALL  NAMADR
+        LD    DE,SHN
+        LD    B,8
+        LD    C,8
+        JP    CMCALL
+
+USAGE:  LD    DE,MUSE
+        CALL  PSTR
+        JP    0
+BADSLT: LD    DE,MBADS
+        CALL  PSTR
+        JP    0
+NOTOUR: LD    DE,MNOT
+        CALL  PSTR
+        JP    0
+NOFILE: LD    DE,MNOF
+        CALL  PSTR
+        JP    0
+NOTSFX: LD    DE,MNSFX
+        CALL  PSTR
+        JP    0
+
+GETTOK: LD    HL,(TP)
+GT1:    LD    A,(HL)
+        OR    A
+        JR    Z,GT9
+        CALL  ISSEP
+        JR    NZ,GT2
+        INC   HL
+        JR    GT1
+GT2:    LD    DE,TOK
+        LD    B,15
+GT3:    LD    A,(HL)
+        OR    A
+        JR    Z,GT4
+        CALL  ISSEP
+        JR    Z,GT4
+        CALL  UPPER
+        LD    (DE),A
+        INC   DE
+        INC   HL
+        DJNZ  GT3
+GT3A:   LD    A,(HL)            ; too long: skip the rest
+        OR    A
+        JR    Z,GT4
+        CALL  ISSEP
+        JR    Z,GT4
+        INC   HL
+        JR    GT3A
+GT4:    XOR   A
+        LD    (DE),A
+        LD    (TP),HL
+        INC   A                 ; NZ: a word
+        RET
+GT9:    LD    (TP),HL
+        XOR   A
+        LD    (TOK),A
+        RET                     ; Z
+ISSEP:  CP    ' '
+        RET   Z
+        CP    ','
+        RET   Z
+        CP    9
+        RET
+UPPER:  CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+; LOOKUP - TOK in table HL (DB "WORD",0 / DW routine, DB 0 ends):
+; HL = the routine, NC; carry if not there
+LOOKUP: LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        LD    DE,TOK
+LK1:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,LK3
+        OR    A
+        JR    Z,LK2
+        INC   HL
+        INC   DE
+        JR    LK1
+LK2:    INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        OR    A
+        RET
+LK3:    LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,LK3
+        INC   HL
+        INC   HL
+        JR    LOOKUP
+
+; NUMBER - TOK as a decimal number 0-255 -> C; carry if it isn't one
+NUMBER: LD    HL,TOK
+        LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        LD    C,0
+NU1:    LD    A,(HL)
+        OR    A
+        RET   Z
+        SUB   '0'
+        RET   C
+        CP    10
+        CCF
+        RET   C
+        LD    B,A
+        LD    A,C
+        CP    26
+        CCF
+        RET   C
+        ADD   A,A
+        LD    E,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,E
+        ADD   A,B
+        RET   C
+        LD    C,A
+        INC   HL
+        JR    NU1
+
+; DIV8 - HL = HL / C (C not 0)
+DIV8:   LD    B,16
+        XOR   A
+DV81:   ADD   HL,HL
+        RLA
+        JR    C,DV82
+        CP    C
+        JR    C,DV83
+DV82:   SUB   C
+        INC   L
+DV83:   DJNZ  DV81
+        RET
+
+PSTR:   LD    C,9
+        JP    BDOS
+PUTC:   LD    C,2
+        JP    BDOS
+; PDEC - A in decimal
+PDEC:   LD    L,A
+        LD    H,0
+; PDEC16 - HL in decimal
+PDEC16: LD    B,0
+        LD    DE,10000
+        CALL  P16D
+        LD    DE,1000
+        CALL  P16D
+        LD    DE,100
+        CALL  P16D
+        LD    DE,10
+        CALL  P16D
+        LD    A,L
+        ADD   A,'0'
+        LD    E,A
+        JP    PUTC
+P16D:   LD    A,'0'-1
+P16E:   INC   A
+        OR    A
+        SBC   HL,DE
+        JR    NC,P16E
+        ADD   HL,DE
+        CP    '0'
+        JR    NZ,P16F
+        INC   B
+        DEC   B
+        RET   Z
+P16F:   LD    B,1
+        PUSH  HL
+        PUSH  BC
+        LD    E,A
+        CALL  PUTC
+        POP   BC
+        POP   HL
+        RET
+
+;---------------------------------------------------------------------
+; tables and text
+;---------------------------------------------------------------------
+CMDTAB: DB    "PLAY",0
+        DW    DOPLAY
+        DB    "?",0
+        DW    DOHELP
+        DB    "HELP",0
+        DW    DOHELP
+        DB    0
+
+SIG:    DB    "C128"
+TSFX:   DB    "SFX"
+MAGIC:  DB    "SFX",1
+SHN:    DB    "        $"       ; a name
+MLHEAD: DB    "Sound slots (SOUND ? for the options):",0Dh,0Ah,"$"
+MVOICE: DB    " voice $"
+MWTRI:  DB    "triangle $"
+MWSAW:  DB    "sawtooth $"
+MWPUL:  DB    "pulse    $"
+MWNOI:  DB    "noise    $"
+MWQ:    DB    "mixed    $"
+MHZ:    DB    " Hz, $"
+MFR:    DB    " frames$"
+MNEXT:  DB    ", then $"
+MBELL:  DB    "  (bell)$"
+MCLICK: DB    "  (click)$"
+MMORE:  DB    "-- a key: more --$"
+MCRLF:  DB    0Dh,0Ah,"$"
+MLD1:   DB    " sounds into slots $"
+MLD2:   DB    "; the rest did not fit",0Dh,0Ah,"$"
+MNOT:   DB    "SOUND: this needs C128 CP/M 2.2's BIOS (CONMODE 7).",0Dh,0Ah,"$"
+MNOF:   DB    "SOUND: no such file.",0Dh,0Ah,"$"
+MNSFX:  DB    "SOUND: not a sound table (SFX, format 1).",0Dh,0Ah,"$"
+MBADS:  DB    "SOUND: the slots are 0-47.",0Dh,0Ah,"$"
+MNONAM: DB    "SOUND: no slot has that name.",0Dh,0Ah,"$"
+MUSE:   DB    "SOUND: what? SOUND ? lists the options.",0Dh,0Ah,"$"
+MHELP:  DB    "SOUND - the console's sounds (C128 CP/M 2.2)",0Dh,0Ah
+        DB    "  SOUND               list the slots in use",0Dh,0Ah
+        DB    "  SOUND file [n]      load a sound table (sonido64's .SN64,",0Dh,0Ah
+        DB    "                      type SFX if none) into slots n... (2)",0Dh,0Ah
+        DB    "  SOUND PLAY n|name   play a slot",0Dh,0Ah
+        DB    "48 slots: 0 is the bell (^G), 1 the key click (MODE BELL /",0Dh,0Ah
+        DB    "MODE CLICK choose others, MODE SOUND VOL=n the volume).",0Dh,0Ah
+        DB    "Programs play slot n with ESC S and the character 20h+n.",0Dh,0Ah,"$"
+
+BELS:   DB    0
+CLKS:   DB    0
+;---------------------------------------------------------------------
+; variables (not in the file)
+;---------------------------------------------------------------------
+TP:     DS    2
+ROWP:   DS    2
+NAMEP:  DS    2
+FIRST:  DS    1
+NFILE:  DS    1
+NLOAD:  DS    1
+IDX:    DS    1
+SLOT:   DS    1
+LINES:  DS    1
+ROWB:   DS    12
+SHB:    DS    12
+NAMB:   DS    8
+TOK:    DS    16
+        END

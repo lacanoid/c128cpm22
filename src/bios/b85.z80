@@ -34,6 +34,7 @@
 ;   FDFD  JP KINT (kbd.z80)
 ;   FE00  disk buffer
 ;   FF10  REUBUF, 128 bytes (reu.z80)
+;   FF90  SFXROW, 12 bytes (sound.z80, ROWGET)
 ;   FFD0  enable_z80, FFDC return_z80 (8502), FFE0 enable_6502,
 ;         FFEE return_6502 (Z80): written by the loader
 ;
@@ -190,6 +191,15 @@ BK0GET: DI
         LDIR
         POP  HL
         JR   BKEI
+; ROWGET - 12 bytes from bank 0 HL to SFXROW (FF90, common: sound.z80),
+; for the sound player, also in the timer interrupt; the caller has
+; interrupts off. Not BKBUF, which the program may be using.
+ROWGET: LD   DE,0FF90h
+        LD   BC,12
+        LD   (0FF01h),A         ; bank 0
+        LDIR
+        LD   (0FF02h),A         ; bank 1
+        RET
         DEPHASE
 B85LEN   EQU $-B85IMG
 

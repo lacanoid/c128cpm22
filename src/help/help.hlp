@@ -2,12 +2,25 @@ CP/M 2.2 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
-Programs on the system disk: ASM DDT DUMP ED LOAD PIP STAT SUBMIT XSUB,
-MODE FONT XDIR CKTERM.
-About this system: C128 DISKS KEYS SCREEN.
+Programs on the system disk, user area 0: PIP STAT ED SUBMIT XSUB DUMP
+MODE FONT SOUND XDIR CBM; user area 1 (USER 1): ASM LOAD DDT MAC RMAC
+LINK XREF ZSID. Programs in user 0 run from any user area.
+About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
+CKBELL CKHELLO CKWRITE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
+FILEATTR RELOG, and ZCPR's own GO GET JUMP LIST DFU.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
 Topics:
+@HELP
+HELP - this help
+
+  HELP             the introduction and the list of topics
+  HELP topic       one topic, for example HELP PIP or HELP KEYS
+
+The text is in HELP.HLP (on the current drive, else A:; in this user
+area, else user 0): plain text, a line "@NAME" starts each topic, so
+any editor can add topics. Long topics stop after a screen: a key
+goes on, ^C stops.
 @DIR
 DIR - list the files on a disk
 
@@ -59,6 +72,9 @@ USER - change the user area
 Each drive has 16 user areas: DIR, TYPE, ERA and programs see only
 the files of the current one. PIP can copy between them:
 PIP X.TXT=X.TXT[G0] in user 3 copies X.TXT from user 0.
+A program that is not in the current user area runs from user 0 of
+the same drive (PIP, STAT, HELP ... work everywhere). The system disk:
+user 0 everyday programs, user 1 programming (ASM, MAC, LINK ...).
 @PIP
 PIP - copy files (Peripheral Interchange Program)
 
@@ -132,6 +148,47 @@ Its prompt is -. Commands (addresses in hex):
   Mssss,eeee,dddd  move       X  show/change registers (XA, XB, ...)
   INAME.COM then R  read a file   ^C or G0  back to CP/M
 Afterwards SAVE writes the changed program.
+@MAC
+MAC - Digital Research's macro assembler
+
+  MAC NAME         assemble NAME.ASM: NAME.HEX, NAME.PRN, NAME.SYM
+  MAC NAME $PZ SZ  options after $: P listing, S symbols, H hex;
+                   each followed by the drive (Z: none, X: screen)
+Then LOAD NAME makes NAME.COM, as after ASM. MAC knows 8080 mnemonics,
+macros (MACRO, REPT, IRP, IF), and MACLIB NAME reads NAME.LIB:
+  MACLIB Z80       Z80.LIB: the Z80's instructions as macros, in 8080
+                   style (LDIR, DJNZ label, LXIX nnnn, SBCD addr ...)
+@RMAC
+RMAC - Digital Research's relocating macro assembler
+
+  RMAC NAME        assemble NAME.ASM to NAME.REL (+ .PRN, .SYM)
+  RMAC NAME $PZ    options as MAC's ($ then P, S, R; drive or Z, X)
+As MAC, plus modules: PUBLIC names what others may use, EXTRN what
+comes from another module, CSEG/DSEG/ASEG/COMMON the segments. LINK
+joins the .REL files into a program.
+@LINK
+LINK - Digital Research's linker (LINK-80)
+
+  LINK MAIN,SUB    MAIN.REL + SUB.REL -> MAIN.COM (+ MAIN.SYM)
+  LINK X=MAIN,SUB  the program as X.COM
+  LINK MAIN,LIB[S] [S]: search a library, only the modules needed
+It prints each PUBLIC name's address and the sizes.
+  Example: RMAC MAIN, RMAC SUB, LINK MAIN,SUB, MAIN
+@XREF
+XREF - Digital Research's cross-reference
+
+  XREF NAME        NAME.PRN + NAME.SYM (from MAC or RMAC) -> NAME.XRF:
+                   the listing with line numbers, then each symbol,
+                   its value and the lines that use it
+@ZSID
+ZSID - Digital Research's Z80 debugger
+
+  ZSID             start empty
+  ZSID NAME.COM    load a program at 0100h (also .HEX)
+Its prompt is #. Like DDT, but in Zilog mnemonics and with the Z80's
+registers: L list, A assemble, D dump, G go (G0 back to CP/M),
+T/U trace, S set, F fill, M move, X registers, I/R read a file, and
+P pass points (stop after n passes over an address).
 @SUBMIT
 SUBMIT - run commands from a file
 
@@ -139,7 +196,9 @@ SUBMIT - run commands from a file
 
 In NAME.SUB, $1 $2 ... are replaced by the arguments (a, b), $$ is a
 $, ^x a control character. The commands go through $$$.SUB on drive
-A:, so A: must not be write-protected. ^C at a command stops the rest.
+A:, user 0, so A: must not be write-protected; USER in NAME.SUB works
+(not in the ZSDOS build: its ZCPR reads $$$.SUB in the current user).
+^C at a command stops the rest.
 @XSUB
 XSUB - feed program input from a SUBMIT file
 
@@ -216,7 +275,12 @@ The screen: 80 or 40 columns (MODE), codes for programs
   ESC Q  insert character              ESC W  delete character
   ESC ?  read the cursor: row+20h, column+20h and CR come back as
          keyboard input (CKCUR checks it)
-  ESC G n  n = 1 underline + 2 blink + 4 reverse, ESC G 0 off
+  ESC G n  n = 1 underline + 2 blink + 4 reverse, ESC G 0 off;
+           + 8: line drawing: - | \ ^ ~ [ { ] } < > print as
+           lines and corners (ESC G 8 on, ESC G 0 off)
+  ESC M 1 / ESC M 0  MouseText on / off (colour mode): @ to _ print
+           as the Apple II's MouseText symbols (also codes 80h-9Fh)
+  ESC S n  play sound slot n-20h (HELP SOUND)
   ESC B n / ESC C n  on / off: 0 reverse 1 half 2 blink 3 underline
   ^_  new line (CR LF)       ^G  bell
   ESC ESC ESC c  colour: c = 20h+n text, 30h+n background
@@ -237,6 +301,134 @@ A font file has 8 bytes a character, the top row first, bit 7 on the
 left. A 1K file is codes 00-7F; 80-FF become their reverse video. A
 2K file is all 256 codes, as they are. Fonts stay through MODE's
 changes, until the next cold boot.
+@SOUND
+SOUND - the console's sounds
+
+  SOUND              list the 48 sound slots in use
+  SOUND file [n]     load a sound table into the slots from n (2 if
+                     none: 0 is the bell, 1 the key click)
+  SOUND PLAY n|name  play a slot
+Sound tables are sonido64's .SN64 files (type SFX if none is given):
+ALARMS.SFX and GAME.SFX are on this disk. ^G plays the bell's slot,
+each key the click's, and a program plays slot n with ESC S and the
+character 20h+n. MODE SOUND VOL=n sets the volume (0: silent), MODE
+BELL n / MODE CLICK n pick other slots (OFF: none).
+  Example: SOUND ALARMS     then  SOUND PLAY CHIME
+@CBM
+CBM - files between CP/M and Commodore DOS disks
+
+  CBM DIR                    the CBM directory (LIST too)
+  CBM GET cbmname [cpmname]  a PRG, SEQ or USR file to CP/M (READ)
+  CBM PUT cpmname [cbmname]  a CP/M file to a SEQ file (WRITE)
+  CBM DELETE name...  RENAME old new  VALIDATE  FORMAT name,id
+  CBM CMD text               any DOS command, e.g. CBM CMD I0
+  CBM                        the same commands at a * prompt
+Options in brackets: [T] text (PETSCII <-> ASCII, CR <-> CR LF),
+[P] PUT a PRG file, [O] replace a CBM file, [Dn] drive n (else A:'s).
+CBM names may have * and ?: CBM GET READ* README.TXT [T]. A PUT that
+fails or is stopped (^C) scratches its CBM file: no splat file stays.
+@CKTERM
+CKTERM - shows what the screen can do
+
+The console's features, slowly enough to watch: attributes (reverse,
+underline, blink, half intensity), the 16 colours, cursor addressing,
+insert and delete of characters and lines, then each console mode
+for about 3 s (a key skips), then ESC G 8 line drawing, MouseText and
+the sounds (ESC S). A test program: the SYS attribute hides it from
+DIR.
+@CKSPEED
+CKSPEED - console speed
+
+Times console output (the 8502's cycles, so real time on PAL and
+NTSC): characters a second through the BDOS (mono, colour), through
+the BIOS, and without scrolling; then the share of the CPU that the
+timer interrupt (keyboard, cursor, sounds) takes. A test program.
+@CKCUR
+CKCUR - checks ESC ? (read the cursor)
+
+Moves the cursor, sends ESC ?, and checks the answer that comes back
+through the keyboard buffer (row+20h, column+20h, CR). Prints OK or
+what was wrong. A test program.
+@CKBELL
+CKBELL - checks the bell
+
+Prints A, ESC D and 4 bytes, B, ESC L and 4 bytes, C: the console
+skips CP/M 3's ESC D/L, so the screen shows "CKBELL: ABC". Then rings
+^G three times, a second apart. A test program; the bell's sound is
+MODE BELL (HELP MODE).
+@CKHELLO
+CKHELLO - the smallest test
+
+Prints a line through the BDOS and ends: CP/M loads and runs programs.
+A test program.
+@CKWRITE
+CKWRITE - a disk test
+
+Writes CKWRITE.DAT (200 records, each a known pattern), reads it back
+and checks every byte and the end of the file. Prints OK or what
+failed. A test program; it leaves CKWRITE.DAT on the disk.
+@COPY
+COPY - copy files (ZSDOS disk only)
+
+  COPY B:=*.TXT              to B:, the same names
+  COPY B3:NEW.TXT=OLD.TXT    to drive B:, user 3, a new name
+  COPY *.COM B: /V           the other way round, with options
+Options after / : V verify, N not if it exists, E ask if it exists,
+I ask for each file, M copy again (another disk), X erase the source,
+R only files that exist there, S leave out SYS files, Q quiet, A
+archive bit. COPY works across user areas (PIP's [Gn] fails here).
+@ZXD
+ZXD - extended directory (ZSDOS disk only)
+
+  ZXD              sorted, with sizes and attributes
+  ZXD B:*.COM      a drive and a pattern
+  ZXD //           its options
+Dates show only on a disk with date stamps (none here: no clock).
+@ZSCONFIG
+ZSCONFIG - ZSDOS's options (ZSDOS disk only)
+
+  ZSCONFIG         a menu of the options, changed while ZSDOS runs
+  ZSCONFIG //      the options it takes on the command line
+P public files, R read-only sustain, F fast relog, ! disk change
+alert, W public/path write, S path without SYS; - turns one off. "No
+Z3 Environment Found" is normal here: there is no ZCPR 3.
+@FILEATTR
+FILEATTR - file attributes (ZSDOS disk only)
+
+  FILEATTR X.TXT        shows them
+  FILEATTR *.COM S      sets SYS (NS clears it)
+R read-only, S system (DIR leaves it out), A archive, P public (seen
+from every user area), D no date stamps, W wheel; N before one clears
+it. Q quiet.
+@RELOG
+RELOG - log the drives in again (ZSDOS disk only)
+
+After a disk was changed without ZSDOS noticing: logs all drives in
+again, as ^C at the prompt does for DRI's BDOS.
+@GO
+GO - run the program at 0100h again (ZSDOS disk, ZCPR)
+
+  GO a b           as if the last program were typed again with a b
+After a program ended (or GET 100 X.COM), runs it again without
+loading it from the disk.
+@GET
+GET - load a file without running it (ZSDOS disk, ZCPR)
+
+  GET 100 X.COM    X.COM at address 100h; then GO runs it
+  GET 4000 X.DAT   any file at any address (hex), for DDT or JUMP
+@JUMP
+JUMP - call an address (ZSDOS disk, ZCPR)
+
+  JUMP 4000        runs the code at 4000h (hex); a RET comes back
+@LIST
+LIST - a file to the printer (ZSDOS disk, ZCPR)
+
+  LIST X.TXT       as TYPE, but to LST: (no printer driver yet)
+@DFU
+DFU - the default user area (ZSDOS disk, ZCPR)
+
+  DFU 2            .COM files not in the current user area are
+                   looked for in user 2 (else 0) of this drive, then A:
 @MODE
 MODE - console settings
 
@@ -249,7 +441,8 @@ MODE - console settings
   MODE 80, MODE 40   change the columns only
   MODE COLOR f,b     characters f, background b: 0-15 or a name
                      (BLACK BLUE GREEN CYAN RED PURPLE YELLOW WHITE ...)
-  MODE CURSOR w      BLOCK or LINE, BLINK FAST STEADY or OFF
+  MODE CURSOR w      BLOCK or LINE (UNDERLINE), BLINK or NOBLINK
+                     (STEADY); also FAST (blink) or OFF
   MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r a second
   MODE SHIFT L / R   move the picture a character left or right
   MODE DRIVE A=8 B=10   which disk drive (device 8-30) is A: or B:;
@@ -257,6 +450,16 @@ MODE - console settings
   MODE VIC [n|OFF]   the 40-column (VIC) screen shows the disk track
                      cache in bank 0 as a bitmap, live: n = 0-5
                      (1 if none), OFF blanks it again
+  MODE SOUND VOL=n   the volume of all sounds, 0-15; OFF: none
+  MODE BELL w ...    the ^G sound, MODE CLICK w ...  the key click:
+     n               which sound slot (SOUND lists them); OFF: none
+     PITCH=Hz        change that slot: the tone (30-3800 Hz)
+     WAVE=w          TRI, SAW, PULSE or NOISE
+     LENGTH=n        frames, 50 a second
+     ATTACK= DECAY= SUSTAIN= RELEASE=   the SID's 0-15:
+       attack 0 = 2 ms ... 15 = 8 s; decay, release 0 = 6 ms
+       ... 15 = 24 s; sustain is a level (0 = fades out)
+  Example: MODE BELL PITCH=440 WAVE=TRI CLICK OFF
 Several in one line:  MODE CO40 COLOR WHITE,DBLUE CURSOR LINE
 Changing colour mode or columns clears the screen. In monochrome
 COLOR colours the whole screen; in colour mode, the new text.

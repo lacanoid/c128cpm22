@@ -36,7 +36,8 @@ hard-disk and REU support.
   - FFD0-FFFF: the switch routines (FFD0 enable_z80, FFDC return_z80,
     FFE0 enable_6502, FFEE return_6502).
 - **Disks** (docs/STORAGE.md, src/bios/diskdefs.z80): hard-disk partitions
-  (C:, D:; `NHDPART` in config.mk, 2 by default, at most 4) are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
+  (C:, D:; `NHDPART` in config.mk, 0 for now: no driver yet and the
+  resident BIOS needed the 512 bytes; at most 4) are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
   OFF 0), 512-byte device sectors, LBA = base + track*64 + sector/4.
 - **REU RAM disk** (src/bios/reu.z80, docs/STORAGE.md): **CP/M 3's
   layout** (the user: "as compatible with CP/M 3 as possible"):
@@ -74,6 +75,23 @@ hard-disk and REU support.
   shows at most 81 columns correctly (its row buffer wraps at 82 back to
   41). Tried 132 (6-pixel) and 100 columns, both dropped
   (docs/CONSOLE.md "No wider screen").
+- **User areas on the system disk** (the user: "arrange all these
+  nicely in users"; option 1 chosen): 0 everyday programs + HELP, the
+  CK* tests there with the SYS attribute; 1 programming (ASM, LOAD,
+  DDT, MAC, RMAC, LINK, XREF, ZSID, Z80.LIB, SAMPLE.ASM); 2 applications
+  and 3 games later (Makefile SYSFILES; mkd64 `U:NAME.EXT`, `/S`).
+  - So the **DRI CCP is no longer stock**: tools/ccppatch.py makes the
+    assembled copy (refs/ untouched). A command not in the current user
+    area runs from user 0 of the same drive; $$$.SUB is read in user 0,
+    so USER inside a submit file works; DRI's serial check is gone (for
+    room). 5 bytes free in the CCP.
+  - ZCPR 1.0 (make zsys) runs commands from user 0 itself (DEFUSR 0)
+    but reads $$$.SUB in the current user area: USER in a submit file
+    ends it there (17 bytes free in ZCPR; not patched for the release).
+  - **ZSDOS bug found** (2026-12-19): PIP X=X[G1] fails under ZSDOS
+    ("CANNOT CLOSE DESTINATION FILE"). Not looked into yet; the ZSDOS
+    utiltest puts its own ASM/LOAD/SAMPLE.ASM in user 0 instead.
+  - HELP and SOUND look for HELP.HLP / .SFX files in user 0 too.
 - **WBOOT** enters the CCP at CCP+3 (clear the buffer): with no CCP
   reload, CCP+0 re-ran the 4th word of the last command line. VDCINIT rebuilds the font at 2000h as ASCII + reverse
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
@@ -124,6 +142,26 @@ hard-disk and REU support.
   archive, totals, free space from the allocation vector; [S] = SYS
   files too; 1 column in 40-column mode (CONMODE NCOLS), pauses. On both
   disks. Checked in VICE on A:, B:, M:, 40 columns (2026-12-19).
+- **CBM.COM** (src/test/cpm/cbm.z80, the user asked; c1541 the model):
+  DIR/GET/PUT/CMD + c1541's names, a * prompt with no arguments (the
+  user: "like pip"). BIOS8502 commands 6-9 (logical files 3 and 14,
+  not 15: closing 15 would close CP/M's channels too); data through
+  BKBUF (FF10), which is M:'s buffer too: copied out at once. Mailbox
+  values are read before `kon` (the KERNAL hides FD08). A failed or
+  ^C'd PUT scratches its file (the user: no splat files). Found under
+  XSUB by its fixed address (BIOSAT E800; XSUB moves 0001's vector).
+  Checked in VICE (2026-12-19). Not done (the user: later, when the
+  BIOS has room): closing the CBM file at a warm boot mid-transfer.
+- **MAC, Z80.LIB, RMAC, LINK, XREF, ZSID** (the user asked,
+  2026-12-19). MAC and ZSID: DRI's, from
+  cpm.z80.de (mac-b.zip, zsid14.zip; downloaded with the user's OK,
+  refs/macbin, refs/zsidbin, pinned; HTTP only, its HTTPS certificate
+  has expired). ZSID is the unpatched one (the patch only changes the
+  dump display). RMAC, LINK, XREF (not on that site) from RomWBW's
+  Source/Images/d_cpm22/u0 (refs/drilink, the user's OK). RomWBW's
+  MAC.COM differs from mac-b.zip's; ours (mac-b) is the one tested.
+  Checked in VICE: MAC SAMPLE, a Z80.LIB program, RMAC x2 + LINK +
+  running it, XREF, ZSID disassembly.
 - **DUMP.COM** is ours (src/test/cpm/dump.z80: hex + characters); DRI's
   DUMP.COM is no longer on the disk.
 - **1581 first, then the 1571** (the user's order). A:/B: = devices 8/9,
@@ -242,13 +280,38 @@ Verified:
   image): 128K, 512K, 2 MB, 16 MB REUs; CP/M 3 lists, types and writes
   our M:, ours reads CP/M 3's; an EBR with XDOS in bank 7 of a 512K REU
   leaves M: off and the REU untouched.
-- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): now 1002
-  chars/s mono, 708 colour, CP/M 3 263; BDOS 43% / CONOUT 53% /
-  scrolling 3%; timer interrupt 12% (CP/M 3 19.8%). The first
-  CKSPEED.COM gave 1036 (CP/M 3 265); the 3% drop is not explained.
-- BIOS size (2026-12-19, with M:): resident E800-F535 monochrome
-  (code; with the zeroed DS area it ends ~F61x), F5A8 attributes; the
-  cold-boot part to CF62 / CF7C (limit D1FF).
+- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): now 1236
+  chars/s mono, 858 colour, CP/M 3 263; timer interrupt 2.1% (CP/M 3
+  19.8%): CAPS LOCK every 8th tick (KCAPEV; 30 was tried, the user
+  wanted 8), no scan while no key is
+  down, the cursor moved at the tick (VDCBSY/CURDRT: the tick never
+  splits a VDC access; the mouse driver must keep that rule).
+- **Latent bug, not understood**: with no 8502 call in the tick at all
+  the boot or CKSPEED crashes (Z80 halted in bank 0, SP near FF01).
+  Some regular B85CALL (even command 0) prevents it; CAPS LOCK every
+  8th tick (and 30th, tried) is enough. Don't remove the tick's 8502 call before this
+  is found.
+- **Sounds** (src/bios/sound.z80, docs/CONSOLE.md "Sounds"; the user
+  asked for sonido64's KLING format): 48 slots of 12-byte effect rows
+  in bank 0 (DC00, names DE40), the player ported from sonido64's
+  snd_frame, run by the timer tick (every 6th skipped: 50 Hz). ^G =
+  slot BELSLT (0), each key = CLKSLT (1, on by default as CP/M 3), ESC
+  S n = slot n-20h. MODE SOUND VOL= (one SID volume; 0 = no SID writes),
+  MODE BELL/CLICK n|OFF + PITCH= WAVE= LENGTH= ADSR. SOUND.COM lists,
+  loads .SN64 (type SFX; ALARMS.SFX, GAME.SFX on the disk from
+  src/sounds/, tools/mksfx.py) and plays. CONMODE version 7: 7/8 copy
+  to/from bank 0, 9 play. Checked in VICE (the voice state plays a
+  255-frame looping row to the end); the sound itself not heard (no
+  audio in the tests).
+- **ESC G 8** line drawing (font 01-0B), **MouseText** (font 80-9F in
+  colour mode, ESC M 1 maps 40-5F), colour-mode reverse from the
+  attribute bit: CKTERM's second screen, checked in VICE on both builds
+  and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
+- BIOS size (2026-12-19, with the sounds): resident E800-FBFF, **1
+  byte free** (`NHDPART` 0); the cold-boot part to D1F8 (limit D1FF).
+  The sound player skips its voices once all three are idle (SNDIDC):
+  tick 2.1%, BDOS 1236 chars/s mono, 858 colour (docs/SPEED.md).
+  Anything new in the BIOS needs rarely used code moved to bank 0 first.
 - **First boot** (2026-12-19, `make system shots`): the system disk
   boots in VICE.
   - Screen: the sign-on, then the DRI CCP's `Bdos Err On A: Select`
@@ -298,14 +361,64 @@ Verified:
 
 ## Next steps
 
+The user's order (2026-12-19): the CBM DOS copy utility (done), HELP topics
+for the utilities that lack one, then commit and push (the user asked
+for it before the disk work), then 1581/1571 disk speed. CHANGELOG.md:
+keep it updated; each release gets a section (the user).
+
 1. Console speed (docs/SPEED.md): CONOUT's VDC traffic (skip setting
-   the update address when the next character follows the last), the
-   timer tick (CAPS LOCK through the 8502 every tick: 12% of the CPU).
+   the update address when the next character follows the last).
+   Rarely used BIOS code into bank 0 when convenient (the user, to
+   free resident room).
 2. The 1571 format (C128 GCR CP/M, as CP/M 3) next to the 1581, picked
    per drive. WBOOT: reload CCP+BDOS from a copy (bank 0, the REU, or
    the system tracks) instead of re-entering the CCP.
 3. Faster disk I/O: CP/M 3's burst (`U0`) commands instead of the
    KERNAL's byte-by-byte U1/U2.
+4. Bank 0 move: lay the drivers out so a later build option can wrap
+   them in CP/M 3's (and ZPM3's) banked BIOS (the user, 2026-12-19). The
+   goal (the user): "leave commodore's bios behind in the dust", so
+   banking must not cost the lead over Commodore's CP/M 3 BIOS (CKSPEED
+   against the 28 May 87 disk: now 1236 vs 263 chars/s, tick 2.1% vs
+   19.8%).
+5. Console idea (the user, 2026-12-19): several switchable screens,
+   virtual consoles as in Linux, switched with ALT (or C=) + a function
+   key. The VDC's 64K holds several 80x25 screens + attributes (about 4K
+   each): a switch is a start-address change. Needs resident room for
+   each screen's cursor state and the key handling: after the bank 0
+   move, with the 1351 mouse design.
+6. TWIN, Textmode WINdow (the user's idea, 2026-12-19; after the 1351
+   mouse driver, which comes first, the user): a text-mode window
+   system for user-friendly "GUI" programs, "sort of like GEM+VDI, but
+   for text mode", inspired in part by Twin (Linux, M. Ghilardi, GPL:
+   a window manager, mouse, terminal emulator and attachable displays
+   in text mode). The user's proposal: GEM's split, VDI (drawing) and
+   AES (GUI and application services: events and the like), "nice
+   split"; Atari TOS as a reference too (GEMDOS is CP/M-like; its
+   BIOS/XBIOS and GEM's APIs are worth studying). Our side, to weigh:
+   - VDI-like layer in the console driver: rectangles, frames with
+     ESC G 8 / MouseText, VDC block copy, saved screen areas in spare
+     VDC RAM (1000-1FFF on a 16K VDC, much more on 64K).
+   - AES-like layer: windows, menus, dialogs, an event loop as GEM's
+     evnt_multi (one call waits for keys, mouse, messages, a timer).
+   - Maybe a viewport, so a plain CP/M program runs inside a window.
+7. After the release (the user: "start with extra programs after the
+   release"): free programs for the disk, user 2 applications, user 3
+   games. Licences researched 2026-12-19:
+   - Simple ones first: TE 1.73 (GPL, TE_C128.COM + .CF, ship its
+     source), Lighthouse of Doom (GPL), Kevin Boone's kcalc, cal,
+     cwordle, life (GPL), NSWP 2.07 (PD, never sold). The user said yes
+     to these downloads.
+   - Later: BBC BASIC Z80 (zlib; needs our own DIST.Z80 for CLS, cursor,
+     TIME), BDS C (PD) and HI-TECH C 3.09 on a development disk.
+   - Not shippable: Turbo Pascal for CP/M (never freed; a user's own
+     copy runs, installed as Kaypro/ADM-3A), the original Ladder.
+     Doubtful: VDE/ZDE (no modified copies), Colossal Cave builds (no
+     licence stated), Vezza (source not out yet).
+8. Later, after some of the bugs are fixed (the user, 2026-12-19): a
+   read-only drive that shows a plain C64 disk's CBM files as CP/M
+   files (CP/M directory entries built from the CBM directory, names
+   cut to 8.3, the file read along its sector chain). Needs BIOS room.
 
 ## Conventions
 

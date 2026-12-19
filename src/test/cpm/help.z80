@@ -16,20 +16,35 @@ BDOS    EQU   5
 FCB1    EQU   005Ch             ; the CCP's parse of the argument
 DMA     EQU   0080h
 PAGE    EQU   22                ; lines a screen before -- more --
-COLS    EQU   7                 ; topics a line in the list
+COLS    EQU   8                 ; topics a line in the list (9 wide)
 
         LD    SP,STACK
         LD    DE,DMA
         LD    C,26
         CALL  BDOS
-        CALL  OPEN              ; current drive
+        CALL  TRYOP             ; this user area
         JR    NC,OPENED
-        LD    A,1               ; then A:
+        LD    E,0FFh            ; then user 0 (as the CCP finds
+        LD    C,32              ; programs there; the warm boot at the
+        CALL  BDOS              ; end sets the user area back)
+        OR    A
+        JR    Z,NOHLP
+        LD    E,0
+        LD    C,32
+        CALL  BDOS
+        CALL  TRYOP
+        JR    NC,OPENED
+NOHLP:  LD    DE,MNOFILE
+        JP    QUIT
+
+; TRYOP - HELP.HLP on the current drive, then on A:; carry if not there
+TRYOP:  XOR   A
         LD    (HFCB),A
         CALL  OPEN
-        JR    NC,OPENED
-        LD    DE,MNOFILE
-        JP    QUIT
+        RET   NC
+        LD    A,1
+        LD    (HFCB),A
+        JP    OPEN
 
 OPENED: LD    A,128             ; nothing buffered yet
         LD    (BUFPOS),A
@@ -98,15 +113,11 @@ LIST:   CALL  GETLINE
         JR    LIST
 LIST2:  XOR   A
         LD    (COL),A
-LIST3:  LD    HL,LINE+1         ; "  NAME" padded to 10
+LIST3:  LD    HL,LINE+1         ; "NAME" padded to 9
         LD    A,(LINLEN)
         DEC   A
         LD    B,A
-        LD    C,10
-        LD    E,' '
-        CALL  PUTC
-        LD    E,' '
-        CALL  PUTC
+        LD    C,9
 L4:     LD    A,B
         OR    A
         JR    Z,L5

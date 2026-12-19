@@ -32,7 +32,8 @@ extra sectors, then the --prg files, as CBM files), DOS tracks 3-39 and
 41-80 the CP/M area, filled with E5h and listed in the CBM directory as
 two partitions ("CP/M AREA 1", "CP/M AREA 2") so the DOS never hands
 out or frees those sectors. --cpmfile adds files to CP/M's directory
-(user 0), from the first free block or from BLOCK; --sub writes a
+(user 0, or U:NAME.EXT for user U; NAME.EXT/S: the SYS attribute), from
+the first free block or from BLOCK; --sub writes a
 $$$.SUB that the CCP runs at boot, the commands in the order given.
 
 Only the Python standard library is used.
@@ -317,6 +318,19 @@ class Cpm1581:
         return self.img.read(t, s)[o:o + 128]
 
     @staticmethod
+    def _spec(fname: str):
+        """[U:]NAME.EXT[/S] -> user, NAME.EXT, SYS attribute."""
+        user, sys_ = 0, False
+        if fname.upper().endswith("/S"):
+            fname, sys_ = fname[:-2], True
+        if ":" in fname:
+            u, fname = fname.split(":", 1)
+            if not u.isdigit() or int(u) > 15:
+                raise SystemExit(f"bad user area in {u}:{fname}")
+            user = int(u)
+        return user, fname, sys_
+
+    @staticmethod
     def _name(fname: str) -> bytes:
         base, _, ext = fname.upper().partition(".")
         if not base or len(base) > 8 or len(ext) > 3:
@@ -337,12 +351,16 @@ class Cpm1581:
         for i, r in enumerate(recs):
             b = blocks[i // self.RPB]
             self.put_record(b * self.RPB + i % self.RPB, r)
-        name = self._name(fname)
+        user, fname, sys_ = self._spec(fname)
+        name = bytearray(self._name(fname))
+        if sys_:
+            name[9] |= 0x80                             # t2: SYS
         nx = max(1, (len(recs) + 127) // 128)           # 16K extents
         for x in range(nx):
             if self.nent > self.DRM:
                 raise SystemExit("CP/M directory full")
             e = bytearray(32)
+            e[0] = user
             e[1:12] = name
             e[12] = x & 0x1F                            # EX
             e[14] = x >> 5                              # S2
@@ -367,12 +385,14 @@ class Cpm1581:
             self.put_record(i, self.dir[128 * i:128 * i + 128])
 
     def read_file(self, fname: str) -> bytes:
-        """The data of a user-0 file, by its directory entries (tests)."""
+        """The data of a file ([U:]NAME.EXT), by its directory entries
+        (tests); attributes ignored."""
+        user, fname, _ = self._spec(fname)
         name = self._name(fname)
         exts = {}
         for i in range(len(self.dir) // 32):
             e = self.dir[32 * i:32 * i + 32]
-            if e[0] == 0 and e[1:12] == name:
+            if e[0] == user and bytes(b & 0x7F for b in e[1:12]) == name:
                 exts[e[12] + 32 * e[14]] = e
         out = b""
         for x in sorted(exts):
@@ -446,8 +466,8 @@ def main(argv=None) -> int:
                     help="add PATH as PRG file NAME loading at ADDR (hex)")
     ap.add_argument("--cpm1581", action="store_true",
                     help="a CP/M 2.2 1581 disk (.d81): system tracks + CP/M area")
-    ap.add_argument("--cpmfile", action="append", default=[], metavar="NAME.EXT=PATH[@BLOCK]",
-                    help="add PATH to the CP/M directory as NAME.EXT")
+    ap.add_argument("--cpmfile", action="append", default=[], metavar="[U:]NAME.EXT[/S]=PATH[@BLOCK]",
+                    help="add PATH to the CP/M directory as NAME.EXT (in user U; /S: SYS)")
     ap.add_argument("--sub", action="append", default=[], metavar="COMMAND",
                     help="a command for $$$.SUB (run by the CCP at boot), in order")
     a = ap.parse_args(argv)

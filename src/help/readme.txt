@@ -40,13 +40,17 @@ from all of these disk images.
 
 On the disk
 -----------
+User area 0 holds the everyday programs, user area 1 (USER 1) the
+programming tools. A program not in the current user area runs from
+user 0, so PIP, STAT and HELP work in every one.
+
+User 0:
 HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
-PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB
+PIP, STAT, ED, SUBMIT, XSUB
                      Digital Research's CP/M 2.2 programs
 DUMP.COM             a file in hex and characters: DUMP name
 XDIR.COM             an extended directory: sorted, sizes, attributes,
                      free space: XDIR [d:][afn] [S]
-SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 FONT.COM             loads or saves the screen font: FONT name,
                      FONT SAVE name, FONT DEFAULT (8 bytes a
                      character, 1K or 2K)
@@ -54,13 +58,27 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
                      MODE ?
+SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
+                     loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
+CBM.COM              files between CP/M and Commodore DOS disks:
+                     CBM DIR, CBM GET name, CBM PUT name, CBM ?
 CKTERM.COM           shows the screen's features: attributes, colours,
                      cursor addressing, insert/delete character and
                      line, then each console mode
 CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKCUR.COM, CKBELL.COM
-                     test programs; CKSPEED times console output,
+                     test programs (SYS: DIR leaves them out, XDIR S
+                     shows them); CKSPEED times console output,
                      CKCUR checks ESC ? (read the cursor), CKBELL
                      the bell and the ESC D/L skip
+
+User 1:
+ASM, LOAD, DDT       Digital Research's CP/M 2.2 assembler, loader and
+                     debugger
+MAC.COM, Z80.LIB, RMAC.COM, LINK.COM, XREF.COM, ZSID.COM
+                     Digital Research's macro assembler (Z80.LIB: Z80
+                     instructions as macros), relocating assembler,
+                     linker, cross-reference and Z80 debugger
+SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 
 Keys and screen
 ---------------

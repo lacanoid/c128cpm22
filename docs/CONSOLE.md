@@ -32,9 +32,11 @@ console's settings while CP/M runs, as MS-DOS's MODE does:
 | `MODE BW40` / `CO40` | the same, 40 columns |
 | `MODE 80` / `40` | the columns only |
 | `MODE COLOR f[,b]` | character [and background] colour, 0-15 or a name |
-| `MODE CURSOR w ...` | `BLOCK`, `LINE`; `BLINK`, `FAST`, `STEADY`, `OFF` |
+| `MODE CURSOR w ...` | `BLOCK`, `LINE` (`UNDERLINE`); `BLINK`, `NOBLINK` (`STEADY`), `FAST`, `OFF`. The scan lines are not settable (the user's choice) |
 | `MODE KBD DELAY=n RATE=r` | keys repeat after n/60 s, then r times a second |
 | `MODE SHIFT L` / `R` | move the picture a character left / right |
+| `MODE SOUND VOL=n` / `ON` / `OFF` | the volume of all the sounds (0: none) |
+| `MODE BELL w ...` / `MODE CLICK w ...` | the ^G sound / the key click: a slot 0-47, `OFF`, or a change to that slot: `PITCH=Hz`, `WAVE=TRI\|SAW\|PULSE\|NOISE`, `LENGTH=frames`, `ATTACK=` `DECAY=` `SUSTAIN=` `RELEASE=` (0-15, the SID's) |
 
 Several go in one line (`MODE CO40 COLOR WHITE,DBLUE CURSOR LINE`). All
 are checked first: on an error nothing changes. Changing colour mode or
@@ -141,12 +143,12 @@ is for block-mode terminals talking to a host:
 
 Its video attributes are field attributes: one ESC G marks where an
 area starts and applies up to the end of the line. On the VDC, as in
-CP/M 3, each character carries its own attribute, so here they apply
+CP/M 3, each character carries its own attribute, so on ours they apply
 to the characters written after the sequence.
 
 ## Control codes
 
-| Code | Function | Here | CP/M 3 | ADM-31 |
+| Code | Function | Ours | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
 | ^C 03h, ^D 04h | line turnaround (half duplex) | - | - | yes |
 | ^G 07h | bell | yes: CP/M 3's tone on SID voice 1 (sawtooth, fades in about 0.75 s) | yes | yes |
@@ -171,7 +173,7 @@ scrolls the screen, in all three.
 
 ### Cursor and screen editing
 
-| Sequence | Function | Here | CP/M 3 | ADM-31 |
+| Sequence | Function | Ours | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
 | ESC = r c | cursor to row r-20h, column c-20h | yes | yes | yes |
 | ESC - p r c | cursor to page p (0/1), row, column | - | - | yes |
@@ -195,9 +197,11 @@ scrolls the screen, in all three.
 
 ### Attributes and colour
 
-| Sequence | Function | Here | CP/M 3 | ADM-31 |
+| Sequence | Function | Ours | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
-| ESC G n | attributes, n a hex mask: 1 underline (or blank, by a switch), 2 blink, 4 reverse; 8-F the same with the alternate character set | yes (8-F: no alternate set); 1 and 2: colour build | part: G0, G2, G4 as the ADM-31; G1 is its alternate set, G3 underline only | yes |
+| ESC G n | attributes, n a hex mask: 1 underline (or blank, by a switch), 2 blink, 4 reverse; 8 the alternate set (on the ADM-31 with the line-drawing option: limited graphics, its figure 4-2) | yes; 1 and 2: colour mode; 8: the 11 line-drawing characters, below | part: G0, G2, G4 as the ADM-31; G1 is its alternate set, G3 underline only | yes |
+| ESC M n | MouseText: n = 1 on, 0 off (ours) | yes, colour mode | - | - |
+| ESC S n | play sound slot n-20h (ours; the ADM-31: send) | yes | - | other meaning |
 | ESC ) , ESC ( | half intensity on / off. On the ADM-31: write protect on / off, and protected text shows at reduced intensity | part: colour build | yes | yes |
 | ESC & , ESC ' | protect mode on / off | - | - | yes |
 | ESC B n , ESC C n | attribute n on / off: 0 reverse, 1 half intensity, 2 blink, 3 underline (the ADM-31: set block / conversation mode) | yes (1-3: colour build) | yes | other meaning |
@@ -219,7 +223,7 @@ The colours n (0-15) are the VDC's RGBI values:
 
 ### Others
 
-| Sequence | Function | Here | CP/M 3 | ADM-31 |
+| Sequence | Function | Ours | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
 | ESC D , ESC L + 4 bytes | Kaypro graphics (erase / draw a line); CP/M 3 reads the 4 bytes and draws nothing (the ADM-31: duplex, unformatted print) | skipped, as CP/M 3 (CKBELL checks it) | part | other meaning |
 | ESC U , ESC X / ESC u | program mode (show control codes) on / off | **no** | no | yes |
@@ -233,14 +237,90 @@ The colours n (0-15) are the VDC's RGBI values:
 
 - **ESC q / ESC r** (insert mode) and **ESC + / ESC ;** (clear,
   without protected fields the same as ESC *) are cheap.
-- **ESC G 8-F**: the ADM-31's line-drawing set needs a second character
-  set in VDC RAM (attribute bit 7). The font has room only in 64K VDC
-  RAM.
 
 Protected fields, pages, block mode, sending to the host and printing
 belong to a block-mode terminal and are not planned.
 
+## Sounds
+
+The console's sounds are **sonido64's KLING effect rows**
+(github.com/lacanoid/sonido64, docs/SPEC.md; src/bios/sound.z80): 48
+slots in bank 0 (DC00, names at DE40), each a 12-byte row:
+
+| Byte | |
+|---|---|
+| 0 | SID voice 0-2; FFh any free one (3, else 2, else 1); 3 = an empty slot (ours) |
+| 1 | waveform: 10h triangle, 20h sawtooth, 40h pulse, 80h noise |
+| 2-3 | start pitch (SID units: Hz x 17.03 on PAL) |
+| 4-5 | slide, signed: added to the pitch each frame |
+| 6 | length: frames with the gate on (0: until stopped) |
+| 7, 8 | the SID's AD and SR |
+| 9 | pulse width (the high nibble) |
+| 10 | loop: bits 6-0 a period in frames (back to the start pitch), bit 7 re-gate then |
+| 11 | the next row (a chain), FFh none |
+
+The player is sonido64's `snd_frame`, ported: a frame each timer tick
+but every 6th (60 -> 50 Hz, as run64 on NTSC), so lengths are the same
+as on the C64; pitches are scaled by 123/128 on an NTSC C128. A row on
+another voice than the one before it starts at once (at most three at
+a time), one on the same voice when that one ends.
+
+- **^G** plays slot BELSLT (0: CP/M 3's bell, a 722 Hz sawtooth that
+  fades over 750 ms), **each key** slot CLKSLT (1: CP/M 3's click, a
+  noise burst), **ESC S n** slot n-20h (ours: the ADM-31's ESC S is
+  "send", which we don't have). SOUND.COM lists the slots, loads
+  sonido64's `.SN64` tables (type SFX here: ALARMS.SFX and GAME.SFX
+  are on the disk, from sonido64's alarms.s and game.s) and plays one.
+- **MODE SOUND VOL=0-15** is the SID's one volume, for all the sounds;
+  0 (MODE SOUND OFF) means no sound and no SID write at all. **MODE
+  BELL n / MODE CLICK n** pick the slot (OFF: none), and PITCH=, WAVE=,
+  LENGTH=, ATTACK= ... change that slot's row.
+- CONMODE (version 7): MODEBLK+7 = SNDVOL, BELSLT, CLKSLT; function 7 /
+  8 copy B bytes to / from bank 0 (the programs reach the slots so);
+  function 9 plays slot E.
+- Starting a row reads it from bank 0 through ROWGET, a copy routine
+  in the common area (b85.z80), into SFXROW (FF90), so the timer
+  interrupt can start rows too (the click, chains) without BKBUF.
+
+## Line drawing and MouseText
+
+**ESC G 8** (with any of 1, 2, 4 added: ESC G C is reverse lines)
+switches on the ADM-31's limited graphics: until ESC G 0-7, eleven
+characters print as line pieces, as the manual's figure 4-2 shows them
+on its keys:
+
+| `-` | `\|` | `\` | `^` | `~` | `[` | `{` | `]` | `}` | `<` | `>` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ─ | │ | ┼ | ┴ | ┬ | ┌ | └ | ┐ | ┘ | ┤ | ├ |
+
+The glyphs are ours, at font codes 01-0B (control codes, never shown
+otherwise), so they work in both modes; in monochrome their reverse is
+at 81-8B. A font FONT loads replaces them.
+
+**MouseText** (the enhanced Apple IIe's and IIc's 32 symbols) is at
+font codes 80-9F in colour mode, where reverse video is the attribute
+bit and codes 80-FF are free. They print as those bytes, or, after
+**ESC M 1**, as 40-5F: the code Apple gave each symbol, so `@` is the
+first (Apple's solid apple, a solid circle in ours: the two apple logos
+are circles) and `_` the last. ESC M 0 ends it. Apple's own switch
+(ESC alone on, ^X off, and only for inverse characters, which then
+show not inverted) clashes with ESC sequences and ^X (clear to end of
+line), so ours is new; MouseText in reverse works on ours. In monochrome
+80-FF are the reverse glyphs, so ESC M 1 has no effect there.
+Codes A0-FF are blank in colour mode, for fonts.
+
+Switching modes (MODE MONO / CO80) puts the right set at 80-FF: in
+monochrome the built-in font's reverse half (from its copy in bank 0:
+a 1K font FONT loaded gets the built-in reverse glyphs back), in
+colour mode MouseText. CKTERM's second screen shows all of it.
+
 ## History
+
+- 2026-12-19: sounds: sonido64's effect rows in 48 slots, ESC S n,
+  SOUND.COM, the key click (CP/M 3's), MODE SOUND / BELL / CLICK.
+- 2026-12-19: ESC G 8 line drawing, MouseText (ESC M), reverse video
+  in colour mode from the attribute bit; the cursor moves at the timer
+  tick (CONOUT marks it), not after each character.
 
 - 2026-12-19: ESC Q / ESC W added; ESC G made the ADM-31's bit mask
   (before: G2 blink, G3 underline as CP/M 3, and G1 wrongly half

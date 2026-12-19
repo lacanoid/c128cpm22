@@ -8,12 +8,18 @@
 ;   MODE BW40 | CO40  monochrome / colour, 40 columns
 ;   MODE 80 | 40      columns only
 ;   MODE COLOR f[,b]  character [and background] colour, 0-15 or a name
-;   MODE CURSOR ...   BLOCK LINE  BLINK FAST STEADY OFF
+;   MODE CURSOR ...   BLOCK LINE (UNDERLINE)  BLINK NOBLINK (STEADY) FAST OFF
 ;   MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r times a second
 ;   MODE SHIFT L | R  move the picture a character left / right
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
 ;   MODE VIC [n | OFF]   the VIC shows bank 0 (the track cache) as a
 ;                     bitmap, view n = 0-5 (1 if none); OFF blanks it
+;   MODE SOUND w ...  the sounds' volume: OFF ON VOL=0-15
+;   MODE BELL w ...   the ^G sound; MODE CLICK w ...: the key click.
+;                     w: a slot 0-47 (SOUND.COM lists them), OFF, or a
+;                     change to the slot's row: PITCH=Hz WAVE=TRI|SAW|
+;                     PULSE|NOISE LENGTH=frames ATTACK= DECAY= SUSTAIN=
+;                     RELEASE= (0-15)
 ;
 ; Several in one line: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE.
 ; Everything is checked first; on an error nothing changes.
@@ -21,7 +27,9 @@
 ; It needs this BIOS: 'C128',1 at BIOS+54 and its entry 18 (BIOS+51),
 ; CONMODE (src/bios/vdc.z80): C=0 gives HL = MODEBLK, DE = KBDBLK and,
 ; from version 2 (A), BC = the drives' devices; C=1 applies MODEBLK;
-; C=2 sets the devices from DE. A change of colour mode or columns clears the
+; C=2 sets the devices from DE; from version 7 SNDVOL, BELSLT and
+; CLKSLT follow MODEBLK (+7) and C=8 / C=7 read / write bank 0 (the
+; sounds' slots at DC00). A change of colour mode or columns clears the
 ; screen. Settings last until the next cold boot.
 ;=====================================================================
         CPU   Z80
@@ -85,6 +93,16 @@ ST2:    LD    HL,(MBLK)
         LD    HL,(KBLK)
         LD    BC,2
         LDIR                    ; NEW+7: delay, NEW+8: rate ticks
+        LD    A,(VER)           ; the sounds' settings (version 7)
+        CP    7
+        JR    C,ST3
+        LD    HL,(MBLK)
+        LD    DE,MBLKSZ
+        ADD   HL,DE
+        LD    DE,NEWS
+        LD    BC,3
+        LDIR
+ST3:
 
         LD    HL,TAIL           ; the command tail, 0 at its end
         LD    E,(HL)
@@ -121,8 +139,28 @@ NX1:
         LD    DE,(KBLK)
         LD    BC,2
         LDIR
-        LD    C,1
+        LD    A,(SCHG)          ; MODE SOUND / BELL / CLICK
+        OR    A
+        JR    Z,NX3
+        LD    HL,(MBLK)
+        LD    DE,MBLKSZ
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,NEWS
+        LD    BC,3
+        LDIR
+        LD    HL,BSND           ; changed rows back to their slots
+        CALL  WRROW
+        LD    HL,CSND
+        CALL  WRROW
+NX3:    LD    C,1
         CALL  CMCALL
+        LD    A,(SCHG)          ; let the new bell be heard
+        AND   2
+        JR    Z,NX4
+        LD    E,07h
+        CALL  PUTC
+NX4:
         LD    A,(VCHG)          ; MODE VIC
         OR    A
         JR    Z,NX2
@@ -243,6 +281,253 @@ DKB2:   LD    HL,(TP)
         POP   DE
         CALL  KBVAL
         JR    DKB2
+; SOUND w ...: OFF ON VOL=n, the SID's volume for all the sounds
+DOSNDV: CALL  SNDVER
+        LD    HL,SVTAB
+        CALL  SWORDS
+        RET
+SVOFF:  XOR   A
+        JR    SVSET
+SVON:   LD    A,(NEWS)
+        OR    A
+        RET   NZ
+        LD    A,8
+        JR    SVSET
+SVVOL:  CALL  VAL15
+SVSET:  LD    (NEWS),A
+        RET
+
+; BELL w ... / CLICK w ...: w a slot number (0-47), OFF, or a change
+; to the slot's row: WAVE= PITCH= LENGTH= ATTACK= DECAY= SUSTAIN=
+; RELEASE= (CONMODE version 7: the slots in bank 0, sound.z80)
+DOBELL: LD    HL,BSND
+        LD    DE,NEWS+1
+        LD    A,(SCHG)
+        OR    2                 ; bit 1: ring the bell at the end
+        JR    DOSND
+DOCLK:  LD    HL,CSND
+        LD    DE,NEWS+2
+        LD    A,(SCHG)
+DOSND:  LD    (SCHG),A
+        LD    (SNDP),HL
+        LD    (SLTP),DE
+        CALL  SNDVER
+        LD    HL,SNDTAB
+                                ; falls into SWORDS
+; SWORDS - the words after a command, routines from table HL; a number
+; first goes to SNUM. At least one; the first one not in the table is
+; left for CMD.
+SWORDS: LD    (SWTAB),HL
+        CALL  GETTOK
+        JP    Z,NOARG
+        CALL  SWORD
+        JP    C,BADTOK
+SWD2:   LD    HL,(TP)
+        PUSH  HL
+        CALL  GETTOK
+        JP    Z,DOC1
+        CALL  SWORD
+        JP    C,DOC1
+        POP   DE
+        JR    SWD2
+SWORD:  CALL  NUMBER            ; a slot number?
+        JR    C,SWD3
+        LD    HL,(SWTAB)
+        LD    DE,SNDTAB
+        OR    A
+        SBC   HL,DE
+        SCF
+        RET   NZ                ; (MODE SOUND takes none)
+        LD    A,C
+        CP    48
+        JP    NC,BADTOK
+        LD    HL,(SLTP)
+        LD    (HL),A
+        OR    A
+        RET
+SWD3:   LD    HL,(SWTAB)
+        CALL  LOOKUP
+        RET   C
+        CALL  JPHL
+        OR    A
+        RET
+JPHL:   JP    (HL)
+SNDVER: LD    A,(SCHG)
+        OR    1
+        LD    (SCHG),A
+        LD    A,(VER)
+        CP    7
+        RET   NC
+        LD    DE,MOLD
+        CALL  PSTR
+        JP    ERR2
+
+SNOFF:  LD    HL,(SLTP)         ; OFF: no sound
+        LD    (HL),0FFh
+        RET
+; SNDB - the row's byte A of BELL / CLICK's slot, read in first (and
+; marked to be written back) -> HL
+SNDB:   PUSH  AF
+        LD    HL,(SLTP)
+        LD    A,(HL)
+        CP    48
+        JP    NC,BADTOK         ; OFF: no row to change
+        LD    HL,(SNDP)
+        LD    DE,12
+        ADD   HL,DE
+        CP    (HL)              ; read in already?
+        JR    Z,SNB1
+        LD    (HL),A
+        PUSH  HL
+        CALL  ROWADR
+        LD    DE,(SNDP)
+        LD    B,12
+        LD    C,8
+        CALL  CMCALL            ; bank 0 -> the copy
+        POP   HL
+        LD    DE,(SNDP)
+        LD    A,(DE)            ; an empty slot: any voice
+        CP    3
+        JR    NZ,SNB1
+        LD    A,0FFh
+        LD    (DE),A
+SNB1:   INC   HL
+        LD    (HL),1            ; to be written back
+        POP   AF
+        LD    HL,(SNDP)
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        RET
+; ROWADR - HL = slot A's row in bank 0 (DC00 + A x 12)
+ROWADR: LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,DE
+        LD    DE,0DC00h
+        ADD   HL,DE
+        RET
+; WRROW - the row copy at HL back to its slot, if it was changed
+WRROW:  PUSH  HL
+        LD    DE,13
+        ADD   HL,DE
+        LD    A,(HL)
+        DEC   HL
+        OR    A
+        LD    A,(HL)            ; the slot
+        POP   HL
+        RET   Z
+        PUSH  HL
+        CALL  ROWADR
+        EX    DE,HL
+        POP   HL
+        LD    B,12
+        LD    C,7
+        JP    CMCALL
+; VAL15 - the next word as 0-15 -> A
+VAL15:  CALL  GETTOK
+        JP    Z,NOARG
+        CALL  NUMBER
+        JP    C,BADTOK
+        LD    A,C
+        CP    16
+        JP    NC,BADTOK
+        RET
+SNLEN:  CALL  GETTOK            ; LENGTH=frames (1-255, 50 a second)
+        JP    Z,NOARG
+        CALL  NUMBER
+        JP    C,BADTOK
+        LD    A,C
+        OR    A
+        JP    Z,BADTOK
+        LD    B,A
+        LD    A,6
+        JR    SNSET
+SNATT:  CALL  VAL15             ; attack: AD bits 7-4
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        LD    B,A
+        LD    C,0Fh
+        LD    A,7
+        JR    SNNIB
+SNDEC:  CALL  VAL15             ; decay: AD bits 3-0
+        LD    B,A
+        LD    C,0F0h
+        LD    A,7
+        JR    SNNIB
+SNSUS:  CALL  VAL15             ; sustain: SR bits 7-4
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        LD    B,A
+        LD    C,0Fh
+        LD    A,8
+        JR    SNNIB
+SNREL:  CALL  VAL15             ; release: SR bits 3-0
+        LD    B,A
+        LD    C,0F0h
+        LD    A,8
+SNNIB:  PUSH  BC                ; byte A = (byte AND C) OR B
+        CALL  SNDB
+        POP   BC
+        LD    A,(HL)
+        AND   C
+        OR    B
+        LD    (HL),A
+        RET
+SNWAVE: CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,WAVTAB
+        CALL  LOOKUP
+        JP    C,BADTOK
+        LD    B,L               ; (the "routine" is the control byte)
+        LD    A,1
+SNSET:  PUSH  BC
+        CALL  SNDB
+        POP   BC
+        LD    (HL),B
+        RET
+SNPIT:  CALL  GETTOK            ; PITCH=Hz: SID frequency = Hz x 17
+        JP    Z,NOARG
+        CALL  NUM16
+        JP    C,BADTOK
+        LD    A,H
+        OR    L
+        JP    Z,BADTOK
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        JP    C,BADTOK
+        ADD   HL,HL
+        JP    C,BADTOK
+        ADD   HL,HL
+        JP    C,BADTOK
+        ADD   HL,HL
+        JP    C,BADTOK
+        ADD   HL,DE
+        JP    C,BADTOK
+        PUSH  HL
+        LD    A,2
+        CALL  SNDB
+        POP   DE
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        RET
+SNVBAD: LD    DE,MVBAD          ; VOL: the SID has one volume
+        CALL  PSTR
+        JP    ERR2
+OLDBIO: LD    DE,MOLD
+        CALL  PSTR
+        JP    ERR2
+
 ; KBVAL - the number after DELAY / RATE (1-255) to routine HL
 KBVAL:  PUSH  HL
         CALL  GETTOK
@@ -497,7 +782,28 @@ SH5:    LD    A,C
         INC   HL
         LD    D,(HL)
 SHV1:   CALL  PSTR
-SHV9:   LD    HL,(DBLK)         ; drives
+SHV9:   LD    A,(VER)           ; the sounds (version 7)
+        CP    7
+        JR    C,SHS9
+        LD    DE,MSND
+        CALL  PSTR
+        LD    A,(NEWS)
+        OR    A
+        LD    DE,MSOFF
+        JR    Z,SHS1
+        LD    DE,MSVOL
+        CALL  PSTR
+        LD    A,(NEWS)
+        CALL  PDEC
+        LD    DE,MCRLF
+SHS1:   CALL  PSTR
+        LD    DE,MBEL
+        LD    A,(NEWS+1)
+        CALL  SHSND
+        LD    DE,MCLK
+        LD    A,(NEWS+2)
+        CALL  SHSND
+SHS9:   LD    HL,(DBLK)         ; drives
         LD    A,H
         OR    L
         JP    Z,0
@@ -512,6 +818,151 @@ SHV9:   LD    HL,(DBLK)         ; drives
         LD    DE,MCRLF
         CALL  PSTR
         JP    0
+
+; SHSND - title DE, then slot A: its number, name and row
+SHSND:  PUSH  AF
+        CALL  PSTR
+        POP   AF
+        CP    48
+        LD    DE,MSNONE
+        JP    NC,PSTR
+        PUSH  AF
+        LD    DE,MSLOT
+        CALL  PSTR
+        POP   AF
+        PUSH  AF
+        CALL  PDEC
+        LD    E,' '
+        CALL  PUTC
+        POP   AF
+        PUSH  AF
+        CALL  ROWADR            ; its row
+        LD    DE,SHB
+        LD    B,12
+        LD    C,8
+        CALL  CMCALL
+        POP   AF                ; its name: DE40 + A x 8
+        LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,0DE40h
+        ADD   HL,DE
+        LD    DE,SHN
+        LD    B,8
+        LD    C,8
+        CALL  CMCALL
+        LD    HL,SHN+7          ; no trailing spaces
+        LD    B,8
+SHT1:   LD    A,(HL)
+        CP    ' '
+        JR    NZ,SHT2
+        LD    (HL),'$'
+        DEC   HL
+        DJNZ  SHT1
+SHT2:   LD    DE,SHN
+        CALL  PSTR
+        LD    DE,MSCOM
+        CALL  PSTR
+        LD    A,(SHB)           ; empty
+        CP    3
+        LD    DE,MSEMP
+        JP    Z,PSTR
+        LD    DE,MWQ            ; the waveform
+        LD    A,(SHB+1)
+        AND   0F0h
+        CP    10h
+        JR    NZ,SHW1
+        LD    DE,MWTRI
+SHW1:   CP    20h
+        JR    NZ,SHW2
+        LD    DE,MWSAW
+SHW2:   CP    40h
+        JR    NZ,SHW3
+        LD    DE,MWPUL
+SHW3:   CP    80h
+        JR    NZ,SHW4
+        LD    DE,MWNOI
+SHW4:   CALL  PSTR
+        LD    DE,MSCOM
+        CALL  PSTR
+        LD    HL,(SHB+2)        ; frequency / 17 = Hz
+        LD    C,17
+        CALL  DIV8
+        CALL  PDEC16
+        LD    DE,MSHZ
+        CALL  PSTR
+        LD    A,(SHB+6)         ; length
+        CALL  PDEC
+        LD    DE,MSFR
+        CALL  PSTR
+        LD    A,(SHB+7)         ; attack, decay
+        CALL  PNIBS
+        LD    E,' '
+        CALL  PUTC
+        LD    A,(SHB+8)         ; sustain, release
+        CALL  PNIBS
+        LD    DE,MCRLF
+        JP    PSTR
+; PNIBS - A's two nibbles in decimal, a space between
+PNIBS:  PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        CALL  PDEC
+        LD    E,' '
+        CALL  PUTC
+        POP   AF
+        AND   0Fh
+        JP    PDEC
+; DIV8 - HL = HL / C (C not 0)
+DIV8:   LD    B,16
+        XOR   A
+DV81:   ADD   HL,HL
+        RLA
+        JR    C,DV82
+        CP    C
+        JR    C,DV83
+DV82:   SUB   C
+        INC   L
+DV83:   DJNZ  DV81
+        RET
+; PDEC16 - HL in decimal
+PDEC16: LD    B,0
+        LD    DE,10000
+        CALL  P16D
+        LD    DE,1000
+        CALL  P16D
+        LD    DE,100
+        CALL  P16D
+        LD    DE,10
+        CALL  P16D
+        LD    A,L
+        ADD   A,'0'
+        LD    E,A
+        JP    PUTC
+P16D:   LD    A,'0'-1
+P16E:   INC   A
+        OR    A
+        SBC   HL,DE
+        JR    NC,P16E
+        ADD   HL,DE
+        CP    '0'
+        JR    NZ,P16F
+        INC   B
+        DEC   B
+        RET   Z                 ; a leading zero
+P16F:   LD    B,1
+        PUSH  HL
+        PUSH  BC
+        LD    E,A
+        CALL  PUTC
+        POP   BC
+        POP   HL
+        RET
 
 ; PCOL - colour A: its number and name
 PCOL:   PUSH  AF
@@ -649,6 +1100,40 @@ NU1:    LD    A,(HL)
         INC   HL
         JR    NU1
 
+; NUM16 - TOK as a decimal number 0-65535 -> HL; carry if it isn't one
+NUM16:  LD    DE,TOK
+        LD    A,(DE)
+        OR    A
+        SCF
+        RET   Z
+        LD    HL,0
+N16A:   LD    A,(DE)
+        OR    A
+        RET   Z
+        SUB   '0'
+        RET   C
+        CP    10
+        CCF
+        RET   C
+        PUSH  DE
+        LD    D,H               ; HL = HL*10 + A
+        LD    E,L
+        ADD   HL,HL
+        JR    C,N16X
+        ADD   HL,HL
+        JR    C,N16X
+        ADD   HL,DE
+        JR    C,N16X
+        ADD   HL,HL
+        JR    C,N16X
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+N16X:   POP   DE
+        RET   C
+        INC   DE
+        JR    N16A
+
 ; COLNUM - TOK as a colour: 0-15 or a name -> A; carry if neither
 COLNUM: CALL  NUMBER
         JR    C,CN1
@@ -739,6 +1224,12 @@ CMDTAB: DB    "MONO",0
         DW    DOVIC
         DB    "DRIVE",0
         DW    DODRV
+        DB    "SOUND",0
+        DW    DOSNDV
+        DB    "BELL",0
+        DW    DOBELL
+        DB    "CLICK",0
+        DW    DOCLK
         DB    "?",0
         DW    DOHELP
         DB    "HELP",0
@@ -761,8 +1252,61 @@ CURTAB: DB    "BLOCK",0
         DW    CUFAST
         DB    "STEADY",0
         DW    CUSTDY
+        DB    "NOBLINK",0
+        DW    CUSTDY
         DB    "OFF",0
         DW    CUOFF
+        DB    0
+
+SNDTAB: DB    "OFF",0
+        DW    SNOFF
+        DB    "NONE",0
+        DW    SNOFF
+        DB    "VOL",0
+        DW    SNVBAD
+        DB    "VOLUME",0
+        DW    SNVBAD
+        DB    "PITCH",0
+        DW    SNPIT
+        DB    "WAVE",0
+        DW    SNWAVE
+        DB    "LENGTH",0
+        DW    SNLEN
+        DB    "ATTACK",0
+        DW    SNATT
+        DB    "DECAY",0
+        DW    SNDEC
+        DB    "SUSTAIN",0
+        DW    SNSUS
+        DB    "RELEASE",0
+        DW    SNREL
+        DB    0
+
+SVTAB:  DB    "OFF",0
+        DW    SVOFF
+        DB    "ON",0
+        DW    SVON
+        DB    "VOL",0
+        DW    SVVOL
+        DB    "VOLUME",0
+        DW    SVVOL
+        DB    0
+
+; the waveforms (the "routine" word is the SID control byte)
+WAVTAB: DB    "TRI",0
+        DW    10h
+        DB    "TRIANGLE",0
+        DW    10h
+        DB    "SAW",0
+        DW    20h
+        DB    "SAWTOOTH",0
+        DW    20h
+        DB    "PULSE",0
+        DW    40h
+        DB    "SQUARE",0
+        DW    40h
+        DB    "NOISE",0
+        DW    80h
         DB    0
 
 KBDTAB: DB    "DELAY",0
@@ -879,6 +1423,28 @@ MKBD3:  DB    " a second",0Dh,0Ah,"$"
 MDRV:   DB    "Drives:   A: device $"
 MDRV2:  DB    ", B: device $"
 MCRLF:  DB    0Dh,0Ah,"$"
+MSND:   DB    "Sound:    $"
+MBEL:   DB    "Bell:     $"
+MCLK:   DB    "Click:    $"
+MSOFF:  DB    "off (volume 0)",0Dh,0Ah,"$"
+MSNONE: DB    "none",0Dh,0Ah,"$"
+MSEMP:  DB    "empty",0Dh,0Ah,"$"
+MSLOT:  DB    "slot $"
+MSVOL:  DB    "volume $"
+MSCOM:  DB    ", $"
+MSHZ:   DB    " Hz, $"
+MSFR:   DB    " frames, ADSR $"
+MVBAD:  DB    "MODE: the volume is MODE SOUND VOL=n, for all the sounds.",0Dh,0Ah,"$"
+MWTRI:  DB    "triangle$"
+MWSAW:  DB    "sawtooth$"
+MWPUL:  DB    "pulse$"
+MWNOI:  DB    "noise$"
+MWQ:    DB    "mixed$"
+MOLD:   DB    "MODE: SOUND, BELL and CLICK need a newer BIOS (CONMODE 7).",0Dh,0Ah,"$"
+SCHG:   DB    0                 ; bit 0: MODE SOUND/BELL/CLICK, bit 1: BELL
+BSND:   DB    0,0,0,0,0,0,0,0,0,0,0,0, 0FFh,0   ; the bell's row copy,
+CSND:   DB    0,0,0,0,0,0,0,0,0,0,0,0, 0FFh,0   ; the click's: + slot, changed
+SHN:    DB    "        $"       ; a name
 MSAME:  DB    "MODE: A: and B: cannot be the same device.",0Dh,0Ah,"$"
 
 MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
@@ -888,13 +1454,19 @@ MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
         DB    "  MODE BW40 | CO40   the same in 40 columns",0Dh,0Ah
         DB    "  MODE 80 | 40       the columns only",0Dh,0Ah
         DB    "  MODE COLOR f[,b]   characters [, background]: 0-15 or a name",0Dh,0Ah
-        DB    "  MODE CURSOR w ...  w: BLOCK LINE BLINK FAST STEADY OFF",0Dh,0Ah
+        DB    "  MODE CURSOR w ...  w: BLOCK LINE BLINK NOBLINK FAST OFF",0Dh,0Ah
         DB    "  MODE KBD DELAY=n RATE=r   keys repeat after n/60 s,",0Dh,0Ah
         DB    "                     then r times a second",0Dh,0Ah
         DB    "  MODE SHIFT L | R   move the picture left / right",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
         DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah
         DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
+        DB    "  MODE SOUND w ...   OFF ON VOL=0-15: the volume of all sounds",0Dh,0Ah
+        DB    "  MODE BELL w ...    the ^G sound; MODE CLICK w ...: key click",0Dh,0Ah
+        DB    "                     w: a slot 0-47 (SOUND lists them), OFF,",0Dh,0Ah
+        DB    "                     or PITCH=Hz WAVE=TRI|SAW|PULSE|NOISE",0Dh,0Ah
+        DB    "                     LENGTH=frames ATTACK= DECAY= SUSTAIN=",0Dh,0Ah
+        DB    "                     RELEASE= (0-15): change that slot",0Dh,0Ah
         DB    "Several at once: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE",0Dh,0Ah
         DB    "Colours: 0 BLACK 1 DGREY 2 DBLUE 3 BLUE 4 DGREEN 5 GREEN",0Dh,0Ah
         DB    "  6 DCYAN 7 CYAN 8 DRED 9 RED 10 DPURPLE 11 PURPLE",0Dh,0Ah
@@ -913,5 +1485,10 @@ TP:     DS    2
 DBLK:   DS    2                 ; the BIOS's drive devices, 0: none
 DIDX:   DS    1
 NEW:    DS    MBLKSZ+2
+SNDP:   DS    2                 ; BSND or CSND
+SLTP:   DS    2                 ; NEWS+1 or +2
+SWTAB:  DS    2
+NEWS:   DS    3                 ; MODEBLK+7: SNDVOL, BELSLT, CLKSLT
+SHB:    DS    12
 TOK:    DS    16
         END

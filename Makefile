@@ -108,35 +108,56 @@ images: $(B)/cpm22.d81 src/help/readme.txt
 
 # DRI's CP/M 2.2 programs for the system disk (make refs: refs/cpm22bin)
 DRIBIN  := refs/cpm22bin
-DRIUTIL := PIP.COM STAT.COM ED.COM ASM.COM LOAD.COM DDT.COM SUBMIT.COM \
-	   XSUB.COM
+DRIUTIL0 := PIP.COM STAT.COM ED.COM SUBMIT.COM XSUB.COM
+DRIDEV  := ASM.COM LOAD.COM DDT.COM
+DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 # (not the zip's DUMP.ASM: a record of it is lost, all E5h; SAMPLE.ASM
 # is the ASM example instead. DUMP.COM is ours: src/test/cpm/dump.z80,
 # hex and characters)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com
+uc = $(shell echo $(1) | tr a-z A-Z)
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com \
+	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
 $(B)/%.com: $(B)/%.cp
 	$(P2BIN) -l '$$00' -r '$$0100-$$' $< $@
 
+# sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
+$(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
+	python3 tools/mksfx.py $< $@
+
+# The system disk by user area (the CCP runs a command from user 0 when
+# the current one has none: tools/ccppatch.py; HELP and SOUND find their
+# files there too):
+#   0  everyday programs, HELP, README; the CK* tests with the SYS
+#      attribute (DIR leaves them out, XDIR [S] shows them)
+#   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM
+#   2  applications, 3 games (to come)
+CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
-	--cpmfile CKHELLO.COM=$(B)/ckhello.com --cpmfile CKWRITE.COM=$(B)/ckwrite.com \
-	--cpmfile CKSPEED.COM=$(B)/ckspeed.com --cpmfile CKTERM.COM=$(B)/ckterm.com --cpmfile CKCUR.COM=$(B)/ckcur.com --cpmfile CKBELL.COM=$(B)/ckbell.com --cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
-	--cpmfile SAMPLE.ASM=src/help/sample.asm \
 	--cpmfile README.TXT=$(B)/readme.txt \
-	$(foreach f,$(DRIUTIL),--cpmfile $(f)=$(DRIBIN)/$(f)) \
-	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f))
+	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
+	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
+	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
+	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
+	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
+	$(foreach f,$(DEVTOOLS),--cpmfile 1:$(notdir $(f))=$(f)) \
+	--cpmfile 1:SAMPLE.ASM=src/help/sample.asm
 SYSDISK = --boot $(B)/loader.bin --extra $(B)/bios8502.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
+# DRI's development tools (tools/fetch-refs.sh): MAC with its Z80 macros, ZSID
+DEVTOOLS = refs/macbin/MAC.COM refs/macbin/Z80.LIB refs/zsidbin/ZSID.COM \
+	refs/drilink/RMAC.COM refs/drilink/LINK.COM refs/drilink/XREF.COM
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -154,15 +175,30 @@ $(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckz
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 TEST" $(CPMTEST)
 
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py
+# utiltest: in user 1 (our CCP reads $$$.SUB in user 0, so USER works
+# in it, and runs PIP and HELP from user 0). ZCPR 1.0 (ZSYS) reads
+# $$$.SUB in the current user area, and PIP [G1] fails under ZSDOS
+# ("cannot close destination file"): there the test disk gets ASM, LOAD
+# and SAMPLE.ASM in user 0 too.
+ifeq ($(ZSYS),1)
+UTILSUB = --cpmfile ASM.COM=$(DRIBIN)/ASM.COM --cpmfile LOAD.COM=$(DRIBIN)/LOAD.COM \
+	  --cpmfile SAMPLE.ASM=src/help/sample.asm \
+	  --sub "ASM SAMPLE" --sub "LOAD SAMPLE" --sub SAMPLE --sub "HELP ASM"
+UTILUSER = 0
+else
+UTILSUB = --sub "USER 1" --sub "ASM SAMPLE" --sub "LOAD SAMPLE" --sub SAMPLE \
+	  --sub "PIP X1.TXT=SAMPLE.ASM" --sub "HELP ASM" --sub "USER 0"
+UTILUSER = 1
+endif
 $(B)/utiltest.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 UTIL" \
 	  --sub HELP --sub "HELP PIP" --sub STAT --sub "PIP X.TXT=HELP.HLP[V]" \
-	  --sub "ASM SAMPLE" --sub "LOAD SAMPLE" --sub SAMPLE
+	  $(UTILSUB)
 
 $(B)/utiltest.png: $(B)/utiltest.d81 tools/vicetest.sh
 	cp $< $(B)/utiltest-run.d81
 	X128=$(X128) tools/vicetest.sh $(B)/utiltest-run.d81 $@ 200000000
-	$(PYTHON) tests/check_utiltest.py $(B)/utiltest-run.d81
+	$(PYTHON) tests/check_utiltest.py $(B)/utiltest-run.d81 $(UTILUSER)
 
 # drivetest: a second 1581 as B: (device 9). drivetest-b.d81 is B:'s
 # disk; PIP copies to it, then the drive changes inside $$$.SUB.
@@ -208,7 +244,7 @@ $(B)/swaptest.d81: $(SYSDEPS) $(B)/ckswap.com
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKSWAP" \
 	  --cpmfile CKSWAP.COM=$(B)/ckswap.com \
 	  --sub "DIR B:" --sub CKSWAP --sub "DIR B:" --sub "TYPE B:TWO.TXT" \
-	  --sub "PIP B:Z.TXT=SAMPLE.ASM" --sub "DIR B:"
+	  --sub "PIP B:Z.TXT=SAMPLE.ASM[G1]" --sub "DIR B:"
 
 $(B)/swaptest-2.d81: src/test/cpm/two.txt tools/mkd64.py
 	$(PYTHON) tools/mkd64.py $@ --name "CPM22 B2" --cpm1581 \
@@ -368,7 +404,7 @@ $(B)/cpm3speed.png: $(B)/cpm3speed.d64 tools/vicetest.sh
 REUVICE = -reu -reusize 512 -reuimagerw -reuimage
 $(B)/reutest.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 REU" --sub "STAT M:" \
-	  --sub "PIP M:=SAMPLE.ASM[V]" --sub "PIP M:=HELP.HLP[V]" --sub "DIR M:"
+	  --sub "PIP M:=SAMPLE.ASM[VG1]" --sub "PIP M:=HELP.HLP[V]" --sub "DIR M:"
 
 $(B)/reutest.png: $(B)/reutest.d81 tools/vicetest.sh
 	cp $< $(B)/reutest-run.d81
@@ -433,6 +469,10 @@ refs/cpm22/ccp.asm refs/cpm22/bdos.asm:
 
 # this asl does not take the sources' dotted ".cpu 8080": copy them with
 # a plain "cpu 8080" (the only change)
+# the CCP: through tools/ccppatch.py (user 0 fallback, no serial check)
+$(B)/ccp.asm: refs/cpm22/ccp.asm tools/ccppatch.py | $(B)
+	$(PYTHON) tools/ccppatch.py $< $@
+
 $(B)/%.asm: refs/cpm22/%.asm | $(B)
 	sed -e 's/^[[:space:]]*\.cpu[[:space:]]/	cpu	/' $< > $@
 

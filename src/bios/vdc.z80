@@ -16,7 +16,9 @@
 ; Either way the VDC shows the 256-character set at 2000h (in the
 ; attribute build the alternate-set bit is always 0). VDCINIT rebuilds
 ; that set as an ASCII font: codes 00-7F are ASCII, 80-FF the same
-; glyphs in reverse video, which is how both builds do reverse video. The glyphs are block-copied inside the VDC from the
+; glyphs in reverse video, which is how monochrome mode does reverse
+; video. Colour mode uses the attribute bit, and 80-FF hold MouseText
+; (FNTHI, bios.z80). The glyphs are block-copied inside the VDC from the
 ; KERNAL's lower/upper case set at 3000h; the eight ASCII characters
 ; PETSCII lacks come from OWNGLY. So the KERNAL must have loaded its
 ; fonts into the VDC (it does at reset, before a boot sector runs).
@@ -34,11 +36,15 @@
 ;   ^X  clear to end of line    ESC C n    attribute n off (Kaypro)
 ;   ^W  clear to end of screen     n: 0 reverse, 1 half intensity,
 ;                                     2 blink, 3 underline
-;   ESC G n  ADM-31 attributes, n a mask: 1 underline, 2 blink, 4 reverse
+;   ESC G n  ADM-31 attributes, n a mask: 1 underline, 2 blink, 4 reverse,
+;            8 line drawing (11 characters as font codes 01-0B: GFXMAP)
 ;            (G0 all off, G4 reverse; GATTR)
+;   ESC M n  MouseText (ours): n = 1 on, 0 off; colour mode shows 40-5F
+;            as font codes 80-9F (docs/CONSOLE.md)
+;   ESC S n  play sound slot n-20h (ours; sound.z80)
 ;   ESC ), ( half intensity on, off
 ;   ESC D, ESC L + 4 bytes  Kaypro graphics: skipped, as CP/M 3
-;   ^G       bell: a tone on SID voice 1 (BELL)
+;   ^G       bell: sound slot BELSLT (sound.z80)
 ;   ESC ?    read the cursor (ADM-31): row+20h, column+20h, CR come
 ;            back as keyboard input (RDCUR, KBPUT)
 ;   ESC ESC ESC c  colour (C128 CP/M 3): c = 20h+n character colour,
@@ -83,9 +89,17 @@ VDCATTR  EQU 0          ; the mode at cold boot: 0 monochrome, 1 colour
         ENDIF
 
 ;---------------------------------------------------------------------
-; CONOUT - C = character
+; CONOUT - C = character. VDCBSY is 1 while it runs, so the timer tick
+; (VDCTIK) does not talk to the VDC in the middle of its register
+; accesses.
 ;---------------------------------------------------------------------
-CONOUT:
+CONOUT: LD   A,1
+        LD   (VDCBSY),A
+        CALL CONOT1
+        XOR  A
+        LD   (VDCBSY),A
+        RET
+CONOT1:
         LD   A,(ESCST)
         OR   A
         JR   NZ,ESCSEQ
@@ -94,6 +108,11 @@ CONOUT:
         JR   C,VDCTL
         CP   7Fh
         RET  Z                  ; DEL: nothing
+        LD   B,A
+        LD   A,(GFXMOD)         ; ESC G 8 line drawing, ESC M MouseText
+        OR   A
+        CALL NZ,GFXMAP
+        LD   A,B
         LD   HL,REVMSK
         OR   (HL)
         CALL PUTC
@@ -131,8 +150,28 @@ VDD2:   LD   A,(HL)
         PUSH DE
         JP   (HL)
 
-; VDCCUR - put the VDC's cursor at CURADR
-VDCCUR: LD   HL,(CURADR)
+; VDCCUR - put the VDC's cursor at CURADR. With the timer tick running
+; (VDTICK = 1, set by KBINIT) only mark it (CURDRT): VDCTIK moves the
+; hardware cursor at the next tick, so a string costs two register
+; writes per tick, not per character.
+VDCCUR: LD   A,(VDTICK)
+        OR   A
+        JR   Z,VDCCRN
+        LD   A,1
+        LD   (CURDRT),A
+        RET
+
+; VDCTIK - from the timer interrupt: move the cursor if it was marked
+; and nobody is using the VDC (CONOUT, CONMODE)
+VDCTIK: LD   A,(CURDRT)
+        OR   A
+        RET  Z
+        LD   A,(VDCBSY)
+        OR   A
+        RET  NZ
+        XOR  A
+        LD   (CURDRT),A
+VDCCRN: LD   HL,(CURADR)
         LD   A,14
         LD   E,H
         CALL VDCW
@@ -186,12 +225,23 @@ ESC7:   DJNZ ESC8
         RET
 ESC8:   DJNZ ESC9
         JP   SETCOL
-ESC9:   LD   HL,ESCSKN          ; ESC D / ESC L: skip one more byte
+ESC9:   DJNZ ESC10
+        LD   HL,ESCSKN          ; ESC D / ESC L: skip one more byte
         DEC  (HL)
         RET  Z
         LD   A,9
         LD   (ESCST),A
         RET
+ESC10:  DJNZ ESC11
+        LD   HL,GFXMOD          ; ESC M n: MouseText on ('1') or off
+        RES  1,(HL)
+        CP   '1'
+        RET  NZ
+        SET  1,(HL)
+        RET
+ESC11:  SUB  20h                ; ESC S n: sound slot n-20h
+        JP   SNDESC
+
 
 ; GATTR - ESC G n, the ADM-31's video attributes (its manual, table
 ; 4-6): n is a hex digit, a bit mask: 1 underline, 2 blink, 4 reverse,
@@ -209,11 +259,16 @@ GATTR:  SUB  '0'
 GAT1:   CP   16
         RET  NC
         LD   B,A
-        XOR  A
+        LD   HL,GFXMOD          ; 8: the line-drawing characters
+        RES  0,(HL)
+        BIT  3,B
+        JR   Z,GAT1A
+        SET  0,(HL)
+GAT1A:  XOR  A
         BIT  2,B
         JR   Z,GAT2
         LD   A,80h
-GAT2:   LD   (REVMSK),A
+GAT2:   LD   (REVF),A
         LD   A,(ATRMSK)
         AND  01h
         BIT  0,B
@@ -244,11 +299,10 @@ ATROFF: SUB  '0'
         AND  B
         JR   SETMSK
 REVON:  LD   A,80h
-        LD   (REVMSK),A
-        RET
+        JR   REV1
 REVOFF: XOR  A
-        LD   (REVMSK),A
-        RET
+REV1:   LD   (REVF),A
+        JR   MKATR
 
 HALFON: LD   A,'1'
         JR   ATRON
@@ -271,6 +325,41 @@ ATRBIT: LD   B,01h              ; half intensity (clears the I bit)
         OR   A
         RET
 
+; GFXMAP - B = the character to show for B, by GFXMOD: bit 0 (ESC G 8)
+; the ADM-31's 11 line-drawing characters (its manual, figure 4-2) as
+; font codes 01-0B; bit 1 (ESC M 1) 40-5F as MouseText, codes 80-9F,
+; in colour mode only (in monochrome 80-FF are the reverse glyphs).
+GFXMAP: RRCA                    ; bit 0: line drawing
+        JR   NC,GFM2
+        LD   HL,LINMAP
+        LD   C,11
+GFM1:   LD   A,(HL)
+        INC  HL
+        CP   B
+        JR   Z,GFM3
+        DEC  C
+        JR   NZ,GFM1
+        LD   A,(GFXMOD)
+        RRCA
+GFM2:   RRCA                    ; bit 1: MouseText
+        RET  NC
+        LD   A,(VATTR)
+        OR   A
+        RET  Z
+        LD   A,B
+        SUB  40h
+        CP   20h
+        RET  NC
+        ADD  A,80h
+        LD   B,A
+        RET
+GFM3:   LD   A,12               ; the code: 1 for the first
+        SUB  C
+        LD   B,A
+        RET
+; LINMAP: the characters for codes 01-0B: - | \ ^ ~ [ { ] } < >
+LINMAP: DB   '-','|',5Ch,'^','~','[','{',']','}','<','>'
+
 ; SETMSK, MKATR - CURATR = COLOR (less its I bit if half) | blink, underline
 SETMSK: LD   (ATRMSK),A
 MKATR:  LD   A,(ATRMSK)
@@ -283,6 +372,20 @@ MKATR:  LD   A,(ATRMSK)
         LD   A,(ATRMSK)
         AND  30h
         OR   B
+        LD   B,A
+        LD   A,(REVF)           ; reverse (80h): in colour mode the
+        LD   C,A                ; attribute bit (40h), so codes 80-FF
+        LD   A,(VATTR)          ; are free glyphs; in monochrome
+        OR   A                  ; code + 80h (REVMSK)
+        JR   Z,MKA1
+        LD   A,C
+        RRCA
+        OR   B
+        LD   B,A
+        LD   C,0
+MKA1:   LD   A,C
+        LD   (REVMSK),A
+        LD   A,B
         LD   (CURATR),A
         RET
 
@@ -316,7 +419,7 @@ SETR26: LD   A,(COLOR)
         JP   VDCW
 
 CTLTAB: DB   07h
-        DW   BELL
+        DW   SNDBEL
         DB   08h
         DW   LEFT
         DB   0Ah
@@ -381,6 +484,10 @@ ESCTAB: DB   '='
         DW   ESCSK4             ; bytes, read and dropped, as CP/M 3
         DB   'L'
         DW   ESCSK4
+        DB   'M'                ; ESC M n: MouseText (ours)
+        DW   ESCST10
+        DB   'S'                ; ESC S n: a sound (ours)
+        DW   ESCST11
         DB   0
 
 ; RDCUR - ESC ?: the ADM-31's read cursor. The answer comes back as
@@ -400,30 +507,6 @@ ESCSK4: LD   A,4
         LD   A,9
         JR   SETST
 
-; BELL - ^G: a short tone on SID voice 1, CP/M 3's (its key table's
-; sound bytes, cxkycode.asm entry 58): sawtooth, frequency 30xxh,
-; attack 2 ms, decay 750 ms to silence, volume 5. The tone fades by
-; itself, so nothing waits; a new ^G starts it again (gate off, on).
-BELL:   LD   BC,0D404h          ; voice 1 control: gate off
-        LD   A,20h
-        OUT  (C),A
-        LD   HL,BELTAB
-        LD   E,6
-BEL1:   LD   C,(HL)             ; register, value
-        INC  HL
-        LD   A,(HL)
-        INC  HL
-        OUT  (C),A
-        DEC  E
-        JR   NZ,BEL1
-        RET
-BELTAB: DB   00h,00h            ; frequency low
-        DB   01h,30h            ;           high
-        DB   05h,09h            ; attack 2 ms, decay 750 ms
-        DB   06h,00h            ; sustain 0, release 6 ms
-        DB   18h,15h            ; volume 5 (and CP/M 3's filter bit)
-        DB   04h,21h            ; sawtooth, gate on
-
 ESCST1: LD   A,1
         JR   SETST
 ESCST2: LD   A,2
@@ -435,6 +518,10 @@ ESCST5: LD   A,5
 ESCST6: LD   A,6
         JR   SETST
 ESCST7: LD   A,7
+        JR   SETST
+ESCST11: LD  A,11
+        JR   SETST
+ESCST10: LD  A,10
 SETST:  LD   (ESCST),A
         RET
 
@@ -686,7 +773,7 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (5)
+;      devices of A: and B:, fd1581.z80); A = version (7)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
@@ -698,6 +785,11 @@ CHRN:   LD   A,(CURCOL)
 ;   5  the built-in font back (FNTDEF, bios.z80: a copy in bank 0)
 ;   6  the VIC shows bank 0 as a bitmap (VICVW): E = view 0-5, FFh off,
 ;      FEh: A = the view now
+;   7  B bytes (1-128) from HL to bank 0 DE (BK0PUT): the sounds'
+;      slots, sound.z80: 48 rows of 12 bytes at DC00, their 8-byte
+;      names at DE40 (version 7)
+;   8  B bytes (1-128) from bank 0 HL to DE (BK0GET)
+;   9  play sound slot E (SNDCPL, sound.z80)
 ; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
 ;   +0 VATTR   0 monochrome, 1 colour (attributes)
 ;   +1 NCOLS   80 or 40
@@ -707,15 +799,26 @@ CHRN:   LD   A,(CURCOL)
 ;   +4 BGCOL   background colour 0-15
 ;   +5 HP80    R2 (horizontal position) for 80 columns
 ;   +6 HP40    R2 for 40 columns
+;   +7 SNDVOL  the SID's volume for the sounds, 0-15 (0: none at all)
+;   +8 BELSLT  the sound slot ^G plays, FFh none
+;   +9 CLKSLT  the sound slot each key plays, FFh none
 ;---------------------------------------------------------------------
 CONMODE:
-        LD   A,C
+        LD   A,1
+        LD   (VDCBSY),A
+        CALL CONMD1
+        PUSH AF
+        XOR  A
+        LD   (VDCBSY),A
+        POP  AF
+        RET
+CONMD1: LD   A,C
         OR   A
         JR   NZ,CMD1
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,5
+        LD   A,7
         RET
 CMD1:   DEC  A
         JP   Z,SETMOD
@@ -729,14 +832,30 @@ CMD1:   DEC  A
         JP   Z,FNTDEF
         DEC  A
         JP   Z,VICVW
+        DEC  A
+        JR   Z,CM7
+        DEC  A
+        JR   Z,CM8
+        DEC  A
+        JP   Z,SNDCPL
         RET
+CM7:    LD   C,B                ; (C was the function)
+        LD   B,A
+        JP   BK0PUT
+CM8:    LD   C,B
+        LD   B,A
+        JP   BK0GET
 
 ;---------------------------------------------------------------------
 ; FNTPUT, FNTGET - CONMODE 3 and 4: glyphs to or from the font at
 ; VDCFONT (16 bytes a character, the first 8 shown), 8 bytes each
 ;---------------------------------------------------------------------
-FNTPUT: LD   A,B
-        LD   (FNFLG),A
+FNTPUT: LD   A,(VATTR)          ; colour mode: 80-FF are not the
+        OR   A                  ; reverse glyphs, so never write them
+        LD   A,B
+        JR   Z,FNP1
+        RES  0,A
+FNP1:   LD   (FNFLG),A
         XOR  A
         JR   FNT0
 FNTGET: LD   A,1
@@ -893,6 +1012,9 @@ VICN     EQU ($-VICTAB)/2
 ; SETMOD - program the VDC for MODEBLK
 SETMOD: LD   HL,MODEBLK         ; colour mode or columns changed?
         LD   A,(LASTMD)
+        SUB  (HL)
+        LD   (VCHG),A           ; colour mode: font 80-FF (FNTHI)
+        LD   A,(LASTMD)
         CP   (HL)
         INC  HL
         LD   A,(LASTMD+1)
@@ -976,6 +1098,15 @@ SMD8:   LD   E,A
         CALL VDCW
         CALL MKATR
         CALL SETR26
+        IFDEF FNTHI             ; (bios.z80; not in the test programs)
+        LD   A,(VDTICK)         ; running (not VDCINIT at cold boot)
+        OR   A
+        JR   Z,SMD9
+        LD   A,(VCHG)
+        OR   A
+        CALL NZ,FNTHI           ; 80-FF: MouseText or the reverse set
+SMD9:
+        ENDIF
         POP  AF
         JP   NZ,CLRSCR
         JP   VDCCUR
@@ -995,6 +1126,10 @@ COLOR:   DB  VDCFG
 BGCOL:   DB  VDCBG
 HP80:    DB  66h
 HP40:    DB  36h
+; the sounds (sound.z80, CONMODE version 7)
+SNDVOL:  DB  8                  ; the SID's volume 0-15, 0: no sound
+BELSLT:  DB  0                  ; the slot ^G plays, FFh none
+CLKSLT:  DB  1                  ; the slot each key plays, FFh none
 
 ;---------------------------------------------------------------------
 ; VDC access
@@ -1130,13 +1265,19 @@ CURADR:  DS  2                  ; CURROW*NCOLS + CURCOL
 VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
 VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
 ESCST:   DS  1                  ; ESC sequence state, 0 = none
+VDCBSY:  DS  1                  ; 1 while CONOUT or CONMODE runs
+VDTICK:  DS  1                  ; 1: the timer tick moves the cursor
+CURDRT:  DS  1                  ; 1: the cursor moved, VDCTIK owes it
 ESCSKN:  DS  1                  ; state 9: bytes still to skip
 FNVA:    DS  2                  ; FNTPUT/FNTGET: the glyph's VDC address
 FNFLG:   DS  1                  ;   B (bit 0: the reverse too)
 FNDIR:   DS  1                  ;   0 put, 1 get
 FNMSK:   DS  1                  ;   FNW8's XOR
 ESCROW:  DS  1
-REVMSK:  DS  1                  ; 80h = reverse video
+REVMSK:  DS  1                  ; 80h: monochrome reverse (code + 80h)
+REVF:    DS  1                  ; 80h = reverse video on (ESC G 4 ...)
+GFXMOD:  DS  1                  ; 1 ESC G 8 line drawing, 2 MouseText
+VCHG:    DS  1                  ; SETMOD: colour mode changed
 ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity
 CURATR:  DS  1                  ; attribute byte for new characters
 SCRSZ:   DS  2                  ; 25 * NCOLS
@@ -1156,6 +1297,8 @@ VDCINIT:
         XOR  A
         LD   (ESCST),A
         LD   (REVMSK),A
+        LD   (REVF),A
+        LD   (GFXMOD),A
         LD   (ATRMSK),A
         DEC  A
         LD   (LASTMD),A         ; unknown: SETMOD clears the screen

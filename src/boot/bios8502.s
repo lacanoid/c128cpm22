@@ -24,6 +24,20 @@
 ;   5  log the disk in (burst INQUIRE DISK)
 ;      in:  B85DAT+0 device   out: B85DAT+3 = burst status, FFh: no
 ;           burst (a slow drive, or none)
+;   6-9  CBM files (CBM.COM), on logical file 3, with logical file 14 as
+;      their command channel (secondary address 15). Not 15: closing a
+;      drive's command channel closes all its files, so CP/M's channels
+;      15 and 2 stay apart, and are opened again (curdev = 0) after a
+;      CBM file on their drive is closed. Data and names go through
+;      BKBUF/REUBUF ($FF10, 128 bytes).
+;   6  open: +0 device, +1 secondary address (0: "$" or a PRG read,
+;      2-14 a file; 15: the name is a DOS command, done at once),
+;      +2 the name's length, the name at $FF10
+;   7  read up to 128 bytes to $FF10: out +4 how many, +5 1 = the end
+;   8  write +2 bytes (1-128) from $FF10
+;   9  close: the file, then its command channel
+;      6-9 out: +3 0 = OK, 1 error; 6, 9: +6/+7 the DOS status's two
+;      digits ("00": OK, "62" file not found, ...)
 ;
 ; Burst (1571, 1581 manual chapter 9, as CP/M 3's fast8502.asm and
 ; cxdisk.asm): "U0" + command + track + sector + 1 through the KERNAL
@@ -205,6 +219,10 @@ cmds:   .word   c_nop           ; 0
         .word   c_write         ; 3
         .word   c_reu           ; 4
         .word   c_inq           ; 5
+        .word   c_fopen         ; 6
+        .word   c_fread         ; 7
+        .word   c_fwrite        ; 8
+        .word   c_fclose        ; 9
 NCMD    = (* - cmds) / 2
 
 c_nop:  rts
@@ -837,9 +855,10 @@ dclose: lda     #2
         sta     curdev
         rts
 
-; --- read the error channel: C = 0 for "00" or "01" ----------------------
+; --- read the error channel (X = its logical file, dstat: 15):
+; C = 0 for "00" or "01" ------------------------------------------------
 dstat:  ldx     #15
-        jsr     CHKIN
+dstatx: jsr     CHKIN
         bcs     @bad
         jsr     CHRIN
         sta     err1
@@ -909,6 +928,191 @@ decout: ldx     #0              ; A (< 100) in decimal
         ora     #'0'
         jmp     CHROUT
 
+; --- CBM files: commands 6-9 ------------------------------------------
+FLFN    = 3                     ; the file
+FCLFN   = 14                    ; its command channel
+BKBUF   = $FF10
+FSA     = $FD0A                 ; B85DAT+1
+FLEN    = $FD0B                 ; B85DAT+2
+FCNT    = $FD0D                 ; B85DAT+4
+FEOF    = $FD0E                 ; B85DAT+5
+FERR    = $FD0F                 ; B85DAT+6, +7
+
+; fin - the mailbox's FSA and FLEN, then FLEN bytes of BKBUF to wbuf:
+; all before kon (the KERNAL hides them)
+fin:    lda     FSA
+        sta     fsa
+        ldy     FLEN
+        sty     flen
+        beq     @e
+        ldx     #0
+@l:     lda     BKBUF,x
+        sta     wbuf,x
+        inx
+        dey
+        bne     @l
+@e:     rts
+
+c_fopen:
+        lda     B85DEV
+        sta     adev
+        jsr     fin
+        jsr     kon
+        jsr     fshut           ; one left open (a program stopped)
+        lda     adev
+        sta     fdev
+        lda     #0
+        tax
+        jsr     SETBNK
+        lda     fsa
+        cmp     #15
+        beq     @cmd
+        lda     #0              ; the command channel, no name
+        jsr     SETNAM
+        lda     #FCLFN
+        ldx     adev
+        ldy     #15
+        jsr     SETLFS
+        jsr     OPEN
+        bcs     @err
+        lda     flen            ; the file
+        ldx     #<wbuf
+        ldy     #>wbuf
+        jsr     SETNAM
+        lda     #FLFN
+        ldx     adev
+        ldy     fsa
+        jsr     SETLFS
+        jsr     OPEN
+        bcs     @err
+        jsr     fstat
+        bcs     @errs
+        jmp     dok
+@cmd:   lda     flen            ; a DOS command: the name, on 14
+        ldx     #<wbuf
+        ldy     #>wbuf
+        jsr     SETNAM
+        lda     #FCLFN
+        ldx     adev
+        ldy     #15
+        jsr     SETLFS
+        jsr     OPEN
+        bcs     @err
+        jsr     fstat
+        php
+        jsr     fshut
+        plp
+        bcs     @err2
+        jmp     dok
+@err:   lda     #'?'            ; no drive answers: "??"
+        sta     FERR
+        sta     FERR+1
+@errs:  jsr     CLRCHN          ; (the drive's status in FERR)
+        jsr     fshut
+@err2:  lda     #1
+        jmp     dexit
+
+; fstat - the DOS status on 14 to FERR: C = 1 if not "00"/"01"
+fstat:  lda     #'?'
+        sta     err1
+        sta     err2
+        ldx     #FCLFN
+        jsr     dstatx
+        php
+        lda     err1
+        sta     FERR
+        lda     err2
+        sta     FERR+1
+        plp
+        rts
+
+; fshut - close the file and its command channel; CP/M's channels on
+; that drive are opened again at its next sector
+fshut:  lda     #FLFN
+        jsr     CLOSE
+        lda     #FCLFN
+        jsr     CLOSE
+        lda     fdev
+        cmp     curdev
+        bne     @e
+        jsr     dclose
+@e:     rts
+
+c_fread:
+        jsr     kon
+        lda     #0
+        sta     FEOF
+        ldx     #FLFN
+        jsr     CHKIN
+        bcs     @err
+        ldy     #0
+@l:     jsr     CHRIN
+        sta     wbuf,y
+        iny
+        jsr     READST
+        bne     @st
+        cpy     #128
+        bne     @l
+        beq     @ok
+@st:    tax
+        and     #$40            ; the end
+        bne     @eof
+        txa
+        and     #$83            ; an error, else this block ends here
+        bne     @err
+        beq     @ok
+@eof:   lda     #1
+        sta     FEOF
+@ok:    sty     FCNT            ; (writes reach the RAM)
+        sty     flen
+        jsr     CLRCHN
+        ldx     #0              ; to BKBUF (the RAM under the ROM)
+@c:     cpx     flen
+        beq     @d
+        lda     wbuf,x
+        sta     BKBUF,x
+        inx
+        bne     @c
+@d:     jmp     dok
+@err:   jsr     CLRCHN
+ferr:   jsr     fstat           ; what the drive says
+        lda     #1
+        jmp     dexit
+
+c_fwrite:
+        jsr     fin
+        jsr     kon
+        ldx     #FLFN
+        jsr     CHKOUT
+        bcs     @err
+        ldy     #0
+@l:     lda     wbuf,y
+        jsr     CHROUT
+        iny
+        cpy     flen
+        bne     @l
+        jsr     CLRCHN
+        jsr     READST
+        and     #$83
+        bne     @err2
+        jmp     dok
+@err:   jsr     CLRCHN
+@err2:  sta     FCNT            ; (ST, to see)
+        jmp     ferr
+
+c_fclose:
+        jsr     kon
+        lda     #FLFN
+        jsr     CLOSE
+        jsr     fstat
+        php
+        jsr     fshut
+        plp
+        bcs     @err
+        jmp     dok
+@err:   lda     #1
+        jmp     dexit
+
 hash:   .byte   "#"
 fbuf:   .byte   "U0",0,0,0,0
 m1cmd:  .byte   "U0>M1"
@@ -937,6 +1141,9 @@ tage:   .byte   0, 0, 0, 0      ;   accesses since its last use
 tx:     .byte   0
 tcr:    .byte   0
 curdev: .byte   0               ; device the channels are open on, 0: none
+fdev:   .byte   0               ; the CBM file's device (commands 6-9)
+fsa:    .byte   0               ; from the mailbox
+flen:   .byte   0
 err1:   .byte   0
 err2:   .byte   0
 wbuf:   .res    256

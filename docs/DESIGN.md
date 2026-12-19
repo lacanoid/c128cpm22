@@ -93,7 +93,8 @@ techniques carry over:
 Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
-warm boot.
+warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.4 KB with the CBM file
+commands; bios8502.cfg allows 2.5 KB), the track cache from 3000.
 
 **TPA size**: 52.25 KB is the price of a flat 2.2 with a full BIOS in
 bank 1. The first map (CCP DA00, BIOS F000: 54.25 KB) left the BIOS 3 KB;
@@ -104,7 +105,12 @@ and keyboard drivers filled that too, so (2026-12-19) the default went
 to 2 hard-disk partitions (`NHDPART`, 256 bytes of ALV each) and the
 system down 1 KB more. Then the cold-boot code moved out of the resident
 BIOS ("Cold boot" below) and the system went back up 1 KB: BIOS 5 KB at
-E800, about 2.5 KB of it still free (2026-12-19). CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
+E800, about 2.5 KB of it still free (2026-12-19). The console work
+(line drawing, MouseText, the cursor at the tick) filled it to FC00
+exactly, so `NHDPART` went to 0 until there is a hard-disk driver
+(2026-12-19: 552 bytes free again). Next, when convenient: rarely used
+BIOS code (CONMODE's font and mode functions, VICVW) into bank 0,
+called through a stub, as BK0GET/BK0PUT reach bank 0 now. CP/M 3 reaches 58-59 KB because its BDOS and most of its BIOS
 live in bank 0. If TPA matters later: move the big BIOS parts (VDC
 driver, keyboard tables) to bank 0 and call them through a small
 trampoline in the common area.

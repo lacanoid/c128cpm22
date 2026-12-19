@@ -19,7 +19,7 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 | Drive | What |
 | --- | --- |
 | A:, B: | 1581 or 1571, devices 8 and 9 (`fd1581.z80`, MODE DRIVE changes them); on a 1581 our format or CP/M 3's |
-| C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 2 by default, up to 4 for C:-F:) |
+| C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 0 for now, up to 4 for C:-F:): no driver yet, so none are built in until there is one |
 | M: | REU RAM disk in CP/M 3's layout, enabled by `REUINIT` when there is a REU (and no other EBR partition in its first 512K) |
 
 ## 1581 (A:, B:)

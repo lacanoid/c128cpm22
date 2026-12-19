@@ -1,0 +1,84 @@
+# Changelog
+
+What changed, newest first. Each release gets a section; what is not
+released yet is under "Unreleased". Dates are when the work was done.
+
+## Unreleased
+
+## v0.1 (2026-12-19): the first release
+
+### System
+- The system disk is sorted into user areas: 0 everyday programs and
+  HELP, 1 programming (ASM, LOAD, DDT, MAC, RMAC, LINK, XREF, ZSID,
+  Z80.LIB, SAMPLE.ASM). The CK* test programs stay in user 0, hidden
+  from DIR (SYS attribute).
+- The CCP runs a command from user 0 when the current user area has
+  none, and reads $$$.SUB in user 0, so USER works inside a submit
+  file (ZCPR in the Z80 build did both already). HELP and SOUND find
+  their files in user 0 too.
+
+### Utilities
+- DRI's development tools on the system disk: MAC (with Z80.LIB),
+  RMAC, LINK, XREF and ZSID (cpm.z80.de's mac-b.zip and zsid14.zip,
+  RomWBW's RMAC, LINK and XREF, all pinned in tools/fetch-refs.sh);
+  HELP MAC, RMAC, LINK, XREF, ZSID.
+- HELP topics for every program on the disk (HELP itself, the CK*
+  tests, CBM), for the ZSDOS disk's tools (COPY, ZXD, ZSCONFIG,
+  FILEATTR, RELOG) and ZCPR's commands (GO, GET, JUMP, LIST, DFU). The
+  topic list is denser: 8 a line.
+- CBM.COM: files between CP/M and Commodore DOS disks (any drive the
+  KERNAL reaches, or the CBM side of our 1581 disks): DIR, GET, PUT,
+  CMD and c1541's DELETE, RENAME, VALIDATE, FORMAT, READ, WRITE, LIST;
+  [T] text conversion, [P] PRG, [O] replace, [Dn] drive; a * prompt
+  when run alone. A PUT that fails or is stopped leaves no splat file.
+- BIOS8502 commands 6-9 (open, read, write, close a CBM file). The
+  CPM program copies BIOS8502 last page first, as the two now overlap.
+
+### Console
+- Sounds: sonido64's KLING effect rows (12 bytes: voice, waveform,
+  pitch, slide, length, envelope, pulse width, loop, next) in 48 slots,
+  played by a port of sonido64's player from the timer interrupt.
+  ^G plays the bell's slot, each key the key click's (new: CP/M 3's
+  click), ESC S n any slot.
+- SOUND.COM: lists the slots, loads sonido64 `.SN64` tables (type SFX),
+  plays a slot. ALARMS.SFX and GAME.SFX are on the system disk.
+- MODE SOUND VOL=n, MODE BELL n / MODE CLICK n (OFF: none) and PITCH=,
+  WAVE=, LENGTH=, ATTACK=, DECAY=, SUSTAIN=, RELEASE= for that slot.
+- ESC G 8: the ADM-31's line-drawing characters.
+- MouseText (the Apple IIe's 32 symbols) at codes 80-9F in colour mode,
+  or at 40-5F after ESC M 1.
+- Colour mode: reverse video is the attribute bit, so codes 80-FF are
+  glyphs of their own. MODE MONO / CO80 put the right set at 80-FF.
+- Faster: 1236 characters a second through the BDOS in monochrome
+  (was 1051), 858 in colour (was 708); the timer interrupt takes 2.1%
+  of the CPU (was 11-12%), the sound player included: it skips its
+  voices while none plays. CAPS
+  LOCK is read every 8th tick, the keyboard is not scanned while no
+  key is down, the cursor moves at the next tick.
+- MODE CURSOR NOBLINK (another name for STEADY).
+- CKTERM: a second screen with line drawing, MouseText and sounds.
+- CONMODE version 7 (functions 7-9: bank 0 copies, play a sound).
+
+### Disks
+- The Z80 build fits again (its cold-boot part was 5 bytes too long).
+- No hard-disk partitions (C:, D:) for now (`NHDPART` 0): there is no
+  driver yet, and the BIOS needed the room.
+
+## 2026-12-19
+
+- The Z80 build (ZSDOS 1.1 + ZCPR 1.0, `make zsys`, images/zsdos.d81)
+  and its tools; docs/ZSDOS.md.
+- XDIR.COM, DUMP.COM, cpmimg (the host tool), MODE VIC, CP/M 3's 1581
+  disks in A:/B:, loadable fonts (FONT.COM), ESC ?, the ^G bell, a note
+  on the VIC screen at boot.
+- A track cache in bank 0, MODE.COM; the REU RAM disk M: in CP/M 3's
+  layout.
+- Starting CP/M from BASIC (RUN"CPM"), DRI's utilities, HELP, CKSPEED.
+- The 1581 driver: boots to A>, reads and writes A:/B:.
+- The 8502 loader, BIOS8502 calls, the interrupt-driven keyboard.
+
+## 2026-12-18
+
+- The VDC console driver (ADM-3A/ADM-31/Kaypro codes), monochrome and
+  colour builds.
+- The toolchain, the first BIOS, a boot smoke test; MIT licence.

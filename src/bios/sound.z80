@@ -1,0 +1,406 @@
+;=====================================================================
+; sound.z80 - the console's sounds: sonido64's KLING effect rows
+;
+; A sound is a 12-byte row in sonido64's format (github.com/lacanoid/
+; sonido64, docs/SPEC.md, src/sound.s; docs/CONSOLE.md "Sounds"):
+;   +0  voice 0-2; negative (FFh) any free one; 3-127 reserved: ours
+;       uses 3 for an empty slot
+;   +1  waveform: the SID control byte without the gate (10h triangle,
+;       20h saw, 40h pulse, 80h noise)
+;   +2  start pitch, low, high (SID units, PAL: Hz x 17.03)
+;   +4  slide, low, high: added to the pitch each frame
+;   +6  length: frames the gate stays on (0: until stopped)
+;   +7  AD, +8 SR: the SID's envelope
+;   +9  pulse width: the high nibble (register 3; register 2 = 0)
+;   +10 loop: bits 6-0 a period in frames (back to the start pitch),
+;       bit 7: the gate off and on again then
+;   +11 next: the row to play after this one, FFh none
+; 48 slots of rows (SFXTAB) and of 8-byte names (SFXNAM) live in bank 0
+; at DC00-DFBF. ^G plays slot BELSLT, each key slot CLKSLT, ESC S n
+; slot n-20h (vdc.z80); FFh = none. SNDVOL (0-15) is the SID's volume,
+; written at each start; 0: no sound at all, nothing written to the SID.
+;
+; The player is sonido64's snd_frame: once a frame, from the timer
+; interrupt (kbd.z80 KINT -> SNDTIK). Our tick is about 60 Hz, KLING's
+; frame 50 Hz: every 6th tick is skipped, as run64 does on NTSC. On an
+; NTSC C128 (the KERNAL's $0A03 at cold boot) pitches are scaled by
+; 123/128, so they sound the same.
+;
+; Starting a row (SFXPLY) reads it from bank 0 into the voice's state
+; through ROWGET (b85.z80, in the common area: bank 0 is mapped while it
+; copies), with interrupts off: so the interrupt itself can start rows
+; (the key click, chains) without touching BKBUF, which the program
+; may be using.
+;
+; CONMODE (vdc.z80): 7 / 8 copy to / from bank 0 (BK0PUT / BK0GET: the
+; programs reach SFXTAB and SFXNAM so), 9 play a slot (SNDCPL).
+; MODEBLK+7: SNDVOL, BELSLT, CLKSLT.
+;=====================================================================
+
+        IFNDEF BIOSPART
+BIOSPART EVAL 0
+        ENDIF
+
+        IF   BIOSPART<>2        ; ---- resident ----
+
+SFXTAB   EQU 0DC00h             ; bank 0: the rows, 48 x 12
+NSFX     EQU 48
+SFXNAM   EQU SFXTAB+NSFX*12     ; bank 0: the names, 48 x 8 (DE40)
+SFXROW   EQU 0FF90h             ; common: the row ROWGET copied (12)
+
+; a voice's state (16 bytes, IX): +0..+10 are the row's +1..+11
+SVWAV    EQU 0
+SVFLO    EQU 1                  ; the pitch now
+SVFHI    EQU 2
+SVSLO    EQU 3
+SVSHI    EQU 4
+SVDUR    EQU 5                  ; frames left, 0: idle (or held)
+SVAD     EQU 6
+SVSR     EQU 7
+SVPW     EQU 8
+SVLOOP   EQU 9
+SVNXT    EQU 10
+SVPLO    EQU 11                 ; the start pitch
+SVPHI    EQU 12
+SVLCNT   EQU 13                 ; frames to the next loop
+SVIDLE   EQU 14                 ; frames to AD = SR = 0 after release
+SVST     EQU 15                 ; 1: start at the next frame
+
+
+; SNDBEL - ^G; SNDESC - ESC S n (A = the slot); both from CONOUT,
+; which keeps IX for the program
+SNDBEL: LD   A,(BELSLT)
+SNDESC: DI
+        PUSH IX
+        CALL SFXPLY
+        POP  IX
+        EI
+        RET
+
+; KCLICK - a key went down (kbd.z80 KEMIT, in the interrupt; IX kept,
+; KEMIT and its callers need no other register kept)
+KCLICK: PUSH IX
+        LD   A,(CLKSLT)
+        CALL SFXPLY
+        POP  IX
+        RET
+
+; SFXPLY - start slot A (FFh or past the slots: nothing). Interrupts
+; off. As sonido64's sfx_load: the voice the row names, or a free one;
+; its next row starts now if it is on another voice, else after it;
+; at most 3 rows start at once. Changes AF, BC, DE, HL, IX.
+SFXPLY: LD   B,A
+        LD   A,(SNDVOL)
+        OR   A
+        RET  Z                  ; no sound: no SID writes at all
+        LD   A,3
+        LD   (SFXLFT),A
+        LD   A,B
+SFP1:   CP   NSFX
+        RET  NC
+        CALL ROWAT              ; the row to SFXROW
+        LD   A,(SFXROW)         ; its voice
+        OR   A
+        CALL M,ANYVC
+        CP   3
+        RET  NC                 ; empty slot / no such voice
+        LD   (SFXV),A
+        CALL VCIX
+        PUSH IX
+        POP  DE
+        LD   HL,SFXROW+1
+        LD   BC,11
+        LDIR                    ; +1..+11 -> SVWAV..SVNXT
+        LD   HL,SFXROW+2
+        LD   C,2
+        LDIR                    ; the pitch -> SVPLO, SVPHI
+        LD   A,(SFXROW+10)
+        AND  7Fh
+        LD   (DE),A             ; SVLCNT
+        INC  DE
+        XOR  A
+        LD   (DE),A             ; SVIDLE
+        LD   (SNDIDC),A         ; (a voice plays: SNDTIK works again)
+        INC  DE
+        INC  A
+        LD   (DE),A             ; SVST
+        LD   BC,0D418h
+        LD   A,(SNDVOL)
+        OUT  (C),A              ; the volume (filters off)
+        LD   A,(IX+SVNXT)       ; a chain?
+        CP   NSFX
+        RET  NC
+        LD   HL,SFXLFT
+        DEC  (HL)
+        RET  Z
+        CALL ROWAT              ; the next row's voice
+        LD   A,(SFXROW)
+        OR   A
+        JP   M,SFP2             ; any voice: now
+        LD   B,A
+        LD   A,(SFXV)
+        CP   B
+        RET  Z                  ; the same voice: when this one ends
+SFP2:   LD   A,(IX+SVNXT)       ; another voice: now, and not again
+        LD   (IX+SVNXT),0FFh
+        JR   SFP1
+
+; ROWAT - slot A's row from bank 0 to SFXROW
+ROWAT:  LD   L,A
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   D,H
+        LD   E,L
+        ADD  HL,HL
+        ADD  HL,DE              ; A x 12
+        LD   DE,SFXTAB
+        ADD  HL,DE
+        JP   ROWGET             ; (b85.z80, common area)
+
+; ANYVC - a free voice (length 0): 2, 1, 0; none: 2
+ANYVC:  LD   A,2
+ANV1:   PUSH AF
+        CALL VCIX
+        POP  AF
+        LD   B,(IX+SVDUR)
+        INC  B
+        DEC  B
+        RET  Z
+        DEC  A
+        JP   P,ANV1
+        LD   A,2
+        RET
+
+; VCIX - IX = voice A's state
+VCIX:   LD   IX,SVSTAT
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        LD   E,A
+        LD   D,0
+        ADD  IX,DE
+        RET
+
+; SNDTIK - the timer tick (kbd.z80 KINT): a frame for each voice, 2-0
+SNDTIK: LD   HL,SFXDIV
+        DEC  (HL)
+        JR   NZ,STK0
+        LD   (HL),6             ; every 6th tick: no frame (60 -> 50 Hz)
+        RET
+STK0:   LD   HL,SNDIDC          ; all three voices idle the last
+        LD   A,(HL)             ; frame: nothing to do until SFXPLY
+        CP   3                  ; starts a row
+        RET  Z
+        LD   (HL),0
+        PUSH IX
+        LD   A,2
+STK1:   PUSH AF
+        LD   (SFXV),A
+        CALL VCIX
+        CALL SVOICE
+        POP  AF
+        DEC  A
+        JP   P,STK1
+        POP  IX
+        RET
+
+; SVOICE - one frame of voice SFXV (IX), as sonido64's snd_frame
+SVOICE: LD   A,(SFXV)           ; BC = the voice's first SID register
+        LD   C,A
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        SUB  C
+        LD   C,A
+        LD   B,0D4h
+        LD   A,(IX+SVST)
+        OR   A
+        JR   Z,SV2
+        LD   (IX+SVST),0        ; start: gate off, envelope, pitch,
+        LD   A,(IX+SVWAV)       ; pulse width, gate on
+        LD   E,4
+        CALL SIDW
+        LD   A,(IX+SVAD)
+        INC  E
+        CALL SIDW
+        LD   A,(IX+SVSR)
+        INC  E
+        CALL SIDW
+        CALL SPITCH
+        XOR  A
+        LD   E,2
+        CALL SIDW
+        LD   A,(IX+SVPW)
+        INC  E
+        CALL SIDW
+        JR   SVGATE
+SV2:    LD   A,(IX+SVDUR)
+        OR   A
+        JR   NZ,SV4
+        OR   (IX+SVIDLE)        ; idle: after 12 frames AD = SR = 0, so
+        JR   Z,SVIDL            ; the next attack starts at once
+        DEC  (IX+SVIDLE)
+        RET  NZ
+        XOR  A
+        LD   E,5
+        CALL SIDW
+        INC  E
+        JR   SIDW
+SVIDL:  LD   HL,SNDIDC          ; one more idle voice
+        INC  (HL)
+        RET
+SV4:    DEC  (IX+SVDUR)
+        JR   NZ,SV6
+        LD   A,(IX+SVWAV)       ; the end: release, then the next row
+        LD   E,4
+        CALL SIDW
+        LD   (IX+SVIDLE),12
+        LD   A,(IX+SVNXT)
+        JP   SFXPLY             ; (FFh: nothing)
+SV6:    LD   L,(IX+SVFLO)       ; playing: the slide
+        LD   H,(IX+SVFHI)
+        LD   E,(IX+SVSLO)
+        LD   D,(IX+SVSHI)
+        ADD  HL,DE
+        LD   (IX+SVFLO),L
+        LD   (IX+SVFHI),H
+        CALL SPITCH
+        LD   A,(IX+SVLOOP)      ; the loop
+        OR   A
+        RET  Z
+        DEC  (IX+SVLCNT)
+        RET  NZ
+        AND  7Fh
+        LD   (IX+SVLCNT),A
+        LD   A,(IX+SVPLO)
+        LD   (IX+SVFLO),A
+        LD   A,(IX+SVPHI)
+        LD   (IX+SVFHI),A
+        CALL SPITCH
+        BIT  7,(IX+SVLOOP)
+        RET  Z
+        LD   A,(IX+SVWAV)       ; re-gate
+        LD   E,4
+        CALL SIDW
+SVGATE: LD   A,(IX+SVWAV)
+        OR   01h
+        LD   E,4
+                                ; falls into SIDW
+; SIDW - A to the voice's SID register E (BC = its first one)
+SIDW:   PUSH BC
+        PUSH AF
+        LD   A,C
+        ADD  A,E
+        LD   C,A
+        POP  AF
+        OUT  (C),A
+        POP  BC
+        RET
+
+; SPITCH - the pitch now to the voice (x 123/128 on NTSC)
+SPITCH: LD   L,(IX+SVFLO)
+        LD   H,(IX+SVFHI)
+        LD   A,(SNTSC)
+        OR   A
+        JR   Z,SPT2
+        PUSH BC
+        LD   D,H
+        LD   E,L
+        LD   B,5
+SPT1:   SRL  D
+        RR   E
+        DJNZ SPT1
+        OR   A
+        SBC  HL,DE              ; f - f/32
+        SRL  D
+        RR   E
+        SRL  D
+        RR   E
+        OR   A
+        SBC  HL,DE              ; - f/128
+        POP  BC
+SPT2:   LD   A,L
+        LD   E,0
+        CALL SIDW
+        LD   A,H
+        INC  E
+        JR   SIDW
+
+; SNDCPL - CONMODE 9: play slot E (FFh: nothing)
+SNDCPL: LD   A,E
+        JP   SNDESC
+
+SVSTAT:  DS  3*16               ; the voices' state
+SFXV:    DS  1                  ; the voice being worked on
+SFXLFT:  DS  1                  ; rows still allowed to start at once
+SFXDIV:  DS  1                  ; ticks to the skipped one
+SNTSC:   DS  1                  ; 1: NTSC
+SNDIDC:  DS  1                  ; voices found idle this frame
+        ENDIF                   ; ---- end of part ----
+
+        IF   BIOSPART<>1        ; ---- cold boot only ----
+
+; SNDINI - cold boot: NTSC or PAL, the SID quiet, the slots: all empty
+; but the bell (0) and the key click (1), CP/M 3's sounds as rows
+SNDINI: LD   HL,0A03h           ; the KERNAL's PALNTS: 0 NTSC, FFh PAL
+        LD   DE,SNTSC
+        LD   BC,1
+        CALL BK0GET
+        LD   A,(SNTSC)
+        CPL
+        AND  1
+        LD   (SNTSC),A
+        LD   BC,0D400h          ; SID registers 00-17h to 0
+SNI1:   XOR  A
+        OUT  (C),A
+        INC  C
+        LD   A,C
+        CP   18h
+        JR   NZ,SNI1
+        LD   A,6
+        LD   (SFXDIV),A
+        LD   HL,0100h           ; the slots, built in the TPA
+        LD   B,NSFX
+SNI2:   LD   (HL),3             ; voice 3: empty
+        INC  HL
+        LD   C,10
+SNI3:   LD   (HL),0
+        INC  HL
+        DEC  C
+        JR   NZ,SNI3
+        LD   (HL),0FFh          ; no next
+        INC  HL
+        DJNZ SNI2
+        LD   (HL),' '           ; the names: blank
+        LD   D,H
+        LD   E,L
+        INC  DE
+        LD   BC,NSFX*8-1
+        LDIR
+        LD   HL,SDEFR
+        LD   DE,0100h
+        LD   BC,2*12
+        LDIR
+        LD   HL,SDEFN
+        LD   DE,0100h+NSFX*12
+        LD   BC,2*8
+        LDIR
+        LD   HL,0100h
+        LD   DE,SFXTAB
+        LD   B,8                ; (1K: DC00-DFFF)
+SNI4:   PUSH BC
+        LD   BC,128
+        CALL BK0PUT
+        POP  BC
+        DJNZ SNI4
+        RET
+
+; CP/M 3's bell (cxkycode.asm: saw 3000h, attack 2 ms, decay 750 ms)
+; and key click (cxio.asm: noise 4040h, attack 2 ms, decay 6 ms)
+SDEFR:  DB   0, 20h, 00h,30h, 00h,00h, 40, 09h,00h, 08h, 00h, 0FFh
+        DB   1, 80h, 40h,40h, 00h,00h,  1, 00h,00h, 08h, 00h, 0FFh
+SDEFN:  DB   "BELL    CLICK   "
+
+        ENDIF                   ; ---- end of part ----

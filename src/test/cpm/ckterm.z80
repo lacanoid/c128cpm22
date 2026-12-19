@@ -10,6 +10,8 @@
 ; modes through CONMODE (BIOS+51, as MODE.COM): colour 80, colour 40,
 ; monochrome 40, monochrome 80, about 3 s each (a key skips), and back
 ; to the mode it started in.
+; Then line drawing (ESC G 8), MouseText (ESC M 1, colour mode) and
+; the sound slots (ESC S n).
 ; Ends with the screen cleared and attributes off.
 ; docs/CONSOLE.md lists the codes.
 ;=====================================================================
@@ -73,6 +75,21 @@ DEL1:   PUSH  BC
         POP   BC
         DJNZ  DEL1
         LD    HL,SCR3
+        CALL  SCRIPT
+        LD    C,1               ; wait for a key
+        CALL  5
+        LD    HL,SCR4           ; line drawing and MouseText
+        CALL  SCRIPT
+        LD    B,20h             ; codes 80-9F straight to the console
+        LD    A,80h
+RAW1:   PUSH  AF
+        PUSH  BC
+        CALL  PUTC
+        POP   BC
+        POP   AF
+        INC   A
+        DJNZ  RAW1
+        LD    HL,SCR5
         CALL  SCRIPT
         LD    C,1               ; wait for a key
         CALL  5
@@ -420,6 +437,68 @@ SCR3:   AT    18,2
         DB    ESC,"R",PAUSE     ; delete line one: the rest move up
         AT    18,30
         DB    "<- line one was deleted (ESC R), the rest moved up"
+        AT    23,2
+        ATON  0
+        DB    " Press a key "
+        ATOFF 0
+        DB    0
+
+; line drawing (ESC G 8, the ADM-31's limited graphics) and MouseText
+; (ESC M 1, our sequence: 40-5F shown as MouseText in colour mode)
+SCR4:   DB    ESC,"G0"
+        COLR  7
+        DB    1Ah
+        AT    0,24
+        ATON  0
+        DB    "  CKTERM: line drawing and MouseText  "
+        ATOFF 0
+        AT    2,2
+        DB    "ESC G 8: - | ",5Ch," ^ ~ [ { ] } < > draw lines:"
+        DB    ESC,"G8"
+        AT    4,4
+        DB    "[----------~----------]"
+        AT    5,4
+        DB    "|          |          |"
+        AT    6,4
+        DB    ">----------",5Ch,"----------<"
+        AT    7,4
+        DB    "|          |          |"
+        AT    8,4
+        DB    "{----------^----------}"
+        DB    ESC,"GC"          ; 8 + 4: reverse lines
+        AT    5,6
+        DB    "[--]"
+        AT    6,6
+        DB    "{--}"
+        DB    ESC,"G0"
+        AT    5,17
+        DB    "box"
+        AT    7,6
+        DB    "ESC G C"
+        AT    2,46
+        DB    "MouseText (ESC M 1, colour):"
+        AT    4,46
+        DB    ESC,"M1"
+        DB    "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[",5Ch,"]^_"
+        AT    5,46
+        DB    ESC,"G4"
+        DB    "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[",5Ch,"]^_"
+        DB    ESC,"G0",ESC,"M0"
+        AT    6,46
+        DB    "(monochrome: plain letters)"
+        AT    10,2
+        DB    "Codes 80-9F as they are (colour: MouseText, "
+        DB    "monochrome: reverse 00-1F):"
+        AT    11,4
+        DB    0
+SCR5:   AT    13,2
+        DB    "Colour mode: reverse is an attribute, so codes 80-FF "
+        DB    "are glyphs of their own."
+        AT    15,2
+        DB    "ESC S n plays sound slot n-20h: ",PAUSE
+        DB    "the bell, ",ESC,"S",20h,PAUSE,PAUSE
+        DB    "the key click, ",ESC,"S",21h,PAUSE
+        DB    "and ^G.",07h
         AT    23,2
         ATON  0
         DB    " Press a key "

@@ -23,8 +23,15 @@ instead of `A>`, so you can tell typed commands from submitted ones.
    current drive;
 4. `FOO.COM` in the default user area of drive A:.
 
-So `B:` then `PIP` works with PIP only on A:, which DRI's CCP does
-not do. A command it cannot find gives `FOO?`.
+So `B:` then `PIP` works with PIP only on A:. Our patched DRI CCP
+(tools/ccppatch.py) does step 3 but not step 4. A command it cannot
+find gives `FOO?`.
+
+ZCPR reads `$$$.SUB` in the current user area (on A:), so a `USER`
+command inside a submit file ends the submit; our DRI CCP reads it in
+user 0. And `PIP X=X[G1]` (a copy from another user area) fails under
+ZSDOS with "CANNOT CLOSE DESTINATION FILE": not looked into yet; ZSDOS's
+`COPY` is the way across user areas here.
 
 **Built-in commands:**
 
@@ -112,8 +119,9 @@ BDOS function 2 (docs/SPEED.md).
 
 ## Programs on zsdos.d81
 
-The disk has everything the DRI disk has (PIP, STAT, ED, ASM, LOAD,
-DDT, SUBMIT, XSUB, HELP, MODE, FONT, DUMP, the CK programs) and these
+The disk has everything the DRI disk has, in the same user areas (0:
+PIP, STAT, ED, SUBMIT, XSUB, HELP, MODE, FONT, DUMP, the CK programs;
+1: ASM, LOAD, DDT, MAC, RMAC, LINK, XREF, ZSID) and these, in user 0,
 from the ZSDOS distribution (RomWBW's ZSDOS disk; GPL as ZSDOS):
 
 | Program | What |

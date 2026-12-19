@@ -31,7 +31,8 @@ B85_ORG   = 2600
 
 # Hard-disk partitions C:, D:, ... (src/bios/diskdefs.z80): 8 MB each,
 # each costs 256 bytes of BIOS RAM for its allocation vector. 0-4.
-NHDPART   = 2
+# 0 until there is a hard-disk driver: the resident BIOS needs the room.
+NHDPART   = 0
 
 # Console (src/bios/vdc.z80), the mode at cold boot (MODE.COM changes it
 # later): 0 = monochrome, no attribute RAM (fastest); 1 = colour:

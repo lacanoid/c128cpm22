@@ -17,8 +17,8 @@
 ;
 ; Modifiers: SHIFT (either) and CTRL. CAPS LOCK (letters upper case)
 ; is not in the matrix: it is bit 6 of the 8502's own processor port
-; ($01, 0 = locked), which the Z80 cannot read. KPOLL asks for it once
-; a tick through CAPSRD, which the caller supplies: the BIOS8502 layer
+; ($01, 0 = locked), which the Z80 cannot read. KPOLL asks for it every
+; KCAPEV-th tick through CAPSRD, which the caller supplies: the BIOS8502 layer
 ; in the BIOS, a small 8502 service in src/test/kbdtest.z80.
 ;   CAPSRD  out: A = the 8502's $01; may change BC, DE, HL
 ; The C= key is ignored (no character).
@@ -54,6 +54,7 @@ BIOSPART EVAL 0
         IF   BIOSPART<>2        ; ---- resident ----
 CIA1     EQU 0DC00h     ; port A: columns out; +1 port B: rows in
 KTICK    EQU 16667      ; timer B period: ~60 Hz at the ~1 MHz CIA clock
+KCAPEV   EQU 8          ; read CAPS LOCK every 8th tick (7.5 a second)
 IM2TAB   EQU 0FC00h     ; IM 2 table, FC00-FD00
 IM2JP    EQU 0FDFDh     ; JP KINT
 VICKBD   EQU 0D02Fh     ; extended keyboard column lines (bits 0-2)
@@ -108,7 +109,11 @@ KINT:   LD   (KISP),SP
         LD   BC,CIA1+0Dh        ; ack CIA1: reading ICR clears it
         IN   A,(C)
         AND  02h                ; timer B?
-        CALL NZ,KPOLL
+        JR   Z,KINT1
+        CALL KPOLL
+        CALL VDCTIK             ; the cursor CONOUT moved (vdc.z80)
+        CALL SNDTIK             ; a sound frame (sound.z80)
+KINT1:
         LD   A,1
         LD   (B85IEN),A
         POP  HL
@@ -122,18 +127,40 @@ KINT:   LD   (KISP),SP
 ;---------------------------------------------------------------------
 ; KPOLL - one tick: buffer a newly pressed key, or repeat a held one
 ;---------------------------------------------------------------------
-KPOLL:  CALL CAPSRD             ; CAPS LOCK from the 8502
+KPOLL:  LD   HL,KCAPN           ; CAPS LOCK from the 8502, every
+        DEC  (HL)               ; KCAPEV-th tick (the round trip was
+        JR   NZ,KPT2            ; most of the tick: docs/SPEED.md)
+        LD   (HL),KCAPEV
+        CALL CAPSRD
         AND  40h                ; bit 6 clear: locked
         LD   A,0
         JR   NZ,KPT1
         INC  A
 KPT1:   LD   (KCAPS),A
+KPT2:
         LD   HL,KCNT            ; count down to the next repeat
         LD   A,(HL)
         OR   A
         JR   Z,KP0
         DEC  (HL)
-KP0:    CALL KSCAN
+KP0:    LD   A,(KIDLE)          ; no key down at the last scan:
+        OR   A                  ; one read with all columns on says
+        JR   Z,KPFULL           ; whether one is down now (most ticks)
+        LD   BC,VICKBD
+        XOR  A
+        OUT  (C),A              ; extended columns on
+        LD   BC,CIA1
+        OUT  (C),A              ; columns 0-7 on
+        INC  C
+        IN   E,(C)              ; rows: FFh = no key
+        DEC  C
+        DEC  A
+        OUT  (C),A              ; columns off again
+        LD   BC,VICKBD
+        OUT  (C),A
+        INC  E
+        RET  Z                  ; still none: nothing to do
+KPFULL: CALL KSCAN
 
         LD   C,0                ; C = modifiers: 1 shift, 2 ctrl
         LD   A,(KMAT+(KLSHFT>>3))
@@ -206,6 +233,16 @@ KPEND:  LD   HL,KMAT            ; KOLD = KMAT
         LD   DE,KOLD
         LD   BC,11
         LDIR
+        LD   HL,KMAT            ; KIDLE = 1 if no key is down
+        LD   B,11
+        XOR  A
+KPE1:   OR   (HL)
+        INC  HL
+        DJNZ KPE1
+        LD   A,0
+        JR   NZ,KPE2
+        INC  A
+KPE2:   LD   (KIDLE),A
         RET
 
 ; KDOWN - NZ if key A is down in KMAT
@@ -268,7 +305,10 @@ KS2:    LD   BC,VICKBD
 ;---------------------------------------------------------------------
 ; KEMIT - decode key A with KMODS and KCAPS, put it in the buffer
 ;---------------------------------------------------------------------
-KEMIT:  LD   C,A                ; C = key number
+KEMIT:  PUSH AF                 ; the key click (KCLICK, sound.z80)
+        CALL KCLICK
+        POP  AF
+        LD   C,A                ; C = key number
         ADD  A,A
         LD   E,A
         LD   D,0
@@ -473,8 +513,11 @@ KREP:    DS  1                  ; key held for repeat, 0FFh = none
 KCNT:    DS  1                  ; ticks to its next repeat
 KMODS:   DS  1                  ; 1 shift, 2 ctrl
 KCAPS:   DS  1                  ; 1 = CAPS LOCK down
+KCAPN:   DS  1                  ; ticks to the next CAPS LOCK read
+KIDLE:   DS  1                  ; 1 = no key down at the last full scan
 KISP:    DS  2                  ; interrupted SP
-         DS  48
+         DS  56                 ; (its deepest path: about 44 bytes,
+                                ; through the key click's SFXPLY)
 KISTK:                          ; KINT's stack
 KVARSZ   EQU $-KVARS
         ENDIF                   ; ---- end of part ----
@@ -494,7 +537,10 @@ KBINIT: LD   BC,CIA1+2          ; DDRA: port A out
 KBI1:   LD   (HL),A
         INC  HL
         DJNZ KBI1
-        DEC  A
+        INC  A
+        LD   (KCAPN),A          ; CAPS LOCK read at the first tick
+        LD   (VDTICK),A         ; the tick moves the VDC cursor
+        LD   A,0FFh
         LD   (KREP),A           ; no key held
         LD   BC,CIA1+6          ; timer B: KTICK, continuous, phi2
         LD   A,KTICK & 0FFh

@@ -1,0 +1,1261 @@
+;=====================================================================
+; cbm.z80 - CBM.COM: files between CP/M and Commodore DOS disks
+;
+;   CBM DIR [opts]                  the CBM directory
+;   CBM GET cbmname [cpmname] [opts]  a CBM file (PRG, SEQ or USR) to
+;                                   a CP/M file (cbmname may have * ?)
+;   CBM PUT cpmname [cbmname] [opts]  a CP/M file to a CBM SEQ file
+;   CBM CMD text [opts]             a DOS command (S0:NAME scratch,
+;                                   R0:NEW=OLD rename, N0:NAME,ID ...)
+;   CBM                             the same commands at a * prompt,
+;                                   one a line (as PIP); empty: the end
+;   CBM ?                           the help
+; opts, in brackets, e.g. [T D9]:
+;   T   text: PETSCII <-> ASCII, CR <-> CR LF, ^Z ends a CP/M text
+;   P   PUT writes a PRG file instead of SEQ
+;   O   PUT replaces a CBM file that is there
+;   Dn  the drive (device n, 8-30); else A:'s drive
+; The disk can be CP/M's own: our 1581 disks keep CBM files beside the
+; CP/M area.
+;
+; It needs this BIOS: 'C128' at BIOS+54, CONMODE version 7, and
+; BIOS8502's commands 6-9 (src/boot/bios8502.s), which it calls itself
+; through B85CALL (FD20): the mailbox at FD08, data through BKBUF
+; (FF10, 128 bytes), copied out before the next BDOS call.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+TAIL    EQU   0080h
+B85CMD  EQU   0FD08h
+B85DEV  EQU   0FD09h            ; +0 device
+B85SA   EQU   0FD0Ah            ; +1 secondary address
+B85LEN  EQU   0FD0Bh            ; +2 length
+B85RES  EQU   0FD0Ch            ; +3 result
+B85CNT  EQU   0FD0Dh            ; +4 bytes read
+B85EOF  EQU   0FD0Eh            ; +5 the end
+B85ERR  EQU   0FD0Fh            ; +6, +7 the DOS status
+B85CALL EQU   0FD20h
+BKBUF   EQU   0FF10h
+CEOF    EQU   1Ah
+BIOSAT  EQU   0E800h            ; config.mk BIOS_ORG
+
+START:  LD    SP,STACK
+        LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
+        DEC   HL
+        DEC   HL
+        DEC   HL
+        CALL  ISOURS
+        JR    Z,ST1
+        LD    HL,BIOSAT         ; XSUB moves that vector: where ours is
+        CALL  ISOURS
+        JP    NZ,NOTOUR
+ST1:    LD    DE,51             ; CONMODE 0: version, A:'s device
+        ADD   HL,DE
+        LD    (CMCALL+1),HL
+        LD    C,0
+        CALL  CMCALL
+        CP    7
+        JP    C,NOTOUR
+        LD    A,(BC)
+        LD    (DEV0),A
+
+        LD    HL,TAIL           ; the command tail, 0 at its end
+        LD    E,(HL)
+        LD    D,0
+        INC   HL
+        LD    (TP),HL
+        ADD   HL,DE
+        LD    (HL),0
+        CALL  GETTOK            ; nothing: commands from the console
+        JR    Z,REPL
+        LD    HL,TAIL+1
+        LD    (TP),HL
+; RUN - the command line at (TP)
+RUN:    LD    A,(DEV0)          ; each line starts afresh
+        LD    (DEV),A
+        XOR   A
+        LD    (OPTT),A
+        LD    (OPTP),A
+        LD    (OPTO),A
+        CALL  OPTS              ; [...] out of the line first
+        CALL  GETTOK
+        JP    Z,DONE
+        LD    HL,CMDTAB
+        CALL  LOOKUP
+        JP    C,USAGE
+        JP    (HL)
+
+; DONE - every command ends here: back to CP/M, or the next line
+DONE:   LD    A,(INTER)
+        OR    A
+        JP    Z,0
+        LD    SP,STACK
+REPL:   LD    A,1
+        LD    (INTER),A
+        LD    DE,MPROM          ; "*", a line
+        CALL  PSTR
+        LD    HL,LINE
+        LD    (HL),126
+        EX    DE,HL
+        LD    C,10
+        CALL  BDOS
+        LD    E,0Ah             ; (the BDOS ended the line with a CR)
+        CALL  PUTC
+        LD    HL,LINE+1         ; upper case, 0 at its end
+        LD    B,(HL)
+        LD    A,B
+        OR    A
+        JP    Z,0               ; an empty line: the end
+        INC   HL
+        LD    (TP),HL
+RP1:    LD    A,(HL)
+        CP    'a'
+        JR    C,RP2
+        CP    'z'+1
+        JR    NC,RP2
+        SUB   20h
+        LD    (HL),A
+RP2:    INC   HL
+        DJNZ  RP1
+        LD    (HL),0
+        JR    RUN
+
+CMCALL: JP    0                 ; patched: BIOS+51
+
+; ISOURS - Z if the BIOS at HL is ours ('C128' at +54); HL kept
+ISOURS: PUSH  HL
+        LD    DE,54
+        ADD   HL,DE
+        LD    DE,SIG
+        LD    B,4
+IO1:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,IO2
+        INC   HL
+        INC   DE
+        DJNZ  IO1
+IO2:    POP   HL
+        RET
+
+;---------------------------------------------------------------------
+; CBM DIR
+;---------------------------------------------------------------------
+DODIR:  LD    HL,DOLLAR
+        LD    DE,NAME
+        LD    BC,2
+        LDIR
+        LD    A,1
+        LD    (NLEN),A
+        XOR   A                 ; secondary address 0: as LOAD "$"
+        CALL  COPEN
+        JP    NZ,DOSERR
+        CALL  GETB              ; the load address
+        CALL  GETB
+DIR1:   CALL  GETB              ; a line: link (0: the end), blocks, text
+        LD    C,A
+        CALL  GETB
+        JP    C,DIR9
+        OR    C
+        JP    Z,DIR9
+        CALL  GETB
+        PUSH  AF
+        CALL  GETB
+        POP   HL                ; (GETB changes HL)
+        LD    L,H
+        LD    H,A
+        CALL  PDEC16
+        LD    E,' '
+        CALL  PUTC
+DIR2:   CALL  GETB
+        JR    C,DIR9
+        OR    A
+        JR    Z,DIR3
+        CALL  PETSCR            ; as it shows on the C128's screen
+        JR    Z,DIR2
+        LD    E,A
+        CALL  PUTC
+        JR    DIR2
+DIR3:   LD    DE,MCRLF
+        CALL  PSTR
+        LD    C,11              ; ^C stops it
+        CALL  BDOS
+        OR    A
+        JR    Z,DIR1
+        LD    C,1
+        CALL  BDOS
+        CP    3
+        JR    NZ,DIR1
+DIR9:   CALL  CCLOSE
+        JP    DONE
+
+; PETSCR - PETSCII A as plain ASCII for the screen; Z: leave it out
+PETSCR: CP    0C1h              ; shifted letters: upper case
+        JR    C,PS1
+        CP    0DBh
+        JR    NC,PS1
+        SUB   80h
+PS1:    CP    0A0h              ; shifted space
+        JR    NZ,PS2
+        LD    A,' '
+PS2:    CP    ' '
+        JR    C,PS3
+        CP    7Fh
+        RET   C                 ; (NZ)
+PS3:    XOR   A
+        RET
+
+;---------------------------------------------------------------------
+; CBM GET cbmname [cpmname]
+;---------------------------------------------------------------------
+DOGET:  CALL  GETTOK
+        JP    Z,USAGE
+        CALL  SETNAM            ; TOK -> NAME
+        CALL  GETTOK            ; the CP/M name: given, or from NAME
+        JR    NZ,GT0
+        CALL  CPMNAM
+        JP    C,NEEDNM
+GT0:    CALL  MKFCB
+        JP    C,BADNM
+        LD    HL,TYPES          ; ",S,R", ",P,R", ",U,R": the first
+GTY1:   LD    (TYPP),HL         ; that is not a type mismatch (64)
+        CALL  ADDTYP
+        LD    A,3
+        CALL  COPEN
+        JR    Z,GT1
+        LD    A,(B85ERR)
+        CP    '6'
+        JP    NZ,DOSERR
+        LD    A,(B85ERR+1)
+        CP    '4'
+        JP    NZ,DOSERR
+        LD    HL,(TYPP)
+        LD    DE,4
+        ADD   HL,DE
+        LD    A,(HL)
+        OR    A
+        JR    NZ,GTY1
+        JP    DOSERR
+GT1:    LD    DE,FCB            ; the CP/M file, new
+        LD    C,19
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        JP    Z,DIRFUL
+        LD    HL,0
+        LD    (NREC),HL
+        LD    HL,REC
+        LD    (RECP),HL
+GT2:    CALL  GETB
+        JR    C,GT9
+        PUSH  AF
+        LD    HL,(RECP)         ; ^C stops it, checked each record
+        LD    A,L
+        CP    REC & 0FFh
+        JR    NZ,GT2B
+        LD    C,11
+        CALL  BDOS
+        OR    A
+        JR    Z,GT2B
+        LD    C,1
+        CALL  BDOS
+        CP    3
+        JR    NZ,GT2B
+        POP   AF
+        LD    DE,FCB            ; what came so far stays
+        LD    C,16
+        CALL  BDOS
+        JP    STOPD
+GT2B:   POP   AF
+        LD    B,A
+        LD    A,(OPTT)
+        OR    A
+        LD    A,B
+        JR    Z,GT4
+        CP    0Dh               ; text: CR -> CR LF
+        JR    NZ,GT3
+        CALL  RECPUT
+        LD    A,0Ah
+        JR    GT4
+GT3:    CALL  PETASC
+        JR    Z,GT2             ; (left out)
+GT4:    CALL  RECPUT
+        JR    GT2
+GT9:    LD    HL,(RECP)         ; the last record, ^Z after the end
+        LD    DE,REC
+        OR    A
+        SBC   HL,DE
+        JR    Z,GT10
+GT9A:   LD    A,CEOF
+        CALL  RECPUT
+        LD    HL,(RECP)
+        LD    DE,REC
+        OR    A
+        SBC   HL,DE
+        JR    NZ,GT9A
+GT10:   LD    DE,FCB
+        LD    C,16
+        CALL  BDOS
+        CALL  CCLOSE
+        JP    NZ,DOSERR
+        LD    HL,(NREC)
+        CALL  PDEC16
+        LD    DE,MRECS
+        CALL  PSTR
+        JP    DONE
+
+; RECPUT - A to the CP/M record; a full one is written
+RECPUT: LD    HL,(RECP)
+        LD    (HL),A
+        INC   HL
+        LD    (RECP),HL
+        LD    A,L
+        CP    (REC+128) & 0FFh
+        RET   NZ
+        LD    DE,REC
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,21
+        CALL  BDOS
+        OR    A
+        JP    NZ,DSKFUL
+        LD    HL,(NREC)
+        INC   HL
+        LD    (NREC),HL
+        LD    HL,REC
+        LD    (RECP),HL
+        RET
+
+; PETASC - a PETSCII text byte A as ASCII; Z: leave it out
+PETASC: CP    41h               ; 41-5A: lower case letters
+        JR    C,PA2
+        CP    5Bh
+        JR    NC,PA1
+        ADD   A,20h
+        RET                     ; (NZ)
+PA1:    CP    0C1h              ; C1-DA: upper case
+        JR    C,PA2
+        CP    0DBh
+        JR    NC,PA2
+        SUB   80h
+        RET
+PA2:    CP    0A0h
+        JR    NZ,PA3
+        LD    A,' '
+PA3:    CP    09h               ; a tab stays
+        JR    Z,PA5
+        CP    ' '
+        JR    C,PA4
+        CP    7Fh
+        JR    NC,PA4
+        OR    A                 ; NZ: kept
+        RET
+PA4:    XOR   A
+        RET
+PA5:    OR    A                 ; NZ
+        RET
+
+;---------------------------------------------------------------------
+; CBM PUT cpmname [cbmname]
+;---------------------------------------------------------------------
+DOPUT:  CALL  GETTOK
+        JP    Z,USAGE
+        CALL  MKFCB
+        JP    C,BADNM
+        CALL  GETTOK            ; the CBM name: given, or the CP/M one
+        JR    Z,PT0
+        CALL  SETNAM
+        JR    PT1
+PT0:    CALL  FCBNAM
+PT1:    LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        JP    Z,NOFILE
+        LD    A,(OPTO)          ; [O]: scratch the CBM file first
+        OR    A
+        JR    Z,PT2
+        CALL  SCRTCH
+PT2:    LD    HL,WTYPS          ; ",S,W" or ",P,W"
+        LD    A,(OPTP)
+        OR    A
+        JR    Z,PT3
+        LD    HL,WTYPP
+PT3:    LD    (TYPP),HL
+        CALL  ADDTYP
+        LD    A,3
+        CALL  COPEN
+        JP    NZ,DOSERR
+        LD    A,1               ; from here a failure scratches it
+        LD    (WRMODE),A
+        XOR   A
+        LD    (WCNT),A
+        LD    HL,0
+        LD    (NREC),HL
+PT4:    LD    C,11              ; ^C stops it
+        CALL  BDOS
+        OR    A
+        JR    Z,PT4A
+        LD    C,1
+        CALL  BDOS
+        CP    3
+        JP    Z,STOPD
+PT4A:   LD    DE,REC            ; a record
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        OR    A
+        JR    NZ,PT9
+        LD    HL,(NREC)
+        INC   HL
+        LD    (NREC),HL
+        LD    HL,REC
+        LD    B,128
+PT5:    LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        PUSH  BC
+        LD    C,A
+        LD    A,(OPTT)
+        OR    A
+        LD    A,C
+        JR    Z,PT7
+        CP    CEOF              ; text: ^Z is the end
+        JR    Z,PT8
+        CP    0Ah               ; LF left out
+        JR    Z,PT7A
+        CALL  ASCPET
+PT7:    CALL  WPUT
+PT7A:   POP   BC
+        POP   HL
+        DJNZ  PT5
+        JR    PT4
+PT8:    POP   BC
+        POP   HL
+PT9:    CALL  WFLUSH
+        CALL  CCLOSE
+        JP    NZ,DOSERR
+        XOR   A
+        LD    (WRMODE),A
+        LD    HL,(NREC)
+        CALL  PDEC16
+        LD    DE,MRECS
+        CALL  PSTR
+        JP    DONE
+
+; ASCPET - ASCII A as PETSCII text
+ASCPET: CP    'A'
+        JR    C,AP2
+        CP    'Z'+1
+        JR    NC,AP1
+        ADD   A,80h             ; A-Z -> C1-DA
+        RET
+AP1:    CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h               ; a-z -> 41-5A
+AP2:    RET
+
+; WPUT - A to the CBM file (in blocks of 128, gathered in WBLK: BKBUF
+; is M:'s buffer too, so it is filled only just before the call)
+WPUT:   LD    HL,WCNT
+        LD    E,(HL)
+        LD    D,0
+        INC   (HL)
+        LD    HL,WBLK
+        ADD   HL,DE
+        LD    (HL),A
+        LD    A,(WCNT)
+        CP    128
+        RET   NZ
+WFLUSH: LD    A,(WCNT)
+        OR    A
+        RET   Z
+        LD    (B85LEN),A
+        LD    C,A
+        LD    B,0
+        LD    HL,WBLK
+        LD    DE,BKBUF
+        LDIR
+        LD    A,8
+        CALL  B85
+        JP    NZ,DOSERR
+        XOR   A
+        LD    (WCNT),A
+        RET
+
+; SCRTCH - "S0:" + NAME on the command channel
+SCRTCH: LD    HL,NAME
+        LD    DE,CMDB+3
+        LD    A,(NLEN0)
+        LD    C,A
+        LD    B,0
+        LDIR
+        LD    HL,SCMD
+        LD    DE,CMDB
+        LD    BC,3
+        LDIR
+        LD    A,(NLEN0)
+        ADD   A,3
+        LD    HL,CMDB
+        JP    DOSCMD
+
+;---------------------------------------------------------------------
+; CBM CMD text: the rest of the line to the command channel
+;---------------------------------------------------------------------
+DOCMD:  LD    HL,(TP)
+DC1:    LD    A,(HL)
+        CP    ' '
+        JR    NZ,DC2
+        INC   HL
+        JR    DC1
+DC2:    PUSH  HL                ; its length
+        LD    B,0
+DC3:    LD    A,(HL)
+        OR    A
+        JR    Z,DC4
+        INC   HL
+        INC   B
+        JR    DC3
+DC4:    POP   HL
+        LD    A,B
+        OR    A
+        JP    Z,USAGE
+        CP    41
+        JP    NC,USAGE
+        CALL  DOSCMD
+        CALL  PSTAT             ; the status, OK or not
+        JP    DONE
+
+; DOSCMD - the command at HL, A bytes, to the drive: Z if OK
+DOSCMD: LD    DE,BKBUF
+        LD    C,A
+        LD    B,0
+        LD    (B85LEN),A
+        LDIR
+        LD    A,(DEV)
+        LD    (B85DEV),A
+        LD    A,15
+        LD    (B85SA),A
+        LD    A,6
+        JP    B85
+
+;---------------------------------------------------------------------
+; c1541's commands, as DOS commands built in CMDB:
+;   DELETE name [name...]  S0:name     RENAME old new  R0:new=old
+;   VALIDATE               V0          FORMAT name,id  N0:name,id
+;---------------------------------------------------------------------
+DODEL:  CALL  GETTOK
+        JP    Z,USAGE
+DL1:    LD    HL,SCMD           ; "S0:" + the name, for each one
+        CALL  CMDSTR
+        CALL  CMDTOK
+        CALL  CMDRUN
+        CALL  GETTOK
+        JR    NZ,DL1
+        JP    DONE
+DOREN:  CALL  GETTOK            ; the old name, kept in NAME
+        JP    Z,USAGE
+        CALL  SETNAM
+        CALL  GETTOK
+        JP    Z,USAGE
+        LD    HL,RCMD           ; "R0:" new "=" old
+        CALL  CMDSTR
+        CALL  CMDTOK
+        LD    A,'='
+        CALL  CMDCH
+        LD    HL,NAME
+        LD    A,(NLEN0)
+        LD    B,A
+RN1:    LD    A,(HL)
+        CALL  CMDCH
+        INC   HL
+        DJNZ  RN1
+        CALL  CMDRUN
+        JP    DONE
+DOVAL:  LD    HL,VCMD
+        CALL  CMDSTR
+        CALL  CMDRUN
+        JP    DONE
+DOFMT:  CALL  GETTOK
+        JP    Z,USAGE
+        LD    HL,NCMD
+        CALL  CMDSTR
+        CALL  CMDTOK
+        CALL  CMDRUN
+        JP    DONE
+
+; CMDSTR - CMDB = the 0-ended string at HL
+CMDSTR: XOR   A
+        LD    (CMDL),A
+CS1:    LD    A,(HL)
+        OR    A
+        RET   Z
+        CALL  CMDCH
+        INC   HL
+        JR    CS1
+; CMDTOK - TOK added to CMDB
+CMDTOK: LD    HL,TOK
+        JR    CS1
+; CMDCH - A added to CMDB (up to 40 characters)
+CMDCH:  PUSH  HL
+        PUSH  AF
+        LD    A,(CMDL)
+        CP    40
+        JR    NC,CH1
+        LD    E,A
+        INC   A
+        LD    (CMDL),A
+        LD    D,0
+        LD    HL,CMDB
+        ADD   HL,DE
+        POP   AF
+        LD    (HL),A
+        POP   HL
+        RET
+CH1:    POP   AF
+        POP   HL
+        RET
+; CMDRUN - CMDB to the drive, then its status
+CMDRUN: LD    HL,CMDB
+        LD    A,(CMDL)
+        CALL  DOSCMD
+        JP    PSTAT
+
+;---------------------------------------------------------------------
+; the CBM file
+;---------------------------------------------------------------------
+; COPEN - NAME (NLEN bytes) on secondary address A: Z if OK
+COPEN:  LD    (B85SA),A
+        LD    A,(DEV)
+        LD    (B85DEV),A
+        LD    A,(NLEN)
+        LD    (B85LEN),A
+        LD    C,A
+        LD    B,0
+        LD    HL,NAME
+        LD    DE,BKBUF
+        LDIR
+        XOR   A
+        LD    (BCNT),A
+        LD    (BPOS),A
+        LD    (BEND),A
+        LD    A,6
+        JP    B85
+
+; CCLOSE - close it: Z if OK
+CCLOSE: LD    A,9
+                                ; falls into B85
+; B85 - BIOS8502 command A: Z if OK (B85RES = 0)
+B85:    LD    (B85CMD),A
+        CALL  B85CALL
+        LD    A,(B85RES)
+        OR    A
+        RET
+
+; GETB - the CBM file's next byte -> A; carry at the end
+GETB:   LD    A,(BPOS)
+        LD    HL,BCNT
+        CP    (HL)
+        JR    C,GB2
+        LD    A,(BEND)          ; the block is used up
+        OR    A
+        SCF
+        RET   NZ
+        LD    A,7
+        CALL  B85
+        JP    NZ,DOSERR
+        LD    A,(B85EOF)
+        LD    (BEND),A
+        LD    A,(B85CNT)
+        LD    (BCNT),A
+        LD    C,A
+        LD    B,0
+        OR    A
+        SCF
+        RET   Z
+        LD    HL,BKBUF
+        LD    DE,BLK
+        LDIR
+        XOR   A
+        LD    (BPOS),A
+GB2:    LD    E,A
+        INC   A
+        LD    (BPOS),A
+        LD    D,0
+        LD    HL,BLK
+        ADD   HL,DE
+        LD    A,(HL)
+        OR    A                 ; NC
+        RET
+
+;---------------------------------------------------------------------
+; names
+;---------------------------------------------------------------------
+; SETNAM - TOK -> NAME
+SETNAM: LD    HL,TOK
+        LD    DE,NAME
+        LD    B,0
+SN1:    LD    A,(HL)
+        OR    A
+        JR    Z,SN2
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        INC   B
+        JR    SN1
+SN2:    LD    A,B
+        LD    (NLEN),A
+        LD    (NLEN0),A
+        RET
+
+; ADDTYP - NAME + the 4 bytes at (TYPP), for the open
+ADDTYP: LD    A,(NLEN0)         ; the bare name's length
+        LD    E,A
+        LD    D,0
+        LD    HL,NAME
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,(TYPP)
+        LD    BC,4
+        LDIR
+        LD    A,(NLEN0)
+        ADD   A,4
+        LD    (NLEN),A
+        RET
+
+; CPMNAM - a CP/M name in TOK from NAME (8.3, odd characters '-');
+; carry if NAME has wildcards
+CPMNAM: LD    HL,NAME
+        LD    DE,TOK
+        LD    A,(NLEN)
+        LD    B,A
+        LD    C,8               ; characters left in this part
+CN1:    LD    A,(HL)
+        CP    '*'
+        SCF
+        RET   Z
+        CP    '?'
+        SCF
+        RET   Z
+        CP    '.'
+        JR    Z,CN3
+        DEC   C
+        INC   C
+        JR    Z,CN4             ; full: skip
+        CALL  CPMCH
+        LD    (DE),A
+        INC   DE
+        DEC   C
+        JR    CN4
+CN3:    LD    (DE),A
+        INC   DE
+        LD    C,3
+CN4:    INC   HL
+        DJNZ  CN1
+        XOR   A
+        LD    (DE),A
+        RET
+; CPMCH - A as a character a CP/M name can have
+CPMCH:  CP    'a'
+        JR    C,CC1
+        CP    'z'+1
+        JR    NC,CC1
+        SUB   20h
+CC1:    CP    '!'
+        JR    C,CC2
+        CP    7Fh
+        JR    NC,CC2
+        PUSH  HL
+        PUSH  BC
+        LD    HL,BADCH
+        LD    BC,BADCHN
+        CPIR
+        POP   BC
+        POP   HL
+        RET   NZ
+CC2:    LD    A,'-'
+        RET
+
+; MKFCB - TOK ([d:]name[.typ]) -> FCB; carry if it is not a name
+MKFCB:  LD    HL,FCB
+        LD    (HL),0
+        INC   HL
+        LD    B,11
+MF1:    LD    (HL),' '
+        INC   HL
+        DJNZ  MF1
+        LD    B,24
+MF1A:   LD    (HL),0
+        INC   HL
+        DJNZ  MF1A
+        LD    HL,TOK
+        LD    A,(TOK+1)
+        CP    ':'
+        JR    NZ,MF2
+        LD    A,(HL)
+        SUB   'A'-1
+        CP    17
+        CCF
+        RET   C
+        LD    (FCB),A
+        INC   HL
+        INC   HL
+MF2:    LD    DE,FCB+1
+        LD    B,8
+        CALL  MFPART
+        RET   C
+        LD    A,(HL)
+        OR    A
+        JR    Z,MF3
+        CP    '.'
+        SCF
+        RET   NZ
+        INC   HL
+        LD    DE,FCB+9
+        LD    B,3
+        CALL  MFPART
+        RET   C
+        LD    A,(HL)
+        OR    A
+        SCF
+        RET   NZ
+MF3:    LD    A,(FCB+1)
+        CP    ' '
+        SCF
+        RET   Z
+        OR    A
+        RET
+MFPART: LD    A,(HL)            ; up to B characters to DE
+        OR    A
+        RET   Z
+        CP    '.'
+        RET   Z
+        CP    '*'
+        SCF
+        RET   Z
+        CP    '?'
+        SCF
+        RET   Z
+        DEC   B
+        INC   B
+        SCF
+        RET   Z
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DEC   B
+        JR    MFPART
+
+; FCBNAM - NAME from the FCB: NAME.TYP
+FCBNAM: LD    HL,FCB+1
+        LD    DE,NAME
+        LD    C,0
+        LD    B,8
+FN1:    LD    A,(HL)
+        CP    ' '
+        JR    Z,FN2
+        LD    (DE),A
+        INC   DE
+        INC   C
+FN2:    INC   HL
+        DJNZ  FN1
+        LD    A,(FCB+9)
+        CP    ' '
+        JR    Z,FN4
+        LD    A,'.'
+        LD    (DE),A
+        INC   DE
+        INC   C
+        LD    B,3
+FN3:    LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,FN3A
+        LD    (DE),A
+        INC   DE
+        INC   C
+FN3A:   DJNZ  FN3
+FN4:    LD    A,C
+        LD    (NLEN),A
+        LD    (NLEN0),A
+        RET
+
+;---------------------------------------------------------------------
+; the options: [T P O Dn] anywhere in the tail, cut out of it
+;---------------------------------------------------------------------
+OPTS:   LD    HL,(TP)
+OP1:    LD    A,(HL)
+        OR    A
+        RET   Z
+        CP    '['
+        JR    Z,OP2
+        INC   HL
+        JR    OP1
+OP2:    LD    (HL),' '          ; blanked, as the rest up to ']'
+OP3:    INC   HL
+        LD    A,(HL)
+        OR    A
+        RET   Z
+        LD    (HL),' '
+        CP    ']'
+        JR    Z,OP1
+        CP    'T'
+        JR    NZ,OP4
+        LD    (OPTT),A
+        JR    OP3
+OP4:    CP    'P'
+        JR    NZ,OP5
+        LD    (OPTP),A
+        JR    OP3
+OP5:    CP    'O'
+        JR    NZ,OP6
+        LD    (OPTO),A
+        JR    OP3
+OP6:    CP    'D'
+        JR    NZ,OP3            ; (spaces, commas)
+        LD    C,0               ; Dn
+OP7:    INC   HL
+        LD    A,(HL)
+        SUB   '0'
+        JR    C,OP8
+        CP    10
+        JR    NC,OP8
+        LD    (HL),' '
+        LD    B,A
+        LD    A,C
+        ADD   A,A
+        LD    C,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,C
+        ADD   A,B
+        LD    C,A
+        JR    OP7
+OP8:    LD    A,C
+        DEC   HL
+        CP    8
+        JP    C,BADDEV
+        CP    31
+        JP    NC,BADDEV
+        LD    (DEV),A
+        JR    OP3
+
+;---------------------------------------------------------------------
+; errors
+;---------------------------------------------------------------------
+DOSERR: LD    DE,MDOS           ; "CBM: DOS error nn: text"
+        CALL  PSTR
+        CALL  PSTAT
+        CALL  CCLOSE
+        CALL  UNDO
+        JP    DONE
+
+; PSTAT - the DOS status: "nn text"
+PSTAT:  LD    A,(B85ERR)
+        LD    E,A
+        CALL  PUTC
+        LD    A,(B85ERR+1)
+        LD    E,A
+        CALL  PUTC
+        LD    HL,ERRTAB
+DE1:    LD    A,(HL)
+        OR    A
+        JR    Z,DE4
+        LD    B,A
+        INC   HL
+        LD    C,(HL)
+        INC   HL
+        LD    A,(B85ERR)
+        CP    B
+        JR    NZ,DE2
+        LD    A,(B85ERR+1)
+        CP    C
+        JR    Z,DE3
+DE2:    LD    A,(HL)            ; skip the text
+        INC   HL
+        CP    '$'
+        JR    NZ,DE2
+        JR    DE1
+DE3:    LD    E,' '
+        PUSH  HL
+        CALL  PUTC
+        POP   DE
+        CALL  PSTR
+DE4:    LD    DE,MCRLF
+        JP    PSTR
+
+; UNDO - a PUT that did not finish: its CBM file goes (closed first, so
+; no splat file is left)
+UNDO:   LD    A,(WRMODE)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (WRMODE),A
+        JP    SCRTCH
+NOTOUR: LD    DE,MNOT
+        JR    ERRX
+USAGE:  LD    DE,MUSE
+        JR    ERRX
+NEEDNM: LD    DE,MNEED
+        JR    ERRX
+BADNM:  LD    DE,MBADN
+        JR    ERRX
+BADDEV: LD    DE,MBADD
+        JR    ERRX
+NOFILE: LD    DE,MNOF
+        JR    ERRX
+STOPD:  LD    DE,MSTOP          ; ^C
+        CALL  PSTR
+        CALL  CCLOSE
+        CALL  UNDO
+        JP    DONE
+DIRFUL: LD    DE,MDFUL
+        CALL  PSTR
+        CALL  CCLOSE
+        JP    DONE
+DSKFUL: LD    DE,MKFUL
+        CALL  PSTR
+        CALL  CCLOSE
+        LD    DE,FCB
+        LD    C,16
+        CALL  BDOS
+        JP    DONE
+DOHELP: LD    DE,MHELP
+ERRX:   CALL  PSTR
+        JP    DONE
+
+;---------------------------------------------------------------------
+; the tail's words (as SOUND.COM, MODE.COM)
+;---------------------------------------------------------------------
+GETTOK: LD    HL,(TP)
+GK1:    LD    A,(HL)
+        OR    A
+        JR    Z,GK9
+        CP    ' '
+        JR    NZ,GK2
+        INC   HL
+        JR    GK1
+GK2:    LD    DE,TOK
+        LD    B,40
+GK3:    LD    A,(HL)
+        OR    A
+        JR    Z,GK4
+        CP    ' '
+        JR    Z,GK4
+        LD    (DE),A
+        INC   DE
+        INC   HL
+        DJNZ  GK3
+GK4:    XOR   A
+        LD    (DE),A
+        LD    (TP),HL
+        INC   A
+        RET
+GK9:    LD    (TP),HL
+        XOR   A
+        LD    (TOK),A
+        RET
+
+LOOKUP: LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        LD    DE,TOK
+LK1:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,LK3
+        OR    A
+        JR    Z,LK2
+        INC   HL
+        INC   DE
+        JR    LK1
+LK2:    INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        OR    A
+        RET
+LK3:    LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,LK3
+        INC   HL
+        INC   HL
+        JR    LOOKUP
+
+PSTR:   LD    C,9
+        JP    BDOS
+PUTC:   LD    C,2
+        JP    BDOS
+; PDEC16 - HL in decimal
+PDEC16: LD    B,0
+        LD    DE,10000
+        CALL  P16D
+        LD    DE,1000
+        CALL  P16D
+        LD    DE,100
+        CALL  P16D
+        LD    DE,10
+        CALL  P16D
+        LD    A,L
+        ADD   A,'0'
+        LD    E,A
+        JP    PUTC
+P16D:   LD    A,'0'-1
+P16E:   INC   A
+        OR    A
+        SBC   HL,DE
+        JR    NC,P16E
+        ADD   HL,DE
+        CP    '0'
+        JR    NZ,P16F
+        INC   B
+        DEC   B
+        RET   Z
+P16F:   LD    B,1
+        PUSH  HL
+        PUSH  BC
+        LD    E,A
+        CALL  PUTC
+        POP   BC
+        POP   HL
+        RET
+
+;---------------------------------------------------------------------
+; tables and text
+;---------------------------------------------------------------------
+CMDTAB: DB    "DIR",0
+        DW    DODIR
+        DB    "GET",0
+        DW    DOGET
+        DB    "PUT",0
+        DW    DOPUT
+        DB    "CMD",0
+        DW    DOCMD
+        DB    "READ",0          ; c1541's names
+        DW    DOGET
+        DB    "WRITE",0
+        DW    DOPUT
+        DB    "LIST",0
+        DW    DODIR
+        DB    "DELETE",0
+        DW    DODEL
+        DB    "SCRATCH",0
+        DW    DODEL
+        DB    "RENAME",0
+        DW    DOREN
+        DB    "VALIDATE",0
+        DW    DOVAL
+        DB    "FORMAT",0
+        DW    DOFMT
+        DB    "?",0
+        DW    DOHELP
+        DB    "HELP",0
+        DW    DOHELP
+        DB    0
+
+SIG:    DB    "C128"
+DOLLAR: DB    "$",0
+TYPES:  DB    ",S,R"            ; GET tries these in turn
+        DB    ",P,R"
+        DB    ",U,R"
+        DB    0
+WTYPS:  DB    ",S,W"
+WTYPP:  DB    ",P,W"
+SCMD:   DB    "S0:",0
+RCMD:   DB    "R0:",0
+VCMD:   DB    "V0",0
+NCMD:   DB    "N0:",0
+BADCH:  DB    "<>.,;:=?*[]_%|()/\\"
+BADCHN  EQU   $-BADCH
+OPTT:   DB    0                 ; [T]
+OPTP:   DB    0                 ; [P]
+OPTO:   DB    0                 ; [O]
+
+ERRTAB: DB    "00","OK$"
+        DB    "01","files scratched$"
+        DB    "20","read error (no header)$"
+        DB    "21","read error (no sync)$"
+        DB    "23","read error (checksum)$"
+        DB    "25","write error (verify)$"
+        DB    "26","the disk is write protected$"
+        DB    "30","syntax error$"
+        DB    "31","syntax error$"
+        DB    "33","syntax error (a pattern where a name is needed)$"
+        DB    "60","the file is open already$"
+        DB    "62","no such file$"
+        DB    "63","the file is there already ([O] replaces it)$"
+        DB    "64","file type mismatch$"
+        DB    "65","no block$"
+        DB    "66","illegal track or sector$"
+        DB    "70","no channel$"
+        DB    "72","the disk is full$"
+        DB    "74","no disk in the drive$"
+        DB    "??","no drive answers$"
+        DB    0
+
+MDOS:   DB    "CBM: DOS error $"
+MRECS:  DB    " records",0Dh,0Ah,"$"
+MCRLF:  DB    0Dh,0Ah,"$"
+MNOT:   DB    "CBM: this needs C128 CP/M 2.2's BIOS (CONMODE 7).",0Dh,0Ah,"$"
+MUSE:   DB    "CBM: what? CBM ? lists the commands.",0Dh,0Ah,"$"
+MPROM:  DB    "*$"
+MNEED:  DB    "CBM: a pattern needs a CP/M name: CBM GET A* NAME.TXT",0Dh,0Ah,"$"
+MBADN:  DB    "CBM: not a CP/M file name.",0Dh,0Ah,"$"
+MBADD:  DB    "CBM: the drive is D8 to D30.",0Dh,0Ah,"$"
+MNOF:   DB    "CBM: no such CP/M file.",0Dh,0Ah,"$"
+MSTOP:  DB    "CBM: stopped (^C).",0Dh,0Ah,"$"
+MDFUL:  DB    "CBM: the CP/M directory is full.",0Dh,0Ah,"$"
+MKFUL:  DB    "CBM: the CP/M disk is full.",0Dh,0Ah,"$"
+MHELP:  DB    "CBM - files between CP/M and Commodore DOS disks",0Dh,0Ah
+        DB    "  CBM DIR                        the CBM directory",0Dh,0Ah
+        DB    "  CBM GET cbmname [cpmname]      a CBM file to CP/M",0Dh,0Ah
+        DB    "  CBM PUT cpmname [cbmname]      a CP/M file to CBM (SEQ)",0Dh,0Ah
+        DB    "  CBM CMD text                   a DOS command, e.g. I0",0Dh,0Ah
+        DB    "  CBM DELETE name...  RENAME old new  VALIDATE  FORMAT name,id",0Dh,0Ah
+        DB    "  (c1541's READ, WRITE and LIST are GET, PUT and DIR)",0Dh,0Ah
+        DB    "Options in brackets at the end, e.g. [T D9]:",0Dh,0Ah
+        DB    "  T  text: PETSCII <-> ASCII, CR <-> CR LF",0Dh,0Ah
+        DB    "  P  PUT writes a PRG file    O  PUT replaces a file",0Dh,0Ah
+        DB    "  Dn drive n (8-30), else A:'s drive",0Dh,0Ah
+        DB    "CBM names may have * and ?: CBM GET READ* README.TXT [T]",0Dh,0Ah
+        DB    "CBM alone takes commands at a * prompt; an empty line ends.",0Dh,0Ah,"$"
+
+DEV:    DB    8
+DEV0:   DB    8                 ; A:'s drive
+INTER:  DB    0                 ; 1: commands from the console
+WCNT:   DB    0
+WRMODE: DB    0                 ; 1: a PUT's CBM file is open
+;---------------------------------------------------------------------
+; variables (not in the file)
+;---------------------------------------------------------------------
+TP:     DS    2
+TYPP:   DS    2
+RECP:   DS    2
+NREC:   DS    2
+NLEN:   DS    1
+NLEN0:  DS    1
+CMDL:   DS    1
+BCNT:   DS    1
+BPOS:   DS    1
+BEND:   DS    1
+NAME:   DS    48
+CMDB:   DS    48
+TOK:    DS    42
+LINE:   DS    129
+FCB:    DS    36
+REC:    DS    128
+BLK:    DS    128
+WBLK:   DS    128
+        DS    64
+STACK:
+        END

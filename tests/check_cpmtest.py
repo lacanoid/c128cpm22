@@ -17,8 +17,8 @@ def main(path="build/cpmtest-run.d81") -> int:
     img = mkd64.Image("d81")
     img.data = bytearray(open(path, "rb").read())
     cpm = mkd64.Cpm1581.load(img)
-    live = {bytes(cpm.dir[32 * i + 1:32 * i + 12]) for i in range(256)
-            if cpm.dir[32 * i] == 0}
+    live = {bytes(c & 0x7F for c in cpm.dir[32 * i + 1:32 * i + 12])
+            for i in range(256) if cpm.dir[32 * i] == 0}   # (no attributes)
     bad = []
     data = cpm.read_file("CKWRITE.DAT")
     want = b"".join(bytes((r + i) & 0xFF for i in range(128)) for r in range(200))

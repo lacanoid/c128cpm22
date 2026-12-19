@@ -23,15 +23,16 @@
 start:  .assert start = 7181, error, "SYS address"
         lda     #0              ; bank 0, I/O, KERNAL: BIOS8502 below
         sta     $FF00           ; $4000 is RAM in any case
-        ldx     #0              ; copy BIOS8502 to B85ORG, whole pages
-@cp:    lda     b85img,x
-@dst:   sta     B85ORG,x
-        inx
+        ldy     #B85NP          ; copy BIOS8502 to B85ORG, whole pages,
+        ldx     #0              ; the last first: the two may overlap
+@cp:    dex                     ; (B85ORG is above the image)
+@src:   lda     b85img+(B85NP-1)*256,x
+@dst:   sta     B85ORG+(B85NP-1)*256,x
+        txa
         bne     @cp
-        inc     @cp+2
-        inc     @dst+2
-        lda     @cp+2
-        cmp     #>(b85img + b85len + 255)
+        dec     @src+2
+        dec     @dst+2
+        dey
         bne     @cp
         jmp     ldcpm
 
@@ -39,4 +40,5 @@ start:  .assert start = 7181, error, "SYS address"
 
 b85img: .incbin "bios8502.bin"
 b85len = * - b85img
-        .assert b85img + b85len <= B85ORG, error, "CPM overlaps BIOS8502's place"
+B85NP   = (b85len + 255) / 256
+        .assert b85img <= B85ORG, error, "CPM's code overlaps BIOS8502's place"

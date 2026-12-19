@@ -12,6 +12,10 @@
 #                  LOAD, DDT, SUBMIT, XSUB, DUMP for the system disk.
 #                  DRDOS, Inc. allows use and redistribution (2022:
 #                  http://www.cpm.z80.de/license.html)
+#   refs/macbin    DRI's MAC 8080 macro assembler with Z80.LIB and its
+#                  other macro libraries (cpm.z80.de, mac-b.zip)
+#   refs/zsidbin   DRI's ZSID 1.4 Z80 debugger (cpm.z80.de, zsid14.zip);
+#                  same licence as cpm22bin
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p refs
@@ -91,6 +95,16 @@ EOF
 # (RomWBW's ZSDOS disk, Source/Images/d_zsdos/u0, plus COPY and ZXD and
 # the two manuals), GPL as ZSDOS; the file name is the path's last part
 RWBWROOT=https://raw.githubusercontent.com/wwarthen/RomWBW/6ac9b1f9ab553b167e269ef02a7fc84b830b4075
+
+# refs/drilink: DRI's RMAC (relocating assembler), LINK (LINK-80 1.3)
+# and XREF, from RomWBW's CP/M 2.2 disk (cpm.z80.de has only their
+# manuals); same licence as cpm22bin
+fetchraw drilink $RWBW/Images/d_cpm22/u0 <<'EOF'
+RMAC.COM    5c01292193715ab951c4863788b22b8b5dcc4a364324a2b8fe9b83b032be80c4
+LINK.COM    714115910168df0900a41698551d518c921fe8329dae78378756f2445a4dc175
+XREF.COM    75bb1b8cb9aa6474583b02befe6d31fb476c11109ee034a34f8eb737e13ced7a
+EOF
+
 fetchtools() {
     local dir=refs/zsystem/tools p sum f
     mkdir -p "$dir"
@@ -157,3 +171,5 @@ fetch cpm22    https://github.com/brouhaha/cpm22.git     01018abbccce0bdf4874b0b
 fetch c128cpm  https://github.com/csoren/c128cpm.git     bf6a9c4498afe5ef50dce6ee124b65a02b75c117
 fetch sonido64 https://github.com/lacanoid/sonido64.git  b7aea46d43bdaea3d1873bc5bfe2421900c52dc9
 fetchzip cpm22bin http://www.cpm.z80.de/download/cpm22-b.zip 88735cca77e786505f53a63746ddbc5ca221eda79fd822fde5dc9f00a5bfba6f
+fetchzip macbin   http://www.cpm.z80.de/download/mac-b.zip   1318a9a18edef63467ceb1dfa61d4fe3a2d9d308d16f5e8bf53d29ed0668ff0e
+fetchzip zsidbin  http://www.cpm.z80.de/download/zsid14.zip  518757bd51faac030891a6ee4de7e7ddde9b562f4f26a9de794f334c29c2896a

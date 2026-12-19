@@ -6,51 +6,74 @@ repeats the measurements.
 
 ## Console output
 
-Characters per second (8502 cycles a character in brackets):
+Characters per second (8502 cycles a character in brackets), measured
+2026-12-19 after the console work (below):
 
 | Test | This CP/M, monochrome | This CP/M, colour build | Commodore CP/M 3 |
 | --- | ---: | ---: | ---: |
-| 1 BDOS function 2 | **1002** (983) | **708** (1390) | **263** (3740) |
-| 2 BDOS 2, with colour changes | 1005 (980) | 732 (1346) | 270 (3644) |
-| 3 BIOS CONOUT, called directly | 1771 (556) | 1022 (963) | 440 (2234) |
-| 4 BIOS CONOUT, no scrolling | 1877 (525) | 1102 (894) | 472 (2083) |
-| Timer interrupt, share of the CPU | 12.0% | 12.0% | 19.8% |
+| 1 BDOS function 2 | **1239** (795) | **861** (1144) | **263** (3740) |
+| 2 BDOS 2, with colour changes | 1233 (799) | 884 (1113) | 270 (3644) |
+| 3 BIOS CONOUT, called directly | 2292 (430) | 1266 (778) | 440 (2234) |
+| 4 BIOS CONOUT, no scrolling | 2451 (402) | 1372 (718) | 472 (2083) |
+| Timer interrupt, share of the CPU | 1.9% | 1.9% | 19.8% |
 
-- Through the BDOS, as programs print, this CP/M is **3.8 times** as
-  fast as CP/M 3 in its default monochrome build, and **2.7 times** in
-  the colour build. The colour build is the fairer match: CP/M 3 always
-  keeps colour and attributes per character, as that build does.
-- The first run of the earlier CKSPEED.COM gave 1036 characters/s for
-  test 1. It is 3% slower now; not explained yet.
+- Through the BDOS, as programs print, this CP/M is **4.7 times** as
+  fast as CP/M 3 in monochrome mode, and **3.3 times** in colour mode.
+  Colour mode is the fairer match: CP/M 3 always keeps colour and
+  attributes per character, as that mode does.
 
-### Where the time goes (monochrome build)
+### What changed (2026-12-19)
 
-From the differences between the tests, for test 1's 983 cycles a
+Test 1, monochrome, step by step (the colour build went 708 -> 862):
+
+| Step | BDOS 2 | CONOUT | Timer interrupt |
+| --- | ---: | ---: | ---: |
+| before | 1051 | 1837 | 11.3% |
+| CAPS LOCK through the 8502 every 8th tick, not every tick | 1071 | 1871 | 9.6% |
+| no keyboard scan while no key is down (one read of all columns) | 1166 | 2036 | 1.7% |
+| the cursor moved at the next tick, not after each character | 1266 | 2385 | 1.9% |
+| CAPS LOCK every 30th tick (twice a second), tried | 1242 | 2295 | 1.7% |
+| back to every 8th tick (the user: 30 was too slow to notice a toggle) | 1239 | 2292 | 1.9% |
+| the sound player (sound.z80) at each tick, nothing playing | 1206 | 2232 | 4.3% |
+| the player skips its voices once all three are idle | 1236 | 2284 | 2.1% |
+
+Reading CAPS LOCK less often than every 8th tick gives 0.2% of the CPU,
+so it stays at 7.5 times a second (KCAPEV, kbd.z80).
+
+The sound player walked its three voices at every tick even when none
+played: 2.4% of the CPU. Now it counts the idle voices (SNDIDC); when
+all three were idle it returns at once, until SFXPLY starts a row. What
+is left (0.2%) is the tick's frame count and that check. The colour
+build: 858 characters a second through the BDOS.
+
+Moving the cursor at the tick: CONOUT sets VDCBSY while it works and
+only marks the cursor as moved (CURDRT); the tick writes R14/R15 when
+CONOUT is not in the middle of a VDC access. So the cursor may lag a
+character for up to 1/60 s, and the interrupt never splits a VDC
+register access (the rule for anything the tick does on the VDC).
+
+### Where the time goes (monochrome)
+
+From the differences between the tests, for test 1's 795 cycles a
 character:
 
 | Part | Cycles a character | Share |
 | --- | ---: | ---: |
-| The BDOS (function 2: ^S check through CONST, column count for tabs) | 427 | 43% |
-| CONOUT itself: VDC register writes, cursor | 525 | 53% |
-| Scrolling (about 4400 cycles each time, 25 times) | 31 | 3% |
+| The BDOS (function 2: ^S check through CONST, column count for tabs) | 364 | 46% |
+| CONOUT itself: VDC register writes | 401 | 51% |
+| Scrolling | 28 | 3% |
 
-The timer interrupt (60 Hz: keyboard scan, CAPS LOCK through the 8502)
-takes 12% of the CPU on top of whatever runs. Most of it is likely the
-8502 round trip for CAPS LOCK at every tick (not measured apart yet).
+In colour mode CONOUT costs 717 cycles instead of 401: each character
+also goes to attribute RAM, which means setting the VDC's update
+address again and a second data write.
 
-In the colour build CONOUT costs 894 cycles instead of 525: each
-character also goes to attribute RAM, which means setting the VDC's
-update address again and a second data write.
-
-So the next speed-ups, in order of what they can give:
+Next speed-ups, in order of what they can give:
 
 1. **CONOUT's VDC traffic.** The VDC's update address counts up after
    each data write: when the next character goes right after the last
-   one (most of the time), the address need not be set again. The
-   colour build can write a line's characters and attributes in runs.
-2. **The timer interrupt.** Read CAPS LOCK less often (every 4th tick
-   is still 15 times a second), or keep the 8502 call out of the tick.
-3. **The BDOS.** It is DRI's code; the ^S check calls CONST for each
+   one (most of the time), the address need not be set again. Colour
+   mode could write a line's characters and attributes in runs.
+2. **The BDOS.** It is DRI's code; the ^S check calls CONST for each
    character. ZSDOS is not faster here (below: 8% slower).
 
 ## The Z80 build: ZSDOS + ZCPR
