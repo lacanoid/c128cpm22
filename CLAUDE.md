@@ -152,7 +152,7 @@ Verified:
   an unknown topic, STAT, STAT DSK:, STAT *.*, PIP with [V], ASM + LOAD
   of SAMPLE.ASM and running it all work; tests/check_utiltest.py checks
   the files on the image.
-- **Console speed** (2026-12-19, `make speed`, docs/DESIGN.md): 1036
+- **Console speed** (2026-12-19, `make speed`, docs/SPEED.md): 1036
   characters/s against CP/M 3's 265, through BDOS function 2. Still
   ~950 8502 cycles a character: profile next.
 - BIOS size with the 1581 driver: resident E800-F56E monochrome, F5E1

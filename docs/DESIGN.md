@@ -188,22 +188,10 @@ every sector, so there is no CBM-DOS file for the KERNAL to load. The
 loader will have to read `CPM22.SYS` from the CP/M directory, or from
 reserved sectors.
 
-## Console speed (`make speed`)
+## Console speed
 
-src/test/cpm/speed.z80, SPEED.COM: clear the screen, then a hex + text
-dump of 0000-02FF, 48 lines of 73 characters (two screens, so it
-scrolls), each character through BDOS function 2. CIA2's timers A and
-B, chained, count 8502 cycles; the same .COM runs on both systems.
-VICE 3.10, PAL C128, 80 columns, 1581 (ours) / 1541 (CP/M 3), 2026-12-19:
-
-| System | Cycles | Time | Characters/s |
-| --- | --- | --- | --- |
-| this CP/M 2.2 (monochrome VDC build) | 3,332,460 | 3.38 s | 1036 |
-| Commodore CP/M 3, 28 May 87 | 12,997,825 | 13.20 s | 265 |
-
-3.9 times as fast. Still about 950 8502 cycles (some 1900 Z80
-T-states) a character for ours: worth profiling (BDOS, CONOUT, the
-keyboard tick's 8502 call) before calling it done.
+3.9 times as fast as Commodore's CP/M 3 (1036 characters/s against
+265, `make speed`): docs/SPEED.md has the table and how it was measured.
 
 ## Cold boot
 
