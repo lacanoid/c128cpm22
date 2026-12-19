@@ -9,7 +9,10 @@ Commodore's own colour sequence. Programs installed for an "ADM-31",
 CKTERM.COM on the system disk (`src/test/cpm/ckterm.z80`) shows them:
 attributes, the 16 colours, cursor addressing, clear to end of line,
 insert/delete character and line. It only uses BDOS function 2, so it
-runs on Commodore's CP/M 3 too.
+runs on Commodore's CP/M 3 too. On our BIOS it then tours the console
+modes through CONMODE (colour 80, colour 40, monochrome 40, monochrome
+80, about 3 s each or to a key), each with a border at its screen's
+edges, and goes back to the mode it started in.
 
 The screen is 80 x 25, or 40 x 25 (`MODE CO40` / `BW40`). Rows and
 columns count from 0. Colour and the attributes other than reverse need
@@ -40,15 +43,55 @@ columns clears the screen. The settings last until the next cold boot.
 How: the BIOS's jump table has an 18th entry, `CONMODE` at BIOS+51,
 followed by `'C128',1` (MODE checks it). `C=0` returns `HL` = the
 console's settings block, `DE` = the keyboard's, `BC` = the drives'
-devices and `A` = CONMODE's version (3); `C=1` programs the VDC from
+devices and `A` = CONMODE's version (5); `C=1` programs the VDC from
 the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`
-load / read glyphs (FONT.COM). `src/bios/vdc.z80` documents them.
+load / read glyphs (FONT.COM), `C=5` (version 4) puts the built-in font
+back (FONT DEFAULT; cold boot keeps a 2K copy at D000 in bank 0),
+`C=6` (version 5) sets MODE VIC's view. `src/bios/vdc.z80` documents
+them.
+
+### MODE VIC: the disk cache on the VIC screen
+
+`MODE VIC n` turns the VIC (the 40-column output) on in hires bitmap
+mode over 8K of bank 0, where BIOS8502's track cache is (four 10K
+slots at 3000, 5800, 8000, A800): every bit of the cached tracks is a
+pixel, and the picture changes as tracks are read and written. The
+Z80 sets the VIC itself (CIA2 port A bits 0-1, D011, D016, D018,
+D020).
+
+| n | Bitmap | What is there | Colours from |
+| --- | --- | --- | --- |
+| 0 | 2000-3FFF | BIOS8502's code, slot 0's start | 0400 (the boot note's screen) |
+| 1 (default) | 4000-5FFF | slots 0 and 1 | 6000 |
+| 2 | 6000-7FFF | slot 1 | 4000 |
+| 3 | A000-BFFF | slots 2 and 3 | 8000 |
+| 4 | C000-DFFF | slot 3's end, the font copy (D000) | E000 |
+| 5 | E000-FFFF | the CCP+BDOS copy, the common area with the FE00 host buffer | C000 |
+
+There is no free 1K for the colour matrix, so each cell's colours come
+from whatever is in the other half of the VIC's 16K window: they look
+random, and a cell whose two nibbles are equal (empty memory, 00) is
+invisible. 8000 is not offered: the VIC sees the character ROM at 9000
+there. BIOS8502 keeps running at 2 MHz (the user's choice), so the
+picture breaks up while it works and comes back between calls.
+`MODE VIC OFF` blanks the VIC again; `MODE` shows the view.
+
+### No wider screen
+
+A mode wider than 80 columns was tried and dropped, because every
+console mode has to work in VICE. VICE's VDC (vdc.c, vdc-draw.c, 3.10)
+draws nothing when a character is under 8 pixels wide (R22 high
+nibble below 7), so 6-pixel characters for 132 columns stay black.
+It also shows at most 100 columns, and from 82 on its row buffer wraps
+back to column 41, so columns 41 and up come out wrong. A real VDC can
+do both, but in VICE the widest correct screen is 81 columns.
 
 ## FONT.COM
 
 `FONT name` loads a character set from a file (type `.FNT` if none
-given); `FONT SAVE name` saves the one on the screen; `FONT` alone
-prints help (`src/test/cpm/font.z80`, `HELP FONT`).
+given); `FONT SAVE name` saves the one on the screen; `FONT DEFAULT`
+puts the built-in one back; `FONT` alone prints help
+(`src/test/cpm/font.z80`, `HELP FONT`).
 
 - A font file has 8 bytes a character, the top row first, bit 7 the
   leftmost pixel (the VDC's own order).
@@ -63,7 +106,9 @@ prints help (`src/test/cpm/font.z80`, `HELP FONT`).
 Checked in VICE (2026-12-19): FONT SAVE gives a 2K file whose glyphs
 match the BIOS's own (OWNGLY's backslash and its reverse); a bold 1K
 font made from it on the host loads, shows bold, keeps its reverse
-half, and stays bold through MODE CO40, CO80 and MONO.
+half, and stays bold through MODE CO40, CO80 and MONO. FONT DEFAULT
+after loading a font gives back the built-in font byte for byte (FONT
+SAVE before and after compared).
 
 40 columns use the VDC's pixel-double mode (R25 bit 4) with R0 = 3Fh,
 R1 = 28h, R2 = 36h, R22 = 89h, R34 = 3Eh, R35 = 36h, from

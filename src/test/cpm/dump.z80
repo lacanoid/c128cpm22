@@ -1,0 +1,163 @@
+;=====================================================================
+; dump.z80 - DUMP.COM: a file in hex and ASCII
+;
+;   DUMP name          the whole file, 16 bytes a line:
+;                      offset (6 hex digits), the bytes, the characters
+;   DUMP               help
+;
+; Any key stops it (the key is eaten); ^S pauses, as in any CP/M
+; output. Plain CP/M 2.2 (BDOS calls only), so it runs on any CP/M.
+; Ours: DRI's DUMP.ASM in cpm22-b.zip is damaged.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+FCB1    EQU   005Ch
+DMA     EQU   0080h
+
+START:  LD    SP,STACK
+        LD    A,(FCB1+1)        ; no name: help
+        CP    ' '
+        JR    NZ,ST1
+        LD    DE,MHELP
+        JP    DONE
+ST1:    CP    '?'
+        JR    NZ,ST2
+        LD    A,(FCB1+2)
+        CP    ' '
+        LD    DE,MHELP
+        JP    Z,DONE
+ST2:    XOR   A
+        LD    (FCB1+12),A       ; extent 0
+        LD    (FCB1+32),A       ; record 0
+        LD    DE,FCB1
+        LD    C,15              ; open
+        CALL  BDOS
+        INC   A
+        LD    DE,MNOF
+        JP    Z,DONE
+        LD    HL,0              ; OFS: the offset of this record
+        LD    (OFS),HL
+        XOR   A
+        LD    (OFS+2),A
+
+REC:    LD    DE,FCB1           ; the next record to DMA (0080h)
+        LD    C,20
+        CALL  BDOS
+        OR    A
+        JP    NZ,EOF
+        LD    HL,DMA
+        LD    B,8               ; 8 lines of 16 bytes
+LINE:   PUSH  BC
+        PUSH  HL
+        CALL  KEY               ; a key: stop
+        JP    NZ,STOP
+        LD    A,(OFS+2)         ; offset, 6 digits
+        CALL  PHEX
+        LD    A,(OFS+1)
+        CALL  PHEX
+        LD    A,(OFS)
+        CALL  PHEX
+        LD    A,':'
+        CALL  PCHR
+        POP   HL
+        PUSH  HL
+        LD    B,16              ; the bytes
+LN1:    LD    A,' '
+        CALL  PCHR
+        LD    A,(HL)
+        CALL  PHEX
+        INC   HL
+        DJNZ  LN1
+        LD    A,' '
+        CALL  PCHR
+        CALL  PCHR
+        POP   HL
+        LD    B,16              ; the characters: 20-7E, else '.'
+LN2:    LD    A,(HL)
+        AND   7Fh               ; (CP/M text may set bit 7)
+        CP    ' '
+        JR    C,LN3
+        CP    7Fh
+        JR    C,LN4
+LN3:    LD    A,'.'
+LN4:    CALL  PCHR
+        INC   HL
+        DJNZ  LN2
+        PUSH  HL
+        CALL  CRLF
+        LD    HL,(OFS)          ; offset + 16
+        LD    DE,16
+        ADD   HL,DE
+        LD    (OFS),HL
+        JR    NC,LN5
+        LD    HL,OFS+2
+        INC   (HL)
+LN5:    POP   HL
+        POP   BC
+        DJNZ  LINE
+        JP    REC
+
+EOF:    CP    1                 ; 1 = the end of the file
+        JP    Z,0
+        LD    DE,MERR
+        JP    DONE
+STOP:   POP   HL
+        POP   BC
+        LD    C,1               ; eat the key
+        CALL  BDOS
+        LD    DE,MSTOP
+DONE:   LD    C,9
+        CALL  BDOS
+        JP    0                 ; (the CCP keeps the DMA: no RET)
+
+; KEY - NZ if a key is waiting
+KEY:    LD    C,11
+        CALL  BDOS
+        OR    A
+        RET
+
+; PHEX - A as two hex digits
+PHEX:   PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  PNIB
+        POP   AF
+PNIB:   AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        ; fall into PCHR
+
+; PCHR - A to the console (keeps BC, HL, A)
+PCHR:   PUSH  AF
+        PUSH  BC
+        PUSH  HL
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        POP   BC
+        POP   AF
+        RET
+
+CRLF:   LD    A,0Dh
+        CALL  PCHR
+        LD    A,0Ah
+        JR    PCHR
+
+MHELP:  DB    "DUMP - a file in hex and characters",0Dh,0Ah
+        DB    "  DUMP name   16 bytes a line: offset, bytes, characters",0Dh,0Ah
+        DB    "Any key stops it, ^S pauses.",0Dh,0Ah,"$"
+MNOF:   DB    "DUMP: no such file",0Dh,0Ah,"$"
+MERR:   DB    0Dh,0Ah,"DUMP: read error",0Dh,0Ah,"$"
+MSTOP:  DB    "(stopped)",0Dh,0Ah,"$"
+
+OFS:    DS    3
+        DS    64
+STACK:
+        END

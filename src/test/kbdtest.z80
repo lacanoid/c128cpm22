@@ -104,5 +104,6 @@ CAPSRD: LD    BC,0D505h
 
 FDDEV   EQU   0                 ; (vdc.z80 CONMODE: no drives here)
 FDSETD  EQU   0
+FNTDEF  EQU   0                 ; (no bank 0 copy of the font)
         INCLUDE "vdc.z80"
         INCLUDE "kbd.z80"

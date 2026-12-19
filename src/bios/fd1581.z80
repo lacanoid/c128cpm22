@@ -26,6 +26,13 @@
 ; DPB: 2K blocks, DSM 384 (154 data tracks = 770K), 256 directory
 ; entries, CKS 64 (removable).
 ;
+; CP/M 3's own 1581 disks (later CP/M 3 versions, cxdisk.asm dpb$1581)
+; are read and written too: a 1581 disk without our two "CP/M AREA"
+; partitions in its CBM directory is taken for one at login (FDL3).
+; OFF 0, 2K blocks, DSM 396, 128 entries; CP/M track t, plus 1 from 78
+; on, is half of DOS track that/2 + 1, so only the half of track 40
+; with the CBM directory is skipped. tools/cpmimg makes both kinds.
+;
 ; Deblocking: the DRI algorithm (CP/M 2.2 Alteration Guide, appendix
 ; G), host sector 256 bytes. The host buffer is the common buffer FE00,
 ; where BIOS8502 reads and writes the sector: no copy between the CPUs.
@@ -60,6 +67,16 @@ DPB1571:                        ; CP/M 3's dpb$c128$DS
         DB   4,15               ; BSH, BLM: 2K blocks
         DB   1                  ; EXM
         DW   169                ; DSM
+        DW   127                ; DRM: 128 entries
+        DB   0C0h,0             ; AL0, AL1: 2 directory blocks
+        DW   32                 ; CKS
+        DW   0                  ; OFF
+
+DPB3581:                        ; CP/M 3's dpb$1581 (later versions)
+        DW   40                 ; SPT: 5 sectors of 1K
+        DB   4,15               ; BSH, BLM: 2K blocks
+        DB   0                  ; EXM (DSM > 255)
+        DW   396                ; DSM
         DW   127                ; DRM: 128 entries
         DB   0C0h,0             ; AL0, AL1: 2 directory blocks
         DW   32                 ; CKS
@@ -101,7 +118,10 @@ FDL0:   LD   A,C
         JR   Z,FDL1             ; 512-byte sectors: 1581
         LD   DE,DPB1571
         INC  B                  ; 1: 1571
-FDL1:   LD   HL,FDTYPE
+FDL1:   LD   A,B
+        OR   A
+        CALL Z,FDL3             ; a 1581: ours or CP/M 3's?
+        LD   HL,FDTYPE
         LD   A,C
         ADD  A,L
         LD   L,A
@@ -117,6 +137,69 @@ FDL2:   LD   (HL),B
         LD   (HL),D
         POP  HL
         RET
+
+; FDL3 - a 1581 disk is ours when its CBM directory (DOS 40/3) has our
+; "CP/M AREA" partitions (tools/mkd64.py, cpmimg), else CP/M 3's (OFF
+; 0, docs/STORAGE.md): then B = 2, DE = DPB3581. C = the drive; keeps
+; C. A disk that can't be read stays ours (the error comes later).
+FDL3:   PUSH BC
+        PUSH DE
+        CALL FDFLUSH            ; the host buffer is needed
+        POP  DE
+        POP  BC
+        PUSH BC
+        PUSH DE
+        LD   A,C
+        CALL FDDEVA
+        LD   (B85DAT),A
+        LD   A,40               ; track 40, sector 3, as RDHST would
+        LD   (B85DAT+1),A
+        LD   (B85DAT+5),A
+        LD   (B85DAT+6),A
+        LD   A,3
+        LD   (B85DAT+2),A
+        LD   (B85DAT+7),A
+        LD   A,80h
+        LD   (B85DAT+4),A
+        LD   A,B85RD
+        CALL B85CALL
+        LD   A,(B85DAT+3)
+        OR   A
+        JR   NZ,F3OURS
+        LD   HL,HSTBUF+2        ; 8 entries: type at +2, name at +5
+        LD   B,8
+F3L:    LD   A,(HL)
+        AND  7
+        CP   5                  ; a partition
+        JR   NZ,F3N
+        PUSH HL
+        PUSH BC
+        INC  HL
+        INC  HL
+        INC  HL
+        LD   DE,CPMAREA
+        LD   B,9
+F3C:    LD   A,(DE)
+        CP   (HL)
+        JR   NZ,F3D
+        INC  HL
+        INC  DE
+        DJNZ F3C
+F3D:    POP  BC
+        POP  HL
+        JR   Z,F3OURS
+F3N:    LD   DE,32
+        ADD  HL,DE
+        DJNZ F3L
+        POP  DE
+        POP  BC
+        LD   DE,DPB3581
+        LD   B,2                ; 2: CP/M 3's 1581 format
+        RET
+F3OURS: POP  DE
+        POP  BC
+        RET
+CPMAREA: DB  "CP/M AREA"
 
 ;---------------------------------------------------------------------
 ; FDDEV - the devices of A: and B: (MODE DRIVE). FDDEVA: A = drive A's
@@ -141,7 +224,8 @@ FDSETD: PUSH DE
         LDIR
         RET
 
-; FDTYP - A = the type of drive A (0 1581, 1 1571); Z if 1581
+; FDTYP - A = the type of drive A (0 1581, 1 1571, 2 a CP/M 3 1581
+; disk); Z if 1571
 FDTYP:  PUSH HL
         LD   HL,FDTYPE
         ADD  A,L
@@ -150,7 +234,7 @@ FDTYP:  PUSH HL
         INC  H
 FDT1:   LD   A,(HL)
         POP  HL
-        OR   A
+        CP   1
         RET
 
 ;---------------------------------------------------------------------
@@ -202,7 +286,7 @@ CHKUNA: LD   A,(UNACNT)         ; still in the unallocated block?
         LD   A,(CURDRV)
         CALL FDTYP
         LD   A,F81SPT
-        JR   Z,UNA1
+        JR   NZ,UNA1
         LD   A,8                ; 1571: SPT 8
 UNA1:   CP   (HL)
         JR   Z,UNA2
@@ -314,10 +398,21 @@ HSTIO:  PUSH AF
         LD   (B85DAT),A         ; device
         LD   A,(HSTDSK)
         CALL FDTYP
-        JR   NZ,HIO71
+        JR   Z,HIO71
         LD   HL,(HSTTRK)
+        LD   B,A
         LD   A,L
-        SRL  A                  ; DOS track = t/2 + 1, skipping 40
+        DEC  B
+        DEC  B
+        JR   NZ,HIO0
+        CP   78                 ; CP/M 3's: track + 1 from 78 on, so
+        CCF                     ; only DOS track 40's first half (the
+        ADC  A,0                ; CBM directory) is skipped
+        LD   L,A
+        SRL  A                  ; DOS track = that / 2 + 1
+        INC  A
+        JR   HIO1
+HIO0:   SRL  A                  ; ours: DOS track = t/2 + 1, skipping 40
         INC  A
         CP   40
         JR   C,HIO1
@@ -445,7 +540,7 @@ READOP:  DS  1
 WRTYPE:  DS  1
 CSVFD0:  DS  64
 CSVFD1:  DS  64
-ALVFD0:  DS  384/8+1
-ALVFD1:  DS  384/8+1
+ALVFD0:  DS  396/8+1            ; (CP/M 3's 1581 format: DSM 396)
+ALVFD1:  DS  396/8+1
 
         ENDIF                   ; ---- end of part ----

@@ -6,7 +6,11 @@
 ; Everything goes through BDOS function 2, so it runs on any CP/M with
 ; the same terminal: Commodore's CP/M 3 too. The monochrome build
 ; (VDCATTR = 0) shows reverse video; the rest needs the colour build.
-; Ends at a key press with the screen cleared and attributes off.
+; Then, on this CP/M's BIOS ('C128' at BIOS+54), a tour of the console
+; modes through CONMODE (BIOS+51, as MODE.COM): colour 80, colour 40,
+; monochrome 40, monochrome 80, about 3 s each (a key skips), and back
+; to the mode it started in.
+; Ends with the screen cleared and attributes off.
 ; docs/CONSOLE.md lists the codes.
 ;=====================================================================
         CPU   Z80
@@ -72,6 +76,7 @@ DEL1:   PUSH  BC
         CALL  SCRIPT
         LD    C,1               ; wait for a key
         CALL  5
+        CALL  TOUR              ; the console modes, on our BIOS
         LD    HL,SCREND
         CALL  SCRIPT
         JP    0
@@ -109,6 +114,208 @@ DLY1:   DEC   BC
         OR    C
         JR    NZ,DLY1
         RET
+
+; TOUR - each mode of MODES in turn (CONMODE 1 clears the screen), a
+; screen drawn to its width, then the mode it started in again
+TOUR:   LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
+        LD    DE,-3+54          ; 'C128'
+        ADD   HL,DE
+        LD    DE,SIG
+        LD    B,4
+TO1:    LD    A,(DE)
+        CP    (HL)
+        RET   NZ                ; not our BIOS
+        INC   HL
+        INC   DE
+        DJNZ  TO1
+        LD    HL,(0001h)        ; CMCALL: CALL BIOS+51
+        LD    DE,48
+        ADD   HL,DE
+        LD    (CMCALL+1),HL
+        LD    C,0
+        CALL  CMCALL
+        LD    (MBLK),HL
+        LD    DE,SAVED          ; the mode now: VATTR, NCOLS, ...
+        LD    BC,7
+        LDIR
+        LD    HL,MODES
+TO2:    LD    E,(HL)            ; the name, 0: the end
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    A,D
+        OR    E
+        JR    Z,TO3
+        LD    (MNAME),DE
+        LD    DE,(MBLK)
+        LD    A,(HL)            ; VATTR
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        LD    A,(HL)            ; NCOLS
+        LD    (DE),A
+        LD    (NC),A
+        INC   HL
+        PUSH  HL
+        LD    C,1
+        CALL  CMCALL
+        CALL  MSCR
+        CALL  WAIT3
+        POP   HL
+        JR    TO2
+TO3:    LD    HL,SAVED          ; back as it was
+        LD    DE,(MBLK)
+        LD    BC,7
+        LDIR
+        LD    C,1
+        JP    CMCALL
+
+CMCALL: JP    0                 ; patched: BIOS+51
+
+; MSCR - a mode's screen: a border at the edges, its name, the colours
+MSCR:   LD    HL,MS1
+        CALL  SCRIPT
+        LD    A,'+'             ; top: + - ... - +
+        CALL  HLINE
+        LD    B,1               ; the sides, rows 1-22
+MS2:    PUSH  BC
+        LD    C,0
+        CALL  GOTO
+        LD    A,'|'
+        CALL  PUTC
+        POP   BC
+        PUSH  BC
+        LD    A,(NC)
+        DEC   A
+        LD    C,A
+        CALL  GOTO
+        LD    A,'|'
+        CALL  PUTC
+        POP   BC
+        INC   B
+        LD    A,B
+        CP    23
+        JR    C,MS2
+        LD    BC,23*256+0       ; bottom
+        CALL  GOTO
+        LD    A,'+'
+        CALL  HLINE
+        LD    HL,MS3
+        CALL  SCRIPT
+        LD    HL,(MNAME)
+        CALL  SCRIPT
+        LD    HL,MS4
+        CALL  SCRIPT
+        XOR   A                 ; the 16 colours, 2 cells each
+MS5:    PUSH  AF
+        ADD   A,20h
+        LD    (MSW+3),A
+        LD    HL,MSW
+        CALL  SCRIPT
+        POP   AF
+        INC   A
+        CP    16
+        JR    C,MS5
+        LD    HL,MS6
+        JP    SCRIPT
+
+; HLINE - A, NCOLS-2 '-', A (a row of the border, from the cursor)
+HLINE:  PUSH  AF
+        CALL  PUTC
+        LD    A,(NC)
+        SUB   2
+        LD    B,A
+HL1:    PUSH  BC
+        LD    A,'-'
+        CALL  PUTC
+        POP   BC
+        DJNZ  HL1
+        POP   AF
+        JP    PUTC
+
+; GOTO - the cursor to row B, column C
+GOTO:   PUSH  BC
+        LD    A,ESC
+        CALL  PUTC
+        LD    A,'='
+        CALL  PUTC
+        POP   BC
+        PUSH  BC
+        LD    A,B
+        ADD   A,20h
+        CALL  PUTC
+        POP   BC
+        LD    A,C
+        ADD   A,20h
+        JP    PUTC
+
+; WAIT3 - about 3 s, or to a key (eaten)
+WAIT3:  LD    B,30
+WT1:    PUSH  BC
+        LD    C,11
+        CALL  5
+        POP   BC
+        OR    A
+        JR    NZ,WT2
+        PUSH  BC
+        CALL  DELAY
+        POP   BC
+        DJNZ  WT1
+        RET
+WT2:    LD    C,6               ; the key, without echo
+        LD    E,0FFh
+        JP    5
+
+SIG:    DB    "C128"
+MODES:  DW    MCO80
+        DB    1,80
+        DW    MCO40
+        DB    1,40
+        DW    MBW40
+        DB    0,40
+        DW    MBW80
+        DB    0,80
+        DW    0
+MCO80:  DB    "CO80: colour, 80 columns",0
+MCO40:  DB    "CO40: colour, 40 columns",0
+MBW40:  DB    "BW40: monochrome, 40 columns",0
+MBW80:  DB    "MONO: monochrome, 80 columns",0
+MS1:    DB    ESC,"G0"
+        COLR  7
+        DB    1Ah,0             ; clear screen; the cursor at home
+MS3:    AT    2,3
+        COLR  15
+        DB    "MODE ",0
+MS4:    COLR  7
+        AT    4,3
+        DB    "Colours:"
+        AT    5,3,0
+MSW:    COLR  0
+        ATON  0
+        DB    "  "
+        ATOFF 0
+        DB    0
+MS6:    COLR  7
+        AT    7,3
+        ATON  0
+        DB    "reverse"
+        ATOFF 0
+        DB    " "
+        ATON  1
+        DB    "half"
+        ATOFF 1
+        DB    " "
+        ATON  2
+        DB    "blink"
+        ATOFF 2
+        DB    " "
+        ATON  3
+        DB    "underline"
+        ATOFF 3
+        AT    9,3
+        DB    "The same program, one BIOS call."
+        AT    10,3
+        DB    "A key: the next mode.",0
 
 ; --- the screen ------------------------------------------------------
 SCR1:   DB    ESC,"G0"
@@ -218,6 +425,11 @@ SCR3:   AT    18,2
         DB    " Press a key "
         ATOFF 0
         DB    0
+
+MBLK:   DW    0                 ; (in the file: no DS tail to clear)
+MNAME:  DW    0
+NC:     DB    0
+SAVED:  DB    0,0,0,0,0,0,0
 
 SCREND: DB    ESC,"G0"          ; all attributes off
         ATOFF 1

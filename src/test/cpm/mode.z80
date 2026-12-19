@@ -12,6 +12,8 @@
 ;   MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r times a second
 ;   MODE SHIFT L | R  move the picture a character left / right
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
+;   MODE VIC [n | OFF]   the VIC shows bank 0 (the track cache) as a
+;                     bitmap, view n = 0-5 (1 if none); OFF blanks it
 ;
 ; Several in one line: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE.
 ; Everything is checked first; on an error nothing changes.
@@ -63,6 +65,7 @@ CHK1:   LD    A,(DE)
         CALL  CMCALL
         LD    (MBLK),HL
         LD    (KBLK),DE
+        LD    (VER),A
         CP    2                 ; drive devices too?
         JR    NC,ST1
         LD    BC,0
@@ -120,7 +123,14 @@ NX1:
         LDIR
         LD    C,1
         CALL  CMCALL
-        LD    A,(DCHG)
+        LD    A,(VCHG)          ; MODE VIC
+        OR    A
+        JR    Z,NX2
+        LD    A,(NVIC)
+        LD    E,A
+        LD    C,6
+        CALL  CMCALL
+NX2:    LD    A,(DCHG)
         OR    A
         JP    Z,0
         LD    DE,NDRV
@@ -280,6 +290,49 @@ DSH2:   CP    'R'
         DEC   (HL)
         RET
 
+; DOVIC - VIC [n | OFF]: the VIC's bitmap view of bank 0
+DOVIC:  LD    A,(VER)           ; CONMODE 6: version 5
+        CP    5
+        JP    C,NOTOUR
+        LD    A,1
+        LD    (VCHG),A
+        LD    (NVIC),A          ; view 1 if no number
+        LD    HL,(TP)
+        PUSH  HL
+        CALL  GETTOK
+        POP   DE
+        JR    Z,DVBACK
+        LD    HL,TOK            ; OFF?
+        LD    A,(HL)
+        CP    'O'
+        JR    NZ,DV1
+        INC   HL
+        LD    A,(HL)
+        CP    'F'
+        JR    NZ,DV1
+        INC   HL
+        LD    A,(HL)
+        CP    'F'
+        JR    NZ,DV1
+        INC   HL
+        LD    A,(HL)
+        OR    A
+        JR    NZ,DV1
+        LD    A,0FFh
+        LD    (NVIC),A
+        RET
+DV1:    PUSH  DE
+        CALL  NUMBER
+        POP   DE
+        JR    C,DVBACK          ; not a number: the next command
+        LD    A,C
+        CP    6
+        JP    NC,BADTOK
+        LD    (NVIC),A
+        RET
+DVBACK: LD    (TP),DE
+        RET
+
 ; DODRV - DRIVE A=d [B=d]: the devices of A: and B:
 DODRV:  LD    HL,(DBLK)
         LD    A,H
@@ -423,7 +476,28 @@ SH5:    LD    A,C
         CALL  PDEC
         LD    DE,MKBD3
         CALL  PSTR
-        LD    HL,(DBLK)         ; drives
+        LD    A,(VER)           ; the VIC's view (version 5)
+        CP    5
+        JR    C,SHV9
+        LD    E,0FEh
+        LD    C,6
+        CALL  CMCALL
+        LD    DE,MVIC0          ; off
+        CP    0FFh
+        JR    Z,SHV1
+        LD    DE,MVICX          ; not one of MODE's
+        CP    6
+        JR    NC,SHV1
+        ADD   A,A
+        LD    E,A
+        LD    D,0
+        LD    HL,VNAMES
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+SHV1:   CALL  PSTR
+SHV9:   LD    HL,(DBLK)         ; drives
         LD    A,H
         OR    L
         JP    Z,0
@@ -661,6 +735,8 @@ CMDTAB: DB    "MONO",0
         DW    DOKBD
         DB    "SHIFT",0
         DW    DOSHFT
+        DB    "VIC",0
+        DW    DOVIC
         DB    "DRIVE",0
         DW    DODRV
         DB    "?",0
@@ -766,6 +842,18 @@ N15:    DB    "white",0
 
 SIG:    DB    "C128"
 DCHG:   DB    0                 ; 1: MODE DRIVE changed a device
+VCHG:   DB    0                 ; 1: MODE VIC
+NVIC:   DB    1                 ; its view, FFh off
+VER:    DB    0                 ; CONMODE's version
+MVIC0:  DB    "VIC:      off (MODE VIC n: bank 0 as a bitmap)",0Dh,0Ah,"$"
+MVICX:  DB    "VIC:      on, not one of MODE VIC's views",0Dh,0Ah,"$"
+VNAMES: DW    MV0,MV1,MV2,MV3,MV4,MV5
+MV0:    DB    "VIC:      view 0, 2000-3FFF: BIOS8502, cache slot 0",0Dh,0Ah,"$"
+MV1:    DB    "VIC:      view 1, 4000-5FFF: cache slots 0 and 1",0Dh,0Ah,"$"
+MV2:    DB    "VIC:      view 2, 6000-7FFF: cache slot 1",0Dh,0Ah,"$"
+MV3:    DB    "VIC:      view 3, A000-BFFF: cache slots 2 and 3",0Dh,0Ah,"$"
+MV4:    DB    "VIC:      view 4, C000-DFFF: cache slot 3, the font",0Dh,0Ah,"$"
+MV5:    DB    "VIC:      view 5, E000-FFFF: CCP+BDOS copy, FE00 buffer",0Dh,0Ah,"$"
 NDRV:   DB    8,9               ; new devices of A:, B:
 MNOT:   DB    "MODE: this is not C128 CP/M 2.2's BIOS.",0Dh,0Ah,"$"
 MNOARG: DB    "MODE: a word is missing at the end.",0Dh,0Ah,"$"
@@ -805,6 +893,8 @@ MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
         DB    "                     then r times a second",0Dh,0Ah
         DB    "  MODE SHIFT L | R   move the picture left / right",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
+        DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah
+        DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
         DB    "Several at once: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE",0Dh,0Ah
         DB    "Colours: 0 BLACK 1 DGREY 2 DBLUE 3 BLUE 4 DGREEN 5 GREEN",0Dh,0Ah
         DB    "  6 DCYAN 7 CYAN 8 DRED 9 RED 10 DPURPLE 11 PURPLE",0Dh,0Ah

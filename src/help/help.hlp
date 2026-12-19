@@ -148,11 +148,12 @@ are typed into that program (for example ED or DDT commands) instead
 of being read from the keyboard. It stays in memory until the SUBMIT
 file ends.
 @DUMP
-DUMP - show a file in hex
+DUMP - show a file in hex and as characters
 
-  DUMP NAME.COM    16 bytes a line, with the offset in hex
+  DUMP NAME.COM    16 bytes a line: the offset, the bytes in hex,
+                   the characters (a dot for anything else)
 
-Any key stops it.
+Any key stops it, ^S pauses.
 @C128
 This CP/M on the C128
 
@@ -209,7 +210,8 @@ The screen: 80 or 40 columns (MODE), codes for programs
   ESC ESC ESC c  colour: c = 20h+n text, 30h+n background
                  (n = 0-15, the VDC's colours)
 Set up a program as an ADM-3A, ADM-31 or Kaypro II terminal.
-CKTERM shows these features on the screen. In colour mode (MODE CO80)
+CKTERM shows these features on the screen, then each console mode in
+turn. In colour mode (MODE CO80)
 there are also blink, underline, half intensity and a colour for each
 character; monochrome (MODE MONO) is faster and shows reverse only.
 @FONT
@@ -217,6 +219,7 @@ FONT - load or save the screen's character set
 
   FONT name          load the font in file name (.FNT if no type)
   FONT SAVE name     save the font on the screen (2K)
+  FONT DEFAULT       the built-in font back
   FONT               show this
 A font file has 8 bytes a character, the top row first, bit 7 on the
 left. A 1K file is codes 00-7F; 80-FF become their reverse video. A
@@ -239,6 +242,9 @@ MODE - console settings
   MODE SHIFT L / R   move the picture a character left or right
   MODE DRIVE A=8 B=10   which disk drive (device 8-30) is A: or B:;
                      a 1571 or 1581 is found by itself
+  MODE VIC [n|OFF]   the 40-column (VIC) screen shows the disk track
+                     cache in bank 0 as a bitmap, live: n = 0-5
+                     (1 if none), OFF blanks it again
 Several in one line:  MODE CO40 COLOR WHITE,DBLUE CURSOR LINE
 Changing colour mode or columns clears the screen. In monochrome
 COLOR colours the whole screen; in colour mode, the new text.

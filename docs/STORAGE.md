@@ -18,7 +18,7 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 
 | Drive | What |
 | --- | --- |
-| A:, B: | 1581, devices 8 and 9 (`fd1581.z80`); the 1571 format comes later |
+| A:, B: | 1581 or 1571, devices 8 and 9 (`fd1581.z80`, MODE DRIVE changes them); on a 1581 our format or CP/M 3's |
 | C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 2 by default, up to 4 for C:-F:) |
 | M: | REU RAM disk in CP/M 3's layout, enabled by `REUINIT` when there is a REU (and no other EBR partition in its first 512K) |
 
@@ -52,8 +52,37 @@ CSV 64 bytes a drive.
 How it differs from CP/M 3's 1581 format: CP/M 3 uses OFF 0 and skips
 only the half of track 40 that holds the CBM directory, so its CP/M
 directory sits on DOS track 1, where the boot sector must be. A CP/M 3
-1581 disk can't boot this system; reading one (auto-detected by its
-directory) is left for later.
+1581 disk can't boot this system, but it can be used on A: or B:.
+
+**CP/M 3's 1581 disks** (later CP/M 3 versions, cxdisk.asm `dpb$1581`,
+`c1581$dir$trk` = 39): at login the BIOS reads the CBM directory
+(40/3); a disk without our "CP/M AREA" partitions is CP/M 3's
+(`FDL3`). Its DPB: SPT 40, 2K blocks, DSM 396, DRM 127 (AL0 C0h), CKS
+32, OFF 0. Its map: CP/M track t, plus 1 from track 78 on, is half of
+DOS track (that)/2 + 1, so only DOS track 40's first half (logical
+sectors 0-19: header, BAM, directory) is skipped. Checked in VICE
+(2026-12-19, `make shots`: cpm3disk): our CP/M lists, types, writes
+(PIP [V]) and STATs one made by `cpmimg format -3`; Commodore's CP/M 3
+(28 May 87) lists and types it, writes to it, and types what ours
+wrote.
+
+## cpmimg (tools/cpmimg.c): CP/M files from the host
+
+`make cpmimg` builds `build/cpmimg`, plain C99. It lists, copies out,
+copies in, erases and formats CP/M files on our 1581 disks and on
+Commodore's CP/M 3 1541 (.d64), 1571 (.d71) and 1581 (.d81) disks:
+
+    cpmimg IMAGE [dir [PATTERN...]]
+    cpmimg IMAGE get [-t] PATTERN...           (to the current directory)
+    cpmimg IMAGE put [-t] [-u N] FILE[=NAME.EXT]...
+    cpmimg IMAGE era PATTERN...
+    cpmimg IMAGE format [-3] [NAME]            (-3: CP/M 3's 1581)
+
+The format comes from the image's size; a .d81 is ours when it has the
+"CP/M AREA" partitions. `-t` converts text (LF and CR LF, ^Z). Patterns
+take `*`, `?` and a user number (`3:*.COM`). A new GCR disk gets a CBM
+header saying every sector is used, as CP/M 3's FORMAT writes.
+tests/test_cpmimg.py checks it against mkd64.py and cpm3d64.py.
 
 I/O: the BIOS deblocks with DRI's algorithm (Alteration Guide) on
 256-byte host sectors, using the common buffer FE00 as the host

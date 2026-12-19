@@ -32,12 +32,19 @@ endif
 
 B := build
 
-.PHONY: speed all tools refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
-all: lint system smoke vdctest
+all: lint system smoke vdctest cpmimg
 
 tools:
 	tools/bootstrap.sh
+
+# cpmimg: CP/M files on .d64/.d71/.d81 images from the host (tools/cpmimg.c)
+CC ?= cc
+cpmimg: $(B)/cpmimg
+$(B)/cpmimg: tools/cpmimg.c
+	@mkdir -p $(B)
+	$(CC) -std=c99 -Wall -Wextra -O2 -o $@ $<
 
 refs:
 	tools/fetch-refs.sh
@@ -100,12 +107,13 @@ images: $(B)/cpm22.d81 src/help/readme.txt
 # DRI's CP/M 2.2 programs for the system disk (make refs: refs/cpm22bin)
 DRIBIN  := refs/cpm22bin
 DRIUTIL := PIP.COM STAT.COM ED.COM ASM.COM LOAD.COM DDT.COM SUBMIT.COM \
-	   XSUB.COM DUMP.COM
+	   XSUB.COM
 # (not the zip's DUMP.ASM: a record of it is lost, all E5h; SAMPLE.ASM
-# is the ASM example instead)
+# is the ASM example instead. DUMP.COM is ours: src/test/cpm/dump.z80,
+# hex and characters)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
@@ -115,7 +123,7 @@ $(B)/%.com: $(B)/%.cp
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile CKHELLO.COM=$(B)/ckhello.com --cpmfile CKWRITE.COM=$(B)/ckwrite.com \
-	--cpmfile CKSPEED.COM=$(B)/ckspeed.com --cpmfile CKTERM.COM=$(B)/ckterm.com --cpmfile CKCUR.COM=$(B)/ckcur.com --cpmfile CKBELL.COM=$(B)/ckbell.com --cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com \
+	--cpmfile CKSPEED.COM=$(B)/ckspeed.com --cpmfile CKTERM.COM=$(B)/ckterm.com --cpmfile CKCUR.COM=$(B)/ckcur.com --cpmfile CKBELL.COM=$(B)/ckbell.com --cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile DUMP.COM=$(B)/dump.com \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile SAMPLE.ASM=src/help/sample.asm \
 	--cpmfile README.TXT=$(B)/readme.txt \
@@ -159,6 +167,25 @@ $(B)/drivetest.d81: $(SYSDEPS)
 $(B)/drivetest-b.d81: src/test/cpm/onb.txt tools/mkd64.py
 	$(PYTHON) tools/mkd64.py $@ --name "CPM22 B" --cpm1581 \
 	  --cpmfile ONB.TXT=src/test/cpm/onb.txt
+
+# cpm3disk: a CP/M 3 format 1581 disk (cpmimg format -3) as B:: our
+# BIOS tells it from ours at login and uses CP/M 3's DPB and mapping
+$(B)/cpm3disk.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 3DISK" \
+	  --sub "DIR B:" --sub "TYPE B:ONB.TXT" --sub "PIP B:=HELP.HLP[V]" \
+	  --sub "STAT B:*.*"
+
+$(B)/cpm3disk-b.d81: src/test/cpm/onb.txt $(B)/cpmimg
+	$(B)/cpmimg $@ format -3 "CPM3 1581"
+	$(B)/cpmimg $@ put -t src/test/cpm/onb.txt=ONB.TXT
+
+$(B)/cpm3disk.png: $(B)/cpm3disk.d81 $(B)/cpm3disk-b.d81 tools/vicetest.sh
+	cp $(B)/cpm3disk.d81 $(B)/cpm3disk-run.d81
+	cp $(B)/cpm3disk-b.d81 $(B)/cpm3disk-b-run.d81
+	X128=$(X128) VICE_OPTS="-drive9type 1581 -9 $(abspath $(B)/cpm3disk-b-run.d81)" \
+	  tools/vicetest.sh $(B)/cpm3disk-run.d81 $@ 250000000
+	cd $(B) && ./cpmimg cpm3disk-b-run.d81 get HELP.HLP
+	head -c $$(wc -c < src/help/help.hlp) $(B)/help.hlp | cmp - src/help/help.hlp
 
 $(B)/drivetest.png: $(B)/drivetest.d81 $(B)/drivetest-b.d81 tools/vicetest.sh
 	cp $(B)/drivetest.d81 $(B)/drivetest-run.d81
@@ -260,7 +287,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
 SHOTS := $(B)/reutest.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
-SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/swaptest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
 JIFFY1581 := roms/JiffyDOS_1581.bin

@@ -65,9 +65,15 @@ hard-disk and REU support.
   rgb64's horizontal values (the user's run64 repo), KERNAL's vertical.
 - **Fonts**: FONT.COM (src/test/cpm/font.z80) loads/saves the VDC font
   through CONMODE 3/4 (8 bytes a glyph; 1K file = 00-7F + reverse,
-  2K = all 256); CONMODE version 3. Checked in VICE. Planned next (the
-  user's ideas): 132 columns with a 6-pixel font, then in colour mode
+  2K = all 256); FONT DEFAULT = CONMODE 5, from a 2K copy cold boot
+  keeps at D000 in bank 0 (bios.z80 FONTCPY). CONMODE version 4.
+  Checked in VICE. Planned next (the user's idea): in colour mode
   reverse from the attribute bit so 80-FF are free glyphs.
+- **No mode wider than 80 columns**: the user wants every console mode
+  to work in VICE, and VICE draws nothing under 8-pixel characters and
+  shows at most 81 columns correctly (its row buffer wraps at 82 back to
+  41). Tried 132 (6-pixel) and 100 columns, both dropped
+  (docs/CONSOLE.md "No wider screen").
 - **WBOOT** enters the CCP at CCP+3 (clear the buffer): with no CCP
   reload, CCP+0 re-ran the 4th word of the last command line. VDCINIT rebuilds the font at 2000h as ASCII + reverse
   (80-FF) from the KERNAL's set at 3000h. Colour: ESC ESC ESC 20h+n
@@ -105,6 +111,16 @@ hard-disk and REU support.
 - **BIOS top level** is src/bios/bios.z80 (lint.z80 is gone): the jump
   table, BOOT/WBOOT (no CCP reload yet; WBOOT flushes the disk buffer),
   stubs for the missing drivers.
+- **CP/M 3's 1581 disks** work in A:/B: too (the user: "make 1581 images
+  compatible with each other"): at login a 1581 disk without our "CP/M
+  AREA" partitions (CBM dir 40/3) gets CP/M 3's DPB (DSM 396, 128
+  entries, OFF 0) and map (FDL3, type 2). Checked both ways in VICE;
+  `make shots` cpm3disk.
+- **cpmimg** (tools/cpmimg.c, `make cpmimg`): the C host tool the user
+  asked for (dir/get/put/era/format; ours .d81, CP/M 3 .d64/.d71/.d81,
+  `format -3`). tests/test_cpmimg.py checks it against the Python code.
+- **DUMP.COM** is ours (src/test/cpm/dump.z80: hex + characters); DRI's
+  DUMP.COM is no longer on the disk.
 - **1581 first, then the 1571** (the user's order). A:/B: = devices 8/9,
   src/bios/fd1581.z80, format in docs/STORAGE.md "1581":
   - Our own format: CP/M 3's half-track mapping, but OFF 4 (DOS tracks
@@ -139,11 +155,19 @@ hard-disk and REU support.
   (src/test/cpm/help.z80) shows src/help/help.hlp: an introduction,
   then "@TOPIC" lines. Long topics page after 22 lines (not tested: no
   topic is that long yet).
-- **Ideas the user raised, queued**: C host tools for CBM CP/M images
-  (as Commodore's ctools: list/get/put/erase/format, our 1581 and CP/M
-  3's 1541/1571 formats); a Z80 build: researched in docs/ZSYSTEM.md
-  (ZSDOS GPL + ZCPR 1.0 fit our slots; ZPM3 needs a banked CP/M 3,
-  which is also where more TPA would come from). Tell the user files
+- **Ideas the user raised, queued**: a Z80 build (the user: "build the
+  z80 build as well", then CKSPEED on it into docs/SPEED.md): researched
+  in docs/ZSYSTEM.md (ZSDOS GPL + ZCPR 1.0 fit our slots; ZPM3 needs a
+  banked CP/M 3, which is also where more TPA would come from); the
+  sources from github.com/wwarthen/RomWBW (Source/ZSDOS, Source/ZCPR)
+  were downloaded with the user's OK (2026-12-19) to refs/zsystem/
+  (commit 6ac9b1f, not committed); ZSDOS is ZMAC source (REL, linked
+  at D800), ZCPR is DRI MAC: both need porting to asl.
+- **MODE VIC [n|OFF]** (CONMODE 6, version 5): the VIC in hires bitmap
+  mode straight over the track cache in bank 0 (the user: "the disk
+  buffers are the bitmap"), colours from whatever memory is under the
+  matrix (accepted), BIOS8502 stays at 2 MHz (the user: "leave it in
+  fast mode"), so the picture breaks up while it works. Tell the user files
   and sizes before downloading. ADM-31: ESC Q/W and ^_ added (vdctest row 13);
   ESC G n is now the ADM-31's mask (1 underline, 2 blink, 4 reverse;
   CP/M 3 differs on G1/G3). docs/CONSOLE.md compares us, CP/M 3 and

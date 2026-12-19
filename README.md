@@ -72,7 +72,7 @@ The DRI CP/M sources (fetched into `refs/`, not committed) are under the
 grant DRDOS, Inc. made in 2022 to use, distribute and modify CP/M and its
 derivatives; see `refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources
 in `refs/c128cpm` are used for reference only. The system disk carries
-DRI's CP/M 2.2 programs (PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB,
-DUMP), fetched by `make refs` from www.cpm.z80.de (`cpm22-b.zip`, pinned
+DRI's CP/M 2.2 programs (PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB),
+fetched by `make refs` from www.cpm.z80.de (`cpm22-b.zip`, pinned
 by its sha256); DRDOS, Inc. allows their use and redistribution
 (http://www.cpm.z80.de/license.html). HELP.COM and its text are ours.

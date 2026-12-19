@@ -173,9 +173,9 @@ vicmsg: lda     #$16            ; screen 0400, lower/upper case set
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
         .byte   str, 0
 .endmacro
-vlines: vline   10, "CP/M 2.2 for the Commodore 128"
-        vline   12, "runs on the 80-column screen."
-        vline   14, "Switch the monitor to 80 columns"
+vlines: vline   9, "CP/M 2.2 for the Commodore 128"
+        vline   11, "runs on the 80-column screen:"
+        vline   13, "switch the monitor to 80 columns"
         vline   15, "(the RGBI output)."
         .word   0
 
@@ -785,8 +785,8 @@ wclk:   lda     #0
 ; --- KERNAL on ---------------------------------------------------------
 kon:    lda     #$02            ; timer B interrupt off
         sta     CIA1+13
-        lda     #1              ; 2 MHz (the boot blanked the VIC)
-        sta     $D030
+        lda     #1              ; 2 MHz (the boot blanked the VIC; with
+        sta     $D030           ; MODE VIC its picture breaks up then)
         lda     #$00            ; ROMs + I/O
         sta     MMUCR
         lda     #0              ; no KERNAL messages

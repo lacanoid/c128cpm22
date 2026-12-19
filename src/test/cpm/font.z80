@@ -3,6 +3,7 @@
 ;
 ;   FONT name          load name (type .FNT if none) into the screen
 ;   FONT SAVE name     save the font on the screen as name
+;   FONT DEFAULT       the built-in font back (BIOS version 4)
 ;   FONT | FONT ?      help
 ;
 ; A font file is 8 bytes a character, top row first, bit 7 the left
@@ -42,6 +43,7 @@ CHK1:   LD    A,(DE)
         LD    (CMCALL+1),HL
         LD    C,0               ; CONMODE's version: 3 has the font calls
         CALL  CMCALL
+        LD    (VER),A
         CP    3
         JP    C,NOTOUR
 
@@ -60,11 +62,27 @@ CHK2:   LD    A,(DE)
         INC   DE
         DJNZ  CHK2
         JP    SAVE
+LOAD:   LD    HL,FCB1+1         ; DEFAULT?
+        LD    DE,WDEF
+        LD    B,8
+CHK3:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,LOADF
+        INC   HL
+        INC   DE
+        DJNZ  CHK3
+        LD    A,(VER)           ; CONMODE 5: version 4
+        CP    4
+        JP    C,NOTOUR
+        LD    C,5
+        CALL  CMCALL
+        LD    DE,MDEF
+        JP    DONE
 
 ;---------------------------------------------------------------------
 ; LOAD - FCB1's file into the font
 ;---------------------------------------------------------------------
-LOAD:   LD    HL,FCB1
+LOADF:  LD    HL,FCB1
         CALL  SETFCB
         LD    DE,FCB
         LD    C,15              ; open
@@ -194,6 +212,9 @@ DONE:   LD    C,9
 
 SIG:    DB    "C128"
 WSAVE:  DB    "SAVE    "
+WDEF:   DB    "DEFAULT "
+VER:    DB    0
+MDEF:   DB    "Built-in font back.",0Dh,0Ah,"$"
 TFNT:   DB    "FNT"
 MNOT:   DB    "FONT: this BIOS cannot load fonts.",0Dh,0Ah,"$"
 MNOF:   DB    "FONT: no such file.",0Dh,0Ah,"$"
@@ -205,6 +226,7 @@ MSAVE:  DB    "Font saved (2K).",0Dh,0Ah,"$"
 MHELP:  DB    "FONT - the console's character set (C128 CP/M 2.2)",0Dh,0Ah
         DB    "  FONT name         load name (.FNT if no type)",0Dh,0Ah
         DB    "  FONT SAVE name    save the current font (2K)",0Dh,0Ah
+        DB    "  FONT DEFAULT      the built-in font back",0Dh,0Ah
         DB    "A font file has 8 bytes a character, top row first, bit 7",0Dh,0Ah
         DB    "on the left. 1K: codes 00-7F, and 80-FF become their",0Dh,0Ah
         DB    "reverse video. 2K: all 256 codes as they are.",0Dh,0Ah

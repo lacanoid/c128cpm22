@@ -19,7 +19,7 @@ switches to colour, MODE CO40 to 40 columns on the same monitor.
 
 Drives
 ------
-A:  the disk in drive 8 (a 1581), B: a 1581 as drive 9
+A:  the disk in drive 8 (a 1581 or 1571), B: drive 9 (MODE DRIVE)
 M:  a RAM disk in the REU (1700, 1750, 1764 or bigger), in the same
     layout as Commodore's CP/M 3: files put there by one are seen by
     the other after a reset. Up to 512K is used.
@@ -27,20 +27,27 @@ M:  a RAM disk in the REU (1700, 1750, 1764 or bigger), in the same
 The disk is a CP/M disk and a normal CBM disk at once: DIRECTORY in
 BASIC shows CPM, CPM22.SYS and two partitions holding the CP/M area.
 Other 1581 disks for CP/M: copy this one and ERA what you don't need.
-It is not CP/M 3's 1581 format.
+CP/M 3's own 1581 disks and its 1571 disks work in A: and B: too.
+On a PC, cpmimg (tools/cpmimg.c in the repository) copies files to and
+from all of these disk images.
 
 On the disk
 -----------
 HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
-PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB, DUMP
+PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB
                      Digital Research's CP/M 2.2 programs
+DUMP.COM             a file in hex and characters: DUMP name
 SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 FONT.COM             loads or saves the screen font: FONT name,
-                     FONT SAVE name (8 bytes a character, 1K or 2K)
+                     FONT SAVE name, FONT DEFAULT (8 bytes a
+                     character, 1K or 2K)
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
-                     (40 columns), MODE COLOR, CURSOR, KBD: MODE ?
-CKTERM.COM             shows the screen's features: attributes, colours,
-                     cursor addressing, insert/delete character and line
+                     (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
+                     MODE VIC shows the disk cache on the VIC screen:
+                     MODE ?
+CKTERM.COM           shows the screen's features: attributes, colours,
+                     cursor addressing, insert/delete character and
+                     line, then each console mode
 CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKCUR.COM, CKBELL.COM
                      test programs; CKSPEED times console output,
                      CKCUR checks ESC ? (read the cursor), CKBELL

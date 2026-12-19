@@ -23,6 +23,8 @@
         cpu   z80
 
 IOBYTE   EQU 0003h
+FONTCPY  EQU 0D000h             ; bank 0: the built-in font (2K), for
+                                ; CONMODE 5 (MODE, FONT DEFAULT)
 SYSCPY   EQU 0E000h             ; bank 0: the copy of CCP + BDOS, in
                                 ; RAM under the KERNAL ROM (3000-CFFF:
                                 ; BIOS8502's track cache)
@@ -94,6 +96,32 @@ GOCPM:  PUSH HL
         LD   A,(CDISK)
         LD   C,A
         RET                     ; to the CCP entry
+
+;---------------------------------------------------------------------
+; FNTDEF - CONMODE 5 (vdc.z80): the built-in font back from its copy in
+; bank 0, 16 glyphs (128 bytes) at a time through BKBUF
+;---------------------------------------------------------------------
+FNTDEF: LD   HL,FONTCPY
+        LD   B,0                ; the first code of the 16
+FDF1:   PUSH BC
+        LD   DE,BKBUF
+        LD   BC,128
+        CALL BK0GET             ; (HL moves on)
+        POP  BC
+        PUSH HL
+        PUSH BC
+        LD   E,B
+        LD   D,16
+        LD   B,0                ; as they are
+        LD   HL,BKBUF
+        CALL FNTPUT
+        POP  BC
+        POP  HL
+        LD   A,B
+        ADD  A,16
+        LD   B,A
+        JR   NZ,FDF1
+        RET
 
 ;---------------------------------------------------------------------
 ; disk entry points not in diskdefs.z80
@@ -169,6 +197,17 @@ COLD:   DI
         LD   SP,INITORG         ; below this code, in the TPA
         CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         CALL VDCINIT
+        LD   HL,0100h           ; the built-in font to bank 0 (FNTDEF),
+        LD   DE,0               ; through the TPA: all 256 codes
+        CALL FNTGET
+        LD   HL,0100h
+        LD   DE,FONTCPY
+        LD   B,16
+CFNT:   PUSH BC
+        LD   BC,128
+        CALL BK0PUT
+        POP  BC
+        DJNZ CFNT
         CALL KBINIT
         LD   HL,SIGNON
         CALL CPUTS
