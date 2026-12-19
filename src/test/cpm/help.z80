@@ -1,0 +1,292 @@
+;=====================================================================
+; help.z80 - HELP.COM: show HELP.HLP (src/help/help.hlp)
+;
+;   HELP           the introduction and the list of topics
+;   HELP topic     that topic
+;
+; HELP.HLP is plain text: the introduction, then the topics, each one
+; starting with a line "@NAME". HELP looks for it on the current drive,
+; then on A:. Output stops after each screen (a key goes on, ^C ends).
+; CP/M 2.2 had no HELP; this one is ours (MIT, as the rest).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+FCB1    EQU   005Ch             ; the CCP's parse of the argument
+DMA     EQU   0080h
+PAGE    EQU   22                ; lines a screen before -- more --
+COLS    EQU   7                 ; topics a line in the list
+
+        LD    SP,STACK
+        LD    DE,DMA
+        LD    C,26
+        CALL  BDOS
+        CALL  OPEN              ; current drive
+        JR    NC,OPENED
+        LD    A,1               ; then A:
+        LD    (HFCB),A
+        CALL  OPEN
+        JR    NC,OPENED
+        LD    DE,MNOFILE
+        JP    QUIT
+
+OPENED: LD    A,128             ; nothing buffered yet
+        LD    (BUFPOS),A
+        LD    A,(FCB1+1)
+        CP    ' '
+        JR    Z,LIST
+
+        ; --- HELP topic ----------------------------------------------
+        LD    HL,FCB1+1         ; ARGLEN = the name's length
+        LD    B,0
+ALEN:   LD    A,(HL)
+        CP    ' '
+        JR    Z,ALEN2
+        INC   B
+        INC   HL
+        LD    A,B
+        CP    8
+        JR    NZ,ALEN
+ALEN2:  LD    A,B
+        LD    (ARGLEN),A
+FIND:   CALL  GETLINE
+        JR    C,NOTOPIC
+        CALL  ISTOPIC
+        JR    NZ,FIND
+        LD    A,(LINLEN)        ; "@" + the same name, nothing more
+        DEC   A
+        LD    HL,ARGLEN
+        CP    (HL)
+        JR    NZ,FIND
+        LD    B,A
+        LD    HL,LINE+1
+        LD    DE,FCB1+1
+CMP:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,FIND
+        INC   HL
+        INC   DE
+        DJNZ  CMP
+SHOW:   CALL  GETLINE           ; the topic, up to the next one
+        JP    C,DONE
+        CALL  ISTOPIC
+        JR    Z,DONE
+        CALL  PUTLINE
+        JR    SHOW
+
+NOTOPIC:
+        LD    DE,MNOTOP1
+        LD    C,9
+        CALL  BDOS
+        LD    A,(ARGLEN)
+        LD    B,A
+        LD    HL,FCB1+1
+NT1:    LD    E,(HL)
+        CALL  PUTC
+        INC   HL
+        DJNZ  NT1
+        LD    DE,MNOTOP2
+        JR    QUIT
+
+        ; --- HELP: the introduction, then the topics --------------------
+LIST:   CALL  GETLINE
+        JR    C,DONE
+        CALL  ISTOPIC
+        JR    Z,LIST2
+        CALL  PUTLINE
+        JR    LIST
+LIST2:  XOR   A
+        LD    (COL),A
+LIST3:  LD    HL,LINE+1         ; "  NAME" padded to 10
+        LD    A,(LINLEN)
+        DEC   A
+        LD    B,A
+        LD    C,10
+        LD    E,' '
+        CALL  PUTC
+        LD    E,' '
+        CALL  PUTC
+L4:     LD    A,B
+        OR    A
+        JR    Z,L5
+        LD    E,(HL)
+        CALL  PUTC
+        INC   HL
+        DEC   B
+        DEC   C
+        JR    L4
+L5:     LD    E,' '             ; pad
+        CALL  PUTC
+        DEC   C
+        JR    NZ,L5
+        LD    HL,COL
+        INC   (HL)
+        LD    A,(HL)
+        CP    COLS
+        JR    NZ,L6
+        LD    (HL),0
+        CALL  CRLF
+L6:     CALL  GETLINE           ; the next "@" line
+        JR    C,L7
+        CALL  ISTOPIC
+        JR    NZ,L6
+        JR    LIST3
+L7:     LD    A,(COL)
+        OR    A
+        CALL  NZ,CRLF
+DONE:   JP    0
+
+QUIT:   LD    C,9
+        CALL  BDOS
+        JP    0
+
+;---------------------------------------------------------------------
+OPEN:   XOR   A                 ; C = 1: not there
+        LD    (HFCB+12),A
+        LD    (HFCB+14),A
+        LD    (HFCB+15),A
+        LD    (HFCB+32),A
+        LD    DE,HFCB
+        LD    C,15
+        CALL  BDOS
+        ADD   A,1               ; FFh -> carry
+        RET
+
+ISTOPIC:                        ; Z: LINE starts with "@"
+        LD    A,(LINLEN)
+        OR    A
+        JR    Z,IST1
+        LD    A,(LINE)
+        CP    '@'
+        RET
+IST1:   INC   A                 ; NZ
+        RET
+
+; GETLINE: the next line into LINE (no CR LF), length in LINLEN;
+; C = 1 at the end of the file
+GETLINE:
+        LD    HL,LINE
+        LD    B,0
+GL1:    CALL  GETC
+        JR    C,GLEOF
+        CP    0Ah
+        JR    Z,GLEND
+        CP    0Dh
+        JR    Z,GL1
+        LD    C,A
+        LD    A,B
+        CP    LINEMAX
+        JR    NC,GL1            ; too long: cut
+        LD    (HL),C
+        INC   HL
+        INC   B
+        JR    GL1
+GLEOF:  LD    A,B               ; a last line without LF
+        OR    A
+        SCF
+        JR    Z,GLRET
+GLEND:  OR    A
+GLRET:  LD    A,B
+        LD    (LINLEN),A
+        RET
+
+GETC:   LD    A,(EOF)           ; C = 1 at the end
+        OR    A
+        SCF
+        RET   NZ
+        LD    A,(BUFPOS)
+        CP    128
+        JR    C,GC1
+        PUSH  HL
+        PUSH  BC
+        LD    DE,HFCB           ; read the next record
+        LD    C,20
+        CALL  BDOS
+        POP   BC
+        POP   HL
+        OR    A
+        JR    NZ,GCEND
+        XOR   A
+GC1:    LD    E,A
+        INC   A
+        LD    (BUFPOS),A
+        LD    D,0
+        PUSH  HL
+        LD    HL,DMA
+        ADD   HL,DE
+        LD    A,(HL)
+        POP   HL
+        CP    1Ah
+        JR    Z,GCEND
+        OR    A
+        RET
+GCEND:  LD    A,1
+        LD    (EOF),A
+        SCF
+        RET
+
+; PUTLINE: LINE and CR LF, with a pause each PAGE lines
+PUTLINE:
+        LD    HL,LINE
+        LD    A,(LINLEN)
+        LD    B,A
+        OR    A
+        JR    Z,PL2
+PL1:    LD    E,(HL)
+        CALL  PUTC
+        INC   HL
+        DJNZ  PL1
+PL2:    CALL  CRLF
+        LD    HL,NLINES
+        INC   (HL)
+        LD    A,(HL)
+        CP    PAGE
+        RET   C
+        LD    (HL),0
+        LD    DE,MMORE
+        LD    C,9
+        CALL  BDOS
+PL3:    LD    E,0FFh            ; wait for a key, no echo
+        LD    C,6
+        CALL  BDOS
+        OR    A
+        JR    Z,PL3
+        CP    03h
+        JP    Z,0
+        LD    DE,MNOMORE        ; erase the prompt
+        LD    C,9
+        JP    BDOS
+
+CRLF:   LD    E,0Dh
+        CALL  PUTC
+        LD    E,0Ah
+PUTC:   PUSH  HL
+        PUSH  BC
+        LD    C,2
+        CALL  BDOS
+        POP   BC
+        POP   HL
+        RET
+
+MNOFILE: DB   "HELP: no HELP.HLP on this drive or A:",0Dh,0Ah,"$"
+MNOTOP1: DB   "No help on $"
+MNOTOP2: DB   ". HELP alone lists the topics.",0Dh,0Ah,"$"
+MMORE:   DB   "-- more --$"
+MNOMORE: DB   0Dh,"          ",0Dh,"$"
+
+HFCB:   DB    0,"HELP    HLP"
+        DB    0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0
+
+EOF:    DB    0
+NLINES: DB    0
+COL:    DB    0
+ARGLEN: DB    0
+BUFPOS: DB    128
+LINLEN: DB    0
+LINEMAX EQU   127
+LINE:   DS    LINEMAX
+        DS    64
+STACK:

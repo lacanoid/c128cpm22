@@ -64,6 +64,28 @@ KERNAL can address with block commands works, at the KERNAL's speed
 (fast serial on a 1571/1581). The burst commands CP/M 3 uses (`U0`) are
 the way to make it faster.
 
+## Commodore's CP/M 3 1541 format (tools/cpm3d64.py)
+
+For tests against CP/M 3 (`make speed`), tools/cpm3d64.py lists, reads
+and adds files on Commodore's C128 CP/M 3 disks in the 1541 format
+(cxdisk.asm `dpb$c128$SS`: 1K blocks, DSM 169, 64 directory entries,
+OFF 0, 8-bit block numbers). The routine that maps its sectors
+(`FR$trk$sect`) is not in the sources we have, so the layout was read
+off the 28 May 87 system disk, by finding its files' sectors in the
+image:
+
+- 256-byte logical sectors run through DOS tracks 1-35 in order;
+- in a track, position i is sector `5*i mod (sectors on the track)`,
+  starting again at sector 0 on each track;
+- track 1's positions 0 and 1 (sectors 0 and 5: the boot sectors) and
+  track 18's position 0 (sector 0) are left out: 680 sectors, 170
+  blocks.
+
+Checked: CCP.COM, KEYFIG.COM, FORMAT.COM and HELP.HLP (82K, most of the
+disk) read back byte for byte equal to copies extracted by other means
+(refs/c128cpm/releases). The 1571 double-sided format (2K blocks)
+should be the same per side; not worked out yet.
+
 ## Hard-disk partitions
 
 One DPB for all partitions: 256 records/track (32 KB), 256 tracks, OFF 0,

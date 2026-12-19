@@ -25,6 +25,7 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
    the cold-boot entry (docs/DESIGN.md "The CP/M loader"). Boots in VICE
    to the CCP's `Bdos Err On A: Select`.
    The system disk is now also the CP/M disk (docs/STORAGE.md "1581").
+   [x] The same as a program, `RUN"CPM"` (src/boot/cpmprg.s).
 2. **BIOS skeleton** (src/bios/bios.z80): [x] the 17-entry jump table,
    page zero, BOOT, CONOUT on the VDC, CONIN/CONST, BIOS8502 calls
    (B85CALL). [ ] WBOOT reloading CCP+BDOS (from bank 0 or the REU),
@@ -61,6 +62,15 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 - `CPMREU.COM`: add a `CPM` partition to an existing EBR from CP/M.
 
 ## Step 4: polish
+
+- [x] DRI's CP/M 2.2 programs on the system disk (PIP, STAT, ED, ASM,
+  LOAD, DDT, SUBMIT, XSUB, DUMP) and HELP.COM with help on them, the
+  CCP's commands and the C128 (src/help/help.hlp). `make shots` runs
+  HELP, STAT, PIP [V], ASM + LOAD of SAMPLE.ASM.
+- A Z80 build: ZSDOS (or Z80DOS) for the BDOS, ZCPR3 for the CCP, the
+  Z-System tools (the user's idea; sources and licences to check).
+- Host tools in C for CBM CP/M disk images, like Commodore's `ctools`
+  (the user's idea): our 1581 format and CP/M 3's 1541/1571 formats.
 
 - Printer (device 4) via BIOS8502.
 - Configuration utility (colours, keyboard, drives).

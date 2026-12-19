@@ -1,0 +1,207 @@
+CP/M 2.2 for the Commodore 128
+
+HELP topic     shows help on a topic, for example HELP PIP.
+Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
+Programs on the system disk: ASM DDT DUMP ED LOAD PIP STAT SUBMIT XSUB.
+About this system: C128 DISKS KEYS SCREEN.
+Long topics stop after a screen: press a key for more, ^C to stop.
+
+Topics:
+@DIR
+DIR - list the files on a disk
+
+  DIR              all files on the current drive (user area)
+  DIR B:           all files on drive B:
+  DIR *.COM        files that match; ? matches any one character,
+                   * the rest of the name or type
+  DIR B:X?Y.*      a drive and a pattern together
+
+DIR prints NO FILE if nothing matches. Files with the SYS attribute
+(STAT can set it) are not listed. STAT shows sizes.
+@ERA
+ERA - erase files
+
+  ERA X.BAK        erase one file
+  ERA *.BAK        erase every file that matches
+  ERA B:*.*        erase every file on B:, after asking ALL (Y/N)?
+
+Erased files are gone: CP/M has no undelete. Read-only files (STAT
+X $R/O) can't be erased.
+@REN
+REN - rename a file
+
+  REN NEW.TXT=OLD.TXT
+  REN B:NEW.TXT=OLD.TXT     on drive B:
+
+The new name comes first. REN says FILE EXISTS if the new name is
+taken, NO FILE if the old one isn't there.
+@SAVE
+SAVE - write memory to a file
+
+  SAVE n NAME.COM  writes n pages (256 bytes each) from 0100h
+
+Use it after loading a program with DDT and patching it, to keep the
+result: SAVE 20 NEW.COM writes 0100h-14FFh.
+@TYPE
+TYPE - show a text file
+
+  TYPE NAME.TXT
+  TYPE B:READ.ME
+
+It stops at the end of the file (^Z). ^S pauses, ^S again goes on,
+^C stops. For other files use DUMP.
+@USER
+USER - change the user area
+
+  USER 3           files from now on are in user area 3 (0-15)
+
+Each drive has 16 user areas: DIR, TYPE, ERA and programs see only
+the files of the current one. PIP can copy between them:
+PIP X.TXT=X.TXT[G0] in user 3 copies X.TXT from user 0.
+@PIP
+PIP - copy files (Peripheral Interchange Program)
+
+  PIP B:=A:X.TXT          copy X.TXT from A: to B:
+  PIP B:=*.COM            copy every .COM file from the current drive
+  PIP NEW.TXT=OLD.TXT     copy to a new name
+  PIP ALL.TXT=A.TXT,B.TXT join files
+  PIP CON:=X.TXT          to the screen; LST: is the printer
+  PIP X.TXT=CON:          from the keyboard, until ^Z
+  PIP                     then one command a line, an empty line ends
+
+Options in [ ] after a name, for example PIP B:=X.COM[V]:
+  V verify  E echo  O object (binary) file  R also SYS files
+  W overwrite read-only files  Gn from user area n
+  Sxxx^Z start at text xxx  Qxxx^Z stop after xxx  Pn page every n lines
+  N add line numbers  T expand tabs  U, L upper, lower case
+@STAT
+STAT - disk space, file sizes, attributes
+
+  STAT             free space on the drives in use
+  STAT B:          free space on B:
+  STAT *.*         size of each file (records, K, extents)
+  STAT DSK:        the drive's parameters (blocks, directory size)
+  STAT USR:        the user areas with files in them
+  STAT X.COM $R/O  set an attribute: $R/O read-only, $R/W
+                   read-write, $SYS hidden from DIR, $DIR shown
+  STAT B:=R/O      make a drive read-only until the next ^C
+  STAT DEV:        the logical devices (CON: RDR: PUN: LST:)
+@ED
+ED - the line editor
+
+  ED NAME.TXT      edit (creates the file if it isn't there)
+
+ED works on a buffer in memory: append lines from the file into it
+(nA, or #A for all), change them, write them out. Its prompt is *.
+  nA append n lines   I insert text, ^Z ends   nL move n lines
+  nT type n lines     nK kill n lines          B, -B top, bottom
+  nC move n characters   nD delete n characters
+  Ffind^Z   find        Sold^Znew^Z  substitute
+  E end: save and quit (the old file becomes NAME.BAK)
+  Q quit without saving   H save, go on editing   0V line numbers on
+n can be # (all) and negative (backwards). Commands can be joined:
+B#T types the whole buffer.
+@ASM
+ASM - the 8080 assembler
+
+  ASM NAME         assembles NAME.ASM to NAME.HEX and NAME.PRN
+  ASM NAME.ABC     source from A:, HEX to B:, PRN to C:
+                   (Z: means don't write it, X: the screen)
+
+Intel 8080 mnemonics (MOV, MVI, LXI ...), not Z80. Then LOAD makes the
+.COM. Try the example on this disk: ASM SAMPLE, LOAD SAMPLE, SAMPLE.
+@LOAD
+LOAD - make a .COM file from a .HEX file
+
+  LOAD NAME        reads NAME.HEX (from ASM), writes NAME.COM
+
+The program must start at 0100h.
+@DDT
+DDT - the debugger
+
+  DDT              start empty
+  DDT NAME.COM     load a program at 0100h (also .HEX)
+
+Its prompt is -. Commands (addresses in hex):
+  Dssss,eeee dump memory      Lssss list (disassemble, 8080)
+  Assss  assemble, one line at a time, . ends
+  Gssss,bbbb  go from ssss with a breakpoint at bbbb
+  Tn  trace n instructions    Un  like T but quieter
+  Sssss  set memory, . ends   Fssss,eeee,bb  fill
+  Mssss,eeee,dddd  move       X  show/change registers (XA, XB, ...)
+  INAME.COM then R  read a file   ^C or G0  back to CP/M
+Afterwards SAVE writes the changed program.
+@SUBMIT
+SUBMIT - run commands from a file
+
+  SUBMIT NAME a b  runs the commands in NAME.SUB one by one
+
+In NAME.SUB, $1 $2 ... are replaced by the arguments (a, b), $$ is a
+$, ^x a control character. The commands go through $$$.SUB on drive
+A:, so A: must not be write-protected. ^C at a command stops the rest.
+@XSUB
+XSUB - feed program input from a SUBMIT file
+
+Put XSUB first in a .SUB file: then the lines after a program's name
+are typed into that program (for example ED or DDT commands) instead
+of being read from the keyboard. It stays in memory until the SUBMIT
+file ends.
+@DUMP
+DUMP - show a file in hex
+
+  DUMP NAME.COM    16 bytes a line, with the offset in hex
+
+Any key stops it.
+@C128
+This CP/M on the C128
+
+A CP/M 2.2 (Digital Research's CCP and BDOS) with a new BIOS for the
+C128: the 80-column screen, an interrupt-driven keyboard with
+type-ahead, 1581 drives. 52K TPA. The Z80 runs CP/M, the 8502 does the
+disk I/O for it.
+
+Starting it: put the system disk in drive 8 and turn on or reset (it
+boots), or from BASIC: RUN"CPM".
+See also DISKS, KEYS, SCREEN.
+Sources: https://github.com/lacanoid/c128cpm22
+@DISKS
+Disks
+
+  A:  drive 8, a 1581     B:  drive 9, a 1581
+
+The system disk is a 1581 disk that is a CBM-DOS disk and a CP/M disk
+at once: the C128 boots it (tracks 1-2 hold CPM and CPM22.SYS), CP/M
+has the rest, 770K, 256 directory entries. The CBM directory lists
+the CP/M part as two partitions, so CBM-DOS leaves it alone.
+
+Change disks only at the A> prompt and press ^C after, so CP/M reads
+the new directory (otherwise: Bdos Err On B: R/O).
+Not yet: 1571 and 1541 disks, the RAM disk (M:), hard disks.
+@KEYS
+The keyboard
+
+  cursor keys   ^E up, ^X down, ^S left, ^D right (WordStar)
+  INST/DEL      ^H (backspace)       RUN/STOP  ^C
+  NO SCROLL     ^S (pause output)    ESC, TAB, LINE FEED  as named
+  CAPS LOCK     upper-case letters   C=  nothing
+  CTRL : ; = are { } ~    CTRL pound is `    CTRL / is \
+  CTRL <- is DEL
+
+Keys are kept while a program is busy (16 of them). They repeat when
+held. Not yet: function keys, HELP, ALT, CLR/HOME.
+CCP line editing: ^H delete, ^X delete the line, ^R retype it,
+^E new screen line, ^C (first) warm boot, ^P printer on/off.
+@SCREEN
+The screen: 80 columns, codes for programs
+
+  ^H left  ^L right  ^K up  ^J line feed  ^M return  ^^ home
+  ^Z  clear screen     ^X clear to end of line   ^W ... end of screen
+  ESC = r c  cursor to row r-20h, column c-20h
+  ESC T, ESC t  clear to end of line   ESC Y, ESC y  ... end of screen
+  ESC : or ESC *  clear screen         ESC E  insert line  ESC R  delete
+  ESC G 4  reverse on   ESC G 0  off   (ESC B 0 / ESC C 0, Kaypro)
+  ESC ESC ESC c  colour: c = 20h+n text, 30h+n background
+                 (n = 0-15, the VDC's colours)
+Set up a program as an ADM-3A, ADM-31 or Kaypro II terminal.
+A build with attributes (VDCATTR 1) also does blink, underline and
+half intensity, and colour per character.

@@ -28,8 +28,11 @@ rm -f "$out"
 # Watchdog: if it is still running after VICE_TIMEOUT seconds (default
 # 180), it is killed, so no background x128 is ever left behind.
 timeout=${VICE_TIMEOUT:-180}
+# VICE_OPTS: more x128 options (e.g. -dos1581 ROM, -drive8type 1541),
+# word-split, after ours so they win
+# shellcheck disable=SC2086
 SDL_MAC_BACKGROUND_APP=1 "$x128" -default -80col -warp \
-    -drive8type 1581 -8 "$img" \
+    -drive8type 1581 $VICE_OPTS -8 "$img" \
     -limitcycles "$cycles" -exitscreenshot "$out" >/dev/null 2>&1 &
 pid=$!
 # bin/x128 may be a wrapper that starts the real x128 detached (VICE.app

@@ -5,3 +5,5 @@ tools/asl-src/
 __pycache__/
 *.pyc
 .DS_Store
+roms/
+disks/

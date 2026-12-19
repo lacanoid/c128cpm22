@@ -144,6 +144,17 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   (SETBNK 1: the KERNAL's bank 1 is 7Fh, all RAM). Any drive the KERNAL
   can load from works: 1541, 1571, 1581, SD2IEC.
 
+- **`CPM`**: the same loader as a program (src/boot/cpmprg.s), the
+  first file in the directory: `RUN"CPM"` (or `LOAD"CPM",8` and `RUN`,
+  or shift+RUN/STOP) starts CP/M from BASIC, also from a disk or drive
+  that can't boot. A `10 SYS7181` line at 1C01; it carries BIOS8502
+  and copies it to 2600 itself, then does what the boot sector does
+  (src/boot/startcpm.inc, shared by both). It sets 1 MHz first, in case
+  BASIC's FAST was on. If `CPM22.SYS` isn't there it prints
+  `CPM22.SYS NOT LOADED` and returns to BASIC. Tested by `make shots`
+  (build/cpmrun.d81 has no boot sector; VICE types `run"cpm"`), and by
+  hand after FAST, on a JiffyDOS 1581.
+
 Then the loader:
 1. sets SEI and CR = 3Eh;
 2. sets PCRA-D and RCR (table above);
@@ -176,6 +187,23 @@ returns through FFD0.
 every sector, so there is no CBM-DOS file for the KERNAL to load. The
 loader will have to read `CPM22.SYS` from the CP/M directory, or from
 reserved sectors.
+
+## Console speed (`make speed`)
+
+src/test/cpm/speed.z80, SPEED.COM: clear the screen, then a hex + text
+dump of 0000-02FF, 48 lines of 73 characters (two screens, so it
+scrolls), each character through BDOS function 2. CIA2's timers A and
+B, chained, count 8502 cycles; the same .COM runs on both systems.
+VICE 3.10, PAL C128, 80 columns, 1581 (ours) / 1541 (CP/M 3), 2026-12-19:
+
+| System | Cycles | Time | Characters/s |
+| --- | --- | --- | --- |
+| this CP/M 2.2 (monochrome VDC build) | 3,332,460 | 3.38 s | 1036 |
+| Commodore CP/M 3, 28 May 87 | 12,997,825 | 13.20 s | 265 |
+
+3.9 times as fast. Still about 950 8502 cycles (some 1900 Z80
+T-states) a character for ours: worth profiling (BDOS, CONOUT, the
+keyboard tick's 8502 call) before calling it done.
 
 ## Cold boot
 

@@ -12,9 +12,11 @@ alternative to Commodore's CP/M 3 (CP/M Plus). The goals:
   [sonido64/xdos64](https://github.com/lacanoid/sonido64)), and hard-disk
   partitions of up to 8 MB
 
-**Status: boots to `A>` from a 1581 disk** (`make system`, then
-`make run-system`): the 80-column console, the interrupt-driven
-keyboard, and A:/B: on 1581 drives read and write. Not yet: the 1571
+**Status: boots to `A>` from a 1581 disk, with PIP, STAT, ED, ASM, DDT
+and the rest of DRI's programs, and a HELP of its own** (`make system`, then
+`make run-system`), or from BASIC with `RUN"CPM"`: the 80-column
+console (3.9 times as fast as Commodore's CP/M 3, `make speed`), the
+interrupt-driven keyboard, and A:/B: on 1581 drives read and write. Not yet: the 1571
 format, the REU RAM disk, hard disks, the printer. See
 [docs/PLAN.md](docs/PLAN.md).
 
@@ -23,7 +25,7 @@ format, the REU RAM disk, hard disks, the printer. See
 ```sh
 tools/bootstrap.sh      # cc65 + GNU make via Homebrew, builds asl into tools/bin
 brew install --cask vice   # if you don't have VICE; put x128/c1541 on PATH
-make refs               # reference sources into refs/ (pinned commits)
+make refs               # reference sources and DRI's CP/M 2.2 programs into refs/ (pinned)
 make test               # host-side tests (Python)
 make                    # lint the BIOS modules, build build/smoke.d81
 make run                # boot the smoke test in x128
@@ -46,12 +48,13 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | --- | --- |
 | `config.mk` | the memory map: CCP, BDOS, BIOS origins |
 | `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reuebr.z80` (REU RAM disk), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `fd1581.z80` (1581 drives, deblocking), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
-| `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
-| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disk (HELLO.COM, WRTEST.COM) |
-| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs) |
+| `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `cpmprg.s` (the same as a program: `RUN"CPM"`), `startcpm.inc` (their shared part), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
+| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disks (HELLO.COM, WRTEST.COM, SPEED.COM) |
+| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs), `cpm3d64.py` (files on Commodore's CP/M 3 1541 disks) |
 | `tests/` | host-side tests; `check_cpmtest.py` checks the disk the CP/M test run wrote |
 | `docs/` | design, plan, storage, toolchain, references |
-| `refs/` | fetched reference sources (not committed) |
+| `src/help/` | `help.hlp` (the text for HELP.COM, `src/test/cpm/help.z80`), `sample.asm` (an example for ASM) |
+| `refs/` | fetched reference sources and DRI's programs (not committed) |
 | `CLAUDE.md` | working notes for continuing the project with Claude |
 
 ## Licences
@@ -62,4 +65,8 @@ The code in this repository is under the MIT licence; see
 The DRI CP/M sources (fetched into `refs/`, not committed) are under the
 grant DRDOS, Inc. made in 2022 to use, distribute and modify CP/M and its
 derivatives; see `refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources
-in `refs/c128cpm` are used for reference only.
+in `refs/c128cpm` are used for reference only. The system disk carries
+DRI's CP/M 2.2 programs (PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB,
+DUMP), fetched by `make refs` from www.cpm.z80.de (`cpm22-b.zip`, pinned
+by its sha256); DRDOS, Inc. allows their use and redistribution
+(http://www.cpm.z80.de/license.html). HELP.COM and its text are ours.

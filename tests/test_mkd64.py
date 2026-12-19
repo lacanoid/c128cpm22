@@ -251,3 +251,27 @@ class Cpm1581(unittest.TestCase):
         with self.assertRaises(SystemExit):
             mkd64.build("t.d81", boot_sector(), b"", "X", "22", cpm1581=True,
                         cpmfiles=[("A", b"x", 2)])            # directory block
+
+
+class NoBoot(unittest.TestCase):
+    """No --boot: a disk the C128 can't boot (CP/M is started by RUN"CPM")."""
+
+    def setUp(self):
+        self.img = mkd64.build("t.d81", None, b"", "RUN", "22",
+                               prgs=[("CPM", b"\x01\x1c" + b"\x33" * 900),
+                                     ("CPM22.SYS", b"\x00\xc8" + b"\x22" * 5000)],
+                               cpm1581=True)
+
+    def test_no_boot_sector(self):
+        self.assertNotEqual(self.img.read(1, 0)[:3], b"CBM")
+
+    def test_programs_first_in_directory(self):
+        d = self.img.read(40, 3)
+        self.assertEqual(d[5:8], b"CPM")             # RUN"*" finds CPM
+        self.assertEqual(d[2], 0x82)
+        self.assertEqual(d[32 + 5:32 + 14], b"CPM22.SYS")
+        self.assertEqual(d[64 + 2], 0x85)           # then the partitions
+
+    def test_extra_needs_boot(self):
+        with self.assertRaises(SystemExit):
+            mkd64.build("t.d81", None, b"x", "X", "22")

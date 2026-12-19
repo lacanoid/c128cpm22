@@ -399,24 +399,27 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
     img = Image(kind if kind in ("d71", "d81") else "d64")
     img.format(name, disk_id)
 
-    if boot[:3] != b"CBM":
-        raise SystemExit("boot sector must start with 'CBM'")
-    if len(boot) > SECTOR:
-        raise SystemExit(f"boot sector is {len(boot)} bytes, max 256")
-
-    nextra = (len(extra) + SECTOR - 1) // SECTOR
-    room = img.spt(1) - 1
-    if nextra > room:
-        raise SystemExit(f"{nextra} extra sectors do not fit on track 1 (max {room})")
-    boot = bytearray(boot.ljust(SECTOR, b"\0"))
-    boot[6] = nextra
-    img.write(1, 0, boot)
-    for i in range(nextra):
-        img.write(1, 1 + i, extra[i * SECTOR:(i + 1) * SECTOR])
+    if boot is None:                # no boot sector: a disk that can't boot
+        if extra:
+            raise SystemExit("--extra needs --boot")
+    else:
+        if boot[:3] != b"CBM":
+            raise SystemExit("boot sector must start with 'CBM'")
+        if len(boot) > SECTOR:
+            raise SystemExit(f"boot sector is {len(boot)} bytes, max 256")
+        nextra = (len(extra) + SECTOR - 1) // SECTOR
+        room = img.spt(1) - 1
+        if nextra > room:
+            raise SystemExit(f"{nextra} extra sectors do not fit on track 1 (max {room})")
+        boot = bytearray(boot.ljust(SECTOR, b"\0"))
+        boot[6] = nextra
+        img.write(1, 0, boot)
+        for i in range(nextra):
+            img.write(1, 1 + i, extra[i * SECTOR:(i + 1) * SECTOR])
     if cpm1581:
-        cpm = Cpm1581(img)
-        for fname, data in prgs:
+        for fname, data in prgs:    # first in the directory: RUN"*" finds them
             img.add_prg(fname, data, tracks=(1, 2))   # the system tracks
+        cpm = Cpm1581(img)
         for fname, data, start in cpmfiles:
             cpm.add_file(fname, data, start)
         if sub:
@@ -435,7 +438,7 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", help="output image, .d64, .d71 or .d81")
-    ap.add_argument("--boot", required=True, help="boot sector binary (<= 256 bytes)")
+    ap.add_argument("--boot", help="boot sector binary (<= 256 bytes); none: the disk can't boot")
     ap.add_argument("--extra", help="raw data for track 1 sector 1 onwards")
     ap.add_argument("--name", default="CPM22", help="disk name (16 chars)")
     ap.add_argument("--id", default="22", help="disk ID (2 chars)")
@@ -471,7 +474,7 @@ def main(argv=None) -> int:
             raise SystemExit(f"--prg {spec}: want NAME=PATH,ADDR")
         prgs.append((fname, load.to_bytes(2, "little") + open(path, "rb").read()))
 
-    boot = open(a.boot, "rb").read()
+    boot = open(a.boot, "rb").read() if a.boot else None
     extra = open(a.extra, "rb").read() if a.extra else b""
     img = build(a.out, boot, extra, a.name, a.id, prgs, a.cpm1581, cpmfiles, a.sub)
     with open(a.out, "wb") as f:
@@ -480,7 +483,8 @@ def main(argv=None) -> int:
     files = "".join(f", {f} ({(len(d) + 253) // 254} blocks)" for f, d in prgs)
     if a.cpm1581:
         files += f", CP/M: {len(cpmfiles)} file(s)" + (", $$$.SUB" if a.sub else "")
-    print(f"{a.out}: boot sector + {n} extra sector(s){files}, {len(img.data)} bytes")
+    what = f"boot sector + {n} extra sector(s)" if a.boot else "no boot sector"
+    print(f"{a.out}: {what}{files}, {len(img.data)} bytes")
     return 0
 
 

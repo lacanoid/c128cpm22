@@ -97,6 +97,28 @@ hard-disk and REU support.
   - With CR = 00h the 8502 sees ROM at FC00-FFFF: copy the mailbox (and
     FE00) before switching the KERNAL in. That was the first bug: SETLFS
     got device FFh.
+- **Starting CP/M from BASIC**: `CPM`, the first file on the system
+  disk (src/boot/cpmprg.s, at 1C01, carries BIOS8502), shares
+  src/boot/startcpm.inc with the boot sector. `mkd64.py` without
+  `--boot` makes a disk that can't boot (build/cpmrun.d81, for the
+  `run"cpm"` test).
+- **CP/M 3 for comparisons**: Commodore's 28 May 87 boot disk from
+  zimmers.net (the user's choice) in disks/ (git-ignored).
+  tools/cpm3d64.py puts files on it; its 1541 layout is in
+  docs/STORAGE.md. PROFILE.SUB runs a test at boot (needs SUBMIT.COM,
+  which is on that disk). Compare in 80 columns only (the user).
+- **Utilities**: DRI's CP/M 2.2 .COM files from cpm22-b.zip (the user
+  agreed to the download; refs/cpm22bin via tools/fetch-refs.sh, sha256
+  pinned, not committed). Its DUMP.ASM is damaged (one record all E5h),
+  so it is left out; src/help/sample.asm is the ASM example. HELP.COM
+  (src/test/cpm/help.z80) shows src/help/help.hlp: an introduction,
+  then "@TOPIC" lines. Long topics page after 22 lines (not tested: no
+  topic is that long yet).
+- **Ideas the user raised, queued**: C host tools for CBM CP/M images
+  (as Commodore's ctools: list/get/put/erase/format, our 1581 and CP/M
+  3's 1541/1571 formats); a Z80 build with ZSDOS/ZCPR3 and Z-System
+  tools (check sources and licences, tell the user files and sizes
+  before downloading).
 - **Test disk**: `mkd64.py --cpm1581 --cpmfile ... --sub ...` writes CP/M
   files and a `$$$.SUB` for the CCP to run at boot, so CP/M itself is
   tested unattended. CP/M test programs go in src/test/cpm/ (a .COM's
@@ -121,7 +143,18 @@ Verified:
   block 380, past DOS track 40), HELLO.COM, WRTEST.COM (200 records
   written, read back, checked), SAVE, REN, ERA; tests/check_cpmtest.py
   finds the right data on the image afterwards. 27 host tests pass.
-  Not tested: B: (device 9), disk change, write errors / no drive.
+  Same with a JiffyDOS 1581 ROM (roms/JiffyDOS_1581.bin, the user's;
+  `make shots` runs it when the file is there). Not tested: B: (device
+  9), disk change, write errors / no drive.
+- **JiffyDOS 1581** (2026-12-19): boot sector and `RUN"CPM"` (after
+  FAST too) both boot, and the cpmtest run passes.
+- **Utilities** (2026-12-19, `make shots`, utiltest): HELP, HELP PIP,
+  an unknown topic, STAT, STAT DSK:, STAT *.*, PIP with [V], ASM + LOAD
+  of SAMPLE.ASM and running it all work; tests/check_utiltest.py checks
+  the files on the image.
+- **Console speed** (2026-12-19, `make speed`, docs/DESIGN.md): 1036
+  characters/s against CP/M 3's 265, through BDOS function 2. Still
+  ~950 8502 cycles a character: profile next.
 - BIOS size with the 1581 driver: resident E800-F56E monochrome, F5E1
   attributes (1.6 KB left below FC00); cold-boot part to D00A / D024.
 - **First boot** (2026-12-19, `make system shots`): the system disk
@@ -150,6 +183,12 @@ Verified:
   through the 8502 (toggled several times) and auto-repeat all work.
   Type-ahead while a program is busy is not tested yet: it needs a
   real CP/M program.
+- **macOS privacy blocks Claude's shell from ~/Documents** ("Operation
+  not permitted"), where the user keeps ROMs and VICE's config points.
+  x128 started from here then runs without them (a missing drive ROM =
+  no drive; the user's own vicerc segfaults). Use `-default` and ROMs
+  copied into roms/ (git-ignored: not ours to publish). The user's VICE
+  has JiffyDOS drive ROMs, 256K RAM, a 16 MB REU, a function ROM.
 - `make shots` / tools/vicetest.sh run x128 in the background
   (SDL_MAC_BACKGROUND_APP): checked that it never took the focus. Its
   watchdog (VICE_TIMEOUT, 180 s) kills a hung x128, including the
