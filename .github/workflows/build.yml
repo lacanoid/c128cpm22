@@ -11,10 +11,10 @@ jobs:
         run: tools/bootstrap.sh
       - name: Tests
         run: make test
+      - name: References and DRI's programs
+        run: make refs
       - name: Build
         run: make all
-      - name: CP/M 2.2 CCP and BDOS
-        run: make refs cpm22
       - uses: actions/upload-artifact@v4
         with:
           name: images

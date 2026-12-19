@@ -66,7 +66,10 @@ mkdir -p tools/bin
 for b in asl p2bin plist p2hex; do
     [ -x tools/asl-src/$b ] && cp tools/asl-src/$b tools/bin/
 done
-cp tools/asl-src/*.msg tools/bin/
+# message files, if this asl has them (newer ones compile them in)
+for m in tools/asl-src/*.msg; do
+    [ -e "$m" ] && cp "$m" tools/bin/
+done
 [ -x tools/bin/asl ] || { echo "asl did not build: see tools/asl-src"; exit 1; }
 
 say "Done. Check with:  make && make test"
