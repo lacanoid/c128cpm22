@@ -37,6 +37,8 @@
 ;   ESC G n  ADM-31 attributes, n a mask: 1 underline, 2 blink, 4 reverse
 ;            (G0 all off, G4 reverse; GATTR)
 ;   ESC ), ( half intensity on, off
+;   ESC ?    read the cursor (ADM-31): row+20h, column+20h, CR come
+;            back as keyboard input (RDCUR, KBPUT)
 ;   ESC ESC ESC c  colour (C128 CP/M 3): c = 20h+n character colour,
 ;                  30h+n background, n the VDC's RGBI colour 0-15
 ;                  (cxem.asm passes c to the same routine its colour
@@ -361,7 +363,20 @@ ESCTAB: DB   '='
         DW   HALFON
         DB   '('
         DW   HALFOF
+        DB   '?'
+        DW   RDCUR
         DB   0
+
+; RDCUR - ESC ?: the ADM-31's read cursor. The answer comes back as
+; keyboard input: row + 20h, column + 20h, CR (the ESC = coding)
+RDCUR:  LD   A,(CURROW)
+        ADD  A,20h
+        CALL KBPUT
+        LD   A,(CURCOL)
+        ADD  A,20h
+        CALL KBPUT
+        LD   A,0Dh
+        JP   KBPUT
 
 ESCST1: LD   A,1
         JR   SETST

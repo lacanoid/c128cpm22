@@ -177,4 +177,5 @@ LINENO: DS    1
 KBDBLK  EQU   0                 ; (vdc.z80 CONMODE: no keyboard here)
 FDDEV   EQU   0                 ; (nor drives)
 FDSETD  EQU   0
+KBPUT:  RET                     ; (ESC ?: no keyboard buffer)
         INCLUDE "vdc.z80"

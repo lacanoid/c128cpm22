@@ -102,5 +102,7 @@ CAPSRD: LD    BC,0D505h
         LD    A,(MAIL)
         RET
 
+FDDEV   EQU   0                 ; (vdc.z80 CONMODE: no drives here)
+FDSETD  EQU   0
         INCLUDE "vdc.z80"
         INCLUDE "kbd.z80"

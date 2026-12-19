@@ -39,8 +39,9 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD: MODE ?
 CKTERM.COM             shows the screen's features: attributes, colours,
                      cursor addressing, insert/delete character and line
-CKHELLO.COM, CKWRITE.COM, CKSPEED.COM
-                     test programs; CKSPEED times console output
+CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKCUR.COM
+                     test programs; CKSPEED times console output,
+                     CKCUR checks ESC ? (read the cursor)
 
 Keys and screen
 ---------------

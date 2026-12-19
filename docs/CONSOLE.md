@@ -107,7 +107,7 @@ scrolls the screen, in all three.
 | --- | --- | --- | --- | --- |
 | ESC = r c | cursor to row r-20h, column c-20h | yes | yes | yes |
 | ESC - p r c | cursor to page p (0/1), row, column | - | - | yes |
-| ESC ? | read the cursor: the terminal sends row and column | **no** | no | yes |
+| ESC ? | read the cursor: the terminal sends row + 20h, column + 20h, CR (as keyboard input) | yes | no | yes |
 | ESC / | read the cursor with its page | - | - | yes |
 | ESC T | clear to end of line | yes | yes | yes |
 | ESC t | clear to end of line | yes | yes | - |
@@ -166,8 +166,6 @@ The colours n (0-15) are the VDC's RGBI values:
 - **^G**: a bell. CP/M 3 calls its BIOS8502 sound routine; a click
   through the SID would do.
 - **ESC D / ESC L**: read and skip their 4 bytes, as CP/M 3 does.
-- **ESC ?** (read the cursor): the BIOS could put the two bytes into
-  the keyboard's type-ahead buffer. Few CP/M programs use it.
 - **ESC q / ESC r** (insert mode) and **ESC + / ESC ;** (clear,
   without protected fields the same as ESC *) are cheap.
 - **ESC G 8-F**: the ADM-31's line-drawing set needs a second character

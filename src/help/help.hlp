@@ -201,6 +201,8 @@ The screen: 80 or 40 columns (MODE), codes for programs
   ESC T, ESC t  clear to end of line   ESC Y, ESC y  ... end of screen
   ESC : or ESC *  clear screen         ESC E  insert line  ESC R  delete
   ESC Q  insert character              ESC W  delete character
+  ESC ?  read the cursor: row+20h, column+20h and CR come back as
+         keyboard input (CKCUR checks it)
   ESC G n  n = 1 underline + 2 blink + 4 reverse, ESC G 0 off
   ESC B n / ESC C n  on / off: 0 reverse 1 half 2 blink 3 underline
   ^_  new line (CR LF)

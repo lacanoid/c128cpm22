@@ -328,6 +328,16 @@ KEPUT:  OR   A                  ; 0: no character
         LD   (HL),B
         RET
 
+; KBPUT - A into the type-ahead buffer as if typed (vdc.z80's ESC ?),
+; with the interrupt off meanwhile: KINT puts keys there too
+KBPUT:  DI
+        CALL KEPUT
+        LD   A,(B85IEN)
+        OR   A
+        RET  Z
+        EI
+        RET
+
 ; ctrl + key -> character, for the characters the keyboard lacks (as
 ; Commodore's CP/M 3 places them); key number, character; 0FFh ends
 CTLTAB2:

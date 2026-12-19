@@ -1,0 +1,129 @@
+;=====================================================================
+; ckcur.z80 - CKCUR.COM: checks ESC ? (read the cursor, ADM-31)
+;
+; For each position in POS: ESC = row col, then ESC ?, then reads the
+; answer as keyboard input (BDOS 6): row + 20h, column + 20h, CR.
+; Then prints "CKCUR: OK" or "CKCUR: FAIL" with the bytes it got.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+NPOS    EQU   3
+
+        LD    A,1Ah             ; clear the screen
+        CALL  OUTC
+        LD    HL,POS
+        LD    DE,GOT
+        LD    B,NPOS
+LOOP:   PUSH  BC
+        LD    A,1Bh             ; ESC = row col
+        CALL  OUTC
+        LD    A,'='
+        CALL  OUTC
+        LD    A,(HL)
+        CALL  OUTC
+        INC   HL
+        LD    A,(HL)
+        CALL  OUTC
+        INC   HL
+        LD    A,1Bh             ; ESC ?
+        CALL  OUTC
+        LD    A,'?'
+        CALL  OUTC
+        LD    B,3               ; the answer: 3 bytes
+RD:     PUSH  BC
+        PUSH  DE
+        PUSH  HL
+RD1:    LD    C,6
+        LD    E,0FFh
+        CALL  5
+        OR    A
+        JR    Z,RD1
+        POP   HL
+        POP   DE
+        POP   BC
+        LD    (DE),A
+        INC   DE
+        DJNZ  RD
+        POP   BC
+        DJNZ  LOOP
+
+        LD    A,1Bh             ; report on line 10
+        CALL  OUTC
+        LD    A,'='
+        CALL  OUTC
+        LD    A,20h+10
+        CALL  OUTC
+        LD    A,20h
+        CALL  OUTC
+        LD    HL,POS            ; check: GOT = row, col, CR each time
+        LD    DE,GOT
+        LD    B,NPOS
+CHK:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,BAD
+        INC   HL
+        INC   DE
+        LD    A,(DE)
+        CP    (HL)
+        JR    NZ,BAD
+        INC   HL
+        INC   DE
+        LD    A,(DE)
+        CP    0Dh
+        JR    NZ,BAD
+        INC   DE
+        DJNZ  CHK
+        LD    DE,MOK
+        JR    REPORT
+BAD:    LD    DE,MBAD
+REPORT: LD    C,9
+        CALL  5
+        LD    HL,GOT            ; the bytes, in hex
+        LD    B,NPOS*3
+HEX:    PUSH  BC
+        LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  NIB
+        POP   AF
+        CALL  NIB
+        LD    A,' '
+        CALL  OUTC
+        POP   HL
+        POP   BC
+        DJNZ  HEX
+        LD    DE,MCRLF
+        LD    C,9
+        CALL  5
+        JP    0
+
+NIB:    AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+OUTC:   PUSH  HL                ; A to the console (BDOS 6, no ^S check)
+        PUSH  DE
+        PUSH  BC
+        LD    E,A
+        LD    C,6
+        CALL  5
+        POP   BC
+        POP   DE
+        POP   HL
+        RET
+
+POS:    DB    20h+0,20h+0       ; home
+        DB    20h+5,20h+10      ; row 5, column 10
+        DB    20h+23,20h+79     ; last line, last column
+MOK:    DB    "CKCUR: OK $"
+MBAD:   DB    "CKCUR: FAIL $"
+MCRLF:  DB    0Dh,0Ah,"$"
+GOT:    DB    0,0,0,0,0,0,0,0,0
+        END

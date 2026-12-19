@@ -141,8 +141,10 @@ hard-disk and REU support.
   ESC G n is now the ADM-31's mask (1 underline, 2 blink, 4 reverse;
   CP/M 3 differs on G1/G3). docs/CONSOLE.md compares us, CP/M 3 and
   the ADM-31 manual (DP-211, downloaded with the user's OK to
-  disks/adm31/, git-ignored). Missing: ^G bell, ESC D/L 4-byte skip,
-  ESC ? (read cursor). CKTERM.COM (src/test/cpm/ckterm.z80, `make
+  disks/adm31/, git-ignored). ESC ? (read cursor) answers row+20h,
+  col+20h, CR through the type-ahead buffer (KBPUT); CKCUR.COM checks it
+  (passed in VICE, 2026-12-19). Missing: ^G bell, ESC D/L 4-byte skip.
+  CKTERM.COM (src/test/cpm/ckterm.z80, `make
   build/term.png`) shows the features; no automatic check.
 - **images/**: a built system disk (`make images`) and readme.txt are
   committed (the user asked); README.TXT is on the disk too.

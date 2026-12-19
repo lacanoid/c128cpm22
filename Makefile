@@ -105,7 +105,7 @@ DRIUTIL := PIP.COM STAT.COM ED.COM ASM.COM LOAD.COM DDT.COM SUBMIT.COM \
 # is the ASM example instead)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/mode.com
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/mode.com
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
@@ -115,7 +115,7 @@ $(B)/%.com: $(B)/%.cp
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile CKHELLO.COM=$(B)/ckhello.com --cpmfile CKWRITE.COM=$(B)/ckwrite.com \
-	--cpmfile CKSPEED.COM=$(B)/ckspeed.com --cpmfile CKTERM.COM=$(B)/ckterm.com --cpmfile MODE.COM=$(B)/mode.com \
+	--cpmfile CKSPEED.COM=$(B)/ckspeed.com --cpmfile CKTERM.COM=$(B)/ckterm.com --cpmfile CKCUR.COM=$(B)/ckcur.com --cpmfile MODE.COM=$(B)/mode.com \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile SAMPLE.ASM=src/help/sample.asm \
 	--cpmfile README.TXT=$(B)/readme.txt \
