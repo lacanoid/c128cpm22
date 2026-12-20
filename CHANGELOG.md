@@ -20,6 +20,12 @@ released yet is under "Unreleased". Dates are when the work was done.
   CKMOUSE find the BIOS's CONMODE through one shared routine
   (c128.inc), which also knows where a CP/M 3 build will put it. On
   another BIOS (Commodore's CP/M 3) they say so and stop.
+- TWDEMO: SPACE opens the first menu and picks a menu item, TAB goes to
+  the next menu, alert buttons are lit with TAB or left/right and
+  pressed with RETURN or SPACE. Moving between menu items redraws only
+  the two that change (the pointer flickered). More sounds: dropping a
+  window, each key move (a bump at the edge), closing a menu, keys
+  that do nothing.
 
 ## v0.2 (2026-12-20): TWIN, SamaruX, language sets
 

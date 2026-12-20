@@ -7,9 +7,12 @@
 ; starts with a short tour, which any key or click cuts short; then:
 ;   mouse: click a menu title, a window (to the front), its box (close
 ;          it), drag its title bar (move it)
-;   keys:  T W S D the menus (cursor keys, RETURN, ESC, a letter in
-;          them), 1-4 a window, TAB the next, cursor keys move the top
-;          one, X closes it, Q or ESC quits
+;   keys:  T W S D the menus, SPACE the first (in them: cursor keys,
+;          RETURN or SPACE, TAB the next menu, ESC, a letter), 1-4 a
+;          window, TAB the next, cursor keys move the top one, X
+;          closes it, Q or ESC quits; in an alert TAB or left/right
+;          light the other button, RETURN or SPACE press it
+;   sounds: nearly every action has one (TWDEMO's slots 36-47)
 ; Switches to 80-column colour mode and the mouse on, if they were not,
 ; and back at the end.
 ;=====================================================================
@@ -134,8 +137,10 @@ KEYS:   LD    A,C
         CALL  UPPER
         LD    HL,MKEYS          ; T W S D: the menus
         LD    B,4
+        CP    ' '               ; SPACE: the first one
+        JP    Z,KYM
 KY1:    CP    (HL)
-        JR    Z,KYM
+        JP    Z,KYM
         INC   HL
         DJNZ  KY1
         CP    '1'
@@ -171,7 +176,10 @@ KY4:    CP    'Q'
         JR    Z,KYMV
         LD    DE,0001h
         CP    04h
-        JP    NZ,MAIN
+        JR    Z,KYMV
+        LD    E,S_BOING         ; a key that does nothing here
+        CALL  TWSND
+        JP    MAIN
 KYMV:   CALL  GETTOP
         CP    0FFh
         JP    Z,MAIN
@@ -183,9 +191,10 @@ KYMV:   CALL  GETTOP
         ADD   A,E
         LD    E,A
         CALL  WSET
-        JP    NC,MAIN
-        LD    E,S_SWSH
-        CALL  TWSND
+        LD    E,S_TICK          ; moved: a tick; at the edge: a bump
+        JR    NC,KYMV2
+        LD    E,S_BOING
+KYMV2:  CALL  TWSND
         JP    MAIN
 KYQ:    CALL  QUITQ
         JP    MAIN
@@ -282,6 +291,8 @@ DG3:    CALL  OUTOFF
         CALL  WADDR
         LD    DE,(OUTP)
         CALL  WSET
+        LD    E,S_CLICK         ; dropped: a thud (the swish took it)
+        CALL  TWSND
         JP    MAIN
 
 ; OUTON - window IX's outline at OUTP; OUTOFF - away again
@@ -1064,7 +1075,18 @@ MITEMS: CALL  MGEO
         LD    D,2
         LD    C,0               ; the item
 MI1:    PUSH  BC
-        LD    A,(HL)
+        LD    A,(MFLT)          ; only MOLD and MSEL (MNTWO)?
+        OR    A
+        JR    Z,MI1B
+        LD    A,(MOLD)
+        CP    C
+        JR    Z,MI1B
+        LD    A,(MSEL)
+        CP    C
+        JR    Z,MI1B
+        CALL  SKIPS
+        JR    MI5
+MI1B:   LD    A,(HL)
         CP    '-'
         JR    NZ,MI2
         INC   HL                ; a line: |- --- -|
@@ -1124,7 +1146,17 @@ MI5:    POP   BC
         INC   C
         LD    A,(MITN)
         CP    C
-        JR    NZ,MI1
+        JP    NZ,MI1
+        RET
+
+; MNTWO - MSEL = A, the old one in MOLD; MITEMS draws only those two
+MNTWO:  LD    B,A
+        LD    A,(MSEL)
+        LD    (MOLD),A
+        LD    A,B
+        LD    (MSEL),A
+        LD    A,1
+        LD    (MFLT),A
         RET
 
 ; MMARK - Z if item A of menu MCUR has a check mark
@@ -1257,14 +1289,22 @@ MNO2:   LD    A,(LASTEV)
         CALL  MNSEL
         JP    MNL
 MNNONE: CALL  MCLOSE
+        LD    E,S_CLOSE         ; closed, nothing chosen
+        CALL  TWSND
         LD    C,0FFh
         RET
 
 MNKEY:  LD    A,C
         CP    1Bh
         JR    Z,MNNONE
-        CP    0Dh
+        CP    ' '               ; SPACE as RETURN
+        JR    Z,MK0
+        CP    09h               ; TAB: the next menu, as right
+        JR    NZ,MK0B
+        LD    A,04h
+MK0B:   CP    0Dh
         JR    NZ,MK1
+MK0:
         LD    A,(MSEL)
         LD    C,A
         CP    0FFh
@@ -1333,13 +1373,17 @@ MK9:    INC   C
         LD    A,(MITN)
         CP    C
         JR    NZ,MK8
+        LD    E,S_BOING         ; no item starts with it
+        CALL  TWSND
         JP    MNL
 
 MNCH:   LD    A,C               ; item C chosen
-        LD    (MSEL),A
+        CALL  MNTWO
         CALL  TWBEG
         CALL  MITEMS
         CALL  TWEND
+        XOR   A
+        LD    (MFLT),A
         LD    E,S_CLICK
         CALL  TWSND
         LD    A,1
@@ -1350,11 +1394,14 @@ MNCH:   LD    A,C               ; item C chosen
         LD    A,(MCUR)
         RET
 
-; MNSEL - item A lit (FFh none), with a tick
-MNSEL:  LD    (MSEL),A
+; MNSEL - item A lit (FFh none), with a tick; only the item that was
+; lit and this one drawn again (the pointer is off while TWIN draws)
+MNSEL:  CALL  MNTWO
         CALL  TWBEG
         CALL  MITEMS
         CALL  TWEND
+        XOR   A
+        LD    (MFLT),A
         LD    E,S_TICK
         JP    TWSND
 
@@ -1370,7 +1417,7 @@ DOACT:  LD    B,A
         JR    NZ,DA1
         LD    A,C               ; TWIN
         OR    A
-        JR    NZ,QUITQ
+        JP    NZ,QUITQ
         LD    HL,AABOUT
         LD    A,1
         JP    ALERT
@@ -1424,6 +1471,33 @@ DA3C:   LD    (DCOLN),A
         CALL  TBYTE
         LD    (DCOL),A
         JP    DRAWALL
+
+; ALBTN - the alert's buttons at ALROW, ALCOL, ALSEL lit
+ALBTN:  LD    A,(ALROW)
+        LD    D,A
+        LD    A,(ALCOL)
+        LD    E,A
+        LD    A,(ALSEL)
+        OR    A
+        LD    A,A_HIL
+        JR    Z,ALB1
+        LD    A,A_BAR
+ALB1:   LD    (TWAT),A
+        LD    HL,BOK
+        CALL  VTEXT
+        LD    A,(ALBUT)
+        DEC   A
+        RET   Z
+        INC   E
+        INC   E
+        LD    A,(ALSEL)
+        OR    A
+        LD    A,A_BAR
+        JR    Z,ALB2
+        LD    A,A_HIL
+ALB2:   LD    (TWAT),A
+        LD    HL,BCANC
+        JP    VTEXT
 
 ; QUITQ - ask, then quit
 QUITQ:  LD    HL,AQUIT
@@ -1503,21 +1577,10 @@ AL6:    LD    A,(ALBOX+2)
         SUB   B
         SRL   A
         ADD   A,E
-        LD    E,A
         LD    (ALCOL),A
-        LD    A,A_HIL
-        LD    (TWAT),A
-        LD    HL,BOK
-        CALL  VTEXT
-        LD    A,(ALBUT)
-        DEC   A
-        JR    Z,AL7
-        INC   E
-        INC   E
-        LD    A,A_BAR
-        LD    (TWAT),A
-        LD    HL,BCANC
-        CALL  VTEXT
+        XOR   A                 ; OK lit
+        LD    (ALSEL),A
+        CALL  ALBTN
 AL7:    CALL  TWEND
         LD    E,S_ALERT
         CALL  TWSND
@@ -1526,14 +1589,22 @@ AL7:    CALL  TWEND
         JR    Z,AL8
         CALL  TWDLY
         XOR   A
-        JR    ALX
+        JP    ALX
 AL8:    CALL  TWEVNT
         CP    EVKEY
         JR    NZ,AL10
         LD    A,C
         CALL  UPPER
-        CP    0Dh
-        JR    Z,ALOK
+        CP    0Dh               ; RETURN, SPACE: the lit button
+        JR    Z,ALLIT
+        CP    ' '
+        JR    Z,ALLIT
+        CP    09h               ; TAB, left, right: the other one
+        JR    Z,ALSW
+        CP    13h
+        JR    Z,ALSW
+        CP    04h
+        JR    Z,ALSW
         CP    'O'
         JR    Z,ALOK
         CP    'Y'
@@ -1564,6 +1635,22 @@ AL10:   CP    EVUP              ; a button let go on a button
         LD    A,(ALBUT)
         DEC   A
         JR    Z,AL8
+ALLIT:  LD    A,(ALSEL)
+        OR    A
+        JR    Z,ALOK
+        JR    ALCAN
+ALSW:   LD    A,(ALBUT)         ; two buttons: the other lit
+        DEC   A
+        JP    Z,AL8
+        LD    A,(ALSEL)
+        XOR   1
+        LD    (ALSEL),A
+        CALL  TWBEG
+        CALL  ALBTN
+        CALL  TWEND
+        LD    E,S_TICK
+        CALL  TWSND
+        JP    AL8
 ALCAN:  LD    A,(ALBUT)         ; (one button: Cancel is OK)
         DEC   A
         JR    ALX
@@ -1879,11 +1966,14 @@ GRABX:  DB    0
 OUTP:   DW    0
 MCUR:   DB    0
 MSEL:   DB    0FFh
+MOLD:   DB    0FFh              ; MNTWO: the item lit before
+MFLT:   DB    0                 ;   1: MITEMS draws only MOLD, MSEL
 MKBD:   DB    0
 MITN:   DB    0
 MITW:   DB    0
 MITS:   DW    0
 ALBUT:  DB    0
+ALSEL:  DB    0                 ; the lit button: 0 OK, 1 Cancel
 ALTXT:  DW    0
 ALBOX:  DW    0,0
 ALROW:  DB    0
