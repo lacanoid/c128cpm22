@@ -28,7 +28,9 @@
 ;      A = 0 OK, 1 monochrome: no pointer), FFh read: A = buttons
 ;      (bit 0 left, bit 1 right; FFh: off), H = column, L = row;
 ;      10h+n: the pointer's colour n (RGBI, 0-15); 20h+n: its shape
-;      (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if no such)
+;      (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if no such);
+;      3: the draw lock's end (vdc.z80): the pointer drawn again at
+;      once, unless a key hid it
 ;=====================================================================
 
 B0ENT:  OR   A
@@ -58,9 +60,11 @@ B0ENT:  OR   A
 ; The pointer shows only in colour mode: char FFh of the alternate set
 ; (VDCFONT+1000h, the attribute's bit 7; the shape put there once) in
 ; its own colour, or (BLOCK) the cell's own character reversed in the
-; pointer's colour: two bytes a move, the cell's two kept to restore. Hidden by a key press (MSFLG bit 2, kbd.z80 KEMIT) and
-; by output that touches its cell (vdc.z80 MSHC); shown again only when
-; the mouse moves (the user: drawing it costs).
+; pointer's colour: two bytes a move, the cell's two kept to restore.
+; Hidden by a key press (MSFLG bit 2, kbd.z80 KEMIT) until the mouse
+; moves, and by output that touches its cell (vdc.z80 MSHC) or the draw
+; lock (TWIN): drawn again at the lock's end (the user: it should be on
+; whenever it is meant to be, not hidden after every redraw).
 ;---------------------------------------------------------------------
 MSFLG    EQU 0FD01h             ; common: bit 0 on, 1 shown, 2 hide it
 MSADR    EQU 0FD02h             ; common: the pointer's cell (2 bytes)
@@ -98,6 +102,8 @@ MT1:    LD   (MBUT),A
         JR   Z,MT2              ; no move
         LD   A,1
         LD   (MMOV),A
+        XOR  A                  ; a move shows it after a key too
+        LD   (MKEYH),A
         PUSH DE
         LD   A,E                ; X += dx, 0..319
         CALL MSEXT
@@ -129,6 +135,8 @@ MT2:    POP  BC
         JR   Z,MT3
         RES  2,(HL)
         CALL MUND
+        LD   A,1                ; until the mouse moves
+        LD   (MKEYH),A
 MT3:    LD   A,(MMOV)           ; moved (now or while the VDC was busy)
         OR   A
         JR   Z,MTEND
@@ -291,8 +299,10 @@ MPUT:   PUSH DE
         LD   A,31
         JP   B0W
 
-; MCTL0 - CONMODE 10: E = 0 off, 1 on, FFh read
+; MCTL0 - CONMODE 10: E = 0 off, 1 on, FFh read, 3 the lock's end
 MCTL0:  LD   A,E
+        CP   3
+        JR   Z,MLKEND
         INC  A
         JP   Z,MRD
         LD   A,E
@@ -350,6 +360,27 @@ MCT1:        LD   A,B
         XOR  A
         RET
 
+; MLKEND - the draw lock's end: the pointer again, if it is on, not
+; shown (the lock hid it) and no key hid it; A = 1 if the VDC was used
+MLKEND: LD   A,B
+        LD   (MCOLS),A
+        LD   A,D
+        LD   (MVAT),A
+        XOR  A
+        LD   (MTCH),A
+        LD   A,(MSFLG)
+        AND  3
+        CP   1                  ; on, not shown
+        JR   NZ,MLE9
+        LD   A,(MKEYH)
+        OR   A
+        JR   NZ,MLE9
+        LD   A,(MVAT)
+        OR   A
+        CALL NZ,MDRAW
+MLE9:   LD   A,(MTCH)
+        RET
+
 ; MGLYF - the shape to glyph FFh of the alternate set, once (at ON and
 ; when the shape changes: nothing else writes that glyph)
 MGLYF:  LD   HL,MALTFF
@@ -403,6 +434,7 @@ OPX:    DB   0                  ; the last POTX, POTY
 OPY:    DB   0
 MBUT:   DB   0                  ; bit 0 left, bit 1 right
 MMOV:   DB   0                  ; moved: draw at the next chance
+MKEYH:  DB   0                  ; 1: a key hid it (until a move)
 MCHR:   DB   0                  ; the pointer's cell as it was
 MATR:   DB   0
 B0FB:   DW   VDCFONT            ; B0FNT's set: VDCFONT or +1000h

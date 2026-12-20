@@ -373,7 +373,12 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   bit 2, the tick does it); so does a character written into its very
   cell (PUTCA compares one address) and a fill or block copy (VDCFIL,
   VDCCPY: clears, scrolls, insert/delete), which may cover it. While
-  it is hidden this costs one flag test. Only a move shows it again.
+  it is hidden this costs one flag test. A move shows it again; so
+  does the end of the draw lock (2026-12-20: TWDEMO redraws its clock
+  every second and its mouse window ten times a second, and the
+  pointer, hidden by each, stayed off until the next move: the user
+  found it "more hidden than shown"). After a key it stays hidden until
+  a move (MKEYH).
 - **The tick** reads the SID's POTX/POTY before the keyboard scan
   changes CIA1's port A (bits 6-7 pick the port whose pots the SID
   reads; FF between scans has port 1's), each 7-bit delta as
@@ -388,7 +393,9 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   shape (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if none such);
   version 9: E = 2 / 3 begin / end drawing straight on the VDC (the
   draw lock, docs/TWIN.md: CONOUT's attributes written, the pointer
-  hidden, the tick off the VDC until the end; no CONOUT in between).
+  hidden, the tick off the VDC until the end; no CONOUT in between; at
+  the end the pointer is drawn again at once from the cell's new
+  contents, unless a key hid it).
 - **Common area**: MSFLG FD01 (bit 0 on, 1 shown, 2 hide), MSADR
   FD02-FD03 (the pointer's cell), so CONOUT and the keyboard test them
   without a bank switch; the rest of the state is in bank 0.

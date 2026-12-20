@@ -83,7 +83,8 @@ virtual consoles, the loadable extension.
 
 - **The draw lock**: CONMODE 10, E = 2 begin, E = 3 end (version 9).
   VDCBSY counts now (CONMODE adds one and takes it off again), so the
-  lock keeps it 1 between the two calls. 21 bytes of resident code:
+  lock keeps it 1 between the two calls. The end draws the pointer
+  again at once (bank0.z80 MLKEND), so it is off only while drawing. 21 bytes of resident code:
   the resident BIOS is full (1 byte free).
 - **src/test/cpm/twin.z80**, the library (INCLUDE it; asl): VDI calls
   VBAR, VBOX, VFRAME, VTEXT, VCELL, VSAVE / VREST (a stack of 8 in the

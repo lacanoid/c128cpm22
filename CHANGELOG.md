@@ -5,7 +5,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
-Nothing yet.
+### Console
+- The mouse pointer comes back at once after TWIN draws (the end of the
+  draw lock), not only at the next move: in TWDEMO it was hidden by
+  every clock and mouse-window redraw. After a key press it still stays
+  hidden until the mouse moves.
 
 ## v0.2 (2026-12-20): TWIN, SamaruX, language sets
 

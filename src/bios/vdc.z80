@@ -860,9 +860,9 @@ CMD1:   DEC  A
         JR   Z,DLBEG
         DEC  A
         JR   NZ,CM10
-        INC  A                  ; end: VDCBSY 0 at CONMODE's exit
-        LD   (VDCBSY),A
-        JR   CM10X
+        INC  A                  ; end: VDCBSY 0 at CONMODE's exit;
+        LD   (VDCBSY),A         ; the pointer back at once (MCTL0, E = 3)
+        JR   CM10
 DLBEG:  CALL ATRFL              ; begin: the attributes owed, the
         CALL MSHC               ; pointer hidden, VDCBSY kept 1
         LD   HL,VDCBSY
