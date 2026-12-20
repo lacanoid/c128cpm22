@@ -26,7 +26,7 @@ BDOS    EQU   5
 MAXF    EQU   250               ; files kept
 ESIZE   EQU   16                ; a file: name 11, flags, K (2), records (2)
 A_BAR   EQU   4Fh
-A_HIL   EQU   43h
+A_HIL   EQU   0Fh               ; the lit button: white on black
 A_FRM   EQU   07h
 A_STAT  EQU   06h
 LTOP    EQU   2                 ; the list's first row

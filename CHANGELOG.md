@@ -29,6 +29,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - TWDEMO: raising a window (a click, 1-4, TAB, opening one) draws only
   that window and the one that was in front, not the whole screen:
   less flicker. Closing and moving still draw everything.
+- TWDEMO, FILES: a lit menu item, menu title or button is the inverse
+  of the menu (white on black), for contrast.
 - FILES: , and . page up and down, < and > the first and last file,
   / and a letter the next file starting with it. Sounds (TWIN's set,
   now in twin.z80 for every TWIN program: TWSON / TWSOFF): a tick for

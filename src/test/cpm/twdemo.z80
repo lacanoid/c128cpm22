@@ -32,7 +32,7 @@ S_BOING EQU   47
 S_BELL  EQU   0                 ; the BIOS's bell
 
 A_BAR   EQU   4Fh               ; attributes: the menu bar, menus
-A_HIL   EQU   43h               ;   a chosen item, an open title
+A_HIL   EQU   0Fh               ;   a chosen item, an open title: the inverse (white on black)
 A_STAT  EQU   06h               ;   the status line
 A_ALRT  EQU   4Eh               ;   alert boxes
 A_IDLE  EQU   01h               ;   a window not at the front
