@@ -38,6 +38,10 @@
 ;   9  close: the file, then its command channel
 ;      6-9 out: +3 0 = OK, 1 error; 6, 9: +6/+7 the DOS status's two
 ;      digits ("00": OK, "62" file not found, ...)
+;  10  (VDCTEST builds only, for CKVDC.COM: docs/SPEED.md) write runs to
+;      the VDC: +0/+1 the VDC address, +2 n (1-128) characters from
+;      $FF10, +3 r runs (1-255), +4 1 = each run's attributes too (+5,
+;      by the VDC's block fill at the address + $0800)
 ;
 ; Burst (1571, 1581 manual chapter 9, as CP/M 3's fast8502.asm and
 ; cxdisk.asm): "U0" + command + track + sector + 1 through the KERNAL
@@ -223,9 +227,68 @@ cmds:   .word   c_nop           ; 0
         .word   c_fread         ; 7
         .word   c_fwrite        ; 8
         .word   c_fclose        ; 9
+.if VDCTEST
+        .word   c_vdct          ; 10
+.endif
 NCMD    = (* - cmds) / 2
 
 c_nop:  rts
+
+.if VDCTEST
+; c_vdct - command 10: r runs of n characters (and attributes) to the VDC
+VDCREG  = $D600
+VDCDATA = $D601
+c_vdct: ldx     #18             ; the update address
+        lda     B85DAT+1
+        jsr     vdcw
+        inx
+        lda     B85DAT
+        jsr     vdcw
+        ldx     #31             ; the characters, waiting before each
+        stx     VDCREG
+        ldy     #0
+@ch:    lda     $FF10,y
+@w:     bit     VDCREG
+        bpl     @w
+        sta     VDCDATA
+        iny
+        cpy     B85DAT+2
+        bne     @ch
+        lda     B85DAT+4
+        beq     @next
+        ldx     #18             ; the attributes: one, then a fill
+        lda     B85DAT+1
+        clc
+        adc     #$08
+        jsr     vdcw
+        inx
+        lda     B85DAT
+        jsr     vdcw
+        ldx     #24             ; R24 bit 7 clear: fill, not copy
+        stx     VDCREG
+@w2:    bit     VDCREG
+        bpl     @w2
+        lda     VDCDATA
+        and     #$7F
+        jsr     vdcw
+        ldx     #31
+        lda     B85DAT+5
+        jsr     vdcw
+        ldy     B85DAT+2
+        dey
+        beq     @next
+        tya
+        ldx     #30
+        jsr     vdcw
+@next:  dec     B85DAT+3
+        bne     c_vdct
+        rts
+vdcw:   stx     VDCREG          ; register X = A
+@w:     bit     VDCREG
+        bpl     @w
+        sta     VDCDATA
+        rts
+.endif
 
 c_port: lda     $01
         sta     B85DAT

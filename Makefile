@@ -88,7 +88,7 @@ $(B)/loader.bin: $(B)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 
 $(B)/bios8502.o: src/boot/bios8502.s config.mk | $(B)
-	$(CA65) -t none -D FD81PHYS=$(FD81PHYS) -l $(B)/bios8502.lst -o $@ $<
+	$(CA65) -t none -D FD81PHYS=$(FD81PHYS) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -l $(B)/bios8502.lst -o $@ $<
 
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<

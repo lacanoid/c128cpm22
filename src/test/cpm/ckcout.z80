@@ -1,0 +1,46 @@
+;=====================================================================
+; ckcout.z80 - CKCOUT.COM: the BIOS's CONOUT in a loop, for profiling
+; (docs/SPEED.md): lines of 72 plain characters, CR LF, the cursor
+; home (ESC =) every 20 lines, so no scrolling. Never ends: reset.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+START:  LD    HL,(0001h)        ; BIOS+3; CONOUT = BIOS+12
+        LD    DE,9
+        ADD   HL,DE
+        LD    (COUT+1),HL
+        LD    SP,STACK
+SCR:    LD    E,1Bh             ; home: ESC = 20h 20h
+        CALL  PUT
+        LD    E,'='
+        CALL  PUT
+        LD    E,' '
+        CALL  PUT
+        LD    E,' '
+        CALL  PUT
+        LD    B,20
+LIN:    PUSH  BC
+        LD    HL,TEXT
+CH:     LD    A,(HL)
+        OR    A
+        JR    Z,EOL
+        LD    E,A
+        PUSH  HL
+        CALL  PUT
+        POP   HL
+        INC   HL
+        JR    CH
+EOL:    LD    E,0Dh
+        CALL  PUT
+        LD    E,0Ah
+        CALL  PUT
+        POP   BC
+        DJNZ  LIN
+        JR    SCR
+PUT:    LD    C,E               ; CONOUT takes C
+COUT:   JP    0
+TEXT:   DB    "0100  C3 03 E8 00 00 C3 06 DA 00 00 00 00 00 00 00 00  "
+        DB    "................",0
+        DS    32
+STACK:

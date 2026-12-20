@@ -1,0 +1,329 @@
+;=====================================================================
+; ckvdc.z80 - CKVDC.COM: how fast the Z80 and the 8502 write to the VDC
+; (docs/SPEED.md, "The 8502 for the console"). Needs a VDCTEST build
+; (make B=build/vdct VDCTEST=1: BIOS8502 command 10).
+;
+; Each test writes 200,000 characters in runs of n (10, 40, 80) to one
+; screen row, the same way three times:
+;   Z80     the Z80 itself: the update address, then each character
+;           after waiting for the VDC (as CONOUT does, with interrupts
+;           off: the 8502 runs with them off too)
+;   8502    BIOS8502 command 10, 250 runs a call: the 8502 at 2 MHz
+;   8502/1  command 10, one call a run: the handoff (B85CALL) each time
+; and the same with each run's attributes (+A: one byte, then the
+; VDC's block fill, as colour mode's ATRFL). It prints the 1 MHz
+; cycles each took, in hex (CIA2's timers, as CKSPEED).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+VDCA    EQU   0D600h
+B85CALL EQU   0FD20h
+B85DAT  EQU   0FD09h
+BKBUF   EQU   0FF10h
+ROW     EQU   12*80             ; the screen row written to
+
+START:  LD    SP,STACK
+        LD    HL,BKBUF          ; the text: A-Z repeated
+        LD    B,128
+        LD    A,'A'
+ST1:    LD    (HL),A
+        INC   HL
+        INC   A
+        CP    'Z'+1
+        JR    C,ST2
+        LD    A,'A'
+ST2:    DJNZ  ST1
+        LD    DE,MHEAD
+        CALL  PSTR
+        XOR   A                 ; characters only, then + attributes
+        LD    (ATTR),A
+        CALL  SUITE
+        LD    A,1
+        LD    (ATTR),A
+        CALL  SUITE
+        JP    0
+
+; SUITE - the three ways for n = 10, 40, 80
+SUITE:  LD    A,10
+        CALL  LINE
+        LD    A,40
+        CALL  LINE
+        LD    A,80
+LINE:   LD    (N),A
+        LD    DE,MN             ; "n=80 +A: "
+        CALL  PSTR
+        LD    A,(N)
+        CALL  PDEC
+        LD    A,(ATTR)
+        OR    A
+        LD    DE,MA
+        CALL  NZ,PSTR
+        LD    DE,MCOL
+        CALL  PSTR
+        LD    A,(N)             ; runs = 200,000 / n
+        LD    C,A
+        CALL  RUNSN
+        LD    (RUNS),HL
+        LD    DE,MZ80           ; Z80
+        CALL  PSTR
+        CALL  T0
+        CALL  TZ80
+        CALL  T1
+        LD    DE,M85            ; 8502, 250 runs a call
+        CALL  PSTR
+        CALL  T0
+        CALL  T8502
+        CALL  T1
+        LD    DE,M851           ; 8502, a call a run
+        CALL  PSTR
+        CALL  T0
+        CALL  T85ONE
+        CALL  T1
+        LD    DE,MCRLF
+        JP    PSTR
+
+; RUNSN - HL = the runs for n = C: 200,000 characters (n = 10, 40, 80)
+RUNSN:  LD    A,C
+        LD    HL,20000
+        CP    10
+        RET   Z
+        LD    HL,5000
+        CP    40
+        RET   Z
+        LD    HL,2500
+        RET
+
+;---------------------------------------------------------------------
+; the tests: RUNS runs of N characters to ROW (and attributes if ATTR)
+;---------------------------------------------------------------------
+TZ80:   DI
+        LD    HL,(RUNS)
+TZ1:    PUSH  HL
+        LD    HL,ROW
+        CALL  VUA
+        LD    BC,VDCA           ; the characters
+        LD    A,31
+        OUT   (C),A
+        LD    HL,BKBUF
+        LD    A,(N)
+        LD    E,A
+TZ2:    IN    A,(C)
+        RLA
+        JR    NC,TZ2
+        INC   C
+        LD    A,(HL)
+        OUT   (C),A
+        DEC   C
+        INC   HL
+        DEC   E
+        JR    NZ,TZ2
+        LD    A,(ATTR)
+        OR    A
+        JR    Z,TZ3
+        LD    HL,ROW+0800h      ; the attributes: one, then the fill
+        CALL  VUA
+        LD    A,24
+        CALL  VRD
+        AND   7Fh
+        LD    E,A
+        LD    A,24
+        CALL  VWR
+        LD    E,0Fh
+        LD    A,31
+        CALL  VWR
+        LD    A,(N)
+        DEC   A
+        JR    Z,TZ3
+        LD    E,A
+        LD    A,30
+        CALL  VWR
+TZ3:    POP   HL
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,TZ1
+        EI
+        RET
+
+T8502:  LD    HL,(RUNS)         ; RUNS / 250 calls of 250 runs
+        LD    DE,-250
+        LD    B,0
+T81:    INC   B
+        ADD   HL,DE
+        LD    A,H
+        OR    L
+        JR    NZ,T81
+T82:    PUSH  BC
+        LD    A,250
+        CALL  CALL85
+        POP   BC
+        DJNZ  T82
+        RET
+
+T85ONE: LD    HL,(RUNS)
+T86:    PUSH  HL
+        LD    A,1
+        CALL  CALL85
+        POP   HL
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,T86
+        RET
+
+; CALL85 - BIOS8502 command 10, A runs
+CALL85: LD    HL,B85DAT
+        LD    (HL),ROW & 0FFh
+        INC   HL
+        LD    (HL),ROW >> 8
+        INC   HL
+        PUSH  AF
+        LD    A,(N)
+        LD    (HL),A
+        INC   HL
+        POP   AF
+        LD    (HL),A
+        INC   HL
+        LD    A,(ATTR)
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0Fh
+        LD    A,10
+        JP    B85CALL
+
+; VUA - update address HL; VWR - register A = E; VRD - A = register A
+VUA:    LD    A,18
+        LD    E,H
+        CALL  VWR
+        LD    A,19
+        LD    E,L
+VWR:    LD    BC,VDCA
+        OUT   (C),A
+VW1:    IN    A,(C)
+        RLA
+        JR    NC,VW1
+        INC   C
+        OUT   (C),E
+        RET
+VRD:    LD    BC,VDCA
+        OUT   (C),A
+VR1:    IN    A,(C)
+        RLA
+        JR    NC,VR1
+        INC   C
+        IN    A,(C)
+        RET
+
+;---------------------------------------------------------------------
+; timing, as CKSPEED: CIA2's timers A and B chained as a 32-bit counter
+; of 1 MHz cycles (they count phi2 at 1 MHz in fast mode too). T0
+; starts it, T1 prints the cycles since, in hex (8 digits).
+;---------------------------------------------------------------------
+CIA2    EQU   0DD00h
+T0:     LD    BC,CIA2+13        ; timer A, B interrupts (NMI) off
+        LD    A,03h
+        OUT   (C),A
+        XOR   A
+        LD    BC,CIA2+14        ; stop both
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    A,0FFh            ; both latches FFFF
+        LD    BC,CIA2+4
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    BC,CIA2+15        ; B: load, count A's underflows, run
+        LD    A,51h
+        OUT   (C),A
+        DEC   C                 ; A: load, phi2, continuous, run
+        LD    A,11h
+        OUT   (C),A
+        RET
+T1:     LD    BC,CIA2+14        ; A stops, so B stays too
+        XOR   A
+        OUT   (C),A
+        LD    BC,CIA2+7         ; cycles = FFFFFFFF - B:A, high first
+        LD    E,4
+T11:    IN    A,(C)
+        CPL
+        PUSH  BC
+        PUSH  DE
+        CALL  PHEX
+        POP   DE
+        POP   BC
+        DEC   C
+        DEC   E
+        JR    NZ,T11
+        LD    BC,CIA2+15
+        XOR   A
+        OUT   (C),A
+        LD    DE,MSEC
+        JP    PSTR
+PHEX:   PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  PNIB
+        POP   AF
+PNIB:   AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,PN1
+        ADD   A,7
+PN1:    LD    E,A
+        JP    PCHR
+DIVHL:  LD    BC,0              ; HL = HL / DE, A = the remainder
+DV1:    OR    A
+        SBC   HL,DE
+        JR    C,DV2
+        INC   BC
+        JR    DV1
+DV2:    ADD   HL,DE
+        LD    A,L
+        LD    H,B
+        LD    L,C
+        RET
+
+;---------------------------------------------------------------------
+; output
+;---------------------------------------------------------------------
+PSTR:   LD    C,9
+        JP    BDOS
+PCHR:   LD    C,2
+        JP    BDOS
+PDEC:   LD    L,A
+        LD    H,0
+PDEC16: LD    DE,10             ; HL in decimal
+        CALL  DIVHL
+        PUSH  AF
+        LD    A,H
+        OR    L
+        CALL  NZ,PDEC16
+        POP   AF
+        ADD   A,'0'
+        LD    E,A
+        JP    PCHR
+
+MHEAD:  DB    "CKVDC: 200,000 characters to the VDC in runs of n",0Dh,0Ah
+        DB    "(+A: and the attributes); 1 MHz cycles, hex",0Dh,0Ah,"$"
+MN:     DB    "n=$"
+MA:     DB    " +A$"
+MCOL:   DB    ": $"
+MZ80:   DB    " Z80 $"
+M85:    DB    " 8502 $"
+M851:   DB    " 8502/1 $"
+MSEC:   DB    "$"
+MCRLF:  DB    0Dh,0Ah,"$"
+N:      DB    0
+ATTR:   DB    0
+RUNS:   DW    0
+        DS    64
+STACK:
