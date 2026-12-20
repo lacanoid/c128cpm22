@@ -8,7 +8,7 @@
 ;   mouse: click a menu title, a window (to the front), its box (close
 ;          it), drag its title bar (move it)
 ;   keys:  T W S D the menus, SPACE the first (in them: cursor keys,
-;          RETURN or SPACE, TAB the next menu, ESC, a letter), 1-4 a
+;          RETURN or SPACE, TAB the next menu, ESC, a letter), 1-5 a
 ;          window, TAB the next, cursor keys move the top one, X
 ;          closes it, Q or ESC quits; in an alert TAB or left/right
 ;          light the other button, RETURN or SPACE press it
@@ -30,6 +30,9 @@ S_TADA  EQU   42
 S_SWSH  EQU   46
 S_BOING EQU   47
 S_BELL  EQU   0                 ; the BIOS's bell
+S_KEY   EQU   1                 ; the BIOS's key click
+NWIN    EQU   5                 ; windows: Welcome, Colours, Symbols,
+                                ; Mouse, the soundboard
 TDVER   EQU   "0.3"             ; the version: the menu bar, About
 
 A_BAR   EQU   4Fh               ; attributes: the menu bar, menus
@@ -84,7 +87,7 @@ A_IDLE  EQU   01h               ;   a window not at the front
         JR    NZ,NOBEN          ; CKWBOOT)
         LD    HL,WINS+4
         LD    DE,8
-        LD    B,4
+        LD    B,NWIN
 BEN1:   LD    (HL),1
         ADD   HL,DE
         DJNZ  BEN1
@@ -145,7 +148,7 @@ KY1:    CP    (HL)
         DJNZ  KY1
         CP    '1'
         JR    C,KY2
-        CP    '5'
+        CP    '1'+NWIN
         JR    NC,KY2
         SUB   '1'
         CALL  WOPEN
@@ -244,9 +247,8 @@ DN3:    LD    A,(HITW)
         LD    HL,(EVPOS)
         LD    A,L               ; the title bar?
         CP    (IX+0)
-        JP    NZ,MAIN
-        LD    A,(IX+1)          ; its box: close
-        ADD   A,2
+        JP    NZ,DNIN
+        LD    A,(IX+1)          ; its box: close, the top left corner
         CP    H
         JR    NZ,DRAG
         LD    A,(HITW)
@@ -404,8 +406,8 @@ WADDR:  PUSH  DE                ; IX = window A's record
 GETTOP: PUSH  BC
         PUSH  HL
         PUSH  IX
-        LD    HL,ZORD+3
-        LD    B,4
+        LD    HL,ZORD+NWIN-1
+        LD    B,NWIN
 GT1:    LD    A,(HL)
         CALL  WADDR
         LD    A,(IX+4)
@@ -474,7 +476,7 @@ RD1:    LD    A,B
 TOFRONT:
         LD    C,A
         LD    HL,ZORD
-        LD    B,4
+        LD    B,NWIN
 TF1:    LD    A,(HL)
         CP    C
         JR    Z,TF2
@@ -523,7 +525,7 @@ WCLOSE: CP    0FFh
 NEXTW:  CALL  GETTOP
         LD    C,A
         LD    HL,ZORD
-        LD    B,4
+        LD    B,NWIN
 NW1:    LD    A,(HL)
         CALL  WADDR
         LD    A,(IX+4)
@@ -589,7 +591,7 @@ UNCOV:  CALL  TWBEG
         LD    C,A               ; C = the front one
         LD    HL,ZORD           ; marks: over UR, or the front one
         LD    DE,UMARK
-        LD    B,4
+        LD    B,NWIN
 UC1:    XOR   A
         LD    (DE),A
         LD    A,(HL)
@@ -627,7 +629,7 @@ UC4:    LD    HL,UMARK          ; over it that overlap it
         LD    C,B               ; C = j
 UC5:    INC   C
         LD    A,C
-        CP    4
+        CP    NWIN
         JR    NC,UC7
         PUSH  HL
         LD    HL,ZORD
@@ -650,11 +652,11 @@ UC5:    INC   C
         JR    UC5
 UC7:    INC   B
         LD    A,B
-        CP    4
+        CP    NWIN
         JR    C,UC4
         LD    HL,ZORD           ; draw the marked ones, back to front
         LD    DE,UMARK
-        LD    B,4
+        LD    B,NWIN
 UC8:    LD    A,(DE)
         OR    A
         JR    Z,UC9
@@ -763,8 +765,8 @@ WS4:    LD    E,A
 
 ; WHIT - the front-most open window under H = column, L = row: C = 0,
 ; A = it, IX = its record; C = 1 none
-WHIT:   LD    DE,ZORD+3
-        LD    B,4
+WHIT:   LD    DE,ZORD+NWIN-1
+        LD    B,NWIN
 WH1:    LD    A,(DE)
         CALL  WADDR
         LD    A,(IX+4)
@@ -791,7 +793,7 @@ WH2:    DEC   DE
 ; TIDY - all windows where they started, open
 TIDY:   LD    HL,WINIT
         LD    DE,WINS
-        LD    B,4
+        LD    B,NWIN
 TD1:    LD    A,(HL)
         LD    (DE),A
         INC   HL
@@ -809,6 +811,8 @@ TD1:    LD    A,(HL)
         LD    (ZORD),HL
         LD    HL,0302h
         LD    (ZORD+2),HL
+        LD    A,4               ; (the soundboard: at the back)
+        LD    (ZORD+4),A
         CALL  TSKIP
         LD    E,S_OPEN
         JP    TWSND
@@ -823,7 +827,7 @@ DRAWALL:
         LD    BC,23*256+80
         CALL  DESKR
         LD    HL,ZORD
-        LD    B,4
+        LD    B,NWIN
 DW1:    LD    A,(HL)
         PUSH  BC
         PUSH  HL
@@ -908,15 +912,16 @@ WDRAW:  LD    (WCUR),A
         LD    A,(IX+4)
         OR    A
         RET   Z
-        CALL  GETTOP
+        CALL  GETTOP            ; the front one: FDRAW's active frame
         LD    HL,WCUR
         CP    (HL)
-        LD    A,2               ; the front one double, the rest single
+        LD    A,1
         JR    Z,WD0
         DEC   A
-WD0:    LD    (TWFRM),A
+WD0:    LD    (FRACT),A
+        OR    A
         LD    A,(IX+5)
-        JR    Z,WD1
+        JR    NZ,WD1
         LD    A,A_IDLE
 WD1:    LD    (WCOL),A
         LD    (TWAT),A
@@ -924,36 +929,14 @@ WD1:    LD    (WCOL),A
         LD    E,(IX+1)
         LD    B,(IX+2)
         LD    C,(IX+3)
-        LD    A,(WFONLY)        ; the frame only, or all
-        OR    A
-        JR    NZ,WDF
-        CALL  VBOX
-        JR    WDG
-WDF:    CALL  VFRAME
-WDG:    LD    A,1
+        LD    L,(IX+6)          ; the Atari ST's frame: title, close,
+        LD    H,(IX+7)          ; move (FDRAW; WFONLY: no clearing)
+        LD    A,0Bh
+        CALL  FDRAW
+        LD    A,1               ; (the insides: single frames)
         LD    (TWFRM),A
-        PUSH  DE                ; the close box (font 3)
-        INC   E
-        INC   E
         LD    A,(WCOL)
-        OR    80h
         LD    (TWAT),A
-        LD    A,G_CLOSE
-        CALL  VCELL
-        POP   DE
-        LD    L,(IX+6)          ; the title, in the middle
-        LD    H,(IX+7)
-        CALL  STRLEN
-        LD    B,A
-        LD    A,C
-        SUB   B
-        SRL   A
-        ADD   A,E
-        LD    E,A
-        LD    A,(WCOL)
-        OR    40h
-        LD    (TWAT),A
-        CALL  VTEXT
         LD    A,(WFONLY)        ; (the frame only: its insides stay)
         OR    A
         RET   NZ
@@ -965,7 +948,68 @@ WDG:    LD    A,1
         JP    Z,CONT1
         DEC   A
         JP    Z,CONT2
-        JP    MSHOW
+        DEC   A
+        JP    Z,MSHOW
+        JP    CONT4
+
+; CONT4 - the soundboard: 2 rows of 5 buttons (SBLBL), each 8 wide
+; with a gap of 1, at rows 2 and 4 of the window
+CONT4:  LD    A,4Eh             ; the lightest grey, inverted (the user)
+        LD    (TWAT),A
+        LD    HL,SBLBL
+        INC   D
+        LD    C,2
+C41:    PUSH  DE
+        LD    B,5
+C42:    PUSH  DE
+        CALL  VTEXT
+        POP   DE
+        LD    A,E
+        ADD   A,9
+        LD    E,A
+        DJNZ  C42
+        POP   DE
+        INC   D
+        INC   D
+        DEC   C
+        JR    NZ,C41
+        RET
+
+; DNIN - a press inside window HITW (IX) at H, L: the soundboard plays
+; the button there
+DNIN:   LD    A,(HITW)
+        CP    4
+        JP    NZ,MAIN
+        LD    A,L
+        SUB   (IX+0)
+        LD    B,0
+        CP    2
+        JR    Z,DNI1
+        LD    B,5
+        CP    4
+        JP    NZ,MAIN
+DNI1:   LD    A,H               ; the column inside: 9 a button
+        SUB   (IX+1)
+        SUB   2
+        JP    C,MAIN
+        LD    C,0
+DNI2:   CP    9
+        JR    C,DNI3
+        SUB   9
+        INC   C
+        JR    DNI2
+DNI3:   CP    8                 ; the gap
+        JP    Z,MAIN
+        LD    A,C
+        CP    5
+        JP    NC,MAIN
+        ADD   A,B
+        LD    HL,SBSLOT
+        CALL  TBYTE
+        LD    E,A
+        LD    C,9               ; (on even with the sounds off)
+        CALL  TWCM
+        JP    MAIN
 
 ; WINNER - D, E = where window IX's contents start
 WINNER: LD    D,(IX+0)
@@ -1740,7 +1784,9 @@ FXX:    LD    E,S_CLOSE
 ; colour, the edge frame (TWFRM 3); FRACT <> 0: the front window. As GEM, a window
 ; not in front shows its frame, title and info line only. Close and
 ; full are the top corners, size the bottom right one, the front
-; one's title bar a 1/4 halftone (G_MOVE), the others' plain bars,
+; one's title bar a 1/8 halftone (G_MOVE), white and inverted, its title
+; black on white; the others' white on black, no halftone;
+; the others' plain bars,
 ; the scroll bars in the right column and the bottom row (from the
 ; left corner): boxed arrows, a shaded track, a solid
 ; thumb. (For the AES's window manager; vertical needs B >= 6,
@@ -1757,7 +1803,13 @@ FDRAW:  LD    (FRK),A
         LD    (FRW),A
         LD    A,3               ; GEM's frames: thin, at the edges
         LD    (TWFRM),A
+        LD    A,(WFONLY)        ; (the frame only: the insides stay)
+        OR    A
+        JR    NZ,FDF
         CALL  VBOX
+        JR    FDG
+FDF:    CALL  VFRAME
+FDG:
         LD    A,(FRK)           ; a title bar (title or move): lines top
         AND   09h               ; and bottom, the front one's lined to
         JR    Z,FD0             ; the corners (close and full go there)
@@ -1765,6 +1817,8 @@ FDRAW:  LD    (FRK),A
         PUSH  AF
         OR    80h
         LD    (TWAT),A
+        LD    A,8Fh             ; the others': white lines on black
+        LD    (TWAT),A          ; (the user)
         LD    HL,G_BARL*256+G_BAR
         LD    A,G_BARR
         LD    B,A
@@ -1773,6 +1827,8 @@ FDRAW:  LD    (FRK),A
         LD    A,B
         JR    Z,FD0B
         LD    HL,G_MOVL*256+G_MOVE
+        LD    A,0CFh            ; the front one's: white, inverted (the
+        LD    (TWAT),A          ; user; not its close and full boxes)
         LD    A,G_MOVR
 FD0B:   CALL  VSETR
         CALL  FRTOP
@@ -1796,7 +1852,18 @@ FD0:    LD    HL,(FRT)          ; the title, in the middle, plain
         LD    A,E
         ADD   A,B
         LD    E,A
+        LD    A,(TWAT)          ; the front one's inverted too
+        PUSH  AF
+        LD    C,A
+        LD    A,(FRACT)
+        OR    A
+        LD    A,0Fh             ; white on black, the front one's
+        JR    Z,FD0T            ; black on white (the user)
+        LD    A,4Fh
+FD0T:   LD    (TWAT),A
         CALL  VTEXT
+        POP   AF
+        LD    (TWAT),A
 FD1:    LD    A,(FRK)           ; the info line: the first inside row
         BIT   4,A
         JR    Z,FD2
@@ -1842,7 +1909,11 @@ FD4:    LD    A,(FRK)           ; vertical: the right column, below
         JR    Z,FD4A
         INC   D
         DEC   B
-FD4A:   LD    A,G_AUP
+FD4A:   LD    A,(FRK)           ; no size box, no horizontal bar: down
+        AND   0A0h              ; to the bottom corner
+        JR    NZ,FD4B
+        INC   B
+FD4B:   LD    A,G_AUP
         CALL  GCELL
         LD    C,0
 FD4L:   INC   D
@@ -1867,8 +1938,12 @@ FD5:    LD    A,(FRK)           ; horizontal: the bottom row
         LD    D,A
         LD    A,G_ALF
         CALL  GCELL
+        LD    A,(FRK)           ; no size box, no vertical bar: to the
+        AND   60h               ; right corner
         LD    A,(FRW)
-        SUB   3
+        JR    NZ,FD5A
+        INC   A
+FD5A:   SUB   3
         LD    B,A
         LD    C,0
 FD5L:   INC   E
@@ -1956,7 +2031,11 @@ DA2:    DEC   A
         LD    (TWSNDF),A
         LD    E,S_CLICK
         JP    TWSND
-DA2B:   LD    HL,SNDMNU-2
+DA2B:   DEC   A
+        LD    A,4               ; the soundboard
+        JP    Z,WOPEN
+        LD    A,C
+        LD    HL,SNDMNU-3
         CALL  TBYTE
         LD    E,A
         LD    C,9               ; (on even with the sounds off)
@@ -2306,7 +2385,7 @@ MSGOUT: LD    C,9
 MNOTUS: DB    "TWDEMO needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
 MKEYS:  DB    "TWSD"
 MNAME:  DB    "TWIN demo ",TDVER,0
-MSTAT:  DB    " T W S D menus   1-4 windows   TAB next   cursor keys move"
+MSTAT:  DB    " T W S D menus   1-5 windows   TAB next   cursor keys move"
         DB    "   X close   Q quit",0
 
 ; windows: row, column, height, width, open, colour, title
@@ -2318,11 +2397,14 @@ WINS:   DB    3,4,11,52,0,0Fh   ; (the user: few colours, so the
         DW    T2
         DB    15,52,7,26,0,0Eh
         DW    T3
-WINIT:  DB    3,4, 6,44, 13,6, 15,52     ; where they start
-ZORD:   DB    0,1,2,3
+        DB    8,15,7,50,0,0Eh   ; the soundboard (closed at the start)
+        DW    T4
+WINIT:  DB    3,4, 6,44, 13,6, 15,52, 8,15 ; where they start
+ZORD:   DB    0,1,2,3,4
 T0:     DB    " Welcome ",0
 T1:     DB    " Colours ",0
 T2:     DB    " Symbols ",0
+T4:     DB    " Soundboard ",0
 T3:     DB    " Mouse ",0
 W0TXT:  DB    "TWIN: Textmode WINdows for CP/M 2.2 on the C128",0
         DB    "VDI: bars, boxes, frames, text, saved areas",0
@@ -2356,7 +2438,7 @@ MTAB:   DB    1,3,16
         DW    MITM0
         DB    7,9,18
         DW    MITM1
-        DB    15,8,12
+        DB    15,9,14
         DW    MITM2
         DB    22,8,16
         DW    MITM3
@@ -2366,8 +2448,8 @@ MITM0:  DB    "About TWIN...",0,"-",0,"Quit...     Q",0
 MITM1:  DB    "Welcome     1",0,"Colours     2",0,"Symbols     3",0
         DB    "Mouse       4",0,"-",0,"Next      TAB",0
         DB    "Close top   X",0,"Tidy up",0,"Frame kinds F",0
-MITM2:  DB    "Sounds on",0,"-",0,"Open",0,"Close",0,"Alert",0
-        DB    "Fanfare",0,"Boing",0,"Bell",0
+MITM2:  DB    "Sounds on",0,"Soundboard 5",0,"-",0,"Open",0,"Close",0
+        DB    "Alert",0,"Fanfare",0,"Boing",0,"Bell",0
 MITM3:  DB    "Checkerboard",0,"Shade",0,"Plain",0,"-",0,"Next colour",0
         DB    "-",0,"Arrow pointer",0,"Block pointer",0
 ; FRAMES's examples: in front (1) or not, colour, row, column, rows, columns, kind,
@@ -2396,6 +2478,10 @@ FXC5:   DB    "No close or full box:",0,"the title bar runs",0,"to the corners",
 MINFO:  DB    "3 files, 12K",0
 MFRST:  DB    " Window kinds, the Atari ST's way: frames from their flags. A key goes back",0
 SNDMNU: DB    S_OPEN,S_CLOSE,S_ALERT,S_TADA,S_BOING,S_BELL
+SBSLOT: DB    S_OPEN,S_CLOSE,S_TICK,S_CLICK,S_ALERT
+        DB    S_TADA,S_SWSH,S_BOING,S_BELL,S_KEY
+SBLBL:  DB    "  Open  ",0," Close  ",0,"  Tick  ",0," Click  ",0," Alert  ",0
+        DB    "Fanfare ",0," Swoosh ",0," Boing  ",0,"  Bell  ",0,"  Key   ",0
 
 AABOUT: DB    "TWDEMO ",TDVER,0
         DB    0Bh," TWIN: Textmode WINdows ",0Ah,0
@@ -2435,7 +2521,7 @@ OUTP:   DW    0
 MCUR:   DB    0
 MSEL:   DB    0FFh
 UR:     DB    0,0,0,0           ; UNCOV: the rectangle uncovered
-UMARK:  DB    0,0,0,0           ;   and the windows to draw (ZORD order)
+UMARK:  DB    0,0,0,0,0         ;   and the windows to draw (ZORD order)
 OLDTOP: DB    0FFh
 WFONLY: DB    0
 FRACT:  DB    0                 ; FDRAW: <> 0 the front window

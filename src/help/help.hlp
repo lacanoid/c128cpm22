@@ -409,10 +409,11 @@ TWDEMO - TWIN, text-mode windows: a demo
   TWDEMO   a desktop with a menu bar, windows, menus, alert boxes
            and sounds; a short tour first (a key or a click ends it)
 Mouse: click a menu title, a window (to the front), the box on its
-title bar (close it); drag a title bar to move the window.
+title bar (close it); drag a title bar to move the window. Window 5,
+the soundboard (Sound menu), plays a sound for each button clicked.
 Keys: T W S D the menus, SPACE the first (in them: cursor keys,
 RETURN or SPACE, TAB the next menu, ESC or an item's first letter),
-1-4 a window, TAB the next one, the cursor keys move the front one, X
+1-5 a window, F the window kinds, TAB the next one, the cursor keys move the front one, X
 closes it, Q or ESC quits. In an alert TAB or left/right light the
 other button, RETURN or SPACE press it. The Desktop menu
 chooses the pattern and colour, and the arrow or block pointer.

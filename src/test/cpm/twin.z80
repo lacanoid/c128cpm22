@@ -977,7 +977,7 @@ TWSCG:  PUSH  BC                ; CONMODE 8: B bytes bank 0 HL -> DE
 TWSNDS: DB    0FFh,10h,00h,0Ch,60h,00h,10,00h,0F4h,00h,00h,0FFh  ; OPEN
         DB    0FFh,10h,00h,18h,0A0h,0FFh,10,00h,0F4h,00h,00h,0FFh ; CLOSE
         DB    0FFh,40h,00h,30h,00h,00h,1,00h,0A1h,08h,00h,0FFh   ; TICK
-        DB    0FFh,80h,00h,20h,00h,00h,2,00h,0A2h,00h,00h,0FFh   ; CLICK
+        DB    0FFh,40h,00h,18h,00h,0FEh,3,00h,0F3h,08h,00h,0FFh  ; CLICK
         DB    0FFh,40h,00h,1Ch,00h,00h,8,00h,0C6h,08h,00h,41     ; ALERT
         DB    0FFh,40h,00h,15h,00h,00h,12,00h,0C6h,08h,00h,0FFh
         DB    0FFh,10h,0C4h,22h,00h,00h,5,00h,0F4h,00h,00h,43    ; TADA
@@ -1002,9 +1002,9 @@ TWGTAB:
         DB    0FFh,080h,080h,080h,080h,080h,080h,0FFh  ; 9D title bar: left
         DB    0FFh,000h,000h,000h,000h,000h,000h,0FFh  ; 9E middle
         DB    0FFh,001h,001h,001h,001h,001h,001h,0FFh  ; 9F right
-        DB    0FFh,0A2h,088h,0A2h,088h,0A2h,088h,0FFh  ; A0 the front one's: a 1/4 halftone, left
-        DB    0FFh,023h,089h,023h,089h,023h,089h,0FFh  ; A1 right
-        DB    0FFh,022h,088h,022h,088h,022h,088h,0FFh  ; A2 middle
+        DB    000h,008h,000h,022h,000h,008h,000h,0FFh  ; A0 the front one's, shown inverted: a 1/8 halftone (1 in 4, every other row), the top line lit, the bottom one dark; left
+        DB    000h,088h,000h,022h,000h,088h,000h,0FFh  ; A1 right
+        DB    000h,088h,000h,022h,000h,088h,000h,0FFh  ; A2 middle
         DB    0FFh,081h,099h,0BDh,099h,099h,081h,0FFh  ; A3 arrow up (Atari ST)
         DB    0FFh,081h,099h,099h,0BDh,099h,081h,0FFh  ; A4 arrow down
         DB    0FFh,081h,091h,0BDh,0BDh,091h,081h,0FFh  ; A5 arrow left

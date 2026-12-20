@@ -6,6 +6,17 @@ released yet is under "Unreleased". Dates are when the work was done.
 ## Unreleased
 
 ### Programs
+- TWDEMO: the windows you drag around have the Atari ST frames too
+  (close box in the top left corner, a title bar to move them). The
+  focused window's bar is white and inverted, with a 1/8 halftone, its
+  title black on white; the close and full boxes are not inverted.
+  The other windows' bars are white lines on black, no halftone.
+  Scroll bars run to the corner when there is no size box.
+- TWDEMO: a soundboard (window 5, key 5 or the Sound menu): a button
+  for each sound, in light grey; a click plays it.
+- TWIN's click is a short pulse with a falling pitch: the old one (2
+  frames of soft noise) played but was too quiet to hear, on a drop
+  as well as on a raise (measured in a VICE recording).
 - TWDEMO: closing or moving a window draws only the area it left (the
   desktop there and the windows over it), not the whole screen. Its
   version (0.3) on the menu bar and in About.
