@@ -166,7 +166,7 @@ hard-disk and REU support.
   Checked in VICE (2026-12-19). Not done (the user: later, when the
   BIOS has room): closing the CBM file at a warm boot mid-transfer.
   Queued (the user, 2026-12-20, after the warm boot fix): the prompt
-  becomes `#@` (# = the current IEC device, e.g. `8@`); typing a
+  becomes `#8>` (the current IEC device: `#8>`, `#10>`; the user changed it from `8@`, 2026-12-20); typing a
   device number there switches drives.
 - **MAC, Z80.LIB, RMAC, LINK, XREF, ZSID** (the user asked,
   2026-12-19). MAC and ZSID: DRI's, from
@@ -226,9 +226,32 @@ hard-disk and REU support.
   reserved for the user (Latin-n, other 8-bit sets). Ours go in font 3
   (second set 80-FF): CP437 frames and shades at B0-DF, the Atari ST's
   close/full/size boxes at AD-AF (our own drawings), maybe signs at
-  80-AC; ESC M 2 to print 80-FF from it; MODE CHARS shows all four
-  fonts (CONF's map; CONF itself is CP/M 3 only: it pokes bank 0 and
-  patches Commodore's BIOS). Planned, not done.
+  80-AC: the user chose a big bullet, a note and solid triangles (also
+  for disclosure), at A7-AC; the rest left out (in Latin-1 or MouseText). Done 2026-12-20:
+  the glyphs are loaded by TWIN's TWINIT (not the BIOS: the user wants
+  VDI/AES out of it), VBOX/VFRAME styles (TWFRM), TWDEMO and FILES use
+  them; MODE CHARS shows all four fonts (CONF's map; CONF itself is
+  CP/M 3 only: it pokes bank 0 and patches Commodore's BIOS). Not done:
+  ESC M 2 (print 80-FF from font 3): the resident BIOS has 1 byte.
+  Reserved for applications (the user, 2026-12-20): font 2's 60-7F and
+  font 3's E0-FE (TWIN's TWAPPG loads them); font 2's 00-3F and font
+  3's 80-A6 are kept for the system.
+  Language sets for font 1 (the user, 2026-12-20): Latin-1, Latin-2,
+  Latin-9, CP437 first, loaded by FONT; then Arabic (ISO 8859-6: all
+  glyphs our own, isolated forms first; right-to-left and shaping not
+  planned unless the user asks). Made by tools/mkfn1.py from
+  refs/fonts: font8x8 (public domain) for LATIN1 and CP437, kbd 2.9.0's
+  console fonts (GPL) for the rest (the user said "look for fonts on
+  the internet"; downloads OK'd 2026-12-20). Later (the user): Greek
+  (ISO 8859-7; font8x8_greek.h, public domain, is already in
+  refs/fonts) and APL in font 1 (it fits in 80-FF; no common 8-bit
+  standard: Unicode's APL symbols in a documented order, after IBM's
+  APL2 PC layout if it fits; glyphs still to be found or drawn).
+  Mouse ideas (the user, 2026-12-20, later): a pointer two cells
+  wide (an option, for finer shapes); a busy pointer from MouseText's
+  hourglass (second set 43h).
+  Delayed (the user); researched in docs/APL.md: IBM 907's upper half
+  suggested, no free 8x8 APL font, no CP/M APL interpreter found.
 - **Ideas the user raised, queued**: a Z80 build (the user: "build the
   z80 build as well", then CKSPEED on it into docs/SPEED.md): researched
   in docs/ZSYSTEM.md (ZSDOS GPL + ZCPR 1.0 fit our slots; ZPM3 needs a
@@ -418,7 +441,9 @@ Verified:
 
 ## Next steps
 
-**This release (the user, 2026-12-19):** console speed (colour mode:
+**v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
+language sets, MODE CHARS); the rest of this list is what was planned
+for it. **Release 0.2 (the user, 2026-12-19):** console speed (colour mode:
 attributes written in runs, ATRFL), MouseText and line drawing moved to
 the alternate fonts 2/3 so 80-FF are free (both done, 2026-12-19), and
 a first part of TWIN (the user: "twin in 0.2"), before the 1581 drive
@@ -471,6 +496,12 @@ keep it updated; each release gets a section (the user).
    in a common-area buffer, flushed when it fills, when the cursor
    jumps or a scroll is due, before keyboard input, and at the tick:
    one handoff per line or burst of text. Prototype, compare (CKSPEED).
+   **First after v0.2 (the user, 2026-12-20: "measure the potential 8502
+   speed")**: measure in VICE first, no prototype yet: a test BIOS8502
+   command writes N characters + attributes to the VDC at 2 MHz, timed
+   by a CIA timer, against the same loop on the Z80; then add the
+   0.36 ms handoff per run (10/40/80 characters). Only a clear win
+   goes on to a CONOUT prototype and CKSPEED.
 5a. Drive activity lights (the user, 2026-12-20): a status line, row 25
    (console down to 24 rows, as CP/M 3) or a 26th VDC row (check it
    in VICE). A light goes on at once when a drive is busy and off only

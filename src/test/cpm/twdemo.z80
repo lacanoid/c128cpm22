@@ -40,6 +40,8 @@ A_IDLE  EQU   01h               ;   a window not at the front
         CALL  TWINIT
         LD    DE,MNOTUS
         JP    C,MSGOUT
+        LD    A,1               ; frames: CP437 single lines (the
+        LD    (TWFRM),A         ; front window double)
         LD    C,0               ; the console's mode: 80-column colour,
         CALL  TWCM              ; no cursor
         LD    (MODEP),HL
@@ -673,6 +675,10 @@ WDRAW:  LD    (WCUR),A
         CALL  GETTOP
         LD    HL,WCUR
         CP    (HL)
+        LD    A,2               ; the front one double, the rest single
+        JR    Z,WD0
+        DEC   A
+WD0:    LD    (TWFRM),A
         LD    A,(IX+5)
         JR    Z,WD1
         LD    A,A_IDLE
@@ -683,13 +689,15 @@ WD1:    LD    (WCOL),A
         LD    B,(IX+2)
         LD    C,(IX+3)
         CALL  VBOX
-        PUSH  DE                ; the close box
+        LD    A,1
+        LD    (TWFRM),A
+        PUSH  DE                ; the close box (font 3)
         INC   E
         INC   E
         LD    A,(WCOL)
         OR    80h
         LD    (TWAT),A
-        LD    A,5Eh
+        LD    A,G_CLOSE
         CALL  VCELL
         POP   DE
         LD    L,(IX+6)          ; the title, in the middle
@@ -1816,7 +1824,7 @@ MITM1:  DB    "Welcome     1",0,"Colours     2",0,"Symbols     3",0
         DB    "Close top   X",0,"Tidy up",0
 MITM2:  DB    "Sounds on",0,"-",0,"Open",0,"Close",0,"Alert",0
         DB    "Fanfare",0,"Boing",0,"Bell",0
-MITM3:  DB    "Checkerboard",0,"Dots",0,"Plain",0,"-",0,"Next colour",0
+MITM3:  DB    "Checkerboard",0,"Shade",0,"Plain",0,"-",0,"Next colour",0
         DB    "-",0,"Arrow pointer",0,"Block pointer",0
 SNDMNU: DB    S_OPEN,S_CLOSE,S_ALERT,S_TADA,S_BOING,S_BELL
 
@@ -1834,8 +1842,8 @@ BOK:    DB    "[  OK  ]",0
 BCANC:  DB    "[Cancel]",0
 
 ; the desktop: patterns (character, attribute) and colours
-PATCH:  DB    56h,'.',' '
-PATAT:  DB    80h,00h,07h
+PATCH:  DB    56h,G_SH1,' '      ; MouseText's checkerboard, CP437's
+PATAT:  DB    80h,80h,07h       ; light shade (font 3), blank
 DCOLS:  DB    01h,02h,06h,04h,0Ah,0Ch   ; (no red: the pointer)
 
 ; our sounds: sonido64 KLING rows (sound.z80), slots 36-47

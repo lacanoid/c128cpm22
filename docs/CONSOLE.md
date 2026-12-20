@@ -313,6 +313,30 @@ line), so ours is new; MouseText in reverse works on ours. In monochrome
 RAM), so ESC M 1 has no effect there. Codes 80-FF are blank in colour
 mode, for fonts. The second set's glyph FF is the mouse pointer's.
 
+The four fonts of colour mode (the user's numbering, 2026-12-20):
+
+| Font | Codes | Attribute bit 7 | What is there |
+|---|---|---|---|
+| 0 | 00-7F | 0 | ASCII, the line glyphs 01-0B |
+| 1 | 80-FF | 0 | blank: **the user's** (Latin-n, other 8-bit sets) |
+| 2 | 00-7F | 1 | MouseText at 40-5F; **60-7F the applications'** |
+| 3 | 80-FF | 1 | TWIN's glyphs at A7-DF, **E0-FE the applications'**, the pointer at FF |
+
+The rest of the second set (font 2's 00-3F, font 3's 80-A6) is kept
+for the system. A program loads its own glyphs into the applications'
+codes (TWIN: TWAPPG; or CONMODE 3 with E = the code + the second set's
+offset, VDC 3000h); they are lost at a mode change.
+
+TWIN's glyphs are loaded by its library (TWINIT), not by the BIOS, as
+the user wants the drawing layers out of it: AD-AF close, full and size
+boxes drawn after the Atari ST's window gadgets (ours), and IBM code
+page 437's shades, single and double frames and blocks at their own
+codes B0-DF (single lines as our line glyphs, double at rows and
+columns 2 and 5). They stay until the next cold boot. **MODE CHARS**
+shows the four fonts as tables (as CP/M 3's CONF MAP; CONF itself is
+CP/M 3 only: it patches Commodore's BIOS); in 40 columns two at a
+time, in monochrome fonts 0 and 1 only.
+
 Switching modes (MODE MONO / CO80) puts the right set at 80-FF: in
 monochrome the built-in font's reverse half (from its copy in bank 0:
 a 1K font FONT loaded gets the built-in reverse glyphs back), in

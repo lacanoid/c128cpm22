@@ -324,14 +324,23 @@ character; monochrome (MODE MONO) is faster and shows reverse only.
 @FONT
 FONT - load or save the screen's character set
 
-  FONT name          load the font in file name (.FNT if no type)
+  FONT name          load the font in file name (.FNT if no type,
+                     then .FN1)
+  FONT LATIN2        a language set for codes 80-FF, colour mode
+                     only: LATIN1 (ISO 8859-1), LATIN2 (8859-2:
+                     Central Europe), LATIN9 (8859-15: with the euro),
+                     CP437 (the IBM PC), ARABIC (8859-6, the letters'
+                     isolated forms; no right to left)
   FONT SAVE name     save the font on the screen (2K)
   FONT DEFAULT       the built-in font back
   FONT               show this
 A font file has 8 bytes a character, the top row first, bit 7 on the
 left. A 1K file is codes 00-7F; 80-FF become their reverse video. A
 2K file is all 256 codes, as they are. Fonts stay through MODE's
-changes, until the next cold boot.
+changes, until the next cold boot; a language set (.FN1, 1K: codes
+80-FF) is lost when MODE changes the colour mode, and FONT DEFAULT
+clears it. MODE CHARS shows it. LATIN1 and CP437 are from font8x8
+(public domain), the others from Linux's console fonts (GPL).
 @SOUND
 SOUND - the console's sounds
 
@@ -538,6 +547,10 @@ MODE - console settings
   MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]   a 1351 mouse in port 1,
                      colour mode only; the pointer's colour and
                      shape (HELP MOUSE)
+  MODE CHARS         all characters, as tables: font 0 (00-7F), 1
+                     (80-FF: FONT's language sets), and in colour
+                     mode 2 and 3 (the second set: MouseText, TWIN's
+                     frames)
   MODE SOUND VOL=n   the volume of all sounds, 0-15; OFF: none
   MODE BELL w ...    the ^G sound, MODE CLICK w ...  the key click:
      n               which sound slot (SOUND lists them); OFF: none

@@ -1,7 +1,10 @@
 ;=====================================================================
 ; font.z80 - FONT.COM: load or save the console's character set
 ;
-;   FONT name          load name (type .FNT if none) into the screen
+;   FONT name          load name (type .FNT if none, then .FN1) into
+;                      the screen; a .FN1 file is a language set:
+;                      128 glyphs for codes 80-FF (font 1, colour
+;                      mode only; tools/mkfn1.py makes them)
 ;   FONT SAVE name     save the font on the screen as name
 ;   FONT DEFAULT       the built-in font back (BIOS version 4)
 ;   FONT | FONT ?      help
@@ -88,7 +91,40 @@ LOADF:  LD    HL,FCB1
         LD    C,15              ; open
         CALL  BDOS
         INC   A
+        JR    NZ,LDOPEN
+        LD    A,(TYPED)         ; no type given: try .FN1
+        OR    A
+        JP    NZ,NOFILE
+        LD    HL,TFN1
+        LD    DE,FCB+9
+        LD    BC,3
+        LDIR
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
         JP    Z,NOFILE
+LDOPEN: LD    HL,FCB+9          ; a .FN1: a language set
+        LD    DE,TFN1
+        LD    B,3
+LDT1:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,LDT2
+        INC   HL
+        INC   DE
+        DJNZ  LDT1
+        LD    A,1               ; all three: .FN1
+        JR    LDT3
+LDT2:   XOR   A
+LDT3:   LD    (ISFN1),A
+        OR    A
+        JR    Z,LDRD
+        LD    C,0               ; colour mode only: MODEBLK+0 = VATTR
+        CALL  CMCALL
+        LD    A,(HL)
+        OR    A
+        JP    Z,NOCOL
+LDRD:
         LD    HL,BUF            ; read up to 17 records
         LD    B,0
 LD1:    PUSH  BC
@@ -109,7 +145,21 @@ LD1:    PUSH  BC
         LD    A,B
         CP    17
         JR    C,LD1
-LD2:    LD    A,B               ; 8 records: 1K, 16: 2K
+LD2:    LD    A,(ISFN1)         ; a language set: 1K to codes 80-FF
+        OR    A
+        JR    Z,LD2F
+        LD    A,B
+        CP    8
+        JP    NZ,BADSIZ
+        LD    D,128
+        LD    E,80h
+        LD    B,0
+        LD    HL,BUF
+        LD    C,3
+        CALL  CMCALL
+        LD    DE,MLOAD1
+        JP    DONE
+LD2F:   LD    A,B               ; 8 records: 1K, 16: 2K
         LD    DE,8001h          ; D = 128 glyphs, E bit 0: the reverse too
         CP    8
         JR    Z,LD3
@@ -177,7 +227,11 @@ SETFCB: LD    DE,FCB
         LDIR
         LD    A,(FCB+9)
         CP    ' '
+        LD    A,1
+        LD    (TYPED),A
         JR    NZ,SF1
+        XOR   A
+        LD    (TYPED),A
         LD    HL,TFNT
         LD    DE,FCB+9
         LD    BC,3
@@ -198,6 +252,8 @@ NOFILE: LD    DE,MNOF
         JR    DONE
 BADSIZ: LD    DE,MSIZE
         JR    DONE
+NOCOL:  LD    DE,MNOCOL
+        JR    DONE
 NONAME: LD    DE,MNONAM
         JR    DONE
 FULL:   LD    DE,MFULL
@@ -216,15 +272,22 @@ WDEF:   DB    "DEFAULT "
 VER:    DB    0
 MDEF:   DB    "Built-in font back.",0Dh,0Ah,"$"
 TFNT:   DB    "FNT"
+TFN1:   DB    "FN1"
+TYPED:  DB    0                 ; 1: the name had a type
+ISFN1:  DB    0                 ; 1: loading a language set
 MNOT:   DB    "FONT: this BIOS cannot load fonts.",0Dh,0Ah,"$"
 MNOF:   DB    "FONT: no such file.",0Dh,0Ah,"$"
 MSIZE:  DB    "FONT: a font file is 1K (codes 00-7F) or 2K (00-FF).",0Dh,0Ah,"$"
 MNONAM: DB    "FONT: SAVE which file?",0Dh,0Ah,"$"
 MFULL:  DB    "FONT: cannot write the file (disk or directory full?)",0Dh,0Ah,"$"
 MLOAD:  DB    "Font loaded.",0Dh,0Ah,"$"
+MLOAD1: DB    "Language set loaded: codes 80-FF.",0Dh,0Ah,"$"
+MNOCOL: DB    "A language set needs colour mode (MODE CO80).",0Dh,0Ah,"$"
 MSAVE:  DB    "Font saved (2K).",0Dh,0Ah,"$"
 MHELP:  DB    "FONT - the console's character set (C128 CP/M 2.2)",0Dh,0Ah
-        DB    "  FONT name         load name (.FNT if no type)",0Dh,0Ah
+        DB    "  FONT name         load name (.FNT, or .FN1 if no type)",0Dh,0Ah
+        DB    "  FONT LATIN2       a language set for codes 80-FF (colour",0Dh,0Ah
+        DB    "                    mode): LATIN1 LATIN2 LATIN9 CP437 ARABIC",0Dh,0Ah
         DB    "  FONT SAVE name    save the current font (2K)",0Dh,0Ah
         DB    "  FONT DEFAULT      the built-in font back",0Dh,0Ah
         DB    "A font file has 8 bytes a character, top row first, bit 7",0Dh,0Ah

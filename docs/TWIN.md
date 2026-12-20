@@ -38,6 +38,18 @@ So:
 
 All in character cells; colours as the console's attributes (RGBI,
 reverse, underline, blink; bit 7 = the second set, MouseText).
+TWINIT puts TWIN's own glyphs in font 3 (the second set's 80-FF):
+a big bullet, a note and solid triangles at A7-AC (G_BULL, G_NOTE,
+G_UP, G_DOWN, G_LEFT, G_RIGHT; G_RIGHT/G_DOWN for disclosure),
+close/full/size boxes at AD-AF (G_CLOSE, G_FULL, G_SIZE), CP437's
+shades, frames and blocks at B0-DF (G_SH1-3, G_TL1 ... G_BR2, G_BLK).
+VBOX and VFRAME draw in the style TWFRM: 0 the BIOS's line glyphs, 1
+CP437 single, 2 double. TWDEMO: the front window double, the others
+single, the close box G_CLOSE, the "Shade" desktop pattern; FILES:
+double, its details box single.
+A program's own glyphs go in font 2's 60-7F and font 3's E0-FE, the
+applications' codes (TWAPPG: C glyphs from HL to code E of the second
+set); the other free codes are kept for the system.
 
 - fill a rectangle with a character and an attribute (VDC block write);
 - frame a rectangle (the line-drawing glyphs, font 01-0B);

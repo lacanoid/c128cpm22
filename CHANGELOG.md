@@ -5,6 +5,13 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.2 (2026-12-20): TWIN, SamaruX, language sets
+
+Text-mode windows (TWIN) with a mouse, a file browser, SamaruX, glyphs
+and language sets for the console, faster colour mode and warm boots.
+
 ### System
 - The BIOS has a bank 0 part (src/bios/bank0.z80, at F600 in bank 0,
   called through B0CALL in the common area): MODE VIC and the font
@@ -27,6 +34,19 @@ released yet is under "Unreleased". Dates are when the work was done.
   (images/samarux-3.01.zip). SX2.COM (all built in) is left out: in a
   52K TPA its fortune and man break the console.
 - HELP USERS: what is in each user area; HELP SX.
+- TWIN's own glyphs in font 3 (the second set's 80-FF, colour mode):
+  a big bullet, a note and solid triangles at A7-AC, close/full/size
+  boxes after the Atari ST's at AD-AF, IBM code page
+  437's shades, frames and blocks at B0-DF. TWIN frames in three styles
+  (line glyphs, CP437 single, double); TWDEMO and FILES use them.
+  Font 2's 60-7F and font 3's E0-FE are for applications' own glyphs
+  (TWIN's TWAPPG loads them).
+- Language sets for codes 80-FF (font 1, colour mode): FONT LATIN1,
+  LATIN2, LATIN9, CP437, ARABIC (ISO 8859-1, -2, -15, the IBM PC's
+  code page 437, ISO 8859-6 in isolated forms). Made by tools/mkfn1.py
+  from font8x8 (public domain) and Linux's kbd console fonts (GPL; the
+  sources in images/fonts-src.zip).
+- MODE CHARS shows all characters: the four fonts as tables.
 - The mouse pointer: two bytes a move (its glyph made once, no longer
   merged with the character under it, which the user found
   unreadable); BLOCK reverses the cell's own character; light red.

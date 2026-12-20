@@ -19,6 +19,10 @@
 #   refs/samarux   SamaruX 3.01, a Unix-like shell and tools for CP/M
 #                  (Z80) by Miguel Garcia / FloppySoftware, GPL-2.0
 #                  (copying.txt): github.com/MiguelVis/samarux
+#   refs/fonts     8x8 fonts for the language sets (tools/mkfn1.py):
+#                  font8x8 by Daniel Hepper (public domain,
+#                  github.com/dhepper/font8x8) and three Linux console
+#                  fonts of kbd 2.9.0 (GPL; sources.debian.org)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p refs
@@ -180,3 +184,27 @@ fetchzip zsidbin  http://www.cpm.z80.de/download/zsid14.zip  518757bd51faac03089
 # refs/samarux: the repository archive at commit 4ce8d5f812fa (v3.01)
 fetchzip samarux https://codeload.github.com/MiguelVis/samarux/zip/4ce8d5f812faa023cced0595b38e8970bd130340 \
     a3f935545b4ba56e245acd61123fc3a69c6564cc9aa987f58943d82afe94a1f4
+
+# refs/fonts: font8x8 at commit 8e279d2 and kbd 2.9.0's 8x8 fonts
+fetchfile() {  # path url sha256
+    local f=$1 url=$2 sum=$3
+    if [ -f "$f" ] && [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$sum" ]; then
+        return
+    fi
+    mkdir -p "$(dirname "$f")"
+    curl -fsSL -m 120 -o "$f" "$url"
+    if [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" != "$sum" ]; then
+        echo "$f: checksum mismatch" >&2
+        exit 1
+    fi
+}
+KBD=https://sources.debian.org/data/main/k/kbd/2.9.0-1/data/consolefonts
+fetchfile refs/fonts/font8x8.zip https://github.com/dhepper/font8x8/archive/8e279d2d864e79128e96188a6b9526cfa3fbfef9.zip \
+    e7128b457748f570fb2af1999f8cda8f6852017d8c5fc2bfba45ce339eb1b8a6
+[ -d refs/fonts/font8x8 ] || unzip -q refs/fonts/font8x8.zip -d refs/fonts/font8x8
+fetchfile refs/fonts/kbd/lat2-08.psfu $KBD/lat2-08.psfu 0d7f9d455d2f9e30a77bb6e9fa747e44d1e978567839fbbbc3f844c1e56f4568
+fetchfile refs/fonts/kbd/lat9-08.psf $KBD/lat9-08.psf cdd424bdd0e3f84f1e21cd63e92099a99ab4c41b14e75900ca09580f20d8a61b
+fetchfile refs/fonts/kbd/LatArCyrHeb-08.psfu $KBD/LatArCyrHeb-08.psfu d29a57b7c81b83df302719fa214362adc6568d8c13a810d4b656761f8141814a
+fetchfile refs/fonts/kbd/README.lat9 $KBD/README.lat9 63c3c55da3d88e43e1ef0d8085cd53296586ced716c7c43aeef0093700055d15
+fetchfile refs/fonts/kbd/README.Arabic $KBD/README.Arabic 53685ec6bd24e1b077519fcfbff2b321bb4d537422f5606492ed3cc69a80ee1c
+echo "refs/fonts: ok"

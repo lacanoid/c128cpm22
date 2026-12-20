@@ -34,6 +34,7 @@ M:  a RAM disk in the REU (1700, 1750, 1764 or bigger), in the same
 The disk is a CP/M disk and a normal CBM disk at once: DIRECTORY in
 BASIC shows CPM, CPM22.SYS and two partitions holding the CP/M area.
 Other 1581 disks for CP/M: copy this one and ERA what you don't need.
+1571 disks work too, in CP/M 3's double-sided format.
 CP/M 3's own 1581 disks and its 1571 disks work in A: and B: too.
 On a PC, cpmimg (tools/cpmimg.c in the repository) copies files to and
 from all of these disk images.
@@ -41,8 +42,9 @@ from all of these disk images.
 On the disk
 -----------
 User area 0 holds the everyday programs, user area 1 (USER 1) the
-programming tools. A program not in the current user area runs from
-user 0, so PIP, STAT and HELP work in every one.
+programming tools, user area 2 SamaruX. A program not in the current
+user area runs from user 0, so PIP, STAT and HELP work in every one.
+HELP USERS lists them.
 
 User 0:
 HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
@@ -54,6 +56,10 @@ XDIR.COM             an extended directory: sorted, sizes, attributes,
 FONT.COM             loads or saves the screen font: FONT name,
                      FONT SAVE name, FONT DEFAULT (8 bytes a
                      character, 1K or 2K)
+LATIN1.FN1 LATIN2.FN1 LATIN9.FN1 CP437.FN1 ARABIC.FN1
+                     language sets for codes 80-FF in colour mode:
+                     FONT LATIN2 (ISO 8859-1, -2, -15, the IBM PC's
+                     code page 437, ISO 8859-6 in isolated forms)
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
@@ -62,6 +68,10 @@ SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
+FILES.COM            a file browser with windows and the mouse:
+                     drives, user areas, details, a text and hex viewer
+TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
+                     alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
 CKTERM.COM           shows the screen's features: attributes, colours,
                      cursor addressing, insert/delete character and
                      line, then each console mode
@@ -80,6 +90,11 @@ MAC.COM, Z80.LIB, RMAC.COM, LINK.COM, XREF.COM, ZSID.COM
                      linker, cross-reference and Z80 debugger
 SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 
+User 2:
+SX.COM and its .X commands
+                     SamaruX 3.01, a Unix-like shell (ls, grep, sort,
+                     more, man, pipes): USER 2, then SX. HELP SX
+
 Keys and screen
 ---------------
 CAPS LOCK works as caps lock. The screen understands the ADM-3A/ADM-31
@@ -93,6 +108,13 @@ Licences
 - CP/M 2.2 (CCP, BDOS) and the DRI programs: Digital Research, Inc.;
   DRDOS, Inc. allows their use and redistribution
   (http://www.cpm.z80.de/license.html).
+- SamaruX 3.01: Miguel Garcia / FloppySoftware, GPL v2 or later
+  (COPYING.TXT in user 2); its source: samarux-3.01.zip beside the
+  disk images (https://github.com/MiguelVis/samarux).
+- The language sets: LATIN1 and CP437 from Daniel Hepper's font8x8
+  (public domain), LATIN2, LATIN9 and ARABIC from the Linux console
+  fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
+  tools/mkfn1.py; their source: fonts-src.zip beside the disk images.
 
-Status: work in progress. Not there yet: 1571 and 1541 disks, hard
-disks, the printer, the function keys.
+Status: work in progress. Not there yet: 1541 disks, hard disks, the
+printer, the function keys.

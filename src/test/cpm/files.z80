@@ -31,6 +31,8 @@ LROWS   EQU   21                ;   and its rows
         CALL  TWINIT
         LD    DE,MNOTUS
         JP    C,MSGOUT
+        LD    A,2               ; frames: CP437 double lines (font 3;
+        LD    (TWFRM),A         ; the details box single)
         LD    HL,(0001h)        ; BIOS+27: SELDSK
         LD    DE,24
         ADD   HL,DE
@@ -1005,7 +1007,11 @@ INFO:   LD    HL,(NFILE)
         CALL  VSAVE
         LD    A,4Dh
         LD    (TWAT),A
+        LD    A,1
+        LD    (TWFRM),A
         CALL  VBOX
+        LD    A,2
+        LD    (TWFRM),A
         INC   D                 ; the name
         INC   D
         LD    HL,NBUF

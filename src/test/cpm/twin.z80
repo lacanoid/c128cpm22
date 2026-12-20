@@ -10,7 +10,9 @@
 ;   TWCOLS  A = the screen's columns (80 at the start)
 ;   VPOS    D = row, E = column -> HL = the cell's VDC address
 ;   VBAR    fill rows D.., columns E.., B high, C wide with TWCH, TWAT
-;   VBOX    the same with a frame of line glyphs (font 01-0B)
+;   VBOX    the same with a frame, in the style TWFRM: 0 the line
+;           glyphs 01-0B, 1 CP437's single lines, 2 its double lines
+;           (font 3: the frame's cells get attribute bit 7)
 ;   VFRAME  only the frame
 ;   VTEXT   string HL (0 ends it) at D, E in TWAT; E moves past it
 ;   VCELL   character A at D, E in TWAT
@@ -18,7 +20,11 @@
 ;           VDC RAM (1050-17FF, 1850-1FFF; a stack): C = 1 if no room
 ;   VREST   put the last one VSAVE kept back
 ; AES, events:
-;   TWINIT  find the BIOS (C = 1 if it is not ours, or too old)
+;   TWINIT  find the BIOS (C = 1 if it is not ours, or too old), and
+;           put TWIN's glyphs in font 3 (below)
+;   TWAPPG  a program's own glyphs: C of them from HL to codes E.. of
+;           the second set; font 2's 60-7F and font 3's E0-FE are the
+;           applications' (bit 7 of the attribute shows them)
 ;   TWMOUS  A = buttons (bit 0 left, 1 right), H = column, L = row
 ;   TWEVNT  wait for an event: A = EVKEY (C = the key), EVDOWN, EVUP
 ;           (a button), EVMOVE (the pointer to another cell), EVTIME (a
@@ -29,8 +35,17 @@
 ;           if a key or a button cut it short
 ;
 ; Attributes (the VDC's): bits 3-0 the colour (RGBI), 10h blink, 20h
-; underline, 40h reverse, 80h the second set (MouseText at 40-5F). The
+; underline, 40h reverse, 80h the second set: fonts 2 (00-7F,
+; MouseText at 40-5F) and 3 (80-FF: TWINIT's glyphs at A7-DF, the
+; pointer at FF). Font 1 (the first set's 80-FF) is the user's. The
 ; background is one colour for the whole screen.
+;
+; Font 3's glyphs (attribute bit 7): G_BULL a big bullet, G_NOTE a
+; note, G_UP G_DOWN G_LEFT G_RIGHT solid triangles (A7-AC); G_CLOSE, G_FULL, G_SIZE, the
+; Atari ST's window boxes (ours, drawn in their manner), at AD-AF;
+; IBM PC code page 437's shades, frames and blocks at their own codes
+; B0-DF (G_SH1-3 shades; single lines and corners; double; mixed;
+; G_BLK full block, half blocks DC-DF).
 ;=====================================================================
 
 EVKEY   EQU   1
@@ -38,6 +53,32 @@ EVDOWN  EQU   2
 EVUP    EQU   3
 EVMOVE  EQU   4
 EVTIME  EQU   5
+
+G_BULL  EQU   0A7h              ; font 3 (attribute bit 7): a big bullet
+G_NOTE  EQU   0A8h              ; a note
+G_UP    EQU   0A9h              ; solid triangles: up, down (disclosure:
+G_DOWN  EQU   0AAh              ; open), left, right (closed)
+G_LEFT  EQU   0ABh
+G_RIGHT EQU   0ACh
+G_CLOSE EQU   0ADh
+G_FULL  EQU   0AEh
+G_SIZE  EQU   0AFh
+G_SH1   EQU   0B0h              ; light, middle, dark shade
+G_SH2   EQU   0B1h
+G_SH3   EQU   0B2h
+G_V1    EQU   0B3h              ; single: | - corners
+G_H1    EQU   0C4h
+G_TL1   EQU   0DAh
+G_TR1   EQU   0BFh
+G_BL1   EQU   0C0h
+G_BR1   EQU   0D9h
+G_V2    EQU   0BAh              ; double
+G_H2    EQU   0CDh
+G_TL2   EQU   0C9h
+G_TR2   EQU   0BBh
+G_BL2   EQU   0C8h
+G_BR2   EQU   0BCh
+G_BLK   EQU   0DBh              ; full block
 
 VDCA    EQU   0D600h            ; VDC register select, status (bit 7)
 VDCATR  EQU   08h               ; attributes: + 0800h (high byte)
@@ -77,7 +118,41 @@ TWI1:   LD    A,(DE)
         LD    C,0
         CALL  TWCM
         CP    9
-        RET                     ; C = 1 if older
+        RET   C                 ; older
+; TWGLY - TWIN's glyphs (TWGTAB) into font 3, A7-DF (VDC 3000h + code
+; * 16): the VDI's, so in the program, not the BIOS (the user)
+TWGLY:  LD    HL,TWGTAB
+        LD    E,0A7h
+        LD    C,57
+        CALL  TWAPPG
+        OR    A
+        RET
+; TWAPPG - C glyphs (8 bytes each) from HL to the second set's codes E..
+; (VDC 3000h + code * 16). For a program's own glyphs: font 2's 60-7F
+; and font 3's E0-FE are the applications' (attribute bit 7 shows
+; them); the rest is the system's. Keeps nothing.
+TWAPPG: EX    DE,HL             ; DE = the glyphs, HL = the VDC address
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    A,H
+        ADD   A,30h
+        LD    H,A
+TWG1:   CALL  VADR
+        LD    B,8
+TWG2:   LD    A,(DE)
+        CALL  VPUTB
+        INC   DE
+        DJNZ  TWG2
+        PUSH  DE
+        LD    DE,16
+        ADD   HL,DE
+        POP   DE
+        DEC   C
+        JR    NZ,TWG1
+        RET
 TWSIG:  DB    "C128"
 
 TWCST:  JP    0                 ; patched: the BIOS's CONST
@@ -326,7 +401,10 @@ VSETR:  LD    (VFR),A
 ; frame of lines round blanks, in TWAT. VFRAME: the frame alone.
 ; Both keep BC, DE, HL.
 ;---------------------------------------------------------------------
-VBOX:   PUSH  BC
+VBOX:   LD    A,(TWFRM)
+        OR    A
+        JR    NZ,VBXS
+        PUSH  BC                ; style 0: one row at a time
         PUSH  DE
         PUSH  HL
         LD    HL,0601h          ; top: corner, line, corner
@@ -354,12 +432,41 @@ VBX2:   INC   D
         POP   DE
         POP   BC
         RET
+VBXS:   LD    A,(TWCH)          ; styles 1, 2 (font 3): blanks, then
+        PUSH  AF                ; the frame in its own attribute
+        LD    A,' '
+        LD    (TWCH),A
+        CALL  VBAR
+        POP   AF
+        LD    (TWCH),A
+        ; (falls into VFRAME)
 
 VFRAME: PUSH  BC
         PUSH  DE
         PUSH  HL
-        LD    HL,0601h
-        LD    A,08h
+        LD    A,(TWAT)          ; styles 1, 2: font 3
+        PUSH  AF
+        LD    A,(TWFRM)
+        OR    A
+        JR    Z,VFR0
+        LD    A,(TWAT)
+        OR    80h
+        LD    (TWAT),A
+VFR0:   LD    A,(TWFRM)         ; IX = its 6 glyphs: TL H TR V BL BR
+        LD    L,A
+        ADD   A,A
+        ADD   A,L
+        ADD   A,A
+        PUSH  IX
+        PUSH  DE
+        LD    E,A
+        LD    D,0
+        LD    IX,FRTAB
+        ADD   IX,DE
+        POP   DE
+        LD    H,(IX+0)
+        LD    L,(IX+1)
+        LD    A,(IX+2)
         CALL  VSETR
         CALL  VPOS
         CALL  VROW
@@ -368,28 +475,36 @@ VFRAME: PUSH  BC
         DEC   B
         JR    Z,VFR2
 VFR1:   INC   D
-        LD    A,02h
+        LD    A,(IX+3)
         CALL  VCELL
         PUSH  DE
         LD    A,E
         ADD   A,C
         DEC   A
         LD    E,A
-        LD    A,02h
+        LD    A,(IX+3)
         CALL  VCELL
         POP   DE
         DJNZ  VFR1
 VFR2:   POP   BC
         INC   D
-        LD    HL,0701h
-        LD    A,09h
+        LD    H,(IX+4)
+        LD    L,(IX+1)
+        LD    A,(IX+5)
         CALL  VSETR
         CALL  VPOS
         CALL  VROW
+        POP   IX
+        POP   AF
+        LD    (TWAT),A
         POP   HL
         POP   DE
         POP   BC
         RET
+FRTAB:  DB    06h,01h,08h,02h,07h,09h               ; 0 line glyphs
+        DB    G_TL1,G_H1,G_TR1,G_V1,G_BL1,G_BR1     ; 1 CP437 single
+        DB    G_TL2,G_H2,G_TR2,G_V2,G_BL2,G_BR2     ; 2 double
+TWFRM:  DB    0                 ; VBOX's, VFRAME's style
 
 ;---------------------------------------------------------------------
 ; VCELL - character A at D, E in TWAT; keeps BC, DE, HL
@@ -723,3 +838,65 @@ SVSTK:  DB    0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0
 SVEND:
 TWROWS: DW    0,80,160,240,320,400,480,560,640,720,800,880,960,1040
         DW    1120,1200,1280,1360,1440,1520,1600,1680,1760,1840,1920
+
+; TWGTAB - font 3's A7-DF (TWGLY): 8 rows a glyph, bit 7 the left.
+; Single lines as the BIOS's line glyphs (rows/columns 3-4), double
+; lines at rows/columns 2 and 5.
+TWGTAB:
+        DB    000h,03Ch,07Eh,07Eh,07Eh,07Eh,03Ch,000h  ; A7 big bullet
+        DB    018h,014h,012h,010h,010h,070h,0F0h,060h  ; A8 note
+        DB    000h,000h,010h,038h,07Ch,0FEh,000h,000h  ; A9 triangle up
+        DB    000h,000h,0FEh,07Ch,038h,010h,000h,000h  ; AA triangle down (expanded)
+        DB    004h,00Ch,01Ch,03Ch,01Ch,00Ch,004h,000h  ; AB triangle left
+        DB    020h,030h,038h,03Ch,038h,030h,020h,000h  ; AC triangle right (collapsed)
+        DB    0FFh,081h,0A5h,099h,099h,0A5h,081h,0FFh  ; AD close box (Atari ST)
+        DB    0FFh,081h,0BDh,0A5h,0A5h,0BDh,081h,0FFh  ; AE full box
+        DB    0FFh,081h,081h,081h,08Fh,089h,089h,0FFh  ; AF size box
+        DB    088h,022h,088h,022h,088h,022h,088h,022h  ; B0 light shade
+        DB    0AAh,055h,0AAh,055h,0AAh,055h,0AAh,055h  ; B1 shade
+        DB    077h,0DDh,077h,0DDh,077h,0DDh,077h,0DDh  ; B2 dark shade
+        DB    018h,018h,018h,018h,018h,018h,018h,018h  ; B3 light vertical
+        DB    018h,018h,018h,0F8h,0F8h,018h,018h,018h  ; B4 light vertical and left
+        DB    018h,018h,0F8h,018h,018h,0F8h,018h,018h  ; B5 vertical single and left double
+        DB    024h,024h,024h,0FCh,0FCh,024h,024h,024h  ; B6 vertical double and left single
+        DB    000h,000h,000h,0FCh,0FCh,024h,024h,024h  ; B7 down double and left single
+        DB    000h,000h,0F8h,018h,018h,0F8h,018h,018h  ; B8 down single and left double
+        DB    024h,024h,0E4h,004h,004h,0E4h,024h,024h  ; B9 double vertical and left
+        DB    024h,024h,024h,024h,024h,024h,024h,024h  ; BA double vertical
+        DB    000h,000h,0FCh,004h,004h,0E4h,024h,024h  ; BB double down and left
+        DB    024h,024h,0E4h,004h,004h,0FCh,000h,000h  ; BC double up and left
+        DB    024h,024h,024h,0FCh,0FCh,000h,000h,000h  ; BD up double and left single
+        DB    018h,018h,0F8h,018h,018h,0F8h,000h,000h  ; BE up single and left double
+        DB    000h,000h,000h,0F8h,0F8h,018h,018h,018h  ; BF light down and left
+        DB    018h,018h,018h,01Fh,01Fh,000h,000h,000h  ; C0 light up and right
+        DB    018h,018h,018h,0FFh,0FFh,000h,000h,000h  ; C1 light up and horizontal
+        DB    000h,000h,000h,0FFh,0FFh,018h,018h,018h  ; C2 light down and horizontal
+        DB    018h,018h,018h,01Fh,01Fh,018h,018h,018h  ; C3 light vertical and right
+        DB    000h,000h,000h,0FFh,0FFh,000h,000h,000h  ; C4 light horizontal
+        DB    018h,018h,018h,0FFh,0FFh,018h,018h,018h  ; C5 light vertical and horizontal
+        DB    018h,018h,01Fh,018h,018h,01Fh,018h,018h  ; C6 vertical single and right double
+        DB    024h,024h,024h,03Fh,03Fh,024h,024h,024h  ; C7 vertical double and right single
+        DB    024h,024h,027h,020h,020h,03Fh,000h,000h  ; C8 double up and right
+        DB    000h,000h,03Fh,020h,020h,027h,024h,024h  ; C9 double down and right
+        DB    024h,024h,0E7h,000h,000h,0FFh,000h,000h  ; CA double up and horizontal
+        DB    000h,000h,0FFh,000h,000h,0E7h,024h,024h  ; CB double down and horizontal
+        DB    024h,024h,027h,020h,020h,027h,024h,024h  ; CC double vertical and right
+        DB    000h,000h,0FFh,000h,000h,0FFh,000h,000h  ; CD double horizontal
+        DB    024h,024h,0E7h,000h,000h,0E7h,024h,024h  ; CE double vertical and horizontal
+        DB    018h,018h,0FFh,018h,018h,0FFh,000h,000h  ; CF up single and horizontal double
+        DB    024h,024h,024h,0FFh,0FFh,000h,000h,000h  ; D0 up double and horizontal single
+        DB    000h,000h,0FFh,018h,018h,0FFh,018h,018h  ; D1 down single and horizontal double
+        DB    000h,000h,000h,0FFh,0FFh,024h,024h,024h  ; D2 down double and horizontal single
+        DB    024h,024h,024h,03Fh,03Fh,000h,000h,000h  ; D3 up double and right single
+        DB    018h,018h,01Fh,018h,018h,01Fh,000h,000h  ; D4 up single and right double
+        DB    000h,000h,01Fh,018h,018h,01Fh,018h,018h  ; D5 down single and right double
+        DB    000h,000h,000h,03Fh,03Fh,024h,024h,024h  ; D6 down double and right single
+        DB    024h,024h,024h,0FFh,0FFh,024h,024h,024h  ; D7 vertical double and horizontal single
+        DB    018h,018h,0FFh,018h,018h,0FFh,018h,018h  ; D8 vertical single and horizontal double
+        DB    018h,018h,018h,0F8h,0F8h,000h,000h,000h  ; D9 light up and left
+        DB    000h,000h,000h,01Fh,01Fh,018h,018h,018h  ; DA light down and right
+        DB    0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh  ; DB full block
+        DB    000h,000h,000h,000h,0FFh,0FFh,0FFh,0FFh  ; DC lower half
+        DB    0F0h,0F0h,0F0h,0F0h,0F0h,0F0h,0F0h,0F0h  ; DD left half
+        DB    00Fh,00Fh,00Fh,00Fh,00Fh,00Fh,00Fh,00Fh  ; DE right half
+        DB    0FFh,0FFh,0FFh,0FFh,000h,000h,000h,000h  ; DF upper half
