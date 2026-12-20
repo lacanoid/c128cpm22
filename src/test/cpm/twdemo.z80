@@ -1684,7 +1684,7 @@ FRAMES: LD    E,S_OPEN
 FX1:    LD    A,(IX+0)
         CP    0FFh
         JR    Z,FXW
-        LD    (TWFRM),A
+        LD    (FRACT),A
         LD    A,(IX+1)
         LD    (TWAT),A
         LD    D,(IX+2)
@@ -1701,7 +1701,7 @@ FX1:    LD    A,(IX+0)
         LD    (TWAT),A
         LD    A,(IX+2)
         ADD   A,2
-        BIT   5,(IX+6)          ; (below the info line)
+        BIT   4,(IX+6)          ; (below the info line)
         JR    Z,FX2
         INC   A
 FX2:    LD    D,A
@@ -1733,11 +1733,18 @@ FXX:    LD    E,S_CLOSE
         CALL  TWSND
         JP    DRAWALL
 
-; FDRAW - a window's frame from its kind A (bit 0 close, 1 full, 2 size,
-; 3 vertical scroll, 4 horizontal scroll, 5 info line), title HL (0:
-; none), at row D, column E, B rows, C columns, in TWFRM's style and
-; TWAT's colour. A part that is off leaves the frame line. (For the
-; AES's window manager; vertical needs B >= 6, horizontal C >= 8.)
+; FDRAW - a window's frame from its kind A, the Atari ST's way (GEM's
+; window parts; docs/TWIN.md "Window kinds"): bit 0 title, 1 close, 2
+; full, 3 move, 4 info line, 5 size, 6 vertical, 7 horizontal scroll
+; bar. Title HL (0: none), row D, column E, B rows, C columns, TWAT's
+; colour, the edge frame (TWFRM 3); FRACT <> 0: the front window. As GEM, a window
+; not in front shows its frame, title and info line only. Close and
+; full are the top corners, size the bottom right one, the front
+; one's title bar a 1/4 halftone (G_MOVE), the others' plain bars,
+; the scroll bars in the right column and the bottom row (from the
+; left corner): boxed arrows, a shaded track, a solid
+; thumb. (For the AES's window manager; vertical needs B >= 6,
+; horizontal C >= 8.)
 FDRAW:  LD    (FRK),A
         LD    (FRT),HL
         LD    A,D
@@ -1748,8 +1755,34 @@ FDRAW:  LD    (FRK),A
         LD    (FRH),A
         LD    A,C
         LD    (FRW),A
+        LD    A,3               ; GEM's frames: thin, at the edges
+        LD    (TWFRM),A
         CALL  VBOX
-        LD    HL,(FRT)          ; the title, in the middle, reverse
+        LD    A,(FRK)           ; a title bar (title or move): lines top
+        AND   09h               ; and bottom, the front one's lined to
+        JR    Z,FD0             ; the corners (close and full go there)
+        LD    A,(TWAT)
+        PUSH  AF
+        OR    80h
+        LD    (TWAT),A
+        LD    HL,G_BARL*256+G_BAR
+        LD    A,G_BARR
+        LD    B,A
+        LD    A,(FRACT)
+        OR    A
+        LD    A,B
+        JR    Z,FD0B
+        LD    HL,G_MOVL*256+G_MOVE
+        LD    A,G_MOVR
+FD0B:   CALL  VSETR
+        CALL  FRTOP
+        CALL  VPOS
+        LD    A,(FRW)
+        LD    C,A
+        CALL  VROW
+        POP   AF
+        LD    (TWAT),A
+FD0:    LD    HL,(FRT)          ; the title, in the middle, plain
         LD    A,H
         OR    L
         JR    Z,FD1
@@ -1763,42 +1796,37 @@ FDRAW:  LD    (FRK),A
         LD    A,E
         ADD   A,B
         LD    E,A
-        LD    A,(TWAT)
-        PUSH  AF
-        OR    40h
-        LD    (TWAT),A
         CALL  VTEXT
-        POP   AF
-        LD    (TWAT),A
-FD1:    LD    A,(FRK)           ; close: top left
-        BIT   0,A
+FD1:    LD    A,(FRK)           ; the info line: the first inside row
+        BIT   4,A
         JR    Z,FD2
-        CALL  FRTOP
-        INC   E
-        INC   E
-        LD    A,G_CLOSE
-        CALL  GCELL
-FD2:    LD    A,(FRK)           ; full: top right
-        BIT   1,A
-        JR    Z,FD3
-        CALL  FRTOP
-        LD    A,(FRW)
-        ADD   A,E
-        SUB   3
-        LD    E,A
-        LD    A,G_FULL
-        CALL  GCELL
-FD3:    LD    A,(FRK)           ; the info line: the first inside row
-        BIT   5,A
-        JR    Z,FD4
         CALL  FRTOP
         INC   D
         INC   E
         INC   E
         LD    HL,MINFO
         CALL  VTEXT
-FD4:    LD    A,(FRK)           ; vertical: the right column
-        BIT   3,A
+FD2:    LD    A,(FRACT)         ; the rest: the front one only
+        OR    A
+        RET   Z
+        LD    A,(FRK)           ; close: the top left corner
+        BIT   1,A
+        JR    Z,FD3
+        CALL  FRTOP
+        LD    A,G_CLOSE
+        CALL  GCELL
+FD3:    LD    A,(FRK)           ; full: the top right corner
+        BIT   2,A
+        JR    Z,FD4
+        CALL  FRTOP
+        LD    A,(FRW)
+        ADD   A,E
+        DEC   A
+        LD    E,A
+        LD    A,G_FULL
+        CALL  GCELL
+FD4:    LD    A,(FRK)           ; vertical: the right column, below
+        BIT   6,A               ; the info line
         JR    Z,FD5
         CALL  FRTOP
         LD    A,(FRW)
@@ -1806,11 +1834,16 @@ FD4:    LD    A,(FRK)           ; vertical: the right column
         DEC   A
         LD    E,A
         INC   D
-        LD    A,G_AUP           ; the Atari ST's: boxed arrows, a
-        CALL  GCELL             ; shaded track, a solid thumb
         LD    A,(FRH)
         SUB   4
         LD    B,A
+        LD    A,(FRK)
+        BIT   4,A
+        JR    Z,FD4A
+        INC   D
+        DEC   B
+FD4A:   LD    A,G_AUP
+        CALL  GCELL
         LD    C,0
 FD4L:   INC   D
         LD    A,C               ; the thumb: the first two cells
@@ -1825,18 +1858,17 @@ FD4T:   CALL  GCELL
         LD    A,G_ADN
         CALL  GCELL
 FD5:    LD    A,(FRK)           ; horizontal: the bottom row
-        BIT   4,A
+        BIT   7,A
         JR    Z,FD6
-        CALL  FRTOP
+        CALL  FRTOP             ; (from the left corner: the user)
         LD    A,(FRH)
         ADD   A,D
         DEC   A
         LD    D,A
-        INC   E
         LD    A,G_ALF
         CALL  GCELL
         LD    A,(FRW)
-        SUB   4
+        SUB   3
         LD    B,A
         LD    C,0
 FD5L:   INC   E
@@ -1852,7 +1884,7 @@ FD5T:   CALL  GCELL
         LD    A,G_ART
         CALL  GCELL
 FD6:    LD    A,(FRK)           ; size: the bottom right corner
-        BIT   2,A
+        BIT   5,A
         RET   Z
         CALL  FRTOP
         LD    A,(FRH)
@@ -2338,31 +2370,31 @@ MITM2:  DB    "Sounds on",0,"-",0,"Open",0,"Close",0,"Alert",0
         DB    "Fanfare",0,"Boing",0,"Bell",0
 MITM3:  DB    "Checkerboard",0,"Shade",0,"Plain",0,"-",0,"Next colour",0
         DB    "-",0,"Arrow pointer",0,"Block pointer",0
-; FRAMES's examples: style, colour, row, column, rows, columns, kind,
+; FRAMES's examples: in front (1) or not, colour, row, column, rows, columns, kind,
 ; title, caption lines (0 0 ends)
-FXTAB:  DB    2,07h,2,2,7,24,00h
+FXTAB:  DB    1,07h,2,2,7,26,00h
         DW    0,FXC1
-        DB    1,05h,2,28,7,24,01h
+        DB    0,05h,2,28,7,26,1Fh
         DW    FXT2,FXC2
-        DB    2,0Dh,2,54,7,24,23h
+        DB    1,0Dh,2,54,7,26,1Fh
         DW    FXT3,FXC3
-        DB    2,0Bh,10,2,13,48,3Fh
+        DB    1,0Bh,10,2,13,48,0FFh
         DW    FXT4,FXC4
-        DB    1,03h,10,52,13,26,09h
+        DB    1,03h,10,52,13,26,49h
         DW    FXT5,FXC5
         DB    0FFh
-FXT2:   DB    " Notes ",0
+FXT2:   DB    " Viewer ",0
 FXT3:   DB    " Viewer ",0
 FXT4:   DB    " Editor ",0
 FXT5:   DB    " List ",0
 FXC1:   DB    "An alert or dialog:",0,"no parts, a plain box",0,0
-FXC2:   DB    "A title and close",0,"(single: not in front)",0,0
-FXC3:   DB    "Close, full and an",0,"info line",0,0
+FXC2:   DB    "Not in front (GEM):",0,"title and info only",0,0
+FXC3:   DB    "In front: close, full",0,"and a lined title bar",0,0
 FXC4:   DB    "All the parts: close, full,",0,"an info line, both scroll",0
         DB    "bars and the size box",0,0
-FXC5:   DB    "Close and a",0,"vertical scroll bar",0,0
+FXC5:   DB    "No close or full box:",0,"the title bar runs",0,"to the corners",0,0
 MINFO:  DB    "3 files, 12K",0
-MFRST:  DB    " Window kinds: frames from their flags. A key or a click goes back",0
+MFRST:  DB    " Window kinds, the Atari ST's way: frames from their flags. A key goes back",0
 SNDMNU: DB    S_OPEN,S_CLOSE,S_ALERT,S_TADA,S_BOING,S_BELL
 
 AABOUT: DB    "TWDEMO ",TDVER,0
@@ -2406,7 +2438,8 @@ UR:     DB    0,0,0,0           ; UNCOV: the rectangle uncovered
 UMARK:  DB    0,0,0,0           ;   and the windows to draw (ZORD order)
 OLDTOP: DB    0FFh
 WFONLY: DB    0
-FRK:    DB    0                 ; FDRAW: the kind, the title, the box
+FRACT:  DB    0                 ; FDRAW: <> 0 the front window
+FRK:    DB    0                 ;   the kind, the title, the box
 FRT:    DW    0
 FRR:    DB    0
 FRC:    DB    0

@@ -79,13 +79,13 @@ the parts in the frame itself, so the insides lose no cells:
 | Bit | Part | Where (text cells) | Glyph |
 | --- | --- | --- | --- |
 | 0 | title | top row, centred | text |
-| 1 | close | top row, left | AD (font 3) |
-| 2 | full (maximise / back) | top row, right | AE |
-| 3 | move | the title row (drag) | |
+| 1 | close | the top left corner | AD (font 3) |
+| 2 | full (maximise / back) | the top right corner | AE |
+| 3 | move | the title row (drag): a bar, a 1/4 halftone in it when in front | 9D-9F, A0-A2 |
 | 4 | info line | the first inside row | text |
 | 5 | size | bottom-right corner (drag) | AF |
-| 6 | vertical scroll | the right frame column: up, track, thumb, down | A9 / AA, B0 / B2 |
-| 7 | horizontal scroll | the bottom row: left, track, thumb, right | AB / AC, B0 / B2 |
+| 6 | vertical scroll | the right frame column below the info line: up, track, thumb, down | A3 / A4, B1, DB |
+| 7 | horizontal scroll | the bottom row from the left corner: left, track, thumb, right | A5 / A6, B1, DB |
 | 8 | modal (alerts, dialogs: nothing else takes clicks) | | |
 | 9 | no frame (a plain area, e.g. a viewport) | | |
 
@@ -95,6 +95,17 @@ full, moved, sized, arrowed a line / a page, thumb dragged), as GEM's
 WM_ messages through the event wait. A frame redraw after a change
 (the front one double, the others single, a thumb moved) draws only
 the frame cells, never the insides.
+
+The look is the Atari ST's (the user: "the entire Atari ST window
+decorations"; TWDEMO's F shows it, FDRAW in twdemo.z80): thin lines
+at the cells' outer edges (frame style 3, glyphs 95-9C), so they meet
+the boxed parts; close (an X), full (a diamond) in the top corners,
+size (a diagonal) in the bottom right; the title bar a bar (lines top
+and bottom, 9D-9F), the front one's with a 1/4 halftone in it (A0-A2)
+and to the corners where there is no close or full box; the title
+plain in the middle; boxed arrows (A3-A6), a shaded track (B1) and a
+solid thumb (DB). As GEM, a window not in front shows only its frame,
+title and info line.
 
 The kind also picks the frame (the user: "these can be used to draw
 different frames"): each part that is on puts its glyph in its frame

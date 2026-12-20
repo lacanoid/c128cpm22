@@ -235,8 +235,8 @@ hard-disk and REU support.
   ESC M 2 (print 80-FF from font 3): the resident BIOS has 1 byte.
   Reserved for applications (the user, 2026-12-20): font 2's 60-7F and
   font 3's E0-FE (TWIN's TWAPPG loads them); font 2's 00-3F and font
-  3's 80-A6 are kept for the system (A3-A6 now TWIN's Atari ST scroll
-  arrows, 2026-12-20; 80-A2 free).
+  3's 80-A6 are kept for the system (95-A6 TWIN's Atari ST frames, bars
+  and scroll arrows, 2026-12-20; 80-94 free).
   Language sets for font 1 (the user, 2026-12-20): Latin-1, Latin-2,
   Latin-9, CP437 first, loaded by FONT; then Arabic (ISO 8859-6: all
   glyphs our own, isolated forms first; right-to-left and shaping not

@@ -324,9 +324,9 @@ The four fonts of colour mode (the user's numbering, 2026-12-20):
 | 0 | 00-7F | 0 | ASCII, the line glyphs 01-0B |
 | 1 | 80-FF | 0 | blank: **the user's** (Latin-n, other 8-bit sets) |
 | 2 | 00-7F | 1 | MouseText at 40-5F; **60-7F the applications'** |
-| 3 | 80-FF | 1 | TWIN's glyphs at A3-DF, **E0-FE the applications'**, the pointer at FF |
+| 3 | 80-FF | 1 | TWIN's glyphs at 95-DF, **E0-FE the applications'**, the pointer at FF |
 
-The rest of the second set (font 2's 00-3F, font 3's 80-A2) is kept
+The rest of the second set (font 2's 00-3F, font 3's 80-94) is kept
 for the system. A program loads its own glyphs into the applications'
 codes (TWIN: TWAPPG; or CONMODE 3 with E = the code + the second set's
 offset, VDC 3000h); they are lost at a mode change.

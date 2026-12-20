@@ -18,9 +18,16 @@ released yet is under "Unreleased". Dates are when the work was done.
 - FILES is now TWFILES (TWFILES.COM, src/test/cpm/twfiles.z80; HELP
   TWFILES), as a TWIN program.
 - TWDEMO: F (or Window, Frame kinds) shows example windows whose frames
-  are drawn from their flags (close, full, size, info line, scroll
-  bars), with the Atari ST's boxed scroll arrows (new font 3 glyphs
-  A3-A6), a shaded track and a solid thumb.
+  are drawn from their flags (title, close, full, move, info line,
+  size, scroll bars), with the Atari ST's decorations: close and full
+  in the top corners, boxed scroll arrows (A3-A6), a shaded track, a solid
+  thumb, the size box in the corner; a window not in front shows only
+  its frame, title and info line, as GEM. Thin frames at the cells'
+  edges (TWIN frame style 3), the title bar a bar with a 1/4 halftone
+  on the front window, to the corners without close or full; full a
+  diamond, size a diagonal (font 3 95-A2 new).
+- TWIN: loading glyphs (TWAPPG, TWINIT) holds the draw lock: the timer
+  tick moved the VDC's address mid-glyph and left a glyph half old.
 - TWFILES: the user area buttons are two cells wide; while a
   directory is read, a box in the middle says "Reading A0:..." and the
   pointer is an hourglass (then the old shape again).
