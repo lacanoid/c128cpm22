@@ -247,7 +247,9 @@ hard-disk and REU support.
   refs/fonts) and APL in font 1 (it fits in 80-FF; no common 8-bit
   standard: Unicode's APL symbols in a documented order, after IBM's
   APL2 PC layout if it fits; glyphs still to be found or drawn).
-  FILES (the user, 2026-12-20, after the CONOUT profiling): draw the
+  FILES's startup screen, "Reading A0:..." and the top-line drive/
+  user buttons done 2026-12-20 (no hourglass: the BIOS has no such
+  shape yet; the clicks not tested, only drawn). Was: the user, 2026-12-20, after the CONOUT profiling): draw the
   screen at once at startup, then say what it is doing in slow work
   ("Reading A:..." in the status line, the hourglass pointer) while it
   reads a directory or a file; clickable drive and user buttons (a
@@ -256,7 +258,8 @@ hard-disk and REU support.
   window (nothing covers it then); closing, moving or lowering one
   redraws only the uncovered areas, and only the windows under them.
   Less flicker in TWDEMO. Raising done 2026-12-20 (twdemo.z80 RAISE);
-  closing/moving still redraw all (the uncovered-area redraw not done).
+  closing/moving done too (UNCOV: the desktop in the old rectangle,
+  then the windows over it and over those, back to front).
   Mouse ideas (the user, 2026-12-20, later): a pointer two cells
   wide (an option, for finer shapes); a busy pointer from MouseText's
   hourglass (second set 43h).
@@ -535,6 +538,17 @@ keep it updated; each release gets a section (the user).
    a while after (fewer status line updates, which are costly):
    BIOS8502 sets a byte per drive, the tick draws (bank 0 code; the
    resident BIOS has 1 byte left after the TWIN draw lock).
+5d. A console window (the user, 2026-12-20, "like c128 can"; for TWIN:
+   a program's output into the topmost window): output, wrap, scroll,
+   clears and cursor addressing kept inside a rectangle. Not there yet
+   (vdc.z80 knows only the whole screen). Needs resident room (1 byte
+   free) or the slow path in bank 0; a narrow region scrolls a row
+   at a time (block copy per row). ESC T/B are taken (Kaypro clear
+   EOL ...): a CONMODE call first, a sequence later.
+5c. A build number in the boot or sign-on message (the user,
+   2026-12-20; queued after the TWIN/FILES work): the version + git
+   commit or a build count, set by the Makefile; the text in the
+   cold-boot part (the resident BIOS has 1 byte).
 5b. Console idea (the user, 2026-12-19): several switchable screens,
    virtual consoles as in Linux, switched with ALT (or C=) + a function
    key. The VDC's 64K holds several 80x25 screens + attributes (about 4K

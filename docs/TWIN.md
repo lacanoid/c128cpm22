@@ -115,10 +115,16 @@ virtual consoles, the loadable extension.
   VTEXT selected R31 a byte (now once), a frame row's middle was
   written a byte (now a block fill). So a drag moves an outline (save
   the area, draw the frame, put it back) and redraws once at the end.
+- **Partial redraws** (twdemo.z80, 2026-12-20): raising a window
+  (RAISE) draws only it and the old front one (its frame turns
+  single). Closing or moving one (UNCOV) draws the desktop in the
+  rectangle it left, then, back to front, the open windows over that
+  rectangle, the front one, and every window over one of those (else
+  it would be painted over). With four windows this is one pass.
 - Checked in VICE (screenshots of the tour: windows, the menu, the
   alert, the move). **Not checked yet**: the mouse and the keys after
   the tour (the user, by hand: `-controlport1device 3 -mouse`).
 
 Next: fewer register accesses per cell (VCELL sets the address twice),
-redraw only what a change uncovers, a .REL for RMAC/LINK, dialogs with
+a .REL for RMAC/LINK, dialogs with
 fields.

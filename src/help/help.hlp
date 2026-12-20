@@ -391,7 +391,8 @@ FILES - browse the files of the drives and user areas
 Sorted, in four columns (two in 40 columns), with their size in K,
 coloured by type; system files grey. At the bottom: how many, their
 size, the free space. The bar's buttons: Drive, User, System, Quit
-(click; the right button goes back).
+(click; the right button goes back). The window's top line: the
+drives (80 columns) and user areas 0-15 to click.
 Keys: A-P a drive, 0-9 a user area, + and - the next or the one
 before, S system files on or off, the cursor keys choose a file,
 , and . a page up or down, < and > the first or last file, / and a

@@ -5,6 +5,14 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+### Programs
+- TWDEMO: closing or moving a window draws only the area it left (the
+  desktop there and the windows over it), not the whole screen. Its
+  version (0.3) on the menu bar and in About.
+- FILES: the screen at once, then "Reading A0:..." while it reads a
+  directory. The window's top line has buttons: the drives (80
+  columns) and the user areas 0-15, the current ones lit.
+
 ## v0.3 (2026-12-20): TWIN keys and sounds, faster console
 
 TWIN programs work fully from the keyboard and make sounds; less

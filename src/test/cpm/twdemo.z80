@@ -30,6 +30,7 @@ S_TADA  EQU   42
 S_SWSH  EQU   46
 S_BOING EQU   47
 S_BELL  EQU   0                 ; the BIOS's bell
+TDVER   EQU   "0.3"             ; the version: the menu bar, About
 
 A_BAR   EQU   4Fh               ; attributes: the menu bar, menus
 A_HIL   EQU   0Fh               ;   a chosen item, an open title: the inverse (white on black)
@@ -486,7 +487,8 @@ WCLOSE: CP    0FFh
         LD    (IX+4),0
         LD    E,S_CLOSE
         CALL  TWSND
-        JP    DRAWALL
+        CALL  URSET             ; where it was: uncovered
+        JP    UNCOV
 
 ; NEXTW - the backmost open window to the front
 NEXTW:  CALL  GETTOP
@@ -516,11 +518,184 @@ WSET:   CALL  WCLAMP
         LD    A,E
         CP    (IX+1)
         RET   Z                 ; (C = 0)
-WS6:    LD    (IX+0),D
+WS6:    CALL  URSET             ; where it was: uncovered
+        LD    (IX+0),D
         LD    (IX+1),E
-        CALL  DRAWALL
+        CALL  UNCOV
         SCF
         RET
+
+; URSET - UR = window IX's rectangle (row, column, height, width)
+URSET:  PUSH  DE
+        PUSH  HL
+        PUSH  IX
+        POP   HL
+        LD    DE,UR
+        LDI
+        LDI
+        LDI
+        LDI
+        POP   HL
+        POP   DE
+        RET
+
+; UNCOV - draw again only what UR showed (the user: no whole-screen
+; redraw): the desktop there, then in ZORD order the open windows
+; over it, the front one (its frame may have turned double), and any
+; window over one of those (it would be painted over)
+UNCOV:  CALL  TWBEG
+        LD    A,(UR)
+        LD    D,A
+        LD    A,(UR+1)
+        LD    E,A
+        LD    A,(UR+2)
+        LD    B,A
+        LD    A,(UR+3)
+        LD    C,A
+        CALL  DESKR
+        CALL  GETTOP
+        LD    C,A               ; C = the front one
+        LD    HL,ZORD           ; marks: over UR, or the front one
+        LD    DE,UMARK
+        LD    B,4
+UC1:    XOR   A
+        LD    (DE),A
+        LD    A,(HL)
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    Z,UC3
+        LD    A,(HL)
+        CP    C
+        JR    Z,UC2
+        PUSH  HL
+        LD    HL,UR
+        CALL  INTSC
+        POP   HL
+        JR    NC,UC3
+UC2:    LD    A,1
+        LD    (DE),A
+UC3:    INC   HL
+        INC   DE
+        DJNZ  UC1
+        LD    B,0               ; B = i: a marked window marks those
+UC4:    LD    HL,UMARK          ; over it that overlap it
+        LD    E,B
+        LD    D,0
+        ADD   HL,DE
+        LD    A,(HL)
+        OR    A
+        JR    Z,UC7
+        LD    HL,ZORD
+        ADD   HL,DE
+        LD    A,(HL)
+        CALL  WADDR
+        PUSH  IX
+        POP   HL                ; HL = its rectangle
+        LD    C,B               ; C = j
+UC5:    INC   C
+        LD    A,C
+        CP    4
+        JR    NC,UC7
+        PUSH  HL
+        LD    HL,ZORD
+        LD    E,C
+        ADD   HL,DE
+        LD    A,(HL)
+        POP   HL
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    Z,UC5
+        CALL  INTSC
+        JR    NC,UC5
+        PUSH  HL
+        LD    HL,UMARK
+        LD    E,C
+        ADD   HL,DE
+        LD    (HL),1
+        POP   HL
+        JR    UC5
+UC7:    INC   B
+        LD    A,B
+        CP    4
+        JR    C,UC4
+        LD    HL,ZORD           ; draw the marked ones, back to front
+        LD    DE,UMARK
+        LD    B,4
+UC8:    LD    A,(DE)
+        OR    A
+        JR    Z,UC9
+        LD    A,(HL)
+        PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        CALL  WDRAW
+        POP   HL
+        POP   DE
+        POP   BC
+UC9:    INC   HL
+        INC   DE
+        DJNZ  UC8
+        JP    TWEND
+
+; INTSC - C (flag) = window IX overlaps the rectangle at HL (row,
+; column, height, width); keeps all but A and the flags
+INTSC:  LD    A,(IX+0)          ; HL row < IX row + height
+        ADD   A,(IX+2)
+        CP    (HL)
+        JR    Z,IN0
+        JR    C,IN0
+        PUSH  HL
+        LD    A,(HL)            ; IX row < HL row + height
+        INC   HL
+        INC   HL
+        ADD   A,(HL)
+        DEC   HL                ; HL -> column
+        CP    (IX+0)
+        JR    Z,IN1
+        JR    C,IN1
+        LD    A,(IX+1)          ; HL column < IX column + width
+        ADD   A,(IX+3)
+        CP    (HL)
+        JR    Z,IN1
+        JR    C,IN1
+        LD    A,(HL)            ; IX column < HL column + width
+        INC   HL
+        INC   HL
+        ADD   A,(HL)
+        CP    (IX+1)
+        JR    Z,IN1
+        JR    C,IN1
+        POP   HL
+        SCF
+        RET
+IN1:    POP   HL
+IN0:    OR    A
+        RET
+
+; DESKR - the desktop's pattern at row D, column E, B rows, C columns
+DESKR:  PUSH  BC
+        PUSH  DE
+        LD    A,(DPAT)
+        LD    HL,PATCH
+        CALL  TBYTE
+        LD    (TWCH),A
+        LD    A,(DPAT)
+        LD    HL,PATAT
+        CALL  TBYTE
+        LD    B,A
+        LD    A,(DPAT)
+        CP    2
+        LD    A,B
+        JR    Z,DW0
+        LD    HL,DCOL
+        OR    (HL)
+DW0:    LD    (TWAT),A
+        POP   DE
+        POP   BC
+        JP    VBAR
+
 WCLAMP: LD    A,D
         BIT   7,A
         JR    Z,WS1
@@ -604,24 +779,9 @@ TD1:    LD    A,(HL)
 DRAWALL:
         CALL  TWBEG
         CALL  BAR
-        LD    A,(DPAT)          ; the desktop
-        LD    HL,PATCH
-        CALL  TBYTE
-        LD    (TWCH),A
-        LD    A,(DPAT)
-        LD    HL,PATAT
-        CALL  TBYTE
-        LD    B,A
-        LD    A,(DPAT)
-        CP    2
-        LD    A,B
-        JR    Z,DW0
-        LD    HL,DCOL
-        OR    (HL)
-DW0:    LD    (TWAT),A
-        LD    DE,0100h
+        LD    DE,0100h          ; the desktop
         LD    BC,23*256+80
-        CALL  VBAR
+        CALL  DESKR
         LD    HL,ZORD
         LD    B,4
 DW1:    LD    A,(HL)
@@ -667,7 +827,7 @@ BR1:    PUSH  AF
         INC   A
         CP    4
         JR    NZ,BR1
-        LD    DE,0040h          ; the name, the clock
+        LD    DE,003Ch          ; the name and version, the clock
         LD    A,A_BAR
         LD    (TWAT),A
         LD    HL,MNAME
@@ -1817,7 +1977,7 @@ MSGOUT: LD    C,9
 ;---------------------------------------------------------------------
 MNOTUS: DB    "TWDEMO needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
 MKEYS:  DB    "TWSD"
-MNAME:  DB    "TWIN demo",0
+MNAME:  DB    "TWIN demo ",TDVER,0
 MSTAT:  DB    " T W S D menus   1-4 windows   TAB next   cursor keys move"
         DB    "   X close   Q quit",0
 
@@ -1884,7 +2044,7 @@ MITM3:  DB    "Checkerboard",0,"Shade",0,"Plain",0,"-",0,"Next colour",0
         DB    "-",0,"Arrow pointer",0,"Block pointer",0
 SNDMNU: DB    S_OPEN,S_CLOSE,S_ALERT,S_TADA,S_BOING,S_BELL
 
-AABOUT: DB    "TWDEMO 0.1",0
+AABOUT: DB    "TWDEMO ",TDVER,0
         DB    0Bh," TWIN: Textmode WINdows ",0Ah,0
         DB    "for CP/M 2.2 on the Commodore 128",0
         DB    "github.com/lacanoid/c128cpm22",0
@@ -1921,6 +2081,8 @@ GRABX:  DB    0
 OUTP:   DW    0
 MCUR:   DB    0
 MSEL:   DB    0FFh
+UR:     DB    0,0,0,0           ; UNCOV: the rectangle uncovered
+UMARK:  DB    0,0,0,0           ;   and the windows to draw (ZORD order)
 OLDTOP: DB    0FFh              ; RAISE: the window in front before
 MOLD:   DB    0FFh              ; MNTWO: the item lit before
 MFLT:   DB    0                 ;   1: MITEMS draws only MOLD, MSEL

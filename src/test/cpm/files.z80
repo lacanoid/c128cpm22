@@ -112,8 +112,7 @@ ST2:    LD    A,(005Dh)         ; FILES [d:] S - system files too
         JR    NZ,ST4
 ST3:    LD    A,1
         LD    (SHSYS),A
-ST4:    CALL  LOAD
-        CALL  DRAWALL
+ST4:    CALL  RLOAD
         LD    A,(005Dh)         ; FILES [d:]NAME.TYP [H] - view it
         CP    ' '
         JR    Z,MAIN
@@ -168,6 +167,8 @@ MAIN:   CALL  TWEVNT
         LD    A,L
         OR    A
         JP    Z,BARCLK
+        DEC   A
+        JP    Z,TOPCLK
         SUB   LTOP              ; in the list?
         JR    C,MAIN
         CP    LROWS
@@ -214,6 +215,26 @@ MN4:    LD    DE,(NFILE)
         CALL  VIEWS             ; clicked again
         JP    MAIN
 MN5:    CALL  SETSEL
+        JP    MAIN
+
+; a click on the window's top line: a drive or a user area (TMAP)
+TOPCLK: LD    A,H
+        CP    80
+        JP    NC,MAIN
+        LD    E,A
+        LD    D,0
+        LD    HL,TMAP
+        ADD   HL,DE
+        LD    A,(HL)
+        OR    A
+        JP    Z,MAIN
+        BIT   7,A
+        JR    NZ,TC1
+        DEC   A
+        CALL  SETDRV
+        JP    MAIN
+TC1:    AND   0Fh
+        CALL  SETUSR
         JP    MAIN
 
 ; a click on the bar: which button
@@ -493,8 +514,22 @@ TOGSYS: LD    A,(SHSYS)
         LD    (SHSYS),A
 RELOAD: LD    E,S_SWSH          ; another directory: a swoosh
         CALL  TWSND
+; RLOAD - the screen at once, "Reading A0:..." at the bottom while the
+; directory is read (the user), then the list
+RLOAD:  LD    HL,0
+        LD    (NFILE),HL
+        XOR   A
+        LD    (TOPR),A
+        INC   A
+        LD    (BUSYF),A
+        CALL  DRAWALL
         CALL  LOAD
-        JP    DRAWALL
+        XOR   A
+        LD    (BUSYF),A
+        CALL  TWBEG
+        CALL  FOOT
+        CALL  LIST
+        JP    TWEND
 
 ;---------------------------------------------------------------------
 ; LOAD - the files of DRV, USR into FTAB (sorted), their sizes, the
@@ -757,25 +792,7 @@ DRAWALL:
         LD    C,A
         LD    B,23
         CALL  VBOX
-        LD    HL,NBUF           ; its title: " A0: "
-        LD    (HL),' '
-        INC   HL
-        LD    A,(DRV)
-        ADD   A,'A'
-        LD    (HL),A
-        INC   HL
-        LD    A,(USR)
-        CALL  DECU
-        LD    (HL),':'
-        INC   HL
-        LD    (HL),' '
-        INC   HL
-        LD    (HL),0
-        LD    A,47h
-        LD    (TWAT),A
-        LD    DE,0103h
-        LD    HL,NBUF
-        CALL  VTEXT
+        CALL  TOPROW            ; its top: drive and user buttons
         CALL  FOOT
         LD    A,A_STAT          ; the keys
         LD    (TWAT),A
@@ -794,6 +811,94 @@ DRAWALL:
 DA1:    CALL  VTEXT
         CALL  LIST
         JP    TWEND
+
+; TOPROW - buttons on the window's top line: the drives there are
+; (80 columns), the user areas 0-15; the current ones lit. TMAP gets
+; what each column is: 0 nothing, drive + 1, 80h + user
+TOPROW: LD    HL,TMAP
+        LD    B,80
+TP0:    LD    (HL),0
+        INC   HL
+        DJNZ  TP0
+        LD    D,1
+        LD    E,1
+        LD    A,(NCOL)
+        CP    4
+        JR    NZ,TP4            ; 40 columns: no room for the drives
+        LD    E,2
+        LD    C,0               ; C = the drive
+TP1:    LD    HL,DRVS
+        LD    B,0
+        ADD   HL,BC
+        LD    A,(HL)
+        OR    A
+        JR    Z,TP3
+        LD    A,(DRV)
+        CP    C
+        LD    A,0Fh
+        JR    NZ,TP2
+        LD    A,4Fh
+TP2:    LD    (TWAT),A
+        LD    A,C
+        INC   A
+        CALL  TMARK
+        ADD   A,'A'-1
+        CALL  VCELL
+        INC   E
+        LD    A,C
+        INC   A
+        CALL  TMARK
+        LD    A,':'
+        CALL  VCELL
+        INC   E
+        INC   E
+TP3:    INC   C
+        LD    A,C
+        CP    16
+        JR    C,TP1
+        LD    E,40
+TP4:    LD    C,0               ; C = the user area
+TP5:    LD    A,(USR)
+        CP    C
+        LD    A,0Fh
+        JR    NZ,TP6
+        LD    A,4Fh
+TP6:    LD    (TWAT),A
+        LD    A,C
+        CP    10
+        JR    C,TP7
+        LD    A,C
+        OR    80h
+        CALL  TMARK
+        LD    A,'1'
+        CALL  VCELL
+        INC   E
+        LD    A,C
+        SUB   10
+TP7:    PUSH  AF
+        LD    A,C
+        OR    80h
+        CALL  TMARK
+        POP   AF
+        ADD   A,'0'
+        CALL  VCELL
+        INC   E
+        INC   E
+        INC   C
+        LD    A,C
+        CP    16
+        JR    C,TP5
+        RET
+; TMARK - TMAP at column E = A; keeps all
+TMARK:  PUSH  HL
+        PUSH  DE
+        LD    HL,TMAP
+        LD    D,0
+        ADD   HL,DE
+        LD    (HL),A
+        POP   DE
+        POP   HL
+        RET
 
 ; BAR - the buttons
 BAR:    LD    A,A_BAR
@@ -856,7 +961,30 @@ FOOT:   LD    A,A_FRM
         LD    C,A
         CALL  VROW              ; (the old text away)
         POP   DE
-        LD    HL,(NFILE)
+        LD    A,(BUSYF)         ; reading: say so
+        OR    A
+        JR    Z,FT1
+        LD    HL,MREAD
+        CALL  VTEXT
+        LD    HL,NBUF
+        LD    A,(DRV)
+        ADD   A,'A'
+        LD    (HL),A
+        INC   HL
+        LD    A,(USR)
+        CALL  DECU
+        LD    (HL),':'
+        INC   HL
+        LD    (HL),'.'
+        INC   HL
+        LD    (HL),'.'
+        INC   HL
+        LD    (HL),'.'
+        INC   HL
+        LD    (HL),0
+        LD    HL,NBUF
+        JP    VTEXT
+FT1:    LD    HL,(NFILE)
         CALL  DEC5T
         CALL  VTEXT
         LD    HL,MFIL
@@ -1936,6 +2064,8 @@ BUTN:   DB    0
 BSH:    DB    0
 NFILE:  DW    0
 SEL:    DW    0
+BUSYF:  DB    0                 ; 1: reading a directory (FOOT)
+MREAD:  DB    "Reading ",0
 JMPF:   DB    0                 ; 1: / pressed, a letter next
 JMPC:   DB    0
 TOTK:   DW    0
@@ -1958,6 +2088,7 @@ OLDMS:  DB    0
 DRVS:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF2:  DB    0,0,0,0,0,0,0,0
+TMAP:   DS    80                ; TOPROW: the top line's buttons
 OLDSND: DS    240               ; the sound slots 36-47 as they were
 FCB:    DS    36
 DBUF:   DS    128
