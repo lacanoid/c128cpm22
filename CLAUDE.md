@@ -255,7 +255,8 @@ hard-disk and REU support.
   TWIN redraws (the user, 2026-12-20): raising a window draws only that
   window (nothing covers it then); closing, moving or lowering one
   redraws only the uncovered areas, and only the windows under them.
-  Less flicker in TWDEMO. Queued after the CONMODE-lookup step.
+  Less flicker in TWDEMO. Raising done 2026-12-20 (twdemo.z80 RAISE);
+  closing/moving still redraw all (the uncovered-area redraw not done).
   Mouse ideas (the user, 2026-12-20, later): a pointer two cells
   wide (an option, for finer shapes); a busy pointer from MouseText's
   hourglass (second set 43h).

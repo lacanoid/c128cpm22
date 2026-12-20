@@ -231,8 +231,7 @@ DN2:    LD    (HITW),A
         CP    B
         JR    Z,DN3
         LD    A,B               ; to the front
-        CALL  TOFRONT
-        CALL  DRAWALL
+        CALL  RAISE
         LD    E,S_CLICK
         CALL  TWSND
 DN3:    LD    A,(HITW)
@@ -349,8 +348,7 @@ TR3:    PUSH  AF
         POP   AF
         JR    C,TSKIP
         LD    A,2               ; the Symbols window moves
-        CALL  TOFRONT
-        CALL  DRAWALL
+        CALL  RAISE
         LD    E,S_SWSH
         CALL  TWSND
         LD    B,8
@@ -418,6 +416,30 @@ GT3:    POP   IX
         POP   BC
         RET
 
+; RAISE - window A to the front. Only it and the one that was in front
+; are drawn again (the user): nothing covers the front window, and
+; the old one's frame turns single. Less drawing, less flicker.
+RAISE:  LD    B,A
+        CALL  GETTOP
+        LD    (OLDTOP),A
+        LD    A,B
+        CALL  TOFRONT
+; RAISED - OLDTOP, then the front window
+RAISED: CALL  TWBEG
+        CALL  GETTOP
+        LD    B,A
+        LD    A,(OLDTOP)
+        CP    B
+        JR    Z,RD1
+        CP    0FFh
+        PUSH  BC
+        CALL  NZ,WDRAW
+        POP   BC
+RD1:    LD    A,B
+        CP    0FFh
+        CALL  NZ,WDRAW
+        JP    TWEND
+
 ; TOFRONT - window A to the end of ZORD
 TOFRONT:
         LD    C,A
@@ -443,6 +465,10 @@ TF4:    LD    (HL),C
 ; WOPEN - window A open, at the front; WCLOSE - window A (FFh: none)
 ; closed
 WOPEN:  PUSH  AF
+        CALL  GETTOP            ; (RAISED draws it again)
+        LD    (OLDTOP),A
+        POP   AF
+        PUSH  AF
         CALL  WADDR
         LD    A,(IX+4)
         OR    A
@@ -453,7 +479,7 @@ WOPEN:  PUSH  AF
 WO1:    CALL  TWSND
         POP   AF
         CALL  TOFRONT
-        JP    DRAWALL
+        JR    RAISED
 WCLOSE: CP    0FFh
         RET   Z
         CALL  WADDR
@@ -1895,6 +1921,7 @@ GRABX:  DB    0
 OUTP:   DW    0
 MCUR:   DB    0
 MSEL:   DB    0FFh
+OLDTOP: DB    0FFh              ; RAISE: the window in front before
 MOLD:   DB    0FFh              ; MNTWO: the item lit before
 MFLT:   DB    0                 ;   1: MITEMS draws only MOLD, MSEL
 MKBD:   DB    0
