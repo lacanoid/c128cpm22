@@ -5,6 +5,12 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+## v0.3 (2026-12-20): TWIN keys and sounds, faster console
+
+TWIN programs work fully from the keyboard and make sounds; less
+flicker; monochrome console output 20% faster; speed charts in
+docs/SPEED.md.
+
 ### Console
 - The mouse pointer comes back at once after TWIN draws (the end of the
   draw lock), not only at the next move: in TWDEMO it was hidden by
@@ -14,6 +20,10 @@ released yet is under "Unreleased". Dates are when the work was done.
   short path through CONOUT (20% faster, BDOS output 9%; docs/SPEED.md).
   The font calls (CONMODE 3/4, FONT.COM) moved to the BIOS's bank 0
   part to make room.
+
+### Documents
+- docs/SPEED.md "At a glance": charts and a table of ours against
+  Commodore's CP/M 3 (console output, the timer interrupt, 1581 reads).
 
 ### Programs
 - MODE, FONT, SOUND, XDIR, CBM, TWIN (TWDEMO, FILES), CKTERM and

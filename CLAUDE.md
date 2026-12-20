@@ -456,7 +456,7 @@ Verified:
 
 ## Next steps
 
-**v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
+**v0.3 released 2026-12-20** (TWIN keys, sounds, less flicker, the CONOUT fast path, c128.inc, speed charts). **v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
 language sets, MODE CHARS); the rest of this list is what was planned
 for it. **Release 0.2 (the user, 2026-12-19):** console speed (colour mode:
 attributes written in runs, ATRFL), MouseText and line drawing moved to
@@ -541,6 +541,9 @@ keep it updated; each release gets a section (the user).
    each): a switch is a start-address change. Needs resident room for
    each screen's cursor state and the key handling: after the bank 0
    move, with the 1351 mouse design.
+   Later (the user, 2026-12-20): switchable by control codes too (an
+   escape sequence, so programs can switch), and each console keeps
+   its own settings: columns (80/40), colours, mono or colour mode.
 6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
    draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a
    file browser, the user asked); their mouse and keys not tested by

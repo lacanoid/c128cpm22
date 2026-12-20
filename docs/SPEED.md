@@ -4,6 +4,62 @@ How fast this CP/M is next to Commodore's CP/M 3 for the C128, measured
 with the same program on both, and where the time goes. `make speed`
 repeats the measurements.
 
+## At a glance
+
+Ours against Commodore's CP/M 3 (its 28 May 87 boot disk), all in
+VICE's x128 at 80 columns. Console figures are the latest (after the
+CONOUT fast path, 2026-12-20: "The fast path", below); the disk ones
+are CKDISK's, 2026-12-19, on a 1581 (before our own drive code).
+GitHub draws the charts; elsewhere the numbers are in the tables
+below them.
+
+```mermaid
+xychart-beta
+    title "Text through the BDOS (function 2), characters a second"
+    x-axis ["Ours, mono", "Ours, colour", "ZSDOS build, mono", "CP/M 3"]
+    y-axis "characters a second" 0 --> 1400
+    bar [1347, 988, 1127, 263]
+```
+
+```mermaid
+xychart-beta
+    title "BIOS CONOUT called directly, characters a second"
+    x-axis ["Ours, mono", "Ours, colour", "CP/M 3"]
+    y-axis "characters a second" 0 --> 3000
+    bar [2723, 1584, 440]
+```
+
+```mermaid
+xychart-beta
+    title "The timer interrupt's share of the CPU, % (less is better)"
+    x-axis ["Ours", "CP/M 3"]
+    y-axis "%" 0 --> 20
+    bar [2.1, 19.8]
+```
+
+```mermaid
+xychart-beta
+    title "Reading a file from a 1581, seconds (less is better)"
+    x-axis ["30K, ours", "30K, CP/M 3", "200K, ours", "200K, CP/M 3"]
+    y-axis "seconds" 0 --> 60
+    bar [5.8, 8.7, 39, 58]
+```
+
+| | Ours | CP/M 3 | Ours is |
+| --- | ---: | ---: | ---: |
+| BDOS 2, monochrome | 1347 chars/s | 263 chars/s | 5.1x |
+| BDOS 2, colour | 988 chars/s | 263 chars/s | 3.8x |
+| CONOUT, monochrome | 2723 chars/s | 440 chars/s | 6.2x |
+| CONOUT, colour | 1584 chars/s | 440 chars/s | 3.6x |
+| Timer interrupt | 2.1% | 19.8% | 9x less |
+| 1581, a 30K file | 5.8 s | 8.7 s | 1.5x |
+| 1581, a 200K file | 39 s | 58 s | 1.5x |
+| 1581, throughput | 5.3 KB/s | 3.5 KB/s | 1.5x |
+
+The ZSDOS build's 1127 is from before the fast path (its BIOS is the
+same, so it gains with it; not measured again). CP/M 3 has one colour
+mode, so its figure is in both rows.
+
 ## Console output
 
 Characters per second (8502 cycles a character in brackets), measured
