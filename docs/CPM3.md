@@ -265,7 +265,10 @@ Ours uses the same layout, and each system reads what the other wrote
 
 - Our CONMODE is BIOS entry 18, which is CP/M 3's CONOST slot. Moving
   it to USERF's slot 30 would keep CP/M 3 programs from calling it by
-  mistake. That is not done yet.
+  mistake. That is not done yet; our programs already look there too
+  (src/test/cpm/c128.inc: CONMODE at BIOS+90, 'C128' at BIOS+99), and
+  on Commodore's CP/M 3 they say they need our BIOS (checked in VICE
+  with XDIR and CKMOUSE, 2026-12-20).
 - **The SCB** (System Control Block, cxscb.asm) is at FE00 in the
   BDOS's bank. It holds the redirection vectors (`@civec` etc.), page
   mode, the date (days since 1 Jan 78) and the time, the error mode,

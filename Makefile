@@ -132,6 +132,7 @@ uc = $(shell echo $(1) | tr a-z A-Z)
 CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/files.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/files.cp: src/test/cpm/twin.z80
+$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode sound xdir twdemo files)): src/test/cpm/c128.inc
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 

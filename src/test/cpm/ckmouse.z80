@@ -10,32 +10,19 @@
 
 BDOS    EQU   5
 
-        LD    HL,(0001h)        ; BIOS+3 (WBOOT)
-        LD    DE,48
-        ADD   HL,DE             ; HL = BIOS+51: CONMODE
-        LD    (CMC+1),HL
-        INC   HL
-        INC   HL
-        INC   HL
-        LD    DE,SIG            ; 'C128' at BIOS+54
-        LD    B,4
-CHK:    LD    A,(DE)
-        CP    (HL)
+        CALL  CMFIND            ; our BIOS (c128.inc)
         JP    NZ,NOTOUR
-        INC   HL
-        INC   DE
-        DJNZ  CHK
         LD    C,0               ; CONMODE version 8 or later
-        CALL  CMC
+        CALL  CMCALL
         CP    8
         JP    C,NOTOUR
         LD    C,10              ; was it on?
         LD    E,0FFh
-        CALL  CMC
+        CALL  CMCALL
         LD    (WAS),A
         LD    C,10              ; on
         LD    E,1
-        CALL  CMC
+        CALL  CMCALL
         OR    A
         LD    DE,MMONO
         JP    NZ,QUIT
@@ -50,7 +37,7 @@ LOOP:   LD    C,6               ; a key ends it
         JR    NZ,DONE
         LD    C,10
         LD    E,0FFh
-        CALL  CMC
+        CALL  CMCALL
         LD    DE,(LAST)         ; changed?
         OR    A
         SBC   HL,DE
@@ -103,7 +90,7 @@ DONE:   LD    A,(WAS)           ; leave it as it was
         JR    NZ,DONE1
         LD    C,10
         LD    E,0
-        CALL  CMC
+        CALL  CMCALL
 DONE1:  LD    DE,MCRLF
 QUIT:   LD    C,9
         CALL  BDOS
@@ -112,7 +99,7 @@ QUIT:   LD    C,9
 NOTOUR: LD    DE,MNOT
         JR    QUIT
 
-CMC:    JP    0                 ; patched: BIOS+51, CONMODE
+        INCLUDE "c128.inc"
 
 ; PDEC - A in decimal, 3 places, leading blanks
 PDEC:   LD    B,100
@@ -135,7 +122,6 @@ PD2:    INC   C
         POP   AF
         RET
 
-SIG:    DB    "C128"
 WAS:    DB    0
 LAST:   DW    0FFFFh
 LASTB:  DB    0FFh

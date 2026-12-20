@@ -52,27 +52,9 @@ MHP80   EQU   5
 MHP40   EQU   6
 MBLKSZ  EQU   7
 
-START:  LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
-        LD    DE,-3
-        ADD   HL,DE
-        LD    (BIOS),HL
-        LD    DE,54             ; the signature
-        ADD   HL,DE
-        LD    DE,SIG
-        LD    B,4
-CHK1:   LD    A,(DE)
-        CP    (HL)
+START:  CALL  CMFIND            ; our BIOS (c128.inc)
         JP    NZ,NOTOUR
-        INC   HL
-        INC   DE
-        DJNZ  CHK1
-        LD    A,(HL)            ; version
-        OR    A
-        JP    Z,NOTOUR
-        LD    HL,(BIOS)         ; CMCALL: CALL BIOS+51
-        LD    DE,51
-        ADD   HL,DE
-        LD    (CMCALL+1),HL
+        LD    (BIOS),HL
         LD    C,0
         CALL  CMCALL
         LD    (MBLK),HL
@@ -208,8 +190,7 @@ NX2:    LD    A,(CCHG)          ; MODE CHARS, after the rest
         CALL  CMCALL
         JP    0
 
-CMCALL: CALL  0                 ; patched: BIOS+51
-        RET
+        INCLUDE "c128.inc"
 
 ;---------------------------------------------------------------------
 ; the commands (return to NEXT; jump to BADTOK etc. on an error)
@@ -1766,7 +1747,6 @@ N13:    DB    "yellow",0
 N14:    DB    "light grey",0
 N15:    DB    "white",0
 
-SIG:    DB    "C128"
 DCHG:   DB    0                 ; 1: MODE DRIVE changed a device
 CCHG:   DB    0                 ; 1: MODE CHARS
 CHVA:   DB    0                 ; CHARS: the mode it shows

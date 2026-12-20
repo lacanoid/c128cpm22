@@ -369,23 +369,10 @@ QFILL:  LD    (HL),'?'
         RET
 
 ; WIDTH - NCOL = 1 if C128 CP/M 2.2's console is 40 columns wide
-WIDTH:  LD    HL,(1)            ; BIOS+3
-        LD    DE,51
-        ADD   HL,DE             ; BIOS+54: 'C128',1
-        LD    DE,SIG
-        LD    B,5
-WI1:    LD    A,(DE)
-        CP    (HL)
+WIDTH:  CALL  CMFIND            ; our BIOS (c128.inc)?
         RET   NZ
-        INC   DE
-        INC   HL
-        DJNZ  WI1
-        LD    HL,(1)            ; CONMODE (BIOS+51), C=0: HL = MODEBLK
-        LD    DE,48
-        ADD   HL,DE
-        LD    (WICALL+1),HL
-        LD    C,0
-WICALL: CALL  0
+        LD    C,0               ; CONMODE 0: HL = MODEBLK
+        CALL  CMCALL
         INC   HL                ; +1 NCOLS
         LD    A,(HL)
         CP    80
@@ -786,7 +773,7 @@ POW:    DB    80h,96h,98h       ; 10000000
         DB    0Ah,00h,00h       ; 10
         DB    01h,00h,00h       ; 1
 
-SIG:    DB    "C128",1
+        INCLUDE "c128.inc"
 MDIR:   DB    "Directory of $"
 MUSER:  DB    ":, user $"
 MTITLE: DB    "Name    .Typ    Size   Recs Attr    $"

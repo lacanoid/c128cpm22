@@ -26,21 +26,8 @@ SFXTAB  EQU   0DC00h
 SFXNAM  EQU   0DE40h
 BUF     EQU   2000h             ; the file (at most 5107 bytes)
 
-START:  LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
-        LD    DE,-3+54          ; the signature
-        ADD   HL,DE
-        LD    DE,SIG
-        LD    B,4
-CHK1:   LD    A,(DE)
-        CP    (HL)
+START:  CALL  CMFIND            ; our BIOS (c128.inc)
         JP    NZ,NOTOUR
-        INC   HL
-        INC   DE
-        DJNZ  CHK1
-        LD    HL,(0001h)        ; CMCALL: CALL BIOS+51
-        LD    DE,48
-        ADD   HL,DE
-        LD    (CMCALL+1),HL
         LD    C,0
         CALL  CMCALL
         CP    7
@@ -68,7 +55,7 @@ CHK1:   LD    A,(DE)
         JP    LOAD
 
 JPHL:   JP    (HL)
-CMCALL: JP    0                 ; patched: BIOS+51
+        INCLUDE "c128.inc"
 
 ;---------------------------------------------------------------------
 ; SOUND PLAY n|name
@@ -637,7 +624,6 @@ CMDTAB: DB    "PLAY",0
         DW    DOHELP
         DB    0
 
-SIG:    DB    "C128"
 TSFX:   DB    "SFX"
 MAGIC:  DB    "SFX",1
 SHN:    DB    "        $"       ; a name

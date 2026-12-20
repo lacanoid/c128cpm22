@@ -134,21 +134,8 @@ DLY1:   DEC   BC
 
 ; TOUR - each mode of MODES in turn (CONMODE 1 clears the screen), a
 ; screen drawn to its width, then the mode it started in again
-TOUR:   LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
-        LD    DE,-3+54          ; 'C128'
-        ADD   HL,DE
-        LD    DE,SIG
-        LD    B,4
-TO1:    LD    A,(DE)
-        CP    (HL)
-        RET   NZ                ; not our BIOS
-        INC   HL
-        INC   DE
-        DJNZ  TO1
-        LD    HL,(0001h)        ; CMCALL: CALL BIOS+51
-        LD    DE,48
-        ADD   HL,DE
-        LD    (CMCALL+1),HL
+TOUR:   CALL  CMFIND            ; our BIOS (c128.inc)?
+        RET   NZ
         LD    C,0
         CALL  CMCALL
         LD    (MBLK),HL
@@ -187,7 +174,7 @@ TO3:    LD    HL,SAVED          ; back as it was
         LD    C,1
         JP    CMCALL
 
-CMCALL: JP    0                 ; patched: BIOS+51
+        INCLUDE "c128.inc"
 
 ; MSCR - a mode's screen: a border at the edges, its name, the colours
 MSCR:   LD    HL,MS1
@@ -283,7 +270,6 @@ WT2:    LD    C,6               ; the key, without echo
         LD    E,0FFh
         JP    5
 
-SIG:    DB    "C128"
 MODES:  DW    MCO80
         DB    1,80
         DW    MCO40

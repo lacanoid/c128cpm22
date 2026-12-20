@@ -26,24 +26,8 @@ FCB1    EQU   005Ch
 FCB2    EQU   006Ch
 DMA     EQU   0080h
 
-START:  LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
-        LD    DE,-3+54          ; the signature
-        ADD   HL,DE
-        LD    DE,SIG
-        LD    B,4
-CHK1:   LD    A,(DE)
-        CP    (HL)
+START:  CALL  CMFIND            ; our BIOS (c128.inc)
         JP    NZ,NOTOUR
-        INC   HL
-        INC   DE
-        DJNZ  CHK1
-        LD    A,(HL)            ; its version
-        OR    A
-        JP    Z,NOTOUR
-        LD    HL,(0001h)        ; CMCALL: CALL BIOS+51
-        LD    DE,-3+51
-        ADD   HL,DE
-        LD    (CMCALL+1),HL
         LD    C,0               ; CONMODE's version: 3 has the font calls
         CALL  CMCALL
         LD    (VER),A
@@ -243,8 +227,7 @@ SF2:    LD    (HL),0
         DJNZ  SF2
         RET
 
-CMCALL: CALL  0                 ; patched: BIOS+51
-        RET
+        INCLUDE "c128.inc"
 
 NOTOUR: LD    DE,MNOT
         JR    DONE
@@ -266,7 +249,6 @@ DONE:   LD    C,9
         CALL  BDOS
         JP    0
 
-SIG:    DB    "C128"
 WSAVE:  DB    "SAVE    "
 WDEF:   DB    "DEFAULT "
 VER:    DB    0

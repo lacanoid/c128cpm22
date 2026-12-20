@@ -91,30 +91,18 @@ TOD10   EQU   CIA1+8            ; time of day: tenths, s, min, h (BCD)
 ; TWINIT - the BIOS's entries; C = 1 if this is not our BIOS, or its
 ; CONMODE is older than version 9 (the draw lock)
 ;---------------------------------------------------------------------
-TWINIT: LD    HL,(0001h)        ; BIOS+3 (WBOOT)
-        INC   HL
-        INC   HL
-        INC   HL
+TWINIT: CALL  CMFIND            ; our BIOS (c128.inc)?
+        SCF
+        RET   NZ
+        LD    DE,(CMCALL+1)
+        LD    (TWCM+1),DE
+        LD    DE,6
+        ADD   HL,DE
         LD    (TWCST+1),HL      ; BIOS+6 CONST
         INC   HL
         INC   HL
         INC   HL
         LD    (TWCIN+1),HL      ; BIOS+9 CONIN
-        LD    DE,42
-        ADD   HL,DE
-        LD    (TWCM+1),HL       ; BIOS+51 CONMODE
-        INC   HL
-        INC   HL
-        INC   HL
-        LD    DE,TWSIG          ; 'C128' at BIOS+54
-        LD    B,4
-TWI1:   LD    A,(DE)
-        CP    (HL)
-        SCF
-        RET   NZ
-        INC   HL
-        INC   DE
-        DJNZ  TWI1
         LD    C,0
         CALL  TWCM
         CP    9
@@ -153,11 +141,11 @@ TWG2:   LD    A,(DE)
         DEC   C
         JR    NZ,TWG1
         RET
-TWSIG:  DB    "C128"
 
 TWCST:  JP    0                 ; patched: the BIOS's CONST
 TWCIN:  JP    0                 ;   CONIN
-TWCM:   JP    0                 ;   CONMODE
+TWCM:   JP    0                 ;   CONMODE (CMFIND, c128.inc)
+        INCLUDE "c128.inc"
 
 ;---------------------------------------------------------------------
 ; TWBEG, TWEND - the draw lock (counted, so they nest)

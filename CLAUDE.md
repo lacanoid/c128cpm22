@@ -252,6 +252,10 @@ hard-disk and REU support.
   ("Reading A:..." in the status line, the hourglass pointer) while it
   reads a directory or a file; clickable drive and user buttons (a
   row of A: B: M: ... and 0-15 to click, besides the keys).
+  TWIN redraws (the user, 2026-12-20): raising a window draws only that
+  window (nothing covers it then); closing, moving or lowering one
+  redraws only the uncovered areas, and only the windows under them.
+  Less flicker in TWDEMO. Queued after the CONMODE-lookup step.
   Mouse ideas (the user, 2026-12-20, later): a pointer two cells
   wide (an option, for finer shapes); a busy pointer from MouseText's
   hourglass (second set 43h).

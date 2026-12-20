@@ -15,6 +15,12 @@ released yet is under "Unreleased". Dates are when the work was done.
   The font calls (CONMODE 3/4, FONT.COM) moved to the BIOS's bank 0
   part to make room.
 
+### Programs
+- MODE, FONT, SOUND, XDIR, CBM, TWIN (TWDEMO, FILES), CKTERM and
+  CKMOUSE find the BIOS's CONMODE through one shared routine
+  (c128.inc), which also knows where a CP/M 3 build will put it. On
+  another BIOS (Commodore's CP/M 3) they say so and stop.
+
 ## v0.2 (2026-12-20): TWIN, SamaruX, language sets
 
 Text-mode windows (TWIN) with a mouse, a file browser, SamaruX, glyphs

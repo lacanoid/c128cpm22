@@ -43,7 +43,11 @@ are checked first: on an error nothing changes. Changing colour mode or
 columns clears the screen. The settings last until the next cold boot.
 
 How: the BIOS's jump table has an 18th entry, `CONMODE` at BIOS+51,
-followed by `'C128',1` (MODE checks it). `C=0` returns `HL` = the
+followed by `'C128',1`. Our programs find it with
+src/test/cpm/c128.inc (CMFIND, 2026-12-20): there, or at USERF's
+BIOS+90 with the signature at BIOS+99 (the planned CP/M 3 build,
+docs/CPM3.md), also under XSUB (the fixed address E800); on another
+BIOS they say so and stop. `C=0` returns `HL` = the
 console's settings block, `DE` = the keyboard's, `BC` = the drives'
 devices and `A` = CONMODE's version (5); `C=1` programs the VDC from
 the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`

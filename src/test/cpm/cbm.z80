@@ -39,22 +39,11 @@ B85ERR  EQU   0FD0Fh            ; +6, +7 the DOS status
 B85CALL EQU   0FD20h
 BKBUF   EQU   0FF10h
 CEOF    EQU   1Ah
-BIOSAT  EQU   0E800h            ; config.mk BIOS_ORG
 
 START:  LD    SP,STACK
-        LD    HL,(0001h)        ; WBOOT entry = BIOS + 3
-        DEC   HL
-        DEC   HL
-        DEC   HL
-        CALL  ISOURS
-        JR    Z,ST1
-        LD    HL,BIOSAT         ; XSUB moves that vector: where ours is
-        CALL  ISOURS
+        CALL  CMFIND            ; our BIOS (c128.inc; also under XSUB)
         JP    NZ,NOTOUR
-ST1:    LD    DE,51             ; CONMODE 0: version, A:'s device
-        ADD   HL,DE
-        LD    (CMCALL+1),HL
-        LD    C,0
+        LD    C,0               ; CONMODE 0: version, A:'s device
         CALL  CMCALL
         CP    7
         JP    C,NOTOUR
@@ -122,22 +111,7 @@ RP2:    INC   HL
         LD    (HL),0
         JR    RUN
 
-CMCALL: JP    0                 ; patched: BIOS+51
-
-; ISOURS - Z if the BIOS at HL is ours ('C128' at +54); HL kept
-ISOURS: PUSH  HL
-        LD    DE,54
-        ADD   HL,DE
-        LD    DE,SIG
-        LD    B,4
-IO1:    LD    A,(DE)
-        CP    (HL)
-        JR    NZ,IO2
-        INC   HL
-        INC   DE
-        DJNZ  IO1
-IO2:    POP   HL
-        RET
+        INCLUDE "c128.inc"
 
 ;---------------------------------------------------------------------
 ; CBM DIR
@@ -1163,7 +1137,6 @@ CMDTAB: DB    "DIR",0
         DW    DOHELP
         DB    0
 
-SIG:    DB    "C128"
 DOLLAR: DB    "$",0
 TYPES:  DB    ",S,R"            ; GET tries these in turn
         DB    ",P,R"
