@@ -1484,7 +1484,18 @@ MM2:    LD    A,(DPAT)          ;   the pattern
         RET
 
 ; MCLOSE - menu MCUR up again
-MCLOSE: CALL  TWBEG
+MCLOSE: LD    A,(MSEL)          ; the item lit: lit again at the next
+        CP    0FFh              ; open from the keyboard (the user)
+        JR    Z,MCL1
+        LD    B,A
+        LD    A,(MCUR)
+        LD    HL,MLAST
+        ADD   A,L
+        LD    L,A
+        JR    NC,MCL0
+        INC   H
+MCL0:   LD    (HL),B
+MCL1:   CALL  TWBEG
         CALL  VREST
         LD    A,(MCUR)
         LD    C,A_BAR
@@ -1505,15 +1516,13 @@ MIT2:   LD    A,(HL)
 
 ; MENU - menu A, until an item is chosen: A = the menu, C = the item;
 ; C = FFh none. MKBD <> 0: opened from the keyboard (the first item
-; lit)
+; lit, or the one lit when it was last closed)
 MENU:   LD    (MCUR),A
         LD    A,0FFh
         LD    (MSEL),A
         LD    A,(MKBD)
         OR    A
-        JR    Z,MN0
-        XOR   A
-        LD    (MSEL),A
+        CALL  NZ,MLSEL
 MN0:    CALL  MOPEN
         LD    E,S_TICK
         CALL  TWSND
@@ -1531,8 +1540,10 @@ MNL:    CALL  TWEVNT
         DEC   A
         CP    C
         JR    C,MNOUT
-        PUSH  BC
+        PUSH  BC                ; (MGEO changes HL: the pointer)
+        PUSH  HL
         CALL  MGEO
+        POP   HL
         POP   BC
         LD    A,H
         SUB   E
@@ -1545,7 +1556,9 @@ MNL:    CALL  TWEVNT
         JR    C,MNOUT
         JR    Z,MNOUT
         PUSH  BC
+        PUSH  HL
         CALL  MITEM
+        POP   HL
         POP   BC
         JR    Z,MNOUT
         LD    A,(LASTEV)        ; on item C: a button chooses it
@@ -1653,9 +1666,15 @@ MK6:    PUSH  BC
         ADD   A,B
         AND   3
         LD    (MCUR),A
-        XOR   A
-        LD    (MSEL),A
+        CALL  MLSEL
         JP    MN0
+
+; MLSEL - MSEL = the item of menu MCUR lit when it was last closed
+MLSEL:  LD    A,(MCUR)
+        LD    HL,MLAST
+        CALL  TBYTE
+        LD    (MSEL),A
+        RET
 MK7:    CALL  UPPER             ; a letter: the item it starts
         LD    E,A
         LD    C,0
@@ -2519,6 +2538,7 @@ WCOL:   DB    0
 GRABX:  DB    0
 OUTP:   DW    0
 MCUR:   DB    0
+MLAST:  DB    0,0,0,0           ; each menu's item lit at its close
 MSEL:   DB    0FFh
 UR:     DB    0,0,0,0           ; UNCOV: the rectangle uncovered
 UMARK:  DB    0,0,0,0,0         ;   and the windows to draw (ZORD order)

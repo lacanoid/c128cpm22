@@ -6,6 +6,13 @@ released yet is under "Unreleased". Dates are when the work was done.
 ## Unreleased
 
 ### Programs
+- TWDEMO: choosing a menu item with the mouse works again (the item
+  test read the pointer's column after MGEO had overwritten HL). A
+  menu opened from the keyboard lights the item that was lit when it
+  last closed.
+- The mouse: in 80 columns a vertical move counts half, in 40
+  columns a horizontal one (the cells are twice as tall or as wide);
+  the odd half step is kept (bank 0 part).
 - TWDEMO: the windows you drag around have the Atari ST frames too
   (close box in the top left corner, a title bar to move them). The
   focused window's bar is white and inverted, with a 1/8 halftone, its

@@ -405,7 +405,7 @@ Verified:
   blank and free, the user's idea, 2026-12-19), colour-mode reverse from the
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
-- BIOS size (2026-12-19, after the mouse; 2026-12-20: 1 byte free again after the CONOUT fast path, bank 0 part 474h): resident E800-FB79,
+- BIOS size (2026-12-19, after the mouse; 2026-12-20: 1 byte free again after the CONOUT fast path; bank 0 part 4A5h after the hourglass and the mouse's half steps, cold-boot part to D1E6: 25 bytes left below D1FF): resident E800-FB79,
   **133 bytes free** (`NHDPART` 0); the cold-boot part C300-D128
   (limit D1FF), the bank 0 part 1000 bytes at F600 in bank 0 (limit
   FBC0; it travels in the cold-boot part, so it grows INIT_ORG down).

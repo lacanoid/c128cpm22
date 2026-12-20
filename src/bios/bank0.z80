@@ -164,7 +164,11 @@ MT1:    LD   (MBUT),A
         XOR  A                  ; a move shows it after a key too
         LD   (MKEYH),A
         PUSH DE
-        LD   A,E                ; X += dx, 0..319
+        LD   A,(MCOLS)          ; X += dx, 0..319; in 40 columns dx/2
+        CP   80                 ; (the cells twice as wide: the user)
+        LD   A,E
+        LD   HL,MXR
+        CALL NZ,MHALF
         CALL MSEXT
         LD   DE,(MX)
         ADD  HL,DE
@@ -172,7 +176,11 @@ MT1:    LD   (MBUT),A
         CALL MCLAMP
         LD   (MX),HL
         POP  DE
-        LD   A,D                ; Y += dy, 0..199
+        LD   A,(MCOLS)          ; Y += dy, 0..199; in 80 columns dy/2
+        CP   80                 ; (the cells are twice as tall as wide:
+        LD   A,D                ; the user)
+        LD   HL,MYR
+        CALL Z,MHALF
         CALL MSEXT
         LD   A,(MY)
         LD   E,A
@@ -222,6 +230,15 @@ MDN:    OR   0C0h
         RRA
         RET
 MDZ:    XOR  A
+        RET
+
+; MHALF - A = (A + (HL)) / 2, the odd half kept in (HL)
+MHALF:  ADD  A,(HL)
+        LD   B,A
+        AND  1
+        LD   (HL),A
+        LD   A,B
+        SRA  A
         RET
 
 ; MSEXT - HL = A sign-extended
@@ -494,6 +511,8 @@ MSHAPN   EQU 6
 MSHAPE: DB   0
 MX:     DW   160                ; 0..319
 MY:     DB   100                ; 0..199
+MYR:    DB   0                  ; 80 columns: half a dy left over
+MXR:    DB   0                  ; 40 columns: half a dx left over
 OPX:    DB   0                  ; the last POTX, POTY
 OPY:    DB   0
 MBUT:   DB   0                  ; bit 0 left, bit 1 right

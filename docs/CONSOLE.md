@@ -388,6 +388,11 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   reads; FF between scans has port 1's), each 7-bit delta as
   Commodore's 1351 code (noise bit out, signed). It skips drawing while
   CONOUT has the VDC (VDCBSY) and draws at the next tick.
+- **Speed**: X runs 0-319 and Y 0-199 whatever the columns, so a cell
+  is 4 x 8 units in 80 columns and 8 x 8 in 40. A cell is twice as tall
+  as wide in 80 columns and twice as wide as tall in 40, so (the user)
+  a vertical delta counts half in 80 columns and a horizontal one in
+  40 (MHALF; the odd half step waits in MYR / MXR).
 - **Buttons**: left = the joystick's fire line (DC01 bit 4), right =
   its up line (bit 0). They pull keyboard rows low, so the scan masks
   out rows that read low with no column driven.
