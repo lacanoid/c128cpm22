@@ -6,7 +6,7 @@ repeats the measurements.
 
 ## At a glance
 
-Ours against Commodore's CP/M 3 (its 28 May 87 boot disk), all in
+This CP/M 2.2 against Commodore's CP/M 3 (its 28 May 87 boot disk), all in
 VICE's x128 at 80 columns. Console figures are the latest (after the
 CONOUT fast path, 2026-12-20: "The fast path", below); the disk ones
 are CKDISK's, 2026-12-19, on a 1581 (before our own drive code).
@@ -16,7 +16,7 @@ below them.
 ```mermaid
 xychart-beta
     title "Text through the BDOS (function 2), characters a second"
-    x-axis ["Ours, mono", "Ours, colour", "ZSDOS build, mono", "CP/M 3"]
+    x-axis ["CP/M 2.2, mono", "CP/M 2.2, colour", "ZSDOS, mono", "CP/M 3"]
     y-axis "characters a second" 0 --> 1400
     bar [1347, 988, 1127, 263]
 ```
@@ -24,28 +24,29 @@ xychart-beta
 ```mermaid
 xychart-beta
     title "BIOS CONOUT called directly, characters a second"
-    x-axis ["Ours, mono", "Ours, colour", "CP/M 3"]
+    x-axis ["CP/M 2.2, mono", "CP/M 2.2, colour", "CP/M 3"]
     y-axis "characters a second" 0 --> 3000
     bar [2723, 1584, 440]
 ```
 
 ```mermaid
-xychart-beta
-    title "The timer interrupt's share of the CPU, % (less is better)"
-    x-axis ["Ours", "CP/M 3"]
-    y-axis "%" 0 --> 20
+xychart-beta horizontal
+    title "The timer interrupt's share of the CPU, % (the rest is free)"
+    x-axis ["CP/M 2.2", "CP/M 3"]
+    y-axis "% of the CPU" 0 --> 100
+    bar [100, 100]
     bar [2.1, 19.8]
 ```
 
 ```mermaid
 xychart-beta
     title "Reading a file from a 1581, seconds (less is better)"
-    x-axis ["30K, ours", "30K, CP/M 3", "200K, ours", "200K, CP/M 3"]
+    x-axis ["30K, CP/M 2.2", "30K, CP/M 3", "200K, CP/M 2.2", "200K, CP/M 3"]
     y-axis "seconds" 0 --> 60
     bar [5.8, 8.7, 39, 58]
 ```
 
-| | Ours | CP/M 3 | Ours is |
+| | CP/M 2.2 | CP/M 3 | CP/M 2.2 is |
 | --- | ---: | ---: | ---: |
 | BDOS 2, monochrome | 1347 chars/s | 263 chars/s | 5.1x |
 | BDOS 2, colour | 988 chars/s | 263 chars/s | 3.8x |
