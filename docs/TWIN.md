@@ -69,6 +69,40 @@ set); the other free codes are kept for the system.
 - a menu bar with pull-down menus;
 - alert/dialog boxes with buttons.
 
+### Window kinds (design, 2026-12-20; the user: "windows need a bunch
+of flags: close, max, resize, vscroll, hscroll...")
+
+When the window manager moves from TWDEMO into the AES, each window
+gets a 16-bit kind, as GEM's wind_create, and the AES draws (and hits)
+the parts in the frame itself, so the insides lose no cells:
+
+| Bit | Part | Where (text cells) | Glyph |
+| --- | --- | --- | --- |
+| 0 | title | top row, centred | text |
+| 1 | close | top row, left | AD (font 3) |
+| 2 | full (maximise / back) | top row, right | AE |
+| 3 | move | the title row (drag) | |
+| 4 | info line | the first inside row | text |
+| 5 | size | bottom-right corner (drag) | AF |
+| 6 | vertical scroll | the right frame column: up, track, thumb, down | A9 / AA, B0 / B2 |
+| 7 | horizontal scroll | the bottom row: left, track, thumb, right | AB / AC, B0 / B2 |
+| 8 | modal (alerts, dialogs: nothing else takes clicks) | | |
+| 9 | no frame (a plain area, e.g. a viewport) | | |
+
+The program gives the thumbs as position and size (0-255 of the
+whole, like GEM's 0-1000) and gets messages for each part (closed,
+full, moved, sized, arrowed a line / a page, thumb dragged), as GEM's
+WM_ messages through the event wait. A frame redraw after a change
+(the front one double, the others single, a thumb moved) draws only
+the frame cells, never the insides.
+
+The kind also picks the frame (the user: "these can be used to draw
+different frames"): each part that is on puts its glyph in its frame
+cell, a part that is off leaves the plain frame line there. An alert
+(no title, close or scroll bars) is a plain box, an editor window
+shows them all; the style (line glyphs, single, double; the front
+window double) stays TWFRM's.
+
 ## First part, v0.2 (the user: "twin in 0.2")
 
 1. The draw lock in the BIOS (CONMODE 10, E = 2 / 3).
@@ -99,14 +133,14 @@ virtual consoles, the loadable extension.
   its own sounds (slots 36-47, put back at the end), a tour at the
   start. Windows: to the front, closed by their box, moved by their
   title (an outline while dragging) or the cursor keys.
-- **FILES.COM** (src/test/cpm/files.z80; HELP FILES; the user asked,
+- **TWFILES.COM** (was FILES.COM) (src/test/cpm/twfiles.z80; HELP TWFILES; the user asked,
   2026-12-20): a file browser, the library's second program. It finds
   the drives with the BIOS's SELDSK (E = 1: no login; the BDOS's drive
   selected again after), so picking one can't end in "Bdos Err ...
   Select". A viewer: RETURN or a second click, text (LF ends a line,
   tabs, ^Z ends the text) or hex (16 or 8 bytes a row) with the
   characters; the file read whole into the TPA above FILES (the CCP's
-  room too), about 47K. `FILES NAME.TYP [H]` views one at once. Checked
+  room too), about 47K. `TWFILES NAME.TYP [H]` views one at once. Checked
   in VICE: 80 and 40 columns, system files on, a text and a hex view.
 - **Speed**: the VDC's register accesses are the cost. A whole redraw
   (desktop, four windows) is about 0.34 s (`TWDEMO B`: 20 redraws,
@@ -121,6 +155,18 @@ virtual consoles, the loadable extension.
   rectangle it left, then, back to front, the open windows over that
   rectangle, the front one, and every window over one of those (else
   it would be painted over). With four windows this is one pass.
+- **Off-screen drawing** (twin.z80 TWOFF / TWBLIT, 2026-12-20): TWOFF
+  copies the screen and its attributes (0000-0FFF) to 1000-1FFF and
+  VPOS adds TWBASE (1000h) from then on; TWBLIT copies a rectangle
+  back a row at a time with the VDC's block copy and sets TWBASE 0. A
+  cell is written once on the screen: no blank-then-text. The save
+  area is the same RAM, so TWOFF refuses (C = 1) while VSAVE holds
+  something, and the program draws on the screen as before. TWDEMO's
+  raise draws the old front window's frame only (WFONLY: VFRAME, the
+  title; its insides stay) and the raised one off the screen; UNCOV
+  draws off the screen and copies rows 1-23 back. A menu selection
+  move rewrites the two items' attributes only (VFILL on the
+  attribute RAM; a check mark cell keeps bit 7).
 - Checked in VICE (screenshots of the tour: windows, the menu, the
   alert, the move). **Not checked yet**: the mouse and the keys after
   the tour (the user, by hand: `-controlport1device 3 -mouse`).

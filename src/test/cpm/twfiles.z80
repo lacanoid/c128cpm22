@@ -1,7 +1,7 @@
 ;=====================================================================
-; files.z80 - FILES.COM: a file browser with TWIN (twin.z80)
+; twfiles.z80 - TWFILES.COM: a file browser with TWIN (twin.z80)
 ;
-;   FILES [d:] [S]   start on drive d:, with system files (S)
+;   TWFILES [d:] [S]   start on drive d:, with system files (S)
 ;
 ; The files of a drive and user area, sorted, in four columns (80
 ; columns) or two (40): name, size, a colour by type; system files
@@ -94,7 +94,7 @@ ST1:    LD    C,10              ; the mouse on
         LD    (OLDDRV),A
         LD    (DRV),A
         CALL  PROBE
-        LD    A,(005Ch)         ; FILES d: - that drive first
+        LD    A,(005Ch)         ; TWFILES d: - that drive first
         OR    A
         JR    Z,ST2
         DEC   A
@@ -104,7 +104,7 @@ ST1:    LD    C,10              ; the mouse on
         JR    Z,ST2
         LD    A,B
         LD    (DRV),A
-ST2:    LD    A,(005Dh)         ; FILES [d:] S - system files too
+ST2:    LD    A,(005Dh)         ; TWFILES [d:] S - system files too
         CP    'S'
         JR    Z,ST3
         LD    A,(006Dh)
@@ -113,7 +113,7 @@ ST2:    LD    A,(005Dh)         ; FILES [d:] S - system files too
 ST3:    LD    A,1
         LD    (SHSYS),A
 ST4:    CALL  RLOAD
-        LD    A,(005Dh)         ; FILES [d:]NAME.TYP [H] - view it
+        LD    A,(005Dh)         ; TWFILES [d:]NAME.TYP [H] - view it
         CP    ' '
         JR    Z,MAIN
         LD    HL,005Eh          ; (not the S option)
@@ -523,7 +523,23 @@ RLOAD:  LD    HL,0
         INC   A
         LD    (BUSYF),A
         CALL  DRAWALL
+        CALL  BUSYBX            ; "Reading A0:..." in the middle
+        LD    C,10              ; the hourglass pointer, the old shape
+        LD    E,2Fh             ; kept (the user)
+        CALL  TWCM
+        CP    6
+        JR    C,RL1
+        XOR   A
+RL1:    LD    (OLDSH),A
+        LD    C,10
+        LD    E,25h
+        CALL  TWCM
         CALL  LOAD
+        LD    A,(OLDSH)
+        OR    20h
+        LD    E,A
+        LD    C,10
+        CALL  TWCM
         XOR   A
         LD    (BUSYF),A
         CALL  TWBEG
@@ -821,7 +837,7 @@ TP0:    LD    (HL),0
         INC   HL
         DJNZ  TP0
         LD    D,1
-        LD    E,1
+        LD    E,3
         LD    A,(NCOL)
         CP    4
         JR    NZ,TP4            ; 40 columns: no room for the drives
@@ -856,8 +872,9 @@ TP3:    INC   C
         LD    A,C
         CP    16
         JR    C,TP1
-        LD    E,40
-TP4:    LD    C,0               ; C = the user area
+        LD    E,30              ; 16 x 3 cells, to column 77
+TP4:    LD    C,0               ; C = the user area: 2 cells each (the
+                                ; user: easier to click), a gap in 80
 TP5:    LD    A,(USR)
         CP    C
         LD    A,0Fh
@@ -865,26 +882,30 @@ TP5:    LD    A,(USR)
         LD    A,4Fh
 TP6:    LD    (TWAT),A
         LD    A,C
+        OR    80h
+        CALL  TMARK
+        LD    A,C               ; " 5", "12"
         CP    10
+        LD    A,' '
         JR    C,TP7
-        LD    A,C
-        OR    80h
-        CALL  TMARK
         LD    A,'1'
-        CALL  VCELL
+TP7:    CALL  VCELL
         INC   E
-        LD    A,C
-        SUB   10
-TP7:    PUSH  AF
         LD    A,C
         OR    80h
         CALL  TMARK
-        POP   AF
-        ADD   A,'0'
+        LD    A,C
+        CP    10
+        JR    C,TP8
+        SUB   10
+TP8:    ADD   A,'0'
         CALL  VCELL
         INC   E
+        LD    A,(NCOL)          ; (80 columns: the frame between)
+        CP    4
+        JR    NZ,TP9
         INC   E
-        INC   C
+TP9:    INC   C
         LD    A,C
         CP    16
         JR    C,TP5
@@ -943,7 +964,7 @@ BA1:    LD    E,28
         LD    A,(NCOL)
         CP    4
         RET   NZ
-        LD    E,74
+        LD    E,72
         LD    HL,MNAME
         JP    VTEXT
 
@@ -961,9 +982,27 @@ FOOT:   LD    A,A_FRM
         LD    C,A
         CALL  VROW              ; (the old text away)
         POP   DE
-        LD    A,(BUSYF)         ; reading: say so
+        LD    A,(BUSYF)         ; reading: nothing yet (BUSYBX says it)
         OR    A
-        JR    Z,FT1
+        RET   NZ
+        JR    FT1
+; BUSYBX - a box in the middle of the list: "Reading A0:..."
+BUSYBX: CALL  TWBEG
+        LD    A,0Fh
+        LD    (TWAT),A
+        LD    A,(TWNC)          ; 22 wide, rows 11-13
+        SUB   22
+        SRL   A
+        LD    E,A
+        LD    D,11
+        LD    BC,0316h
+        PUSH  DE
+        CALL  VBOX
+        POP   DE
+        INC   D
+        INC   E
+        INC   E
+        INC   E
         LD    HL,MREAD
         CALL  VTEXT
         LD    HL,NBUF
@@ -983,7 +1022,8 @@ FOOT:   LD    A,A_FRM
         INC   HL
         LD    (HL),0
         LD    HL,NBUF
-        JP    VTEXT
+        CALL  VTEXT
+        JP    TWEND
 FT1:    LD    HL,(NFILE)
         CALL  DEC5T
         CALL  VTEXT
@@ -2019,8 +2059,8 @@ MSGOUT: LD    C,9
 ;---------------------------------------------------------------------
 ; data
 ;---------------------------------------------------------------------
-MNOTUS: DB    "FILES needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
-MNAME:  DB    "FILES",0
+MNOTUS: DB    "TWFILES needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
+MNAME:  DB    "TWFILES",0
 MKEYS:  DB    " A-P drive  0-9 + - user  S system  cursor keys"
         DB    "  RETURN view  I details  Q quit",0
 MKEYS4: DB    " A-P drv 0-9+- usr S sys RET view Q quit",0
@@ -2064,7 +2104,8 @@ BUTN:   DB    0
 BSH:    DB    0
 NFILE:  DW    0
 SEL:    DW    0
-BUSYF:  DB    0                 ; 1: reading a directory (FOOT)
+BUSYF:  DB    0
+OLDSH:  DB    0                 ; the pointer's shape before the hourglass                 ; 1: reading a directory (FOOT)
 MREAD:  DB    "Reading ",0
 JMPF:   DB    0                 ; 1: / pressed, a letter next
 JMPC:   DB    0

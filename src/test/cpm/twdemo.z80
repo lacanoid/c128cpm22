@@ -154,11 +154,15 @@ KY2:    CP    09h
         JR    NZ,KY3
         CALL  NEXTW
         JR    MAIN
-KY3:    CP    'X'
+KY3:    CP    'F'               ; F: the frame kinds
+        JR    NZ,KY3X
+        CALL  FRAMES
+        JP    MAIN
+KY3X:   CP    'X'
         JR    NZ,KY4
         CALL  GETTOP
         CALL  WCLOSE
-        JR    MAIN
+        JP    MAIN
 KY4:    CP    'Q'
         JR    Z,KYQ
         CP    1Bh
@@ -426,6 +430,8 @@ RAISE:  LD    B,A
         LD    A,B
         CALL  TOFRONT
 ; RAISED - OLDTOP, then the front window
+; (the user: no clear-then-draw blink): the old one's frame only (its
+; insides stay), the raised one drawn off the screen, then copied
 RAISED: CALL  TWBEG
         CALL  GETTOP
         LD    B,A
@@ -433,12 +439,35 @@ RAISED: CALL  TWBEG
         CP    B
         JR    Z,RD1
         CP    0FFh
+        JR    Z,RD1
         PUSH  BC
-        CALL  NZ,WDRAW
+        LD    C,A
+        LD    A,1
+        LD    (WFONLY),A
+        LD    A,C
+        CALL  WDRAW
+        XOR   A
+        LD    (WFONLY),A
         POP   BC
 RD1:    LD    A,B
         CP    0FFh
-        CALL  NZ,WDRAW
+        JP    Z,TWEND
+        LD    (RTOP),A
+        CALL  TWOFF
+        SBC   A,A               ; FFh: on the screen after all
+        LD    (ROFF),A
+        LD    A,(RTOP)
+        CALL  WDRAW
+        LD    A,(ROFF)
+        OR    A
+        JP    NZ,TWEND
+        LD    A,(RTOP)
+        CALL  WADDR
+        LD    D,(IX+0)
+        LD    E,(IX+1)
+        LD    B,(IX+2)
+        LD    C,(IX+3)
+        CALL  TWBLIT
         JP    TWEND
 
 ; TOFRONT - window A to the end of ZORD
@@ -480,7 +509,7 @@ WOPEN:  PUSH  AF
 WO1:    CALL  TWSND
         POP   AF
         CALL  TOFRONT
-        JR    RAISED
+        JP    RAISED
 WCLOSE: CP    0FFh
         RET   Z
         CALL  WADDR
@@ -544,6 +573,9 @@ URSET:  PUSH  DE
 ; over it, the front one (its frame may have turned double), and any
 ; window over one of those (it would be painted over)
 UNCOV:  CALL  TWBEG
+        CALL  TWOFF             ; drawn off the screen, copied at the end
+        SBC   A,A
+        LD    (ROFF),A
         LD    A,(UR)
         LD    D,A
         LD    A,(UR+1)
@@ -637,6 +669,14 @@ UC8:    LD    A,(DE)
 UC9:    INC   HL
         INC   DE
         DJNZ  UC8
+        LD    A,(ROFF)
+        OR    A
+        JP    NZ,TWEND
+        LD    DE,0100h          ; rows 1-23 back (unchanged cells too:
+        LD    B,23              ; they show no change)
+        LD    A,(TWNC)
+        LD    C,A
+        CALL  TWBLIT
         JP    TWEND
 
 ; INTSC - C (flag) = window IX overlaps the rectangle at HL (row,
@@ -884,8 +924,13 @@ WD1:    LD    (WCOL),A
         LD    E,(IX+1)
         LD    B,(IX+2)
         LD    C,(IX+3)
+        LD    A,(WFONLY)        ; the frame only, or all
+        OR    A
+        JR    NZ,WDF
         CALL  VBOX
-        LD    A,1
+        JR    WDG
+WDF:    CALL  VFRAME
+WDG:    LD    A,1
         LD    (TWFRM),A
         PUSH  DE                ; the close box (font 3)
         INC   E
@@ -909,6 +954,9 @@ WD1:    LD    (WCOL),A
         OR    40h
         LD    (TWAT),A
         CALL  VTEXT
+        LD    A,(WFONLY)        ; (the frame only: its insides stay)
+        OR    A
+        RET   NZ
         CALL  WINNER
         LD    A,(WCUR)          ; what is in it
         OR    A
@@ -1270,7 +1318,7 @@ MI1:    PUSH  BC
         CP    C
         JR    Z,MI1B
         CALL  SKIPS
-        JR    MI5
+        JP    MI5
 MI1B:   LD    A,(HL)
         CP    '-'
         JR    NZ,MI2
@@ -1297,6 +1345,9 @@ MI2:    LD    A,(MSEL)
         JR    NZ,MI3
         LD    A,A_HIL
 MI3:    LD    (TWAT),A
+        LD    A,(MFLT)          ; only the selection moved: its
+        OR    A                 ; attributes, the characters stay
+        JR    NZ,MIA
         PUSH  DE
         INC   E
         LD    A,' '
@@ -1326,6 +1377,26 @@ MI4:    INC   E
         INC   E
         CALL  VTEXT
         POP   DE
+        JR    MI5
+MIA:    PUSH  DE                ; (the user: the inverse flag only)
+        INC   E
+        PUSH  HL
+        CALL  VPOS
+        CALL  VATR
+        LD    A,(MITW)
+        LD    B,A
+        LD    A,(TWAT)
+        CALL  VFILL
+        LD    A,C               ; a check mark: font 3 there
+        CALL  MMARK
+        JR    NZ,MIA1
+        LD    A,(TWAT)          ; (the mark is the first cell)
+        OR    80h
+        LD    B,1
+        CALL  VFILL
+MIA1:   POP   HL
+        POP   DE
+        CALL  SKIPS
 MI5:    POP   BC
         INC   D
         INC   C
@@ -1591,6 +1662,229 @@ MNSEL:  CALL  MNTWO
         JP    TWSND
 
 ;---------------------------------------------------------------------
+; FRAMES - examples of window kinds (the user): frames drawn from a
+; window's flags (docs/TWIN.md "Window kinds"); a key or a click back
+;---------------------------------------------------------------------
+FRAMES: LD    E,S_OPEN
+        CALL  TWSND
+        CALL  TWBEG
+        LD    DE,0100h          ; the desktop
+        LD    BC,23*256+80
+        CALL  DESKR
+        LD    A,A_STAT          ; the status line
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    DE,1800h
+        LD    BC,0100h+80
+        CALL  VBAR
+        LD    HL,MFRST
+        CALL  VTEXT
+        LD    IX,FXTAB
+FX1:    LD    A,(IX+0)
+        CP    0FFh
+        JR    Z,FXW
+        LD    (TWFRM),A
+        LD    A,(IX+1)
+        LD    (TWAT),A
+        LD    D,(IX+2)
+        LD    E,(IX+3)
+        LD    B,(IX+4)
+        LD    C,(IX+5)
+        LD    L,(IX+7)
+        LD    H,(IX+8)
+        LD    A,(IX+6)
+        PUSH  IX
+        CALL  FDRAW
+        POP   IX
+        LD    A,0Fh             ; the caption, white
+        LD    (TWAT),A
+        LD    A,(IX+2)
+        ADD   A,2
+        BIT   5,(IX+6)          ; (below the info line)
+        JR    Z,FX2
+        INC   A
+FX2:    LD    D,A
+        LD    A,(IX+3)
+        ADD   A,2
+        LD    E,A
+        LD    L,(IX+9)
+        LD    H,(IX+10)
+FX3:    LD    A,(HL)
+        OR    A
+        JR    Z,FX4
+        PUSH  DE
+        CALL  VTEXT
+        POP   DE
+        INC   D
+        JR    FX3
+FX4:    LD    DE,11
+        ADD   IX,DE
+        JR    FX1
+FXW:    LD    A,1
+        LD    (TWFRM),A
+        CALL  TWEND
+FXW1:   CALL  TWEVNT
+        CP    EVKEY
+        JR    Z,FXX
+        CP    EVDOWN
+        JR    NZ,FXW1
+FXX:    LD    E,S_CLOSE
+        CALL  TWSND
+        JP    DRAWALL
+
+; FDRAW - a window's frame from its kind A (bit 0 close, 1 full, 2 size,
+; 3 vertical scroll, 4 horizontal scroll, 5 info line), title HL (0:
+; none), at row D, column E, B rows, C columns, in TWFRM's style and
+; TWAT's colour. A part that is off leaves the frame line. (For the
+; AES's window manager; vertical needs B >= 6, horizontal C >= 8.)
+FDRAW:  LD    (FRK),A
+        LD    (FRT),HL
+        LD    A,D
+        LD    (FRR),A
+        LD    A,E
+        LD    (FRC),A
+        LD    A,B
+        LD    (FRH),A
+        LD    A,C
+        LD    (FRW),A
+        CALL  VBOX
+        LD    HL,(FRT)          ; the title, in the middle, reverse
+        LD    A,H
+        OR    L
+        JR    Z,FD1
+        CALL  STRLEN
+        LD    B,A
+        LD    A,(FRW)
+        SUB   B
+        SRL   A
+        LD    B,A
+        CALL  FRTOP
+        LD    A,E
+        ADD   A,B
+        LD    E,A
+        LD    A,(TWAT)
+        PUSH  AF
+        OR    40h
+        LD    (TWAT),A
+        CALL  VTEXT
+        POP   AF
+        LD    (TWAT),A
+FD1:    LD    A,(FRK)           ; close: top left
+        BIT   0,A
+        JR    Z,FD2
+        CALL  FRTOP
+        INC   E
+        INC   E
+        LD    A,G_CLOSE
+        CALL  GCELL
+FD2:    LD    A,(FRK)           ; full: top right
+        BIT   1,A
+        JR    Z,FD3
+        CALL  FRTOP
+        LD    A,(FRW)
+        ADD   A,E
+        SUB   3
+        LD    E,A
+        LD    A,G_FULL
+        CALL  GCELL
+FD3:    LD    A,(FRK)           ; the info line: the first inside row
+        BIT   5,A
+        JR    Z,FD4
+        CALL  FRTOP
+        INC   D
+        INC   E
+        INC   E
+        LD    HL,MINFO
+        CALL  VTEXT
+FD4:    LD    A,(FRK)           ; vertical: the right column
+        BIT   3,A
+        JR    Z,FD5
+        CALL  FRTOP
+        LD    A,(FRW)
+        ADD   A,E
+        DEC   A
+        LD    E,A
+        INC   D
+        LD    A,G_AUP           ; the Atari ST's: boxed arrows, a
+        CALL  GCELL             ; shaded track, a solid thumb
+        LD    A,(FRH)
+        SUB   4
+        LD    B,A
+        LD    C,0
+FD4L:   INC   D
+        LD    A,C               ; the thumb: the first two cells
+        CP    2
+        LD    A,G_BLK
+        JR    C,FD4T
+        LD    A,G_SH2
+FD4T:   CALL  GCELL
+        INC   C
+        DJNZ  FD4L
+        INC   D
+        LD    A,G_ADN
+        CALL  GCELL
+FD5:    LD    A,(FRK)           ; horizontal: the bottom row
+        BIT   4,A
+        JR    Z,FD6
+        CALL  FRTOP
+        LD    A,(FRH)
+        ADD   A,D
+        DEC   A
+        LD    D,A
+        INC   E
+        LD    A,G_ALF
+        CALL  GCELL
+        LD    A,(FRW)
+        SUB   4
+        LD    B,A
+        LD    C,0
+FD5L:   INC   E
+        LD    A,C               ; the thumb: the first four cells
+        CP    4
+        LD    A,G_BLK
+        JR    C,FD5T
+        LD    A,G_SH2
+FD5T:   CALL  GCELL
+        INC   C
+        DJNZ  FD5L
+        INC   E
+        LD    A,G_ART
+        CALL  GCELL
+FD6:    LD    A,(FRK)           ; size: the bottom right corner
+        BIT   2,A
+        RET   Z
+        CALL  FRTOP
+        LD    A,(FRH)
+        ADD   A,D
+        DEC   A
+        LD    D,A
+        LD    A,(FRW)
+        ADD   A,E
+        DEC   A
+        LD    E,A
+        LD    A,G_SIZE
+        JP    GCELL
+FRTOP:  LD    A,(FRR)
+        LD    D,A
+        LD    A,(FRC)
+        LD    E,A
+        RET
+; GCELL - glyph A (font 3) at D, E in TWAT's colour; keeps BC, DE, HL
+GCELL:  PUSH  HL
+        LD    H,A
+        LD    A,(TWAT)
+        PUSH  AF
+        OR    80h
+        LD    (TWAT),A
+        LD    A,H
+        CALL  VCELL
+        POP   AF
+        LD    (TWAT),A
+        POP   HL
+        RET
+
+;---------------------------------------------------------------------
 ; DOACT - what item C of menu A does
 ;---------------------------------------------------------------------
 DOACT:  LD    B,A
@@ -1617,7 +1911,9 @@ DA1:    DEC   A
         JR    NZ,DA1B
         CALL  GETTOP
         JP    WCLOSE
-DA1B:   JP    TIDY
+DA1B:   CP    7
+        JP    Z,TIDY
+        JP    FRAMES
 DA2:    DEC   A
         JR    NZ,DA3
         LD    A,C               ; Sound
@@ -2026,7 +2322,7 @@ W3KEY:  DB    "Key     ",0
 ; menus: bar column, items, width, the items
 MTAB:   DB    1,3,16
         DW    MITM0
-        DB    7,8,18
+        DB    7,9,18
         DW    MITM1
         DB    15,8,12
         DW    MITM2
@@ -2037,11 +2333,36 @@ MTITS:  DB    " TWIN ",0," Window ",0," Sound ",0," Desktop ",0
 MITM0:  DB    "About TWIN...",0,"-",0,"Quit...     Q",0
 MITM1:  DB    "Welcome     1",0,"Colours     2",0,"Symbols     3",0
         DB    "Mouse       4",0,"-",0,"Next      TAB",0
-        DB    "Close top   X",0,"Tidy up",0
+        DB    "Close top   X",0,"Tidy up",0,"Frame kinds F",0
 MITM2:  DB    "Sounds on",0,"-",0,"Open",0,"Close",0,"Alert",0
         DB    "Fanfare",0,"Boing",0,"Bell",0
 MITM3:  DB    "Checkerboard",0,"Shade",0,"Plain",0,"-",0,"Next colour",0
         DB    "-",0,"Arrow pointer",0,"Block pointer",0
+; FRAMES's examples: style, colour, row, column, rows, columns, kind,
+; title, caption lines (0 0 ends)
+FXTAB:  DB    2,07h,2,2,7,24,00h
+        DW    0,FXC1
+        DB    1,05h,2,28,7,24,01h
+        DW    FXT2,FXC2
+        DB    2,0Dh,2,54,7,24,23h
+        DW    FXT3,FXC3
+        DB    2,0Bh,10,2,13,48,3Fh
+        DW    FXT4,FXC4
+        DB    1,03h,10,52,13,26,09h
+        DW    FXT5,FXC5
+        DB    0FFh
+FXT2:   DB    " Notes ",0
+FXT3:   DB    " Viewer ",0
+FXT4:   DB    " Editor ",0
+FXT5:   DB    " List ",0
+FXC1:   DB    "An alert or dialog:",0,"no parts, a plain box",0,0
+FXC2:   DB    "A title and close",0,"(single: not in front)",0,0
+FXC3:   DB    "Close, full and an",0,"info line",0,0
+FXC4:   DB    "All the parts: close, full,",0,"an info line, both scroll",0
+        DB    "bars and the size box",0,0
+FXC5:   DB    "Close and a",0,"vertical scroll bar",0,0
+MINFO:  DB    "3 files, 12K",0
+MFRST:  DB    " Window kinds: frames from their flags. A key or a click goes back",0
 SNDMNU: DB    S_OPEN,S_CLOSE,S_ALERT,S_TADA,S_BOING,S_BELL
 
 AABOUT: DB    "TWDEMO ",TDVER,0
@@ -2083,7 +2404,16 @@ MCUR:   DB    0
 MSEL:   DB    0FFh
 UR:     DB    0,0,0,0           ; UNCOV: the rectangle uncovered
 UMARK:  DB    0,0,0,0           ;   and the windows to draw (ZORD order)
-OLDTOP: DB    0FFh              ; RAISE: the window in front before
+OLDTOP: DB    0FFh
+WFONLY: DB    0
+FRK:    DB    0                 ; FDRAW: the kind, the title, the box
+FRT:    DW    0
+FRR:    DB    0
+FRC:    DB    0
+FRH:    DB    0
+FRW:    DB    0                 ; WDRAW: 1 = the frame and title only
+RTOP:   DB    0                 ; RAISED: the window raised
+ROFF:   DB    0                 ;   FFh: drawn on the screen (TWOFF said no)              ; RAISE: the window in front before
 MOLD:   DB    0FFh              ; MNTWO: the item lit before
 MFLT:   DB    0                 ;   1: MITEMS draws only MOLD, MSEL
 MKBD:   DB    0

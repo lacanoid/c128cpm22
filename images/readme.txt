@@ -68,7 +68,7 @@ SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
-FILES.COM            a file browser with windows and the mouse:
+TWFILES.COM          a file browser with windows and the mouse:
                      drives, user areas, details, a text and hex viewer
 TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)

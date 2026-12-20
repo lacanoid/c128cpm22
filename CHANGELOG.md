@@ -9,7 +9,24 @@ released yet is under "Unreleased". Dates are when the work was done.
 - TWDEMO: closing or moving a window draws only the area it left (the
   desktop there and the windows over it), not the whole screen. Its
   version (0.3) on the menu bar and in About.
-- FILES: the screen at once, then "Reading A0:..." while it reads a
+- TWIN: drawing off the screen (TWOFF, TWBLIT: VDC 1000-1FFF, then a
+  block copy back), so each cell on the screen changes once. TWDEMO
+  uses it: a raised window no longer blanks before its text comes, the
+  old front window gets only its frame again, closing and moving show
+  no blank area. Moving the selection in a menu changes only the
+  attributes of the two items.
+- FILES is now TWFILES (TWFILES.COM, src/test/cpm/twfiles.z80; HELP
+  TWFILES), as a TWIN program.
+- TWDEMO: F (or Window, Frame kinds) shows example windows whose frames
+  are drawn from their flags (close, full, size, info line, scroll
+  bars), with the Atari ST's boxed scroll arrows (new font 3 glyphs
+  A3-A6), a shaded track and a solid thumb.
+- TWFILES: the user area buttons are two cells wide; while a
+  directory is read, a box in the middle says "Reading A0:..." and the
+  pointer is an hourglass (then the old shape again).
+- The mouse pointer: SHAPE=HOURGLASS (MODE MOUSE, CONMODE 10 E = 25h);
+  CONMODE 10 E = 2Fh reads the shape (bank 0 part).
+- TWFILES (then FILES): the screen at once, then "Reading A0:..." while it reads a
   directory. The window's top line has buttons: the drives (80
   columns) and the user areas 0-15, the current ones lit.
 

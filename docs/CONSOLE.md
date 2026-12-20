@@ -324,9 +324,9 @@ The four fonts of colour mode (the user's numbering, 2026-12-20):
 | 0 | 00-7F | 0 | ASCII, the line glyphs 01-0B |
 | 1 | 80-FF | 0 | blank: **the user's** (Latin-n, other 8-bit sets) |
 | 2 | 00-7F | 1 | MouseText at 40-5F; **60-7F the applications'** |
-| 3 | 80-FF | 1 | TWIN's glyphs at A7-DF, **E0-FE the applications'**, the pointer at FF |
+| 3 | 80-FF | 1 | TWIN's glyphs at A3-DF, **E0-FE the applications'**, the pointer at FF |
 
-The rest of the second set (font 2's 00-3F, font 3's 80-A6) is kept
+The rest of the second set (font 2's 00-3F, font 3's 80-A2) is kept
 for the system. A program loads its own glyphs into the applications'
 codes (TWIN: TWAPPG; or CONMODE 3 with E = the code + the second set's
 offset, VDC 3000h); they are lost at a mode change.
@@ -394,7 +394,9 @@ A Commodore 1351 in **control port 1**, in its proportional mode
 - **Programs** call CONMODE 10 (version 8): E = 0 off, 1 on (A = 0, or
   1 in monochrome), 10h+c the colour, FFh read: A = buttons (bit 0
   left, bit 1 right; FFh when off), H = column, L = row; 20h+n the
-  shape (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if none such);
+  shape (0 arrow, 1 block, 2 line, 3 box, 4 cross, 5 hourglass; A = 1
+  if none such; 2Fh reads it into A, since 2026-12-20: a program shows
+  the hourglass while busy and puts the user's shape back);
   version 9: E = 2 / 3 begin / end drawing straight on the VDC (the
   draw lock, docs/TWIN.md: CONOUT's attributes written, the pointer
   hidden, the tick off the VDC until the end; no CONOUT in between; at

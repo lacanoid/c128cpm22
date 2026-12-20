@@ -235,7 +235,8 @@ hard-disk and REU support.
   ESC M 2 (print 80-FF from font 3): the resident BIOS has 1 byte.
   Reserved for applications (the user, 2026-12-20): font 2's 60-7F and
   font 3's E0-FE (TWIN's TWAPPG loads them); font 2's 00-3F and font
-  3's 80-A6 are kept for the system.
+  3's 80-A6 are kept for the system (A3-A6 now TWIN's Atari ST scroll
+  arrows, 2026-12-20; 80-A2 free).
   Language sets for font 1 (the user, 2026-12-20): Latin-1, Latin-2,
   Latin-9, CP437 first, loaded by FONT; then Arabic (ISO 8859-6: all
   glyphs our own, isolated forms first; right-to-left and shaping not
@@ -260,6 +261,18 @@ hard-disk and REU support.
   Less flicker in TWDEMO. Raising done 2026-12-20 (twdemo.z80 RAISE);
   closing/moving done too (UNCOV: the desktop in the old rectangle,
   then the windows over it and over those, back to front).
+  Off-screen drawing (twin.z80 TWOFF/TWBLIT, VDC 1000-1FFF, refused
+  while VSAVE holds something): each cell changes once. Menu moves
+  change attributes only. Next (the user, 2026-12-20): the window
+  manager (records, z-order, frames, raise/close/move with these
+  redraws) moves from twdemo.z80 into twin.z80 as the AES's: "AES
+  should handle the window frames anyway, so it can redraw them
+  quickly"; programs draw only the insides (a callback per window).
+  Icons (the user, 2026-12-20, after the Atari ST's 4-glyph man with a
+  pipe at 1C-1F): application-defined icons, 2x2 glyphs each, in font
+  2's 00-3F (the system's: 16 icons); icon 0 "the icon" of the
+  program (title bar, alerts). Ours drawn, not the ST's (Atari's font,
+  a SubGenius image). Not built yet: TWIN call to load / draw one.
   Mouse ideas (the user, 2026-12-20, later): a pointer two cells
   wide (an option, for finer shapes); a busy pointer from MouseText's
   hourglass (second set 43h).

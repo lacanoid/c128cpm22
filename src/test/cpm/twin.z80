@@ -16,6 +16,8 @@
 ;   VFRAME  only the frame
 ;   VTEXT   string HL (0 ends it) at D, E in TWAT; E moves past it
 ;   VCELL   character A at D, E in TWAT
+;   TWOFF   draw off the screen (C = 1 if not now), TWBLIT rows D..
+;           (B), columns E.. (C) back: each cell changes once
 ;   VSAVE   keep the rectangle's characters and attributes in spare
 ;           VDC RAM (1050-17FF, 1850-1FFF; a stack): C = 1 if no room
 ;   VREST   put the last one VSAVE kept back
@@ -36,7 +38,7 @@
 ;
 ; Attributes (the VDC's): bits 3-0 the colour (RGBI), 10h blink, 20h
 ; underline, 40h reverse, 80h the second set: fonts 2 (00-7F,
-; MouseText at 40-5F) and 3 (80-FF: TWINIT's glyphs at A7-DF, the
+; MouseText at 40-5F) and 3 (80-FF: TWINIT's glyphs at A3-DF, the
 ; pointer at FF). Font 1 (the first set's 80-FF) is the user's. The
 ; background is one colour for the whole screen.
 ;
@@ -54,6 +56,10 @@ EVUP    EQU   3
 EVMOVE  EQU   4
 EVTIME  EQU   5
 
+G_AUP   EQU   0A3h              ; boxed arrows, the Atari ST's scroll
+G_ADN   EQU   0A4h              ;   bars' (our own drawings)
+G_ALF   EQU   0A5h
+G_ART   EQU   0A6h
 G_BULL  EQU   0A7h              ; font 3 (attribute bit 7): a big bullet
 G_NOTE  EQU   0A8h              ; a note
 G_UP    EQU   0A9h              ; solid triangles: up, down (disclosure:
@@ -107,11 +113,11 @@ TWINIT: CALL  CMFIND            ; our BIOS (c128.inc)?
         CALL  TWCM
         CP    9
         RET   C                 ; older
-; TWGLY - TWIN's glyphs (TWGTAB) into font 3, A7-DF (VDC 3000h + code
+; TWGLY - TWIN's glyphs (TWGTAB) into font 3, A3-DF (VDC 3000h + code
 ; * 16): the VDI's, so in the program, not the BIOS (the user)
 TWGLY:  LD    HL,TWGTAB
-        LD    E,0A7h
-        LD    C,57
+        LD    E,0A3h
+        LD    C,61
         CALL  TWAPPG
         OR    A
         RET
@@ -294,7 +300,66 @@ VPOS:   PUSH  DE
         LD    L,A
         LD    D,0
         ADD   HL,DE
+        LD    DE,(TWBASE)       ; (1000h while drawing off the screen)
+        ADD   HL,DE
         POP   DE
+        RET
+
+;---------------------------------------------------------------------
+; TWOFF - draw off the screen from here: the screen (characters and
+; attributes, 0000-0FFF) copied to 1000-1FFF, and all drawing goes
+; there until TWBLIT. Then each cell on the screen changes once: no
+; blank-then-text blink. The save area is the same VDC RAM, so C = 1
+; (nothing done, draw on the screen) while VSAVE keeps something.
+;---------------------------------------------------------------------
+TWOFF:  LD    HL,(TWSP)
+        LD    DE,TWSV0
+        OR    A
+        SBC   HL,DE
+        SCF
+        RET   NZ
+        LD    HL,0
+        LD    DE,1000h
+        LD    C,16
+TOF1:   LD    B,0
+        CALL  VCOPY
+        INC   H
+        INC   D
+        DEC   C
+        JR    NZ,TOF1
+        LD    HL,1000h
+        LD    (TWBASE),HL
+        OR    A
+        RET
+
+;---------------------------------------------------------------------
+; TWBLIT - rows D.. (B), columns E.. (C) from the off-screen copy
+; (TWOFF) to the screen (the VDC's block copy, a row at a time); then
+; drawing is on the screen again
+;---------------------------------------------------------------------
+TWBLIT: LD    HL,0
+        LD    (TWBASE),HL
+TBL1:   PUSH  BC
+        CALL  VPOS              ; HL = on the screen
+        PUSH  DE
+        LD    D,H
+        LD    E,L
+        LD    A,H
+        ADD   A,10h             ; from the copy
+        LD    H,A
+        LD    B,C
+        CALL  VCOPY             ; the characters
+        LD    A,H
+        ADD   A,VDCATR
+        LD    H,A
+        LD    A,D
+        ADD   A,VDCATR
+        LD    D,A
+        CALL  VCOPY             ; the attributes
+        POP   DE
+        POP   BC
+        INC   D
+        DJNZ  TBL1
         RET
 
 ; TWCOLS - A columns a row (80 or 40): TWNC and the row table
@@ -819,6 +884,7 @@ EVBUT:  DB    0
 EVPOS:  DW    0
 EVTEN:  DB    0
 TWSP:   DW    TWSV0
+TWBASE: DW    0                 ; VPOS: + this (TWOFF / TWBLIT)
 VRP:    DW    0
 SVPTR:  DW    SVSTK
 SVSTK:  DB    0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0
@@ -827,7 +893,7 @@ SVEND:
 TWROWS: DW    0,80,160,240,320,400,480,560,640,720,800,880,960,1040
         DW    1120,1200,1280,1360,1440,1520,1600,1680,1760,1840,1920
 
-; TWGTAB - font 3's A7-DF (TWGLY): 8 rows a glyph, bit 7 the left.
+; TWGTAB - font 3's A3-DF (TWGLY): 8 rows a glyph, bit 7 the left.
 ; Single lines as the BIOS's line glyphs (rows/columns 3-4), double
 ;---------------------------------------------------------------------
 ; TWSON - TWIN's sounds (TWSNDS, below) into slots 36-47, the slots'
@@ -907,6 +973,10 @@ TWSNDS: DB    0FFh,10h,00h,0Ch,60h,00h,10,00h,0F4h,00h,00h,0FFh  ; OPEN
 
 ; lines at rows/columns 2 and 5.
 TWGTAB:
+        DB    0FFh,081h,099h,0BDh,099h,099h,081h,0FFh  ; A3 arrow up (Atari ST)
+        DB    0FFh,081h,099h,099h,0BDh,099h,081h,0FFh  ; A4 arrow down
+        DB    0FFh,081h,091h,0BDh,0BDh,091h,081h,0FFh  ; A5 arrow left
+        DB    0FFh,081h,089h,0BDh,0BDh,089h,081h,0FFh  ; A6 arrow right
         DB    000h,03Ch,07Eh,07Eh,07Eh,07Eh,03Ch,000h  ; A7 big bullet
         DB    018h,014h,012h,010h,010h,070h,0F0h,060h  ; A8 note
         DB    000h,000h,010h,038h,07Ch,0FEh,000h,000h  ; A9 triangle up

@@ -17,7 +17,7 @@
 ;   MODE MOUSE [ON | OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1
 ;                     (colour mode only; CONMODE 10, version 8); c: the
 ;                     pointer's colour, as COLOR; s: ARROW BLOCK LINE BOX
-;                     CROSS
+;                     CROSS HOURGLASS
 ;   MODE SOUND w ...  the sounds' volume: OFF ON VOL=0-15
 ;   MODE BELL w ...   the ^G sound; MODE CLICK w ...: the key click.
 ;                     w: a slot 0-47 (SOUND.COM lists them), OFF, or a
@@ -685,6 +685,8 @@ SHPTAB: DB    "ARROW",0
         DW    3
         DB    "CROSS",0
         DW    4
+        DB    "HOURGLASS",0
+        DW    5
         DB    0
 MOUTAB: DB    "SHAPE",0
         DW    DMSHP
@@ -1834,7 +1836,7 @@ MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
         DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah
         DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
         DB    "  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1",0Dh,0Ah
-        DB    "                     (colour mode); s: ARROW BLOCK LINE BOX CROSS",0Dh,0Ah
+        DB    "                     (colour mode); s: ARROW BLOCK LINE BOX CROSS HOURGLASS",0Dh,0Ah
         DB    "  MODE SOUND w ...   OFF ON VOL=0-15: the volume of all sounds",0Dh,0Ah
         DB    "  MODE BELL w ...    the ^G sound; MODE CLICK w ...: key click",0Dh,0Ah
         DB    "                     w: a slot 0-47 (SOUND lists them), OFF,",0Dh,0Ah
