@@ -19,7 +19,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   pull-down menus, alert boxes and sounds, with the mouse or the keys.
 - FILES.COM, a file browser with TWIN: drives, user areas, system
   files on or off, sorted columns (4 or 2) with sizes, colours by type,
-  free space, a file's details; mouse or keys.
+  free space, a file's details, a viewer (text or hex); mouse or keys.
+- The ZSDOS disk boots with "BOOTING ZSDOS 1.1...".
 - Monochrome mode ignores the character-colour code (ESC ESC ESC
   20h+n): it used to colour the whole screen. MODE COLOR still does.
 - MouseText is in the second character set (attribute bit 7) in colour

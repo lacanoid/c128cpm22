@@ -343,15 +343,20 @@ See also TWDEMO.
 @FILES
 FILES - browse the files of the drives and user areas
 
-  FILES [d:] [S]   start on drive d:, with system files (S)
+  FILES [d:] [S]      start on drive d:, with system files (S)
+  FILES NAME.TYP [H]  view that file (H: in hex)
 Sorted, in four columns (two in 40 columns), with their size in K,
 coloured by type; system files grey. At the bottom: how many, their
 size, the free space. The bar's buttons: Drive, User, System, Quit
 (click; the right button goes back).
 Keys: A-P a drive, 0-9 a user area, + and - the next or the one
 before, S system files on or off, the cursor keys choose a file,
-RETURN shows its records, size and attributes, Q or ESC quits.
-Mouse: click a file to choose it, click it again for its details.
+RETURN views it, I shows its records, size and attributes, Q or ESC
+quits. Mouse: click a file to choose it, click it again to view it.
+The viewer (files up to about 47K; longer ones: the start): text, or
+hex with the characters (H switches). Cursor keys a line or a page,
+SPACE and B a page, T and E the top and the end, ESC back; a click:
+lower half a page on, upper half back, the right button back.
 See also XDIR, TWDEMO.
 @TWDEMO
 TWDEMO - TWIN, text-mode windows: a demo

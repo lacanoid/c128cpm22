@@ -75,7 +75,7 @@ $(B)/cpm22.sys: $(B)/bios-init.bin $(B)/ccp.bin $(B)/bdos.bin $(B)/bios-res.bin
 	cat $^ > $@
 
 $(B)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B)
-	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -l $(B)/loader.lst -o $@ $<
+	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/loader.lst -o $@ $<
 
 # CPM: the same as a program, LOAD"CPM",8 and RUN (src/boot/cpmprg.s)
 $(B)/cpmprg.o: src/boot/cpmprg.s src/boot/startcpm.inc $(B)/bios8502.bin config.mk | $(B)

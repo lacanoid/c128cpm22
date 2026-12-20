@@ -8,10 +8,10 @@
 ; grey, shown only when asked. The menu bar's buttons: the drive, the
 ; user area, system files on or off, quit.
 ;   keys:  A-P a drive, 0-9 a user area (+ and - the next, the one
-;          before), S system files, the cursor keys move, RETURN shows
-;          a file's details, Q or ESC quits
+;          before), S system files, the cursor keys move, RETURN views
+;          the file (text or hex), I shows its details, Q or ESC quits
 ;   mouse: click a button (the right button: the one before), click a
-;          file to choose it, click it again for its details
+;          file to choose it, click it again to view it
 ; Needs colour mode (switched to if not, and back at the end).
 ;=====================================================================
         CPU   Z80
@@ -99,6 +99,46 @@ ST3:    LD    A,1
         LD    (SHSYS),A
 ST4:    CALL  LOAD
         CALL  DRAWALL
+        LD    A,(005Dh)         ; FILES [d:]NAME.TYP [H] - view it
+        CP    ' '
+        JR    Z,MAIN
+        LD    HL,005Eh          ; (not the S option)
+        LD    B,10
+ST5:    LD    A,(HL)
+        CP    ' '
+        JR    NZ,ST6
+        INC   HL
+        DJNZ  ST5
+        LD    A,(005Dh)
+        CP    'S'
+        JR    Z,MAIN
+ST6:    LD    HL,0              ; find it in the list
+ST7:    LD    DE,(NFILE)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    NC,MAIN
+        PUSH  HL
+        CALL  FADDR
+        LD    DE,005Dh
+        LD    B,11
+ST8:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,ST9
+        INC   HL
+        INC   DE
+        DJNZ  ST8
+ST9:    POP   HL
+        JR    Z,ST10
+        INC   HL
+        JR    ST7
+ST10:   CALL  SETSEL
+        LD    A,(006Dh)
+        CP    'H'
+        JR    NZ,ST11
+        LD    A,1
+        LD    (VHEX),A
+ST11:   CALL  VIEW
 
 ;---------------------------------------------------------------------
 ; the event loop
@@ -156,7 +196,7 @@ MN4:    LD    DE,(NFILE)
         LD    A,(SEL+1)
         CP    H
         JR    NZ,MN5
-        CALL  INFO              ; clicked again
+        CALL  VIEW              ; clicked again
         JP    MAIN
 MN5:    CALL  SETSEL
         JP    MAIN
@@ -205,6 +245,10 @@ KEYS:   LD    A,C
         CALL  TOGSYS
         JP    MAIN
 KY1:    CP    0Dh
+        JR    NZ,KY1B
+        CALL  VIEW
+        JP    MAIN
+KY1B:   CP    'I'
         JR    NZ,KY2
         CALL  INFO
         JP    MAIN
@@ -1056,6 +1100,563 @@ IN12:   CALL  TWBEG
         JP    TWEND
 
 ;---------------------------------------------------------------------
+; VIEW - the chosen file, read into VBUF (as much as fits), as text or
+; in hex, until ESC; then the list again
+;---------------------------------------------------------------------
+VIEW:   LD    HL,(NFILE)
+        LD    A,H
+        OR    L
+        RET   Z
+        LD    HL,(SEL)
+        CALL  FADDR
+        LD    (VREC),HL
+        LD    DE,FCB+1          ; open it
+        LD    BC,11
+        LDIR
+        LD    HL,FCB+12
+        LD    B,24
+VW1:    LD    (HL),0
+        INC   HL
+        DJNZ  VW1
+        XOR   A
+        LD    (FCB),A
+        LD    C,15
+        LD    DE,FCB
+        CALL  BDOS
+        INC   A
+        RET   Z
+        XOR   A                 ; read it: 128 bytes at a time, up to
+        LD    (VTRUNC),A        ; the BDOS (the CCP's room too: a warm
+        LD    HL,VBUF           ; boot loads it again)
+VW2:    PUSH  HL
+        LD    DE,128
+        ADD   HL,DE
+        EX    DE,HL
+        LD    A,(0007h)
+        CP    D                 ; HL + 128 past the BDOS's page?
+        POP   HL
+        JR    C,VW3
+        JR    Z,VW3
+        PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    C,20
+        LD    DE,FCB
+        CALL  BDOS
+        POP   HL
+        OR    A
+        JR    NZ,VW4
+        LD    DE,128
+        ADD   HL,DE
+        JR    VW2
+VW3:    LD    A,1
+        LD    (VTRUNC),A
+VW4:    LD    DE,VBUF           ; VLEN: the bytes, TLEN: up to a ^Z
+        OR    A
+        SBC   HL,DE
+        LD    (VLEN),HL
+        LD    (TLEN),HL
+        LD    B,H
+        LD    C,L
+        LD    HL,VBUF
+        LD    A,B
+        OR    C
+        JR    Z,VW6
+        LD    A,1Ah
+        CPIR
+        JR    NZ,VW6
+        DEC   HL
+        LD    DE,VBUF
+        OR    A
+        SBC   HL,DE
+        LD    (TLEN),HL
+VW6:    LD    DE,DBUF
+        LD    C,26
+        CALL  BDOS
+        LD    HL,0
+        LD    (VOFF),HL
+        LD    A,8               ; bytes a hex row
+        LD    (VBPR),A
+        LD    A,(NCOL)
+        CP    4
+        JR    NZ,VW7
+        LD    A,16
+        LD    (VBPR),A
+VW7:    CALL  VDRAW
+VWL:    CALL  TWEVNT
+        CP    EVDOWN
+        JR    NZ,VWK
+        LD    A,B               ; the mouse: right button back, left
+        AND   2                 ; a page on (upper half: back)
+        JR    NZ,VWX
+        LD    A,L
+        CP    12
+        LD    A,'B'
+        JR    C,VWK2
+        LD    A,' '
+        JR    VWK2
+VWK:    CP    EVKEY
+        JR    NZ,VWL
+        LD    A,C
+        CALL  UPPER
+VWK2:   CP    1Bh
+        JR    Z,VWX
+        CP    'Q'
+        JR    Z,VWX
+        CP    03h
+        JR    Z,VWX
+        LD    B,A
+        LD    HL,VKEYS          ; the keys: a table of key, routine
+VK1:    LD    A,(HL)
+        OR    A
+        JR    Z,VWL
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        CP    B
+        JR    NZ,VK1
+        LD    HL,VWLD           ; it, then drawn again
+        PUSH  HL
+        EX    DE,HL
+        JP    (HL)
+VWLD:   CALL  VDRAW
+        JR    VWL
+VWX:    JP    DRAWALL
+
+VKEYS:  DB    05h
+        DW    VUP
+        DB    18h
+        DW    VDOWN
+        DB    13h
+        DW    VPGUP
+        DB    'B'
+        DW    VPGUP
+        DB    04h
+        DW    VPGDN
+        DB    ' '
+        DW    VPGDN
+        DB    'T'
+        DW    VTOP
+        DB    'E'
+        DW    VEND
+        DB    'H'
+        DW    VHEXT
+        DB    0
+
+; VUP, VDOWN - a line (a hex row); VPGUP, VPGDN - a page; VTOP, VEND
+VUP:    LD    HL,(VOFF)
+        CALL  VPREV
+        LD    (VOFF),HL
+        RET
+VDOWN:  LD    HL,(VOFF)
+        CALL  VNEXT
+        RET   C                 ; (the end)
+        LD    (VOFF),HL
+        RET
+VPGUP:  LD    B,LROWS-1
+VPU1:   PUSH  BC
+        CALL  VUP
+        POP   BC
+        DJNZ  VPU1
+        RET
+VPGDN:  LD    B,LROWS-1
+VPD1:   PUSH  BC
+        CALL  VDOWN
+        POP   BC
+        DJNZ  VPD1
+        RET
+VTOP:   LD    HL,0
+        LD    (VOFF),HL
+        RET
+VEND:   CALL  VLIMH             ; the end, then a page back
+        LD    A,(VHEX)
+        OR    A
+        JR    Z,VE1
+        LD    A,H               ; hex: the last row's start
+        OR    L
+        JR    Z,VE1
+        DEC   HL
+        LD    A,(VBPR)
+        DEC   A
+        CPL
+        AND   L
+        LD    L,A
+VE1:    LD    (VOFF),HL
+        LD    B,LROWS-1
+        JR    VPU1
+
+; VHEXT - text <-> hex, at about the same place
+VHEXT:  LD    A,(VHEX)
+        XOR   1
+        LD    (VHEX),A
+        LD    HL,(VOFF)
+        JR    Z,VH1
+        LD    A,(VBPR)          ; to hex: a row's start
+        DEC   A
+        CPL
+        AND   L
+        LD    L,A
+        LD    (VOFF),HL
+        RET
+VH1:    LD    DE,(TLEN)         ; to text: a line's start
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    C,VH2
+        EX    DE,HL
+VH2:    CALL  VLSTRT
+        LD    (VOFF),HL
+        RET
+
+; VLIMH - HL = what is shown: VLEN (hex) or TLEN (text)
+VLIMH:  LD    HL,(VLEN)
+        LD    A,(VHEX)
+        OR    A
+        RET   NZ
+        LD    HL,(TLEN)
+        RET
+
+; VNEXT - HL = the next line (row) after the one at HL; C = 1 if none
+VNEXT:  LD    A,(VHEX)
+        OR    A
+        JR    Z,VN1
+        LD    A,(VBPR)
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        JR    VN2
+VN1:    CALL  TSKIP             ; text: past the line's LF
+VN2:    PUSH  HL
+        CALL  VLIMH
+        EX    DE,HL
+        POP   HL
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        CCF
+        RET
+
+; VPREV - HL = the line (row) before the one at HL (0 stays 0)
+VPREV:  LD    A,H
+        OR    L
+        RET   Z
+        LD    A,(VHEX)
+        OR    A
+        JR    Z,VP1
+        LD    A,(VBPR)
+        LD    E,A
+        LD    D,0
+        OR    A
+        SBC   HL,DE
+        RET   NC
+        LD    HL,0
+        RET
+VP1:    DEC   HL                ; text: back over the LF before it,
+VLSTRT: LD    A,H               ; then to the start of that line
+        OR    L
+        RET   Z
+        PUSH  HL
+        LD    DE,VBUF-1
+        ADD   HL,DE
+        LD    A,(HL)
+        POP   HL
+        CP    0Ah
+        RET   Z
+        DEC   HL
+        JR    VLSTRT
+
+; TSKIP - HL = past the LF of the text line at HL (or TLEN)
+TSKIP:  LD    DE,(TLEN)
+TK1:    OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        RET   NC
+        PUSH  HL
+        LD    BC,VBUF
+        ADD   HL,BC
+        LD    A,(HL)
+        POP   HL
+        INC   HL
+        CP    0Ah
+        RET   Z
+        JR    TK1
+
+; VDRAW - the viewer's window
+VDRAW:  CALL  TWBEG
+        LD    A,A_FRM
+        LD    (TWAT),A
+        LD    DE,0100h
+        LD    A,(TWNC)
+        LD    C,A
+        LD    B,23
+        CALL  VBOX
+        LD    HL,NBUF           ; the title: " NAME.EXT  text "
+        LD    (HL),' '
+        INC   HL
+        EX    DE,HL
+        LD    HL,(VREC)
+        CALL  FNAME
+        EX    DE,HL
+        LD    (HL),' '
+        INC   HL
+        LD    (HL),0
+        LD    A,47h
+        LD    (TWAT),A
+        LD    DE,0103h
+        LD    HL,NBUF
+        CALL  VTEXT
+        LD    HL,MTEXT
+        LD    A,(VHEX)
+        OR    A
+        JR    Z,VD1
+        LD    HL,MHEX
+VD1:    INC   E
+        CALL  VTEXT
+        LD    A,A_FRM           ; the foot: where, of how much
+        LD    (TWAT),A
+        LD    DE,1702h
+        LD    HL,(VOFF)
+        CALL  DEC5T
+        CALL  VTEXT
+        LD    HL,MOF
+        CALL  VTEXT
+        CALL  VLIMH
+        CALL  DEC5T
+        CALL  VTEXT
+        LD    HL,MBYTES
+        CALL  VTEXT
+        LD    A,(VTRUNC)
+        OR    A
+        JR    Z,VD2
+        LD    HL,MTRUNC
+        CALL  VTEXT
+VD2:    LD    A,A_STAT          ; the keys
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    DE,1800h
+        LD    A,(TWNC)
+        LD    C,A
+        LD    B,1
+        CALL  VBAR
+        LD    HL,MVKEYS
+        LD    A,(NCOL)
+        CP    4
+        JR    Z,VD3
+        LD    HL,MVKEY4
+VD3:    CALL  VTEXT
+        LD    A,07h             ; the rows
+        LD    (TWAT),A
+        LD    HL,(VOFF)
+        LD    D,LTOP
+VD4:    PUSH  DE
+        LD    A,(VHEX)
+        OR    A
+        JR    Z,VD5
+        CALL  HROW
+        JR    VD6
+VD5:    CALL  TROW
+VD6:    POP   DE
+        LD    E,1
+        PUSH  HL
+        LD    HL,LBUF
+        CALL  VTEXT
+        POP   HL
+        INC   D
+        LD    A,D
+        CP    LTOP+LROWS
+        JR    NZ,VD4
+        JP    TWEND
+
+; FNAME - "NAME.EXT" of the record at HL to DE (no blanks); DE past it
+FNAME:  LD    B,8
+FN1:    LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,FN2
+        LD    (DE),A
+        INC   DE
+FN2:    DJNZ  FN1
+        LD    A,'.'
+        LD    (DE),A
+        INC   DE
+        LD    B,3
+FN3:    LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,FN4
+        LD    (DE),A
+        INC   DE
+FN4:    DJNZ  FN3
+        RET
+
+; TROW - the text line at HL into LBUF (TWNC-2 wide: tabs, other
+; control characters as dots, bit 7 off); HL = the next line
+TROW:   LD    DE,LBUF
+        LD    A,(TWNC)
+        SUB   2
+        LD    C,A               ; C = room left
+        LD    B,0               ; B = the column
+TR1:    PUSH  DE
+        LD    DE,(TLEN)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        POP   DE
+        JR    NC,TR9
+        PUSH  HL
+        PUSH  BC
+        LD    BC,VBUF
+        ADD   HL,BC
+        LD    A,(HL)
+        POP   BC
+        POP   HL
+        INC   HL
+        AND   7Fh
+        CP    0Ah
+        JR    Z,TR9
+        CP    0Dh
+        JR    Z,TR1
+        CP    09h
+        JR    NZ,TR3
+TR2:    LD    A,' '             ; a tab: to the next column of 8
+        CALL  TRPUT
+        LD    A,B
+        AND   7
+        JR    NZ,TR2
+        JR    TR1
+TR3:    CP    ' '
+        JR    NC,TR4
+        LD    A,'.'
+TR4:    CP    7Fh
+        JR    NZ,TR5
+        LD    A,'.'
+TR5:    CALL  TRPUT
+        JR    TR1
+TR9:    LD    A,C               ; blanks to the end
+        OR    A
+        JR    Z,TR11
+        LD    A,' '
+TR10:   LD    (DE),A
+        INC   DE
+        DEC   C
+        JR    NZ,TR10
+TR11:   XOR   A
+        LD    (DE),A
+        RET
+TRPUT:  INC   B                 ; A at DE if there is room
+        INC   C
+        DEC   C
+        RET   Z
+        LD    (DE),A
+        INC   DE
+        DEC   C
+        RET
+
+; HROW - the hex row at HL into LBUF: "OOOO hh hh .. chars"; HL += VBPR
+HROW:   LD    DE,LBUF
+        LD    A,H
+        CALL  HEXDE
+        LD    A,L
+        CALL  HEXDE
+        LD    A,(VBPR)
+        LD    B,A
+        PUSH  HL
+HR1:    LD    A,' '
+        LD    (DE),A
+        INC   DE
+        CALL  VBYTE
+        JR    C,HR2
+        CALL  HEXDE
+        JR    HR3
+HR2:    LD    A,' '
+        LD    (DE),A
+        INC   DE
+        LD    (DE),A
+        INC   DE
+HR3:    INC   HL
+        DJNZ  HR1
+        POP   HL
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        LD    (DE),A
+        INC   DE
+        LD    A,(VBPR)
+        LD    B,A
+HR4:    CALL  VBYTE
+        JR    NC,HR5
+        LD    A,' '
+HR5:    AND   7Fh
+        CP    ' '
+        JR    C,HR6
+        CP    7Fh
+        JR    NZ,HR7
+HR6:    LD    A,'.'
+HR7:    LD    (DE),A
+        INC   DE
+        INC   HL
+        DJNZ  HR4
+        LD    A,(TWNC)          ; blanks to the width (the row before
+        SUB   2                 ; may have been text)
+        LD    C,A
+HR8:    PUSH  HL
+        LD    HL,LBUF
+        LD    B,0
+        ADD   HL,BC
+        OR    A
+        SBC   HL,DE
+        POP   HL
+        JR    Z,HR9
+        JR    C,HR9
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        JR    HR8
+HR9:    XOR   A
+        LD    (DE),A
+        RET
+
+; VBYTE - A = byte HL of the file; C = 1 past VLEN
+VBYTE:  PUSH  DE
+        LD    DE,(VLEN)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        POP   DE
+        CCF
+        RET   C
+        PUSH  HL
+        PUSH  BC
+        LD    BC,VBUF
+        ADD   HL,BC
+        LD    A,(HL)
+        POP   BC
+        POP   HL
+        OR    A
+        RET
+
+; HEXDE - A as two hex digits at DE
+HEXDE:  PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  HXD1
+        POP   AF
+HXD1:   AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,HXD2
+        ADD   A,7
+HXD2:   LD    (DE),A
+        INC   DE
+        RET
+
+;---------------------------------------------------------------------
 ; numbers
 ;---------------------------------------------------------------------
 ; DECU - A (0-15) at HL, one or two digits; DECU0 - into NBUF, a space
@@ -1172,9 +1773,17 @@ MSGOUT: LD    C,9
 ;---------------------------------------------------------------------
 MNOTUS: DB    "FILES needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
 MNAME:  DB    "FILES",0
-MKEYS:  DB    " A-P drive  0-9 + - user  S system files  cursor keys"
-        DB    "  RETURN details  Q quit",0
-MKEYS4: DB    " A-P drive  0-9+- user  S sys  Q quit",0
+MKEYS:  DB    " A-P drive  0-9 + - user  S system  cursor keys"
+        DB    "  RETURN view  I details  Q quit",0
+MKEYS4: DB    " A-P drv 0-9+- usr S sys RET view Q quit",0
+MVKEYS: DB    " cursor keys: line, page  SPACE B page  T E top, end"
+        DB    "  H hex/text  ESC back",0
+MVKEY4: DB    " SPC B page  T E ends  H hex  ESC back",0
+MTEXT:  DB    " text ",0
+MHEX:   DB    " hex ",0
+MOF:    DB    " of ",0
+MBYTES: DB    " bytes ",0
+MTRUNC: DB    "(the start only) ",0
 BDRV:   DB    " Drive A: ",0
 BUSR:   DB    " User ",0
 BSYS:   DB    "  System ",0
@@ -1210,6 +1819,17 @@ SEL:    DW    0
 TOTK:   DW    0
 FREEK:  DW    0
 IBOX:   DW    0
+VREC:   DW    0
+VLEN:   DW    0
+TLEN:   DW    0
+VOFF:   DW    0
+VBPR:   DB    16
+VHEX:   DB    0
+VTRUNC: DB    0
+LBUF:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 MODEP:  DW    0
 OLDMD:  DB    0,0,0
 OLDMS:  DB    0
@@ -1221,3 +1841,4 @@ DBUF:   DS    128
         DS    128
 STACK:
 FTAB:   DS    MAXF*ESIZE
+VBUF:                           ; the viewer's file, up to the BDOS

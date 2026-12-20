@@ -17,7 +17,11 @@ hdr:    .byte   "CBM"
         .word   B85ORG          ; extra sectors (BIOS8502) to here
         .byte   0               ; bank 0
         .byte   0               ; extra-sector count (patched by mkd64.py)
+.if ZSYS                        ; (the Makefile: the Z80 build)
+        .byte   "ZSDOS 1.1", 0  ; "BOOTING ZSDOS 1.1..."
+.else
         .byte   "CP/M 2.2", 0   ; "BOOTING CP/M 2.2..."
+.endif
         .byte   0               ; no file for the KERNAL to load
 
 start:
