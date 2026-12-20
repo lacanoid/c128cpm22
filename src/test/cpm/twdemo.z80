@@ -21,7 +21,7 @@
 
 BDOS    EQU   5
 
-S_OPEN  EQU   36                ; our sound slots (SNDS below)
+S_OPEN  EQU   36                ; TWIN's sound slots (twin.z80 TWSNDS)
 S_CLOSE EQU   37
 S_TICK  EQU   38
 S_CLICK EQU   39
@@ -30,8 +30,6 @@ S_TADA  EQU   42
 S_SWSH  EQU   46
 S_BOING EQU   47
 S_BELL  EQU   0                 ; the BIOS's bell
-SFXROW  EQU   0DC00h+36*12      ; bank 0: their rows and names
-SFXNM   EQU   0DE40h+36*8
 
 A_BAR   EQU   4Fh               ; attributes: the menu bar, menus
 A_HIL   EQU   43h               ;   a chosen item, an open title
@@ -73,7 +71,8 @@ A_IDLE  EQU   01h               ;   a window not at the front
         LD    C,10
         LD    E,1
         CALL  TWCM
-        CALL  SNDIN             ; our sounds in
+        LD    DE,OLDSND         ; TWIN's sounds in, the old kept
+        CALL  TWSON
         CALL  TWTOD             ; the clock, for TWDLY and the events
         LD    A,1
         LD    (TWTIME),A
@@ -1754,66 +1753,10 @@ UPPER:  CP    'a'
         RET
 
 ;---------------------------------------------------------------------
-; sounds: ours into slots 36-47, the old ones kept and put back
-;---------------------------------------------------------------------
-SNDIN:  LD    HL,SFXROW         ; keep the old ones
-        LD    DE,OLDSND
-        CALL  SNDGET
-        LD    HL,SNDS
-        LD    DE,SFXROW
-SNDPUT: LD    C,7               ; 144 bytes of rows, then 96 of names
-        LD    B,72
-        CALL  SNCALL
-        LD    C,7
-        LD    B,72
-        CALL  SNCALL
-        PUSH  HL
-        LD    HL,SFXNM-SFXROW-144
-        ADD   HL,DE
-        EX    DE,HL
-        POP   HL
-        LD    C,7
-        LD    B,96
-        JP    SNCALL
-SNDGET: LD    C,8
-        LD    B,72
-        CALL  SNCALG
-        LD    C,8
-        LD    B,72
-        CALL  SNCALG
-        PUSH  DE
-        LD    DE,SFXNM-SFXROW-144
-        ADD   HL,DE
-        POP   DE
-        LD    C,8
-        LD    B,96
-        JP    SNCALG
-SNCALL: PUSH  BC                ; CONMODE 7: B bytes HL -> bank 0 DE,
-        PUSH  DE                ; then both on by B
-        PUSH  HL
-        CALL  TWCM
-        POP   HL
-        POP   DE
-        POP   BC
-SNC1:   INC   HL
-        INC   DE
-        DJNZ  SNC1
-        RET
-SNCALG: PUSH  BC                ; CONMODE 8: B bytes bank 0 HL -> DE
-        PUSH  DE
-        PUSH  HL
-        CALL  TWCM
-        POP   HL
-        POP   DE
-        POP   BC
-        JR    SNC1
-
-;---------------------------------------------------------------------
 ; the end: all as it was
 ;---------------------------------------------------------------------
-QUIT:   LD    HL,OLDSND
-        LD    DE,SFXROW
-        CALL  SNDPUT
+QUIT:   LD    HL,OLDSND         ; the old sounds back (twin.z80)
+        CALL  TWSOFF
         LD    A,(OLDMS)         ; the mouse off, if it was
         CP    0FFh
         JR    NZ,QU1
@@ -1934,20 +1877,6 @@ PATAT:  DB    80h,80h,07h       ; light shade (font 3), blank
 DCOLS:  DB    01h,02h,06h,04h,0Ah,0Ch   ; (no red: the pointer)
 
 ; our sounds: sonido64 KLING rows (sound.z80), slots 36-47
-SNDS:   DB    0FFh,10h,00h,0Ch,60h,00h,10,00h,0F4h,00h,00h,0FFh  ; OPEN
-        DB    0FFh,10h,00h,18h,0A0h,0FFh,10,00h,0F4h,00h,00h,0FFh ; CLOSE
-        DB    0FFh,40h,00h,30h,00h,00h,1,00h,0A1h,08h,00h,0FFh   ; TICK
-        DB    0FFh,80h,00h,20h,00h,00h,2,00h,0A2h,00h,00h,0FFh   ; CLICK
-        DB    0FFh,40h,00h,1Ch,00h,00h,8,00h,0C6h,08h,00h,41     ; ALERT
-        DB    0FFh,40h,00h,15h,00h,00h,12,00h,0C6h,08h,00h,0FFh
-        DB    0FFh,10h,0C4h,22h,00h,00h,5,00h,0F4h,00h,00h,43    ; TADA
-        DB    0FFh,10h,0D4h,2Bh,00h,00h,5,00h,0F4h,00h,00h,44
-        DB    0FFh,10h,26h,34h,00h,00h,5,00h,0F4h,00h,00h,45
-        DB    0FFh,10h,9Eh,45h,00h,00h,20,00h,0F6h,00h,00h,0FFh
-        DB    0FFh,80h,00h,08h,40h,00h,6,00h,82h,00h,00h,0FFh    ; SWOOSH
-        DB    0FFh,40h,00h,0Ah,0F0h,0FFh,15,00h,0F6h,04h,05h,0FFh ; BOING
-        DB    "TWOPEN  TWCLOSE TWTICK  TWCLICK TWALERT TWALERT2"
-        DB    "TWTADA  TWTADA2 TWTADA3 TWTADA4 TWSWOOSHTWBOING "
 
 ; variables
 DPAT:   DB    0

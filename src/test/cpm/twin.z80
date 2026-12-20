@@ -829,6 +829,82 @@ TWROWS: DW    0,80,160,240,320,400,480,560,640,720,800,880,960,1040
 
 ; TWGTAB - font 3's A7-DF (TWGLY): 8 rows a glyph, bit 7 the left.
 ; Single lines as the BIOS's line glyphs (rows/columns 3-4), double
+;---------------------------------------------------------------------
+; TWSON - TWIN's sounds (TWSNDS, below) into slots 36-47, the slots'
+; old rows and names kept at DE (240 bytes: the program's); TWSOFF -
+; them back from HL. Programs name the slots (twdemo.z80 S_OPEN ...):
+; 36 open, 37 close, 38 tick, 39 click, 40 alert (41), 42 tada (43-45),
+; 46 swoosh, 47 boing. Play one with TWSND.
+;---------------------------------------------------------------------
+TWSFR   EQU   0DC00h+36*12      ; bank 0: their rows and names
+TWSFN   EQU   0DE40h+36*8
+
+TWSON:  LD    HL,TWSFR          ; keep the old ones
+        CALL  TWSGET
+        LD    HL,TWSNDS
+TWSOFF: LD    DE,TWSFR
+TWSPUT: LD    C,7               ; 144 bytes of rows, then 96 of names
+        LD    B,72
+        CALL  TWSCP
+        LD    C,7
+        LD    B,72
+        CALL  TWSCP
+        PUSH  HL
+        LD    HL,TWSFN-TWSFR-144
+        ADD   HL,DE
+        EX    DE,HL
+        POP   HL
+        LD    C,7
+        LD    B,96
+        JP    TWSCP
+TWSGET: LD    C,8
+        LD    B,72
+        CALL  TWSCG
+        LD    C,8
+        LD    B,72
+        CALL  TWSCG
+        PUSH  DE
+        LD    DE,TWSFN-TWSFR-144
+        ADD   HL,DE
+        POP   DE
+        LD    C,8
+        LD    B,96
+        JP    TWSCG
+TWSCP:  PUSH  BC                ; CONMODE 7: B bytes HL -> bank 0 DE,
+        PUSH  DE                ; then both on by B
+        PUSH  HL
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+TWSC1:  INC   HL
+        INC   DE
+        DJNZ  TWSC1
+        RET
+TWSCG:  PUSH  BC                ; CONMODE 8: B bytes bank 0 HL -> DE
+        PUSH  DE
+        PUSH  HL
+        CALL  TWCM
+        POP   HL
+        POP   DE
+        POP   BC
+        JR    TWSC1
+
+TWSNDS: DB    0FFh,10h,00h,0Ch,60h,00h,10,00h,0F4h,00h,00h,0FFh  ; OPEN
+        DB    0FFh,10h,00h,18h,0A0h,0FFh,10,00h,0F4h,00h,00h,0FFh ; CLOSE
+        DB    0FFh,40h,00h,30h,00h,00h,1,00h,0A1h,08h,00h,0FFh   ; TICK
+        DB    0FFh,80h,00h,20h,00h,00h,2,00h,0A2h,00h,00h,0FFh   ; CLICK
+        DB    0FFh,40h,00h,1Ch,00h,00h,8,00h,0C6h,08h,00h,41     ; ALERT
+        DB    0FFh,40h,00h,15h,00h,00h,12,00h,0C6h,08h,00h,0FFh
+        DB    0FFh,10h,0C4h,22h,00h,00h,5,00h,0F4h,00h,00h,43    ; TADA
+        DB    0FFh,10h,0D4h,2Bh,00h,00h,5,00h,0F4h,00h,00h,44
+        DB    0FFh,10h,26h,34h,00h,00h,5,00h,0F4h,00h,00h,45
+        DB    0FFh,10h,9Eh,45h,00h,00h,20,00h,0F6h,00h,00h,0FFh
+        DB    0FFh,80h,00h,08h,40h,00h,6,00h,82h,00h,00h,0FFh    ; SWOOSH
+        DB    0FFh,40h,00h,0Ah,0F0h,0FFh,15,00h,0F6h,04h,05h,0FFh ; BOING
+        DB    "TWOPEN  TWCLOSE TWTICK  TWCLICK TWALERT TWALERT2"
+        DB    "TWTADA  TWTADA2 TWTADA3 TWTADA4 TWSWOOSHTWBOING "
+
 ; lines at rows/columns 2 and 5.
 TWGTAB:
         DB    000h,03Ch,07Eh,07Eh,07Eh,07Eh,03Ch,000h  ; A7 big bullet

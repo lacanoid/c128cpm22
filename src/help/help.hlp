@@ -394,8 +394,9 @@ size, the free space. The bar's buttons: Drive, User, System, Quit
 (click; the right button goes back).
 Keys: A-P a drive, 0-9 a user area, + and - the next or the one
 before, S system files on or off, the cursor keys choose a file,
-RETURN views it, I shows its records, size and attributes, Q or ESC
-quits. Mouse: click a file to choose it, click it again to view it.
+, and . a page up or down, < and > the first or last file, / and a
+letter the next file starting with it, RETURN views it, I shows its
+records, size and attributes, Q or ESC quits. Mouse: click a file to choose it, click it again to view it.
 The viewer (files up to about 47K; longer ones: the start): text, or
 hex with the characters (H switches). Cursor keys a line or a page,
 SPACE and B a page, T and E the top and the end, ESC back; a click:
@@ -408,9 +409,11 @@ TWDEMO - TWIN, text-mode windows: a demo
            and sounds; a short tour first (a key or a click ends it)
 Mouse: click a menu title, a window (to the front), the box on its
 title bar (close it); drag a title bar to move the window.
-Keys: T W S D the menus (cursor keys, RETURN, ESC or an item's first
-letter in them), 1-4 a window, TAB the next one, the cursor keys move
-the front one, X closes it, Q or ESC quits. The Desktop menu
+Keys: T W S D the menus, SPACE the first (in them: cursor keys,
+RETURN or SPACE, TAB the next menu, ESC or an item's first letter),
+1-4 a window, TAB the next one, the cursor keys move the front one, X
+closes it, Q or ESC quits. In an alert TAB or left/right light the
+other button, RETURN or SPACE press it. The Desktop menu
 chooses the pattern and colour, and the arrow or block pointer.
 It switches to 80-column colour mode with the mouse on, and back at
 the end. TWIN is a library for programs (docs/TWIN.md).

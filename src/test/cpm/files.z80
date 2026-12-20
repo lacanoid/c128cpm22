@@ -8,8 +8,13 @@
 ; grey, shown only when asked. The menu bar's buttons: the drive, the
 ; user area, system files on or off, quit.
 ;   keys:  A-P a drive, 0-9 a user area (+ and - the next, the one
-;          before), S system files, the cursor keys move, RETURN views
-;          the file (text or hex), I shows its details, Q or ESC quits
+;          before), S system files, the cursor keys move, , and . a
+;          page, < and > the first and last file, / and a letter the
+;          next file starting with it, RETURN views the file (text or
+;          hex), I shows its details, Q or ESC quits
+;   sounds: TWIN's (twin.z80 TWSON): a tick a move, a swoosh for a new
+;          directory, open/close for the viewer and details, a bump
+;          when a key does nothing
 ;   mouse: click a button (the right button: the one before), click a
 ;          file to choose it, click it again to view it
 ; Needs colour mode (switched to if not, and back at the end).
@@ -26,6 +31,12 @@ A_FRM   EQU   07h
 A_STAT  EQU   06h
 LTOP    EQU   2                 ; the list's first row
 LROWS   EQU   21                ;   and its rows
+S_OPEN  EQU   36                ; TWIN's sound slots (twin.z80 TWSNDS)
+S_CLOSE EQU   37
+S_TICK  EQU   38
+S_CLICK EQU   39
+S_SWSH  EQU   46
+S_BOING EQU   47
 
         LD    SP,STACK
         CALL  TWINIT
@@ -71,6 +82,8 @@ ST1:    LD    C,10              ; the mouse on
         LD    C,10
         LD    E,1
         CALL  TWCM
+        LD    DE,OLDSND         ; TWIN's sounds in, the old kept
+        CALL  TWSON
         LD    C,32              ; the user and drive we came from
         LD    E,0FFh
         CALL  BDOS
@@ -140,7 +153,7 @@ ST10:   CALL  SETSEL
         JR    NZ,ST11
         LD    A,1
         LD    (VHEX),A
-ST11:   CALL  VIEW
+ST11:   CALL  VIEWS
 
 ;---------------------------------------------------------------------
 ; the event loop
@@ -198,7 +211,7 @@ MN4:    LD    DE,(NFILE)
         LD    A,(SEL+1)
         CP    H
         JR    NZ,MN5
-        CALL  VIEW              ; clicked again
+        CALL  VIEWS             ; clicked again
         JP    MAIN
 MN5:    CALL  SETSEL
         JP    MAIN
@@ -236,6 +249,11 @@ BC5:    CP    34
 ;---------------------------------------------------------------------
 KEYS:   LD    A,C
         CALL  UPPER
+        LD    B,A
+        LD    A,(JMPF)          ; after /: the letter to jump to
+        OR    A
+        LD    A,B
+        JP    NZ,KYJ1
         CP    'Q'
         JP    Z,QUIT
         CP    1Bh
@@ -248,11 +266,15 @@ KEYS:   LD    A,C
         JP    MAIN
 KY1:    CP    0Dh
         JR    NZ,KY1B
-        CALL  VIEW
+        CALL  VIEWS
         JP    MAIN
 KY1B:   CP    'I'
         JR    NZ,KY2
+        LD    E,S_OPEN
+        CALL  TWSND
         CALL  INFO
+        LD    E,S_CLOSE
+        CALL  TWSND
         JP    MAIN
 KY2:    CP    '+'
         JR    NZ,KY3
@@ -278,7 +300,20 @@ KY5:    CP    'A'               ; A-P: a drive
         SUB   'A'
         CALL  SETDRV
         JP    MAIN
-KY6:    LD    DE,0FFFFh         ; the cursor keys: DE = how far
+KY6:    CP    '.'               ; . , a page down, up; > < the last,
+        JR    Z,KYPD            ; the first file; / a letter: the
+        CP    ','               ; next file starting with it
+        JR    Z,KYPU
+        CP    '>'
+        JR    Z,KYEND
+        CP    '<'
+        JR    Z,KYTOP
+        CP    '/'
+        JR    NZ,KY6B
+        LD    A,1
+        LD    (JMPF),A
+        JP    MAIN
+KY6B:   LD    DE,0FFFFh         ; the cursor keys: DE = how far
         CP    13h
         JR    Z,KYMV
         LD    DE,1
@@ -295,18 +330,91 @@ KY6:    LD    DE,0FFFFh         ; the cursor keys: DE = how far
         SBC   HL,DE
         EX    DE,HL
         CP    05h
-        JP    NZ,MAIN
+        JP    NZ,KYNO
 KYMV:   LD    HL,(SEL)          ; SEL + DE, if it is a file
         ADD   HL,DE
         BIT   7,H
-        JP    NZ,MAIN
+        JP    NZ,KYNO
         LD    DE,(NFILE)
         OR    A
         SBC   HL,DE
         ADD   HL,DE
-        JP    NC,MAIN
+        JP    NC,KYNO
         CALL  SETSEL
         JP    MAIN
+KYPD:   LD    A,LROWS           ; a page: LROWS rows
+        CALL  MULCOL
+        LD    DE,(SEL)
+        ADD   HL,DE
+        JR    KYGO
+KYPU:   LD    A,LROWS
+        CALL  MULCOL
+        EX    DE,HL
+        LD    HL,(SEL)
+        OR    A
+        SBC   HL,DE
+        JR    NC,KYGO
+KYTOP:  LD    HL,0
+        JR    KYGO
+KYEND:  LD    HL,0FFFFh         ; (past the end: the last)
+KYGO:   LD    DE,(NFILE)        ; file HL, at most the last
+        LD    A,D
+        OR    E
+        JR    Z,KYNO
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    C,KYG1
+        EX    DE,HL
+        DEC   HL
+KYG1:   LD    DE,(SEL)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    Z,KYNO            ; there already
+        CALL  SETSEL
+        JP    MAIN
+KYJ1:   LD    HL,JMPF           ; / then this letter
+        LD    (HL),0
+        LD    (JMPC),A
+        LD    BC,(NFILE)        ; BC = files to try
+        LD    A,B
+        OR    C
+        JR    Z,KYNO
+        LD    HL,(SEL)
+KYJ2:   INC   HL                ; the next, round to the first
+        LD    DE,(NFILE)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    C,KYJ3
+        LD    HL,0
+KYJ3:   PUSH  HL
+        CALL  FADDR
+        LD    A,(HL)
+        AND   7Fh
+        POP   HL
+        LD    E,A
+        LD    A,(JMPC)
+        CP    E
+        JR    Z,KYJ4
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,KYJ2
+        JR    KYNO
+KYJ4:   CALL  SETSEL
+        JP    MAIN
+KYNO:   CALL  BOING             ; nothing to do: a bump
+        JP    MAIN
+BOING:  LD    E,S_BOING
+        JP    TWSND
+; VIEWS - VIEW with an open and a close sound
+VIEWS:  LD    E,S_OPEN
+        CALL  TWSND
+        CALL  VIEW
+        LD    E,S_CLOSE
+        JP    TWSND
 
 ;---------------------------------------------------------------------
 ; drives and user areas
@@ -342,7 +450,7 @@ SETDRV: LD    C,A
         ADD   HL,BC
         LD    A,(HL)
         OR    A
-        RET   Z
+        JR    Z,BOING           ; no such drive
         LD    A,C
         LD    (DRV),A
         JR    RELOAD
@@ -383,7 +491,9 @@ SETUSR: LD    (USR),A
 TOGSYS: LD    A,(SHSYS)
         XOR   1
         LD    (SHSYS),A
-RELOAD: CALL  LOAD
+RELOAD: LD    E,S_SWSH          ; another directory: a swoosh
+        CALL  TWSND
+        CALL  LOAD
         JP    DRAWALL
 
 ;---------------------------------------------------------------------
@@ -953,7 +1063,9 @@ FC3:    LD    A,07h
 
 ; SETSEL - file HL chosen: the old one and the new one drawn again
 ; (the whole list if it scrolls)
-SETSEL: LD    DE,(SEL)
+SETSEL: LD    E,S_TICK          ; another file: a tick
+        CALL  TWSND
+        LD    DE,(SEL)
         LD    (SEL),HL
         PUSH  DE
         CALL  FPOS              ; on the screen?
@@ -1743,7 +1855,9 @@ UPPER:  CP    'a'
 ;---------------------------------------------------------------------
 ; the end
 ;---------------------------------------------------------------------
-QUIT:   LD    A,(OLDUSR)        ; the user area and drive as they were
+QUIT:   LD    HL,OLDSND         ; the old sounds back
+        CALL  TWSOFF
+        LD    A,(OLDUSR)        ; the user area and drive as they were
         LD    E,A
         LD    C,32
         CALL  BDOS
@@ -1822,6 +1936,8 @@ BUTN:   DB    0
 BSH:    DB    0
 NFILE:  DW    0
 SEL:    DW    0
+JMPF:   DB    0                 ; 1: / pressed, a letter next
+JMPC:   DB    0
 TOTK:   DW    0
 FREEK:  DW    0
 IBOX:   DW    0
@@ -1842,6 +1958,7 @@ OLDMS:  DB    0
 DRVS:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF2:  DB    0,0,0,0,0,0,0,0
+OLDSND: DS    240               ; the sound slots 36-47 as they were
 FCB:    DS    36
 DBUF:   DS    128
         DS    128

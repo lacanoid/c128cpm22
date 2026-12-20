@@ -26,6 +26,11 @@ released yet is under "Unreleased". Dates are when the work was done.
   the two that change (the pointer flickered). More sounds: dropping a
   window, each key move (a bump at the edge), closing a menu, keys
   that do nothing.
+- FILES: , and . page up and down, < and > the first and last file,
+  / and a letter the next file starting with it. Sounds (TWIN's set,
+  now in twin.z80 for every TWIN program: TWSON / TWSOFF): a tick for
+  each move, a swoosh for a new directory, open and close for the
+  viewer and the details box, a bump when a key does nothing.
 
 ## v0.2 (2026-12-20): TWIN, SamaruX, language sets
 
