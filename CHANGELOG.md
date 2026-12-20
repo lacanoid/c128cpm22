@@ -10,6 +10,10 @@ released yet is under "Unreleased". Dates are when the work was done.
   draw lock), not only at the next move: in TWDEMO it was hidden by
   every clock and mouse-window redraw. After a key press it still stays
   hidden until the mouse moves.
+- Faster console output in monochrome mode: plain characters take a
+  short path through CONOUT (20% faster, BDOS output 9%; docs/SPEED.md).
+  The font calls (CONMODE 3/4, FONT.COM) moved to the BIOS's bank 0
+  part to make room.
 
 ## v0.2 (2026-12-20): TWIN, SamaruX, language sets
 

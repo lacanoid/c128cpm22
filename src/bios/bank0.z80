@@ -31,6 +31,10 @@
 ;      (0 arrow, 1 block, 2 line, 3 box, 4 cross; A = 1 if no such);
 ;      3: the draw lock's end (vdc.z80): the pointer drawn again at
 ;      once, unless a key hid it
+;   7  FNTPT0 (vdc.z80 FNTPUT, CONMODE 3): glyph E from BKBUF to the
+;      font; B bit 0: its reverse at E + 80h too (BKBUF inverted)
+;   8  FNTGT0 (FNTGET, CONMODE 4): glyph E to BKBUF
+;   Both keep BC, DE, HL; the caller forgets VDUA.
 ;=====================================================================
 
 B0ENT:  OR   A
@@ -47,6 +51,60 @@ B0ENT:  OR   A
         JP   Z,MHIDE0
         DEC  A
         JP   Z,MCTL0
+        DEC  A
+        JR   Z,FNTPT0
+        DEC  A
+        JR   Z,FNTGT0
+        RET
+
+; FNTPT0, FNTGT0 - functions 7 and 8 (see above)
+FNTPT0: PUSH BC
+        PUSH DE
+        PUSH HL
+        PUSH BC                 ; the flags
+        PUSH DE                 ; the code
+        LD   HL,BKBUF
+        LD   D,1
+        CALL B0FNT
+        POP  DE
+        POP  BC
+        BIT  0,B
+        JR   Z,FNG9
+        LD   HL,BKBUF           ; the reverse, at E + 80h
+        LD   B,8
+FNP2:   LD   A,(HL)
+        CPL
+        LD   (HL),A
+        INC  HL
+        DJNZ FNP2
+        LD   HL,BKBUF
+        LD   A,E
+        ADD  A,80h
+        LD   E,A
+        LD   D,1
+        CALL B0FNT
+        JR   FNG9
+FNTGT0: PUSH BC
+        PUSH DE
+        PUSH HL
+        CALL B0GA
+        LD   HL,BKBUF
+        LD   D,8
+FNG1:   LD   A,31
+        LD   BC,VDCADR
+        OUT  (C),A
+FNG2:   IN   A,(C)
+        RLA
+        JR   NC,FNG2
+        INC  C
+        IN   A,(C)
+        LD   (HL),A
+        INC  HL
+        DEC  D
+        JR   NZ,FNG1
+FNG9:   POP  HL
+        POP  DE
+        POP  BC
         RET
 
 ;---------------------------------------------------------------------
@@ -542,15 +600,7 @@ FNTHI0: LD   HL,FONTCPY+400h
 ; code E (VDCFONT: 16 bytes a code, the first 8 shown)
 B0FNT:  PUSH DE
         PUSH HL
-        LD   L,E
-        LD   H,0
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        LD   BC,(B0FB)
-        ADD  HL,BC
-        CALL B0UA
+        CALL B0GA
         POP  HL
         LD   D,8
 B0F1:   LD   E,(HL)
@@ -564,6 +614,17 @@ B0F1:   LD   E,(HL)
         DEC  D
         JR   NZ,B0FNT
         RET
+
+; B0GA - the update address = glyph E's (B0FB + E*16)
+B0GA:   LD   L,E
+        LD   H,0
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   BC,(B0FB)
+        ADD  HL,BC
+        JR   B0UA
 
 ; B0UA - VDC update address = HL; B0W - VDC register A = E (as vdc.z80's
 ; VDCUA, VDCW: changes A, BC)

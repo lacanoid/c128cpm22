@@ -125,6 +125,12 @@ resident BIOS for drivers (the mouse next):
   bank 0, run from the timer tick through B0CALL: 133 free; the bank 0
   part is 1000 bytes with the pointer shapes (F600-F9E7, B0STK-64 =
   FBC0 the limit).
+  Then the font calls FNTPUT / FNTGET (CONMODE 3/4, 2026-12-20: a glyph
+  a B0CALL through BKBUF, bank 0 can't see the TPA): 68 free, spent on
+  CONOUT's fast path (docs/SPEED.md). The bank 0 part is now 474h
+  bytes, and the cold-boot part ends at D1B5 (D1FF the limit): the
+  system tracks are full (0 CBM blocks free), so INIT_ORG can't go
+  lower and only about 70 more bytes can move to bank 0.
 - **Cost:** INIT_ORG went down 1.25 KB (C800 to C300), 5 blocks more
   of CPM22.SYS. No TPA: programs overwrite the cold-boot part anyway.
 

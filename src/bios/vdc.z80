@@ -99,7 +99,38 @@ CONOUT: LD   A,1
         XOR  A
         LD   (VDCBSY),A
         RET
-CONOT1:
+CONOT1:                         ; the fast path (docs/SPEED.md): 20-7E,
+CFAST:  LD   B,CONSL-CFAST-2    ; not in the last column, into the cell
+        LD   A,C                ; where the VDC's update address is,
+        SUB  20h                ; no ESC sequence, reverse or line
+        CP   5Fh                ; drawing; monochrome only: in colour
+        JR   NC,CONSL           ; mode SETMOD makes CFAST a JR CONSL.
+        LD   HL,ESCST           ; The same as the path below, without
+        LD   A,(HL)             ; its calls.
+        INC  HL
+        OR   (HL)               ; REVMSK
+        INC  HL
+        OR   (HL)               ; GFXMOD (and carry clear)
+        JR   NZ,CONSL
+        LD   HL,(CURADR)
+        LD   DE,(VDUA)
+        SBC  HL,DE
+        JR   NZ,CONSL
+        LD   HL,CURCOL
+        LD   A,(NCOLS)
+        DEC  A
+        CP   (HL)
+        JR   Z,CONSL
+        INC  (HL)
+        INC  DE
+        LD   (VDUA),DE
+        LD   (CURADR),DE
+        LD   HL,CURDRT          ; VDCCUR's job (the tick runs: CFAST
+        LD   (HL),H             ; is a JR until it does), H not 0
+        LD   E,C
+        LD   A,31
+        JP   VDCW
+CONSL:
         LD   A,(ESCST)
         OR   A
         JR   NZ,ESCSEQ
@@ -890,73 +921,39 @@ CM8:    LD   C,B
 ;---------------------------------------------------------------------
 FNTPUT: LD   A,(VATTR)          ; colour mode: 80-FF are not the
         OR   A                  ; reverse glyphs, so never write them
-        LD   A,B
         JR   Z,FNP1
-        RES  0,A
-FNP1:   LD   (FNFLG),A
-        XOR  A
+        RES  0,B
+FNP1:   LD   C,7                ; bank 0 FNTPT0
         JR   FNT0
-FNTGET: LD   A,1
-FNT0:   LD   (FNDIR),A
-FNT1:   PUSH DE
-        PUSH HL
-        LD   L,E                ; HL = VDCFONT + code*16
-        LD   H,0
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        LD   BC,VDCFONT
-        ADD  HL,BC
-        LD   (FNVA),HL
-        CALL VDCUA
-        POP  HL
-        LD   A,(FNDIR)
-        OR   A
-        JR   NZ,FNT3
-        XOR  A                  ; the glyph
-        CALL FNW8
-        LD   A,(FNFLG)
-        RRCA
-        JR   NC,FNT4
-        PUSH HL                 ; its reverse, at code + 80h
-        LD   HL,(FNVA)
-        LD   DE,800h
-        ADD  HL,DE
-        CALL VDCUA
-        POP  HL
-        LD   DE,-8
-        ADD  HL,DE
-        LD   A,0FFh
-        CALL FNW8
-        JR   FNT4
-FNT3:   LD   D,8                ; read 8 bytes
-FNT31:  LD   A,31
-        CALL VDCR
-        LD   (HL),A
-        INC  HL
-        DEC  D
-        JR   NZ,FNT31
-FNT4:   POP  DE
-        INC  E
-        DEC  D
+FNTGET: LD   C,8                ; bank 0 FNTGT0
+FNT0:   PUSH BC                 ; a glyph a call, through BKBUF (bank
+        PUSH DE                 ; 0 can't see the TPA): put copies it
+        LD   A,C                ; there first, get copies it back
+        CP   7
+        LD   DE,BKBUF
+        LD   BC,8
         JR   NZ,FNT1
-        LD   HL,0FFFFh          ; the update address moved: forget it
-        LD   (VDUA),HL
-        RET
-
-; FNW8 - 8 bytes from HL, XOR A, to the update address; HL + 8
-FNW8:   LD   (FNMSK),A
-        LD   D,8
-FNW1:   LD   A,(FNMSK)
-        XOR  (HL)
-        LD   E,A
-        LD   A,31
-        CALL VDCW
-        INC  HL
+        LDIR                    ; HL + 8
+FNT1:   POP  DE
+        POP  BC
+        LD   A,C
+        CALL B0CALL             ; E = the code, B = the flags
+        LD   A,C
+        CP   8
+        JR   NZ,FNT2
+        PUSH BC
+        PUSH DE
+        EX   DE,HL
+        LD   HL,BKBUF
+        LD   BC,8
+        LDIR
+        EX   DE,HL              ; HL + 8
+        POP  DE
+        POP  BC
+FNT2:   INC  E
         DEC  D
-        JR   NZ,FNW1
-        RET
+        JR   NZ,FNT0
+        JP   FNTFG              ; the update address moved: forget it
 
 ;---------------------------------------------------------------------
 ; VICVW - CONMODE 6: the VIC shows bank 0 as a bitmap, E = the view
@@ -1035,9 +1032,12 @@ SMD6:   LD   (SCRSZ),HL
         LD   HL,PUTCM           ; PUTC: monochrome or colour
         LD   A,(VATTR)
         OR   A
+        LD   A,06h              ; CONOUT's fast path: on (LD B,n)
         JR   Z,SMD7
         LD   HL,PUTCA
+        LD   A,18h              ; colour: off (JR)
 SMD7:   LD   (PUTC+1),HL
+        LD   (CFAST),A
         LD   HL,0FFFFh
         LD   (VDUA),HL
         LD   A,(CURSTY)         ; cursor: R10 mode and first line, R11 last
@@ -1334,18 +1334,15 @@ XATR:    DS  1                  ; 80h: this character is the alternate set's
 VDUA:    DS  2                  ; where the VDC's update address is, 0FFFFh = unknown
 VDR24:   DS  1                  ; R24 with bit 7 (copy) clear
 ESCST:   DS  1                  ; ESC sequence state, 0 = none
+REVMSK:  DS  1                  ; 80h: monochrome reverse (code + 80h)
+GFXMOD:  DS  1                  ; 1 ESC G 8 line drawing, 2 MouseText
+;        (ESCST, REVMSK, GFXMOD in this order: CONOUT ORs them)
 VDCBSY:  DS  1                  ; 1 while CONOUT or CONMODE runs
 VDTICK:  DS  1                  ; 1: the timer tick moves the cursor
 CURDRT:  DS  1                  ; 1: the cursor moved, VDCTIK owes it
 ESCSKN:  DS  1                  ; state 9: bytes still to skip
-FNVA:    DS  2                  ; FNTPUT/FNTGET: the glyph's VDC address
-FNFLG:   DS  1                  ;   B (bit 0: the reverse too)
-FNDIR:   DS  1                  ;   0 put, 1 get
-FNMSK:   DS  1                  ;   FNW8's XOR
 ESCROW:  DS  1
-REVMSK:  DS  1                  ; 80h: monochrome reverse (code + 80h)
 REVF:    DS  1                  ; 80h = reverse video on (ESC G 4 ...)
-GFXMOD:  DS  1                  ; 1 ESC G 8 line drawing, 2 MouseText
 VCHG:    DS  1                  ; SETMOD: colour mode changed
 ATRMSK:  DS  1                  ; 20h underline, 10h blink, 01h half intensity
 CURATR:  DS  1                  ; attribute byte for new characters

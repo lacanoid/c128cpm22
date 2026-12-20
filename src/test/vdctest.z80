@@ -37,6 +37,8 @@
 START:  DI
         LD    SP,3F00h
         CALL  VDCINIT
+        LD    A,18h             ; no timer tick here: no fast path
+        LD    (CFAST),A         ; (vdc.z80 CONOUT: a JR)
 
         LD    A,1               ; SCROLL 01 .. SCROLL 31, one per line
         LD    (LINENO),A
@@ -179,6 +181,8 @@ FDDEV   EQU   0                 ; (nor drives)
 FDSETD  EQU   0
 FNTDEF  EQU   0                 ; (no bank 0 copy of the font)
 B0CALL  EQU   0                 ; (no bank 0 part: VICVW)
+BKBUF   EQU   0FF10h            ; (FNTPUT, FNTGET: no font calls here)
+FNTFG   EQU   0
 MSFLG:  DB    0                 ; (no mouse: bank0.z80)
 MSADR:  DW    0
 BK0PUT  EQU   0                 ; (no sounds: sound.z80 is not here,

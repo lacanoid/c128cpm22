@@ -111,8 +111,8 @@ FNTB0:  PUSH AF
         LD   C,A
         POP  AF
         CALL B0CALL
-        LD   HL,0FFFFh          ; the update address moved: forget it
-        LD   (VDUA),HL
+FNTFG:  LD   HL,0FFFFh          ; the update address moved: forget it
+        LD   (VDUA),HL          ; (also vdc.z80 FNTPUT, FNTGET)
         RET
 
 ;---------------------------------------------------------------------

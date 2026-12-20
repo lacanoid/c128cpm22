@@ -88,6 +88,104 @@ Next speed-ups, in order of what they can give:
 2. **The BDOS.** It is DRI's code; the ^S check calls CONST for each
    character. ZSDOS is not faster here (below: 8% slower).
 
+## The 8502 for the console? (measured 2026-12-20)
+
+The idea (CLAUDE.md, next steps 5): CONOUT collects text in a buffer
+and the 8502, at 2 MHz, writes each run to the VDC in one handoff.
+Before building it, **CKVDC.COM** (src/test/cpm/ckvdc.z80) measures
+the parts in VICE. It needs a test build with BIOS8502 command 10
+(`make B=build/vdct VDCTEST=1`: r runs of n characters from FF10 to
+the VDC, and each run's attributes by one block fill), and writes
+200,000 characters in runs of n to one screen row three ways: the Z80
+itself (update address, then each character after waiting for the
+VDC, interrupts off), the 8502 at 250 runs a call (its own speed), and
+the 8502 at one call a run (with the handoff each time). Colour mode,
+PAL; characters a second (1 MHz cycles a character):
+
+| Run of n | Z80 | 8502 | 8502, a call a run | handoff |
+| --- | ---: | ---: | ---: | ---: |
+| 10 | 14394 (68) | 21081 (47) | 11015 | 433 us |
+| 40 | 18027 (55) | 25687 (38) | 19574 | 486 us |
+| 80 | 18801 (52) | 26667 (37) | 22615 | 538 us |
+| 10, + attributes | 9514 (104) | 14234 (69) | 8753 | 440 us |
+| 40, + attributes | 15513 (64) | 22346 (44) | 17650 | 476 us |
+| 80, + attributes | 17355 (57) | 24535 (40) | 21152 | 521 us |
+
+- The 8502 writes the VDC **1.4 times** as fast as the Z80. Its loop is
+  about 12 us a character at 2 MHz; the other ~25 us are the VDC's
+  ready waits, so the VDC (as VICE emulates it) is the limit, at about
+  27,000 characters a second.
+- A handoff costs **0.43-0.54 ms**, more than the 0.36 ms of a no-op
+  call measured before (the mailbox and the longer command). With a
+  call a run, the 8502 is slower than the Z80 below about 20
+  characters a run, and 20% faster at 80.
+- **But the VDC writes are not where CONOUT's time goes.** CONOUT costs
+  430 cycles a character in monochrome (test 3 above), the BDOS 365
+  more; the plain VDC writes are 52 of them on the Z80. Moving all of
+  them to the 8502, even for free, would save about 15 cycles of the
+  ~800 a character through the BDOS: **2%**. The rest of CONOUT (the
+  escape state machine, the cursor and column bookkeeping, wrap and
+  scroll checks, the mouse and draw-lock flags, register setup) is Z80
+  work either way.
+
+So the 8502 console buffer is **not worth building**. What would pay
+is making CONOUT's own Z80 code shorter: it spends ~380 cycles a
+character on bookkeeping around 52 cycles of VDC writes. A next step
+would be to profile it (PC sampling in VICE, as for SamaruX) and give
+plain printable characters a short path.
+
+The test build and CKVDC stay (VDCTEST, off by default) for later
+measurements.
+
+## Where CONOUT's time goes (profiled 2026-12-20)
+
+CKCOUT.COM (src/test/cpm/ckcout.z80) calls the BIOS's CONOUT in a loop
+with plain 72-character lines, homing the cursor every 20 lines (no
+scrolling), monochrome. VICE's remote monitor sampled the Z80's PC 699
+times while it ran (the samples mapped onto build/bios.lst). Without
+the test loop's own 17%:
+
+| Part of CONOUT | Share |
+| --- | ---: |
+| CONOT1: ESC state, control and DEL checks, line-drawing and reverse flags, then CURADR and CURCOL counted up and the last column checked | 34% |
+| PUTC / PUTCM: the jump, PUSH/POP, comparing CURADR with the VDC's update address (16-bit), storing it | 25% |
+| VDCW / VDCSEL: selecting register 31, waiting for the VDC, the data write | 15% |
+| VDCCUR: marking the cursor for the tick | 11% |
+| CONOUT: VDCBSY on and off, the call | 10% |
+| the rest (timer interrupt, CR, LF) | 5% |
+
+So the VDC itself (the wait and the two OUTs) is a small part, as
+CKVDC said; the time is in the many small steps around each
+character, each in its own subroutine. Counted by hand, a plain
+character takes about 580 T-states on this path.
+
+**The fast path** (built 2026-12-20, vdc.z80 CONOT1): a printable
+character (20-7E) not in the last column, into the cell where the
+VDC's update address already is, with no ESC sequence under way, no
+reverse and no line drawing (three adjacent flags ORed), goes straight
+to the VDC: CURADR, VDUA and CURCOL counted up, CURDRT set for the
+tick, one register write. Everything else takes the old path. In
+colour mode SETMOD turns the fast path's first instruction into a JR
+past it (colour needs the attribute runs). The 64 bytes came from the
+font calls (CONMODE 3/4), now in bank 0 (FNTPT0, FNTGT0: a glyph a
+call through BKBUF).
+
+Both builds measured the same day, before and after (chars/s):
+
+| Test | Before, mono | After, mono | Before, colour | After, colour |
+| --- | ---: | ---: | ---: | ---: |
+| 1 BDOS function 2 | 1231 | **1347** | 990 | 988 |
+| 2 BDOS 2, with colour changes | 1233 | 1333 | 1003 | 1000 |
+| 3 BIOS CONOUT, called directly | 2270 | **2723** | 1598 | 1584 |
+| 4 BIOS CONOUT, no scrolling | 2438 | **2927** | 1751 | 1746 |
+
+CONOUT is 20% faster in monochrome, BDOS output 9% (the BDOS's own
+time stays); colour mode is unchanged within 1%. Less than the 1.6
+times hoped for: the hand count above was optimistic, and the fast
+path still has 12 tests and stores and the VDC's wait. The colour
+mode's path (attribute runs, the mouse pointer) would need its own
+fast path, and room: the resident BIOS has 1 byte free again.
+
 ## The Z80 build: ZSDOS + ZCPR
 
 `make zsys-speed` runs CKSPEED on the Z80 build (`make zsys`: ZCPR 1.0

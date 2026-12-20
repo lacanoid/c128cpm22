@@ -247,6 +247,11 @@ hard-disk and REU support.
   refs/fonts) and APL in font 1 (it fits in 80-FF; no common 8-bit
   standard: Unicode's APL symbols in a documented order, after IBM's
   APL2 PC layout if it fits; glyphs still to be found or drawn).
+  FILES (the user, 2026-12-20, after the CONOUT profiling): draw the
+  screen at once at startup, then say what it is doing in slow work
+  ("Reading A:..." in the status line, the hourglass pointer) while it
+  reads a directory or a file; clickable drive and user buttons (a
+  row of A: B: M: ... and 0-15 to click, besides the keys).
   Mouse ideas (the user, 2026-12-20, later): a pointer two cells
   wide (an option, for finer shapes); a busy pointer from MouseText's
   hourglass (second set 43h).
@@ -340,6 +345,11 @@ Verified:
   wanted 8), no scan while no key is
   down, the cursor moved at the tick (VDCBSY/CURDRT: the tick never
   splits a VDC access; the mouse driver must keep that rule).
+- **Never run two makes in one build dir** (2026-12-20): a `rm -rf
+  build && make` while a background `make shots` ran gave a CPM22.SYS
+  with an empty cold-boot part (the disk hangs at "BOOTING CP/M
+  2.2..."). Wait for a test run before building. Once, `make images`
+  failed (exit 2) and worked when run again: not understood.
 - **Latent bug, not understood**: with no 8502 call in the tick at all
   the boot or CKSPEED crashes (Z80 halted in bank 0, SP near FF01).
   Some regular B85CALL (even command 0) prevents it; CAPS LOCK every
@@ -374,7 +384,7 @@ Verified:
   blank and free, the user's idea, 2026-12-19), colour-mode reverse from the
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
-- BIOS size (2026-12-19, after the mouse): resident E800-FB79,
+- BIOS size (2026-12-19, after the mouse; 2026-12-20: 1 byte free again after the CONOUT fast path, bank 0 part 474h): resident E800-FB79,
   **133 bytes free** (`NHDPART` 0); the cold-boot part C300-D128
   (limit D1FF), the bank 0 part 1000 bytes at F600 in bank 0 (limit
   FBC0; it travels in the cold-boot part, so it grows INIT_ORG down).
@@ -502,6 +512,18 @@ keep it updated; each release gets a section (the user).
    by a CIA timer, against the same loop on the Z80; then add the
    0.36 ms handoff per run (10/40/80 characters). Only a clear win
    goes on to a CONOUT prototype and CKSPEED.
+   **Measured 2026-12-20** (CKVDC.COM, VDCTEST build, docs/SPEED.md):
+   the 8502 writes the VDC 1.4x as fast as the Z80 (26.7K vs 18.8K
+   chars/s, the VDC's waits the limit), a handoff is 0.43-0.54 ms; but
+   VDC writes are only 52 of CONOUT's 430 cycles a character, so the
+   8502 buffer would gain ~2%: not built. Next instead: profile
+   CONOUT's Z80 bookkeeping (~380 cycles a character).
+   **Profiled and built 2026-12-20**: CONOUT's fast path (monochrome:
+   CONOUT +20%, BDOS 2 +9%; colour unchanged; docs/SPEED.md). Room
+   from the font calls moved to bank 0. The resident BIOS has 1 byte
+   free again, and only ~70 bytes more can move to bank 0: the cold-boot
+   part (which carries it) is near D1FF and the system tracks have 0
+   CBM blocks free. A colour-mode fast path needs room first.
 5a. Drive activity lights (the user, 2026-12-20): a status line, row 25
    (console down to 24 rows, as CP/M 3) or a 26th VDC row (check it
    in VICE). A light goes on at once when a drive is busy and off only
