@@ -1,0 +1,7 @@
+# SamaruX profile, CP/M mode (SX2 command)
+env TERM adm
+env USER c128
+env MANPATH a2:
+env BINDIR a2:
+diralias sys a0:
+diralias apps a2:

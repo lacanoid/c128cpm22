@@ -55,10 +55,10 @@ B0ENT:  OR   A
 ; between scans selects port 1's too: port 2 has no pots in use). The
 ; buttons are port 1's joystick lines (DC01: left = fire, bit 4; right
 ; = up, bit 0); kbd.z80 KSCAN keeps them out of the keyboard matrix.
-; The pointer shows only in colour mode: the cell's glyph with an arrow
-; XORed over it, as glyph FFh of the alternate set (VDCFONT+1000h, the
-; attribute's bit 7), char FFh and the attribute's bit 7 in the cell
-; while it shows. Hidden by a key press (MSFLG bit 2, kbd.z80 KEMIT) and
+; The pointer shows only in colour mode: char FFh of the alternate set
+; (VDCFONT+1000h, the attribute's bit 7; the shape put there once) in
+; its own colour, or (BLOCK) the cell's own character reversed in the
+; pointer's colour: two bytes a move, the cell's two kept to restore. Hidden by a key press (MSFLG bit 2, kbd.z80 KEMIT) and
 ; by output that touches its cell (vdc.z80 MSHC); shown again only when
 ; the mouse moves (the user: drawing it costs).
 ;---------------------------------------------------------------------
@@ -243,61 +243,19 @@ MDR1:   LD   (MSADR),HL
         LD   A,31
         CALL B0R
         LD   (MATR),A
-        LD   A,(MCHR)           ; its glyph (the alternate set if bit 7)
-        LD   L,A
-        LD   H,0
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        LD   DE,VDCFONT
-        ADD  HL,DE
+        LD   A,(MSHAPE)         ; BLOCK: the cell's own character,
+        CP   1                  ; reverse flipped, the pointer's colour
+        JR   NZ,MDR2
         LD   A,(MATR)
-        RLA
-        JR   NC,MDR2
-        LD   DE,1000h
-        ADD  HL,DE
-MDR2:   CALL B0UA
-        LD   A,(MSHAPE)         ; DE = the shape's mask
-        ADD  A,A
-        ADD  A,A
-        ADD  A,A
-        LD   E,A
-        LD   D,0
-        LD   HL,MSHAPS
-        ADD  HL,DE
-        EX   DE,HL
-        LD   HL,MGLY
-        LD   B,8
-MDR3:   PUSH BC
-        LD   A,31
-        CALL B0R
-        POP  BC
-        EX   DE,HL
-        XOR  (HL)               ; the shape over it
-        EX   DE,HL
-        LD   (HL),A
-        INC  HL
-        INC  DE
-        DJNZ MDR3
-        LD   HL,MALTFF          ; to the alternate set's glyph FFh
-        CALL B0UA
-        LD   HL,MGLY
-        LD   D,8
-MDR4:   LD   E,(HL)
-        LD   A,31
-        CALL B0W
-        INC  HL
-        DEC  D
-        JR   NZ,MDR4
-        LD   HL,(MSADR)         ; the cell: char FFh, attribute + bit 7
-        LD   E,0FFh             ; and the pointer's own colour
-        CALL MPUT
-        LD   A,(MATR)
-        AND  70h                ; (reverse, underline, blink kept)
-        LD   HL,MCOLR
+        AND  0F0h
+        XOR  40h
+        JR   MDR3
+MDR2:   LD   HL,(MSADR)         ; the others: char FFh of the alternate
+        LD   E,0FFh             ; set (MGLYF made it), the pointer's
+        CALL MPUT               ; colour (the user: two bytes, no
+        LD   A,80h              ; merging with the cell's glyph)
+MDR3:   LD   HL,MCOLR
         OR   (HL)
-        OR   80h
         LD   E,A
         CALL MPUTA
         LD   HL,MSFLG
@@ -336,7 +294,7 @@ MPUT:   PUSH DE
 ; MCTL0 - CONMODE 10: E = 0 off, 1 on, FFh read
 MCTL0:  LD   A,E
         INC  A
-        JR   Z,MRD
+        JP   Z,MRD
         LD   A,E
         AND  0F0h
         CP   20h
@@ -356,6 +314,7 @@ MCT0:   CP   10h
         AND  0Fh
         LD   (MCOLR),A
 MCT2:   CALL MUND               ; drawn again at the next tick
+        CALL MGLYF
         LD   A,(MSFLG)
         AND  1
         LD   (MMOV),A
@@ -384,10 +343,32 @@ MCT1:        LD   A,B
         INC  C
         IN   A,(C)
         LD   (OPY),A
+        CALL MGLYF
         LD   A,1
         LD   (MMOV),A           ; show it
         LD   (MSFLG),A          ; on
         XOR  A
+        RET
+
+; MGLYF - the shape to glyph FFh of the alternate set, once (at ON and
+; when the shape changes: nothing else writes that glyph)
+MGLYF:  LD   HL,MALTFF
+        CALL B0UA
+        LD   A,(MSHAPE)
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        LD   E,A
+        LD   D,0
+        LD   HL,MSHAPS
+        ADD  HL,DE
+        LD   D,8
+MGF1:   LD   E,(HL)
+        LD   A,31
+        CALL B0W
+        INC  HL
+        DEC  D
+        JR   NZ,MGF1
         RET
 MRD:    LD   A,(MSFLG)
         RRCA
@@ -426,10 +407,9 @@ MCHR:   DB   0                  ; the pointer's cell as it was
 MATR:   DB   0
 B0FB:   DW   VDCFONT            ; B0FNT's set: VDCFONT or +1000h
 MCOLS:  DB   80
-MCOLR:  DB   0Dh                ; the pointer's colour: yellow
+MCOLR:  DB   09h                ; the pointer's colour: bright red (the user)
 MVAT:   DB   0
 MTCH:   DB   0                  ; 1: the VDC was used
-MGLY:   DS   8
         DB   0
 
 ;---------------------------------------------------------------------

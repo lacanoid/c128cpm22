@@ -1,0 +1,23 @@
+# SamaruX profile for CP/M 2.2 on the C128 (user 2)
+#
+if banner.txt exist cat banner.txt
+#
+env TERM adm
+env USER c128
+env MANPATH a2:
+env BINDIR a2:
+env PROMPT %u@%w %$
+#
+alias h history 0
+alias nl cat -n
+alias logout exit
+alias free mem
+#
+diralias sys a0:
+diralias dev a1:
+diralias apps a2:
+diralias ram m0:
+#
+echo
+echo SamaruX: man for the manual, exit back to CP/M.
+echo

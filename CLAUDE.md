@@ -214,6 +214,21 @@ hard-disk and REU support.
   (src/test/cpm/help.z80) shows src/help/help.hlp: an introduction,
   then "@TOPIC" lines. Long topics page after 22 lines (not tested: no
   topic is that long yet).
+- **SamaruX** (2026-12-20, the user: "add SamaruX to 0.2"): user 2,
+  SX.COM + .X commands, our src/samarux/profile.sx / profcpm.sx (TERM
+  adm, BINDIR/MANPATH a2:), source zip in images/. SX2.COM (all built
+  in) breaks in our TPA (fortune/man with a 4.5K+ file kill the
+  console; our system survives B000-D9FF overwritten: SamaruX's own
+  heap/stack). It is slow (~300 chars/s, ~5000 cycles a character,
+  measured by PC sampling: its C runtime and CONST, not our disk).
+  CP/M mode (SX cmd) gets the CCP's upper case: options fail there.
+- **Fonts** (the user, 2026-12-20): font 1 (first set 80-FF) is
+  reserved for the user (Latin-n, other 8-bit sets). Ours go in font 3
+  (second set 80-FF): CP437 frames and shades at B0-DF, the Atari ST's
+  close/full/size boxes at AD-AF (our own drawings), maybe signs at
+  80-AC; ESC M 2 to print 80-FF from it; MODE CHARS shows all four
+  fonts (CONF's map; CONF itself is CP/M 3 only: it pokes bank 0 and
+  patches Commodore's BIOS). Planned, not done.
 - **Ideas the user raised, queued**: a Z80 build (the user: "build the
   z80 build as well", then CKSPEED on it into docs/SPEED.md): researched
   in docs/ZSYSTEM.md (ZSDOS GPL + ZCPR 1.0 fit our slots; ZPM3 needs a

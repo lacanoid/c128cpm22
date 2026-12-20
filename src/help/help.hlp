@@ -3,8 +3,9 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: PIP STAT ED SUBMIT XSUB DUMP
-MODE FONT SOUND XDIR CBM; user area 1 (USER 1): ASM LOAD DDT MAC RMAC
-LINK XREF ZSID. Programs in user 0 run from any user area.
+MODE FONT SOUND XDIR CBM FILES TWDEMO; user area 1 (USER 1): ASM LOAD
+DDT MAC RMAC LINK XREF ZSID; user area 2: SamaruX (SX). Programs in
+user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKBELL CKHELLO CKWRITE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
 FILEATTR RELOG, and ZCPR's own GO GET JUMP LIST DFU.
@@ -73,8 +74,38 @@ Each drive has 16 user areas: DIR, TYPE, ERA and programs see only
 the files of the current one. PIP can copy between them:
 PIP X.TXT=X.TXT[G0] in user 3 copies X.TXT from user 0.
 A program that is not in the current user area runs from user 0 of
-the same drive (PIP, STAT, HELP ... work everywhere). The system disk:
-user 0 everyday programs, user 1 programming (ASM, MAC, LINK ...).
+the same drive (PIP, STAT, HELP ... work everywhere). What each user
+area of the system disk holds: HELP USERS.
+@USERS
+USERS - what is in each user area of the system disk
+
+  0  everyday programs: PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
+     XDIR CBM FILES TWDEMO, HELP.COM and HELP.HLP, README.TXT, the
+     sounds ALARMS.SFX and GAME.SFX; the tests CK*.COM are there too,
+     with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
+     On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
+  1  programming: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
+     XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
+  2  applications: SamaruX, a Unix-like shell (SX.COM, its commands
+     as .X files, SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
+  3  games: none yet.
+Programs in user 0 run from every user area; the others run only
+from their own (USER 1, then MAC ...). FILES shows each area: + and -.
+@SX
+SX - SamaruX, a Unix-like shell (user area 2)
+
+  USER 2, then SX  the shell: ls cat cp mv rm grep more sort head
+                   tail wc ... with | pipes, < > >> redirection,
+                   aliases, history, batch files; exit goes back
+  SX command       one command, then back to CP/M (the CCP makes it
+                   upper case: options such as -n don't work there)
+In the shell: man for the manual (man ls ...), mem for the memory.
+SamaruX is slow on big files (about 300 characters a second): man
+takes a minute or more for topics late in its manual.
+PROFILE.SX sets it up: TERM adm, short names sys: (A0:), dev: (A1:),
+apps: (A2:), ram: (M0:). SamaruX 3.01 by Miguel Garcia, FloppySoftware,
+GPL v2 (COPYING.TXT); the source is in samarux-3.01.zip beside the
+disk image, from github.com/MiguelVis/samarux.
 @PIP
 PIP - copy files (Peripheral Interchange Program)
 
@@ -332,11 +363,14 @@ MOUSE - a 1351 mouse in port 1
 
   MODE CO80 MOUSE ON   turn it on (colour mode only: MODE CO80/CO40)
   MODE MOUSE OFF       turn it off
-  MODE MOUSE COLOR=c   the pointer's colour, 0-15 or a name
-  MODE MOUSE SHAPE=s   the pointer: ARROW, BLOCK (the whole cell
-                       inverted, as on a PC), LINE, BOX or CROSS
+  MODE MOUSE COLOR=c   the pointer's colour, 0-15 or a name (light
+                       red at first)
+  MODE MOUSE SHAPE=s   the pointer: ARROW, BLOCK (the cell's own
+                       character reversed, as on a PC), LINE, BOX or
+                       CROSS
   CKMOUSE              shows where it points and its buttons
-The pointer is drawn over the character it points at. Typing hides
+The pointer takes the place of the character it points at (BLOCK
+keeps it, reversed); the character comes back when it moves. Typing hides
 it, and so does text written into its cell; moving the mouse shows
 it again. Programs read it through the BIOS (CONMODE 10).
 See also TWDEMO.
@@ -367,7 +401,8 @@ Mouse: click a menu title, a window (to the front), the box on its
 title bar (close it); drag a title bar to move the window.
 Keys: T W S D the menus (cursor keys, RETURN, ESC or an item's first
 letter in them), 1-4 a window, TAB the next one, the cursor keys move
-the front one, X closes it, Q or ESC quits.
+the front one, X closes it, Q or ESC quits. The Desktop menu
+chooses the pattern and colour, and the arrow or block pointer.
 It switches to 80-column colour mode with the mouse on, and back at
 the end. TWIN is a library for programs (docs/TWIN.md).
 See also MOUSE.

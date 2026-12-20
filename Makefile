@@ -105,6 +105,8 @@ images: $(B)/cpm22.d81 src/help/readme.txt
 	cp src/help/readme.txt images/readme.txt
 	$(MAKE) B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
+	rm -f images/samarux-3.01.zip
+	cd refs/samarux && zip -qrX ../../images/samarux-3.01.zip $(SXVER)
 
 # DRI's CP/M 2.2 programs for the system disk (make refs: refs/cpm22bin)
 DRIBIN  := refs/cpm22bin
@@ -149,16 +151,29 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
 	$(foreach f,$(DEVTOOLS),--cpmfile 1:$(notdir $(f))=$(f)) \
-	--cpmfile 1:SAMPLE.ASM=src/help/sample.asm
+	--cpmfile 1:SAMPLE.ASM=src/help/sample.asm \
+	--cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
+	$(foreach f,$(SXCMDS),--cpmfile 2:$(call uc,$(f)).X=$(SXDIR)/$(f).x) --cpmfile 2:SAMARUX.MAN=$(SXDIR)/samarux.man \
+	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt \
+	--cpmfile 2:COPYING.TXT=$(B)/sxcopy.txt
 SYSDISK = --boot $(B)/loader.bin --extra $(B)/bios8502.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
 # DRI's development tools (tools/fetch-refs.sh): MAC with its Z80 macros, ZSID
 DEVTOOLS = refs/macbin/MAC.COM refs/macbin/Z80.LIB refs/zsidbin/ZSID.COM \
 	refs/drilink/RMAC.COM refs/drilink/LINK.COM refs/drilink/XREF.COM
+# SamaruX 3.01 (tools/fetch-refs.sh), user 2: SX.COM with its external
+# commands (.X; SX2.COM, all built in, leaves too little memory in our
+# TPA: fortune and man hang); its C source goes beside the image
+# (images/samarux-3.01.zip)
+SXVER = samarux-4ce8d5f812faa023cced0595b38e8970bd130340
+SXDIR = refs/samarux/$(SXVER)
+SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
+$(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
+	sed 's/$$/\r/' $< > $@
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)

@@ -21,6 +21,17 @@ released yet is under "Unreleased". Dates are when the work was done.
   files on or off, sorted columns (4 or 2) with sizes, colours by type,
   free space, a file's details, a viewer (text or hex); mouse or keys.
 - The ZSDOS disk boots with "BOOTING ZSDOS 1.1...".
+- SamaruX 3.01 (Miguel Garcia, GPL v2), a Unix-like shell, in user 2:
+  SX.COM and its commands (.X), the manual, our PROFILE.SX (TERM adm,
+  names for the user areas); its source beside the image
+  (images/samarux-3.01.zip). SX2.COM (all built in) is left out: in a
+  52K TPA its fortune and man break the console.
+- HELP USERS: what is in each user area; HELP SX.
+- The mouse pointer: two bytes a move (its glyph made once, no longer
+  merged with the character under it, which the user found
+  unreadable); BLOCK reverses the cell's own character; light red.
+- TWDEMO: calmer colours (grey windows on dark grey), and the arrow or
+  block pointer from its Desktop menu.
 - Monochrome mode ignores the character-colour code (ESC ESC ESC
   20h+n): it used to colour the whole screen. MODE COLOR still does.
 - MouseText is in the second character set (attribute bit 7) in colour

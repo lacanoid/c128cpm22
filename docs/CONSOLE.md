@@ -326,17 +326,19 @@ A Commodore 1351 in **control port 1**, in its proportional mode
 
 - **Off until asked**: `MODE MOUSE ON` (often `MODE CO80 MOUSE ON`),
   `MODE MOUSE OFF`; `MODE MOUSE COLOR=c` sets the pointer's colour
-  (yellow at boot), `MODE MOUSE SHAPE=s` its shape (the user): ARROW
+  (light red at boot, the user), `MODE MOUSE SHAPE=s` its shape (the user): ARROW
   (at boot), BLOCK (the whole cell inverted, as in PC text-mode
   programs), LINE (the cell's bottom two rows), BOX (its outline),
   CROSS. CKMOUSE.COM shows the position and buttons.
 - **Colour mode only**: the pointer is glyph FF of the alternate
-  character set (attribute bit 7, VDC 3FF0), made at each move from
-  the glyph of the cell under it with the shape's 8-byte mask XORed
-  over it. The
-  cell gets character FF and an attribute of bit 7, the pointer's
-  colour and the cell's own reverse/underline/blink; its old character
-  and attribute come back when the pointer leaves. Monochrome has no
+  character set (attribute bit 7, VDC 3FF0), the shape put there once
+  (at ON and when the shape changes). A move writes two bytes: the
+  cell gets character FF and an attribute of bit 7 and the pointer's
+  colour. BLOCK keeps the cell's character and flips its reverse bit,
+  in the pointer's colour, so the character stays readable. The
+  cell's old character and attribute come back when the pointer
+  leaves. (It used to XOR the shape over the cell's own glyph: 20 VDC
+  accesses a move, and the user found it unreadable.) Monochrome has no
   attribute RAM, so no second set: CONMODE 10 answers 1 there.
 - **Character cells**: the pointer moves a whole cell at a time, as in
   text-mode MS-DOS programs (the user: "character cell is fine"). The
