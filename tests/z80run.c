@@ -1,6 +1,11 @@
 /* z80run.c - run a CP/M .COM on the host, for tests (tests/test_vi.py)
  *
  *   z80run PROG.COM DIR KEYFILE [ARGS] [-c COLS] [-f RECORDS]
+ *   z80run -t PROG.COM DIR [ARGS]
+ *
+ * -t: a teletype for DRI's own tools (RMAC, LINK, GENCPM: they build
+ * CP/M 3 here): console output to stdout, no keys (a program that asks
+ * for one stops the run), random access, the FCBs at 5C and 6C.
  *
  * A Z80 (documented instructions; anything else stops it), the BDOS file
  * calls VI uses on the files of DIR (upper-case names, whole records),
@@ -96,7 +101,13 @@ static void step(void) {
         else if (y == 5) { r[7] = ~r[7]; F |= HF | NF; }
         else if (y == 6) F = (F & (SF | ZF | PF)) | CF;
         else if (y == 7) F = (F & (SF | ZF | PF)) | ((F & CF) ? HF : CF);
-        else die("DAA");
+        else {
+            u8 d = 0; int c = F & CF; v = r[7];
+            if ((F & HF) || (v & 15) > 9) d = 6;
+            if (c || v > 0x99) { d |= 0x60; c = CF; }
+            r[7] = (F & NF) ? v - d : v + d;
+            F = (F & NF) | sz(r[7]) | par(r[7]) | c | ((v ^ r[7]) & HF);
+        }
         return;
     }
     switch (z) {
@@ -172,13 +183,15 @@ static void out(u8 c) {
     else { scr[row][col++] = c; if (col == cols) { col = 0; if (row < 24) row++; else die("scrolled"); } }
 }
 /* the files */
-static const char *dir; static long full = -1;
+static const char *dir; static long full = -1; static int tty;
 static void fname(u16 f, char *o) {
     int n = sprintf(o, "%s/", dir), i;
     for (i = 1; i < 12; i++) { char c = M[f + i] & 127; if (i == 9 && c != ' ') o[n++] = '.'; if (c != ' ') o[n++] = c; }
     o[n] = 0;
 }
+static void ttybdos(void);
 static void bdos(void) {
+    if (tty) { ttybdos(); return; }
     char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
     fname(f, n);
     switch (r[1]) {
@@ -203,12 +216,76 @@ static void bdos(void) {
     }
     r[7] = r[5] = res; r[4] = r[0] = 0;
 }
+/* -t: the calls DRI's tools make. Function 20/21's position is S2, EX, CR */
+static u16 tdma = 0x80;
+static long recs(const char *n) { FILE *h = fopen(n, "rb"); long l; if (!h) return -1; fseek(h, 0, SEEK_END); l = ftell(h); fclose(h); return (l + 127) / 128; }
+static int trw(const char *n, long rec, int wr) {
+    FILE *h; int got;
+    if (!wr) {
+        if (!(h = fopen(n, "rb"))) return 9;
+        fseek(h, rec * 128, SEEK_SET); memset(M + tdma, 0x1A, 128);
+        got = fread(M + tdma, 1, 128, h); fclose(h); return got ? 0 : 1;
+    }
+    if (!(h = fopen(n, "r+b"))) return 9;
+    fseek(h, rec * 128, SEEK_SET); fwrite(M + tdma, 1, 128, h); fclose(h); return 0;
+}
+static void ttybdos(void) {
+    char n[512], n2[512]; u16 f = DE; int res = 0, fn = r[1]; FILE *h; long pos, l;
+    fname(f, n);
+    pos = ((M[f + 14] & 63) * 32L + (M[f + 12] & 31)) * 128 + M[f + 32];
+    switch (fn) {
+    case 0: exit(0);
+    case 2: case 5: putchar(r[3] & 127); break;
+    case 6: if (r[3] < 0xFD) putchar(r[3] & 127); break;
+    case 9: while (M[f] != '$') putchar(M[f++] & 127); break;
+    case 1: case 10: die("the program asks for a key");
+    case 11: break;
+    case 12: res = 0x22; break;
+    case 13: case 14: case 25: case 32: break;
+    case 16: res = access(n, F_OK) ? 255 : 0; break;
+    case 26: tdma = f; break;
+    case 15: case 17:
+        l = recs(n); res = l < 0 ? 255 : 0;
+        if (!res && fn == 15) { l -= pos - M[f + 32]; M[f + 15] = l > 128 ? 128 : l < 0 ? 0 : l; M[f + 14] = 0; }
+        else if (!res) { memset(M + tdma, 0, 128); memcpy(M + tdma + 1, M + f + 1, 11); }
+        break;
+    case 18: res = 255; break;
+    case 19: res = remove(n) ? 255 : 0; break;
+    case 22: h = fopen(n, "wb"); if (!h) die("make"); fclose(h); M[f + 14] = 0; break;
+    case 23: fname(f + 16, n2); res = rename(n, n2) ? 255 : 0; break;
+    case 20: case 21:
+        res = trw(n, pos, fn == 21); if (res) break;
+        pos++; M[f + 32] = pos & 127; if (!M[f + 32]) M[f + 32] = 128;
+        if (M[f + 32] == 128) { M[f + 32] = 0; if ((++M[f + 12] & 31) == 0) { M[f + 12] = 0; M[f + 14]++; } }
+        break;
+    case 33: case 34: case 40:
+        pos = M[f + 33] | M[f + 34] << 8 | (long)M[f + 35] << 16;
+        M[f + 32] = pos & 127; M[f + 12] = pos >> 7 & 31; M[f + 14] = pos >> 12;
+        res = trw(n, pos, fn != 33); break;
+    case 35: pos = recs(n); if (pos < 0) { res = 255; pos = 0; } /* fall through */
+    case 36: M[f + 33] = pos; M[f + 34] = pos >> 8; M[f + 35] = pos >> 16; break;
+    default: fprintf(stderr, "BDOS %d ", fn); die("BDOS call");
+    }
+    r[7] = r[5] = res; r[4] = r[0] = 0;
+}
+/* a word of the command line into the FCB at f, as the CCP does */
+static const char *fcb(u16 f, const char *s) {
+    int i;
+    memset(M + f, 0, 16); memset(M + f + 1, ' ', 11);
+    while (*s == ' ') s++;
+    if (s[0] && s[1] == ':') { M[f] = toupper(*s) - 'A' + 1; s += 2; }
+    for (i = 1; *s && !strchr(" .=,[", *s); s++) if (i < 9) M[f + i++] = toupper(*s);
+    if (*s == '.') for (i = 9, s++; *s && !strchr(" .=,[", *s); s++) if (i < 12) M[f + i++] = toupper(*s);
+    while (*s && *s != ' ') s++;
+    return s;
+}
 static void show(const char *why) {
     for (int i = 0; i < 25; i++) { fwrite(scr[i], 1, cols, stdout); putchar('\n'); }
     printf("%s %d %d bells %d cycles %llu\n", why, row, col, bells, cyc); exit(0);
 }
 int main(int argc, char **argv) {
     static u8 keys[1 << 20]; size_t nk, k = 0; FILE *h; char args[128] = "";
+    if (argc > 1 && !strcmp(argv[1], "-t")) { tty = 1; argv[1] = argv[2]; argv[2] = argv[3]; argv[3] = "/dev/null"; }
     if (argc < 4) return 2;
     dir = argv[2];
     for (int i = 4; i < argc; i++) {
@@ -216,7 +293,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-f")) full = atol(argv[++i]);
         else { strcat(args, " "); strcat(args, argv[i]); }
     }
-    memset(M, 0xA5, sizeof M); memset(scr, ' ', sizeof scr);
+    memset(M, tty ? 0 : 0xA5, sizeof M); memset(scr, ' ', sizeof scr);
     if (!(h = fopen(argv[1], "rb"))) return 2;
     fread(M + 0x100, 1, 0xD000, h); fclose(h);
     if (!(h = fopen(argv[3], "rb"))) return 2;
@@ -224,16 +301,17 @@ int main(int argc, char **argv) {
     M[0] = 0xC3; ww(1, 0xE803); M[5] = 0xC3; ww(6, 0xDA06);
     M[0x80] = strlen(args); strcpy((char *)M + 0x81, args);
     for (char *c = (char *)M + 0x81; *c; c++) *c = toupper(*c);
+    if (tty) { fcb(0x6C, fcb(0x5C, args)); M[0x7C] = 0; }
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
         if (cyc > 20000000000ull) die("too long");
         switch (PC) {
-        case 0: show("exit"); break;
+        case 0: if (tty) return 0; show("exit"); break;
         case 0xDA06: case 5: bdos(); PC = pop(); break;
         case 0xE806: r[7] = 0; PC = pop(); break;
         case 0xE809: if (k == nk) show("keys"); r[7] = keys[k++]; PC = pop(); break;
-        case 0xE80C: out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
+        case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
         case 0xE833: s16(2, 0xF000); PC = pop(); break;
         default: if (PC >= 0xD000) die("ran off"); step();
         }

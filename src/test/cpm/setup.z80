@@ -51,6 +51,9 @@ START:  LD    SP,STACK
         LDIR
         LD    A,1
         LD    (TWFRM),A
+        LD    DE,MRDING         ; (say so before the slow part)
+        LD    C,9
+        CALL  BDOS
         LD    E,0FFh            ; user 0
         LD    C,32
         CALL  BDOS
@@ -1231,6 +1234,9 @@ UPPER:  CP    'a'
 USE:    CALL  SAVE              ; and CONFIG by the CCP
         RET   C
         CALL  LEAVE
+        LD    DE,MUSING
+        LD    C,9
+        CALL  BDOS
         LD    HL,(0006h)        ; the CCP below the BDOS: its command
         LD    DE,-0806h         ; buffer, and it is started
         ADD   HL,DE
@@ -1272,7 +1278,9 @@ SAVE:   LD    A,(DIRTY)
         CALL  SETMSG
         OR    A
         RET
-SV0:    XOR   A
+SV0:    LD    HL,MSVING
+        CALL  SETMSG
+        XOR   A
         LD    (PSET),A
         LD    (OVF),A
         LD    HL,GEMIT
@@ -1906,6 +1914,9 @@ MHLP1:  DB    " For TWFILES. RETURN: edit; empty: away",0
 MNONE:  DB    0
 MEDIT:  DB    " Type=program:",0
 MEDBAD: DB    " A type has at most 3 letters: TXT=VI",0
+MRDING: DB    "SETUP: reading A:CONFIG.SYS...",0Dh,0Ah,"$"
+MSVING: DB    " Saving...",0
+MUSING: DB    "Using the new settings...",0Dh,0Ah,"$"
 MNOCHG: DB    " Nothing to save.",0
 MSAVED: DB    " Saved for the next boot. U: use it now",0
 MNSAV:  DB    " Not saved! S saves, Q again quits.",0

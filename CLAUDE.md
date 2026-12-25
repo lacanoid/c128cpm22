@@ -323,6 +323,12 @@ hard-disk and REU support.
   records to $$$.SUB on A: (user 0; ZCPR: the current user area) and
   sets 0004h; the second, `A:TWFILES d:NAME.COM Rduus`, comes back.
   Checked in VICE on both builds by keys.
+- **GUI programs acknowledge an action at once** (the user, 2026-12-25:
+  "otherwise the user has no idea what is going on because it seems the
+  computer just froze"): a message and the hourglass before any disk
+  access (twfiles.z80 BUSYF1, HGON; setup.z80 SETMSG), and a line on
+  the cleared screen while the CCP loads a program. Check it in real
+  time (warp off), not in warp.
 - **VI.COM** (src/test/cpm/vi.z80; the user, 2026-12-25: "a simple unix
   vi editor clone", RUN/STOP = ESC, cursor keys): gap in insert mode,
   one undo record, lines not wrapped. `make test` runs it on
@@ -620,13 +626,19 @@ keep it updated; each release gets a section (the user).
    needs that part of bank 0).
 5g. CP/M 3 images (the user, 2026-12-25: "for cp/m 3, we shall build
    another set of images, cpm3 and zpm alongside those we already
-   have"; not started): images/ gets a CP/M 3 and a ZPM3 disk next to
+   have"): images/ gets a CP/M 3 and a ZPM3 disk next to
    cpm22.d81 and zsdos.d81, both on our own banked BIOS (item 4,
    docs/CPM3.md, docs/ZSYSTEM.md). Before they go in the public repo:
    check the licences of CP/M 3's and ZPM3's files.
    Then the speed comparison (the user: "it will be interesting to
    see"): CKSPEED and CKDISK on our 2.2, our CP/M 3 and ZPM3, and
    Commodore's CP/M 3, into docs/SPEED.md with its charts.
+   **Started 2026-12-25** (docs/CPM3BIOS.md: licences, memory map,
+   steps): `make cpm3ref` builds Commodore's CP/M 3 with DRI's tools on
+   the host (tests/z80run.c -t), identical to the released CPM+.SYS.
+   Our BIOS is not written yet; tools/mkspr.py (SPR from two assemblies)
+   is done; next: a BIOS that boots. CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
+   original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as
    a normal c128 program (.prg). it would contain the entire system
    (bdos) which it would copy to place and start it. this could then

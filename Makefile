@@ -32,7 +32,7 @@ endif
 
 B := build
 
-.PHONY: zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
 all: lint system smoke vdctest cpmimg
 
@@ -636,6 +636,11 @@ check-image: $(B)/smoke.d81
 
 test: $(B)/z80run $(B)/vi.com
 	$(PYTHON) -m unittest discover -s tests -v
+
+# Commodore's CP/M 3 built on the host by DRI's tools, against the
+# released one: proves the tools for our own CP/M 3 (docs/CPM3BIOS.md)
+cpm3ref: $(B)/z80run $(B)/cpmimg
+	$(PYTHON) tools/cpm3ref.py $(B)/z80run $(B)/cpmimg $(B)/cpm3ref
 
 clean:
 	rm -rf $(B)

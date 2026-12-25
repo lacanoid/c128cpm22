@@ -27,6 +27,10 @@ released yet is under "Unreleased". Dates are when the work was done.
   make to use (once: a system disk that hung at "BOOTING").
 
 ### Programs
+- TWFILES and SETUP say at once what they are doing: "Starting ...",
+  "Opening ...", "Reading ..." in a box with the hourglass, "Saving...".
+  Before, nothing changed on the screen for over 5 s when a program was
+  started from a 1581.
 - CONFIG.SYS: settings for each cold boot (screen, colours, cursor,
   keys, sounds, mouse, font, first drive), in MODE's words, and the
   programs TWFILES opens files with, by type (docs/CONFIG.md).

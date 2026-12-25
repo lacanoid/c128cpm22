@@ -512,11 +512,18 @@ OF1:    LD    A,(DE)
         DJNZ  OF1
         XOR   A                 ; a program: itself
         LD    (OPPRG),A
+        LD    HL,MSTART         ; (say so before anything slow: the user)
+        CALL  BUSYF1
         JP    RUNF
-OF2:    CALL  FINDOP            ; else CONFIG.SYS's OPEN, if it has one
+OF2:    LD    HL,MOPNG
+        CALL  BUSYF1
+        CALL  FINDOP            ; else CONFIG.SYS's OPEN, if it has one
+        LD    HL,MSTART         ; "Starting VI NAME.TYP..."
         LD    A,(OPPRG)
         OR    A
-        JP    NZ,RUNF
+        JR    Z,VIEWS
+        CALL  BUSYF1
+        JP    RUNF
 ; VIEWS - VIEW with an open and a close sound
 VIEWS:  LD    E,S_OPEN
         CALL  TWSND
@@ -558,7 +565,7 @@ SETDRV: LD    C,A
         ADD   HL,BC
         LD    A,(HL)
         OR    A
-        JR    Z,BOING           ; no such drive
+        JP    Z,BOING           ; no such drive
         LD    A,C
         LD    (DRV),A
         JR    RELOAD
@@ -611,22 +618,9 @@ RLOAD:  LD    HL,0
         LD    (BUSYF),A
         CALL  DRAWALL
         CALL  BUSYBX            ; "Reading A0:..." in the middle
-        LD    C,10              ; the hourglass pointer, the old shape
-        LD    E,2Fh             ; kept (the user)
-        CALL  TWCM
-        CP    6
-        JR    C,RL1
-        XOR   A
-RL1:    LD    (OLDSH),A
-        LD    C,10
-        LD    E,25h
-        CALL  TWCM
+        CALL  HGON              ; the hourglass pointer (the user)
         CALL  LOAD
-        LD    A,(OLDSH)
-        OR    20h
-        LD    E,A
-        LD    C,10
-        CALL  TWCM
+        CALL  HGOFF
         XOR   A
         LD    (BUSYF),A
         CALL  TWBEG
@@ -1102,7 +1096,91 @@ FOOT:   LD    A,A_FRM
         LD    A,(BUSYF)         ; reading: nothing yet (BUSYBX says it)
         OR    A
         RET   NZ
-        JR    FT1
+        JP    FT1
+; HGON - the hourglass pointer, the old shape kept; HGOFF - that back
+HGON:   LD    A,(HGF)
+        OR    A
+        RET   NZ
+        INC   A
+        LD    (HGF),A
+        LD    C,10
+        LD    E,2Fh
+        CALL  TWCM
+        CP    6
+        JR    C,HG1
+        XOR   A
+HG1:    LD    (OLDSH),A
+        LD    E,25h
+HG2:    LD    C,10
+        JP    TWCM
+HGOFF:  LD    A,(HGF)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (HGF),A
+        LD    A,(OLDSH)
+        OR    20h
+        LD    E,A
+        JR    HG2
+; UNBUSY - nothing came of it: the list again
+UNBUSY: CALL  HGOFF
+        CALL  TWBEG
+        CALL  FOOT
+        CALL  LIST
+        JP    TWEND
+; BUSYF1 - HL ("Starting ") [OPPRG] the file VREC "..." in a box in the
+; middle, with the hourglass, before anything slow. The text stays in
+; BMSG (LEAVE prints it on the cleared screen).
+BUSYF1: LD    DE,BMSG
+        CALL  BMSTR
+        LD    HL,OPPRG
+        LD    A,(HL)
+        OR    A
+        JR    Z,BF1
+        CALL  BMSTR
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+BF1:    LD    HL,(VREC)
+        LD    B,8
+        CALL  RN1
+        CALL  RUTYP
+        LD    HL,MDOTS
+        CALL  BMSTR
+        LD    HL,BMSG           ; its length: the box 4 wider
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        LD    A,L
+        ADD   A,4
+        LD    C,A
+        LD    B,3
+        CALL  TWBEG
+        LD    A,0Fh
+        LD    (TWAT),A
+        LD    A,(TWNC)
+        SUB   C
+        SRL   A
+        LD    E,A
+        LD    D,11
+        PUSH  DE
+        CALL  VBOX
+        POP   DE
+        INC   D
+        INC   E
+        INC   E
+        LD    HL,BMSG
+        CALL  VTEXT
+        CALL  TWEND
+        JP    HGON
+; BMSTR - the string HL to DE, 0 after it
+BMSTR:  LD    A,(HL)
+        LD    (DE),A
+        OR    A
+        RET   Z
+        INC   HL
+        INC   DE
+        JR    BMSTR
 ; BUSYBX - a box in the middle of the list: "Reading A0:..."
 BUSYBX: CALL  TWBEG
         LD    A,0Fh
@@ -1513,6 +1591,12 @@ VIEW:   LD    HL,(NFILE)
         LD    HL,(SEL)
         CALL  FADDR
         LD    (VREC),HL
+        PUSH  HL
+        XOR   A                 ; "Reading NAME.TYP..."
+        LD    (OPPRG),A
+        LD    HL,MREAD
+        CALL  BUSYF1
+        POP   HL
         LD    DE,FCB+1          ; open it
         LD    BC,11
         LDIR
@@ -1527,7 +1611,7 @@ VW1:    LD    (HL),0
         LD    DE,FCB
         CALL  BDOS
         INC   A
-        RET   Z
+        JP    Z,UNBUSY
         XOR   A                 ; read it: 128 bytes at a time, up to
         LD    (VTRUNC),A        ; the BDOS (the CCP's room too: a warm
         LD    HL,VBUF           ; boot loads it again)
@@ -1586,7 +1670,8 @@ VW6:    LD    DE,DBUF
         JR    NZ,VW7
         LD    A,16
         LD    (VBPR),A
-VW7:    CALL  VDRAW
+VW7:    CALL  HGOFF
+        CALL  VDRAW
 VWL:    CALL  TWEVNT
         CP    EVDOWN
         JR    NZ,VWK
@@ -2410,6 +2495,8 @@ RU5:    LD    DE,SFCB           ; its size
         CALL  BDOS
         INC   A
         JR    Z,RUERR
+        LD    A,1
+        LD    (LVMSG),A
         LD    A,(USR)           ; the program's drive and user area
         LD    B,A
         LD    A,(DRV)
@@ -2426,6 +2513,7 @@ RUERR:  LD    A,(SUBNEW)        ; no room: ours away again
         LD    E,A
         LD    C,32
         CALL  BDOS
+        CALL  UNBUSY
         JP    BOING
 
 ; RUWR - record DE to $$$.SUB at its random record: Z OK
@@ -2508,6 +2596,7 @@ LEAVE:  LD    C,A
         ADD   A,A
         OR    C
         LD    (0004h),A
+        CALL  HGOFF
         LD    HL,OLDSND         ; the old sounds back
         CALL  TWSOFF
         LD    A,(OLDMS)         ; the mouse off, if it was
@@ -2525,7 +2614,20 @@ QU1:    LD    HL,OLDMD          ; the mode
         LD    E,1Ah
         LD    C,2
         CALL  BDOS
-        JP    0
+        LD    A,(LVMSG)         ; what comes next, while the CCP loads it
+        OR    A
+        JP    Z,0
+        LD    HL,BMSG
+LV1:    LD    A,(HL)
+        OR    A
+        JP    Z,0
+        PUSH  HL
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        INC   HL
+        JR    LV1
 
 MSGOUT: LD    C,9
         CALL  BDOS
@@ -2590,8 +2692,13 @@ SUBNEW: DB    0
 BSH:    DB    0
 NFILE:  DW    0
 SEL:    DW    0
-BUSYF:  DB    0
-OLDSH:  DB    0                 ; the pointer's shape before the hourglass                 ; 1: reading a directory (FOOT)
+BUSYF:  DB    0                 ; 1: reading a directory (FOOT)
+OLDSH:  DB    0                 ; the pointer's shape before the hourglass
+HGF:    DB    0                 ; 1: the hourglass is on
+LVMSG:  DB    0                 ; 1: LEAVE prints BMSG
+MSTART: DB    "Starting ",0
+MOPNG:  DB    "Opening ",0
+MDOTS:  DB    "...",0
 MREAD:  DB    "Reading ",0
 JMPF:   DB    0                 ; 1: / pressed, a letter next
 JMPC:   DB    0
@@ -2623,6 +2730,7 @@ HFCB:   DB    0,"TWFILES COM"
         DS    24
 CFCB:   DB    1,"CONFIG  SYS"
         DS    24
+BMSG:   DS    48                ; BUSYF1's text
 OPPRG:  DS    16                ; the program that opens the file, 0: itself
 FOW:    DS    16                ; FOWORD's word
 FOP:    DS    2
