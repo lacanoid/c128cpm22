@@ -154,8 +154,8 @@ What has to change from the 2.2 BIOS:
 
 CP/M 3's BDOS sends every character through CONOUT with a bank switch
 around it. Commodore's does 263 characters a second, ours on 2.2 1236.
-The tests decide: CKSPEED and CKDISK on our 2.2, our CP/M 3, ZPM3 and
-Commodore's, into SPEED.md.
+Measured 2026-12-26 (SPEED.md, "At a glance"): ours on DRI's CP/M 3 743,
+on ZPM3 1031, on 2.2 1347 now.
 
 ## Steps
 
@@ -165,5 +165,5 @@ Commodore's, into SPEED.md.
 3. The rest of the drives: 1571, B:, M:; the clock (done).
 4. Our programs on it (MODE, FONT, TWFILES, ...: done); `make images`
    writes images/cpm3.d81.
-5. ZPM3, built locally.
-6. The speed comparison.
+5. ZPM3, built locally (done).
+6. The speed comparison (done: SPEED.md).

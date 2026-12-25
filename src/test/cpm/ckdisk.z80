@@ -5,7 +5,7 @@
 ;                       and prints the records read and the time
 ;
 ; Time: CIA2's timers A and B as a 32-bit counter of 8502 cycles, as
-; CKSPEED.COM (src/test/cpm/ckspeed.z80); ms assumes a PAL C128.
+; CKSPEED.COM (src/test/cpm/ckspeed.z80); seconds assume a PAL C128.
 ;=====================================================================
         CPU   Z80
         ORG   0100h
@@ -50,10 +50,26 @@ RDONE:  CALL  TSTOP
         LD    DE,MREC
         LD    C,9
         CALL  BDOS
-        LD    HL,(CYC)          ; ms = cycles / 985
-        LD    DE,(CYC+2)
-        LD    BC,985
+        LD    HL,(CYC)          ; 1/100 s = cycles / 9852 (16 bits: to
+        LD    DE,(CYC+2)        ; 655 s)
+        LD    BC,9852
         CALL  DIV32
+        LD    DE,-1             ; DE = seconds, HL = hundredths
+        LD    BC,-100
+SECS:   INC   DE
+        ADD   HL,BC
+        JR    C,SECS
+        SBC   HL,BC
+        PUSH  HL
+        EX    DE,HL
+        CALL  PDEC
+        LD    A,'.'
+        CALL  PCH
+        POP   HL
+        LD    A,L
+        CP    10
+        LD    A,'0'
+        CALL  C,PCH
         CALL  PDEC
         LD    DE,MMS
         LD    C,9
@@ -171,7 +187,7 @@ DVD:    DS    4
 
 MNOF:   DB    "CKDISK: no such file",0Dh,0Ah,"$"
 MREC:   DB    " records in $"
-MMS:    DB    " ms",0Dh,0Ah,"$"
+MMS:    DB    " s",0Dh,0Ah,"$"
 LEAD:   DB    0
 RECS:   DW    0
 CYC:    DW    0,0

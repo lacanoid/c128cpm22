@@ -6,62 +6,88 @@ repeats the measurements.
 
 ## At a glance
 
-This CP/M 2.2 against Commodore's CP/M 3 (its 28 May 87 boot disk), all in
-VICE's x128 at 80 columns. Console figures are the latest (after the
-CONOUT fast path, 2026-12-20: "The fast path", below); the disk ones
-are CKDISK's, 2026-12-19, on a 1581, from before the sector cache
-("The disk cache", below: long reads are about 4% slower since, short
-ones twice as fast).
-GitHub draws the charts; elsewhere the numbers are in the tables
-below them.
+Five systems, all in VICE's x128 at 80 columns, measured 2026-12-26 with
+the same two programs (CKSPEED.COM, CKDISK.COM):
+
+- **CP/M 2.2**: this project's main system (images/cpm22.d81);
+- **ZSDOS**: ZSDOS 1.1 + ZCPR 1.0 on the same BIOS (images/zsdos.d81);
+- **our CP/M 3**: DRI's banked CP/M 3 on our own BIOS (images/cpm3.d81);
+- **ZPM3**: ZPM3 + ZCCP on that BIOS (`make zpm3`);
+- **Commodore CP/M 3**: the 28 May 87 boot disk.
+
+GitHub draws the charts; elsewhere the numbers are in the tables below.
 
 ```mermaid
 xychart-beta
-    title "Text through the BDOS (function 2), characters a second"
-    x-axis ["CP/M 2.2, mono", "CP/M 2.2, colour", "ZSDOS, mono", "CP/M 3"]
+    title "Text through the BDOS, monochrome, characters a second"
+    x-axis ["CP/M 2.2", "ZSDOS", "our CP/M 3", "ZPM3", "Commodore CP/M 3"]
     y-axis "characters a second" 0 --> 1400
-    bar [1347, 988, 1127, 263]
+    bar [1347, 1225, 743, 1031, 263]
 ```
 
 ```mermaid
 xychart-beta
-    title "BIOS CONOUT called directly, characters a second"
-    x-axis ["CP/M 2.2, mono", "CP/M 2.2, colour", "CP/M 3"]
+    title "BIOS CONOUT called directly, monochrome, characters a second"
+    x-axis ["CP/M 2.2", "ZSDOS", "our CP/M 3", "ZPM3", "Commodore CP/M 3"]
     y-axis "characters a second" 0 --> 3000
-    bar [2723, 1584, 440]
-```
-
-```mermaid
-xychart-beta horizontal
-    title "The timer interrupt's share of the CPU, % (the rest is free)"
-    x-axis ["CP/M 2.2", "CP/M 3"]
-    y-axis "% of the CPU" 0 --> 100
-    bar [100, 100]
-    bar [2.1, 19.8]
+    bar [2723, 2723, 2151, 2151, 440]
 ```
 
 ```mermaid
 xychart-beta
-    title "Reading a file from a 1581, seconds (less is better)"
-    x-axis ["30K, CP/M 2.2", "30K, CP/M 3", "200K, CP/M 2.2", "200K, CP/M 3"]
+    title "Reading a 200K file from a 1581, seconds (less is better)"
+    x-axis ["CP/M 2.2", "ZSDOS", "our CP/M 3", "ZPM3", "Commodore CP/M 3"]
     y-axis "seconds" 0 --> 60
-    bar [5.8, 8.7, 39, 58]
+    bar [43.4, 42.6, 48.7, 48.5, 58.0]
 ```
 
-| | CP/M 2.2 | CP/M 3 | CP/M 2.2 is |
-| --- | ---: | ---: | ---: |
-| BDOS 2, monochrome | 1347 chars/s | 263 chars/s | 5.1x |
-| BDOS 2, colour | 988 chars/s | 263 chars/s | 3.8x |
-| CONOUT, monochrome | 2723 chars/s | 440 chars/s | 6.2x |
-| CONOUT, colour | 1584 chars/s | 440 chars/s | 3.6x |
-| Timer interrupt | 2.1% | 19.8% | 9x less |
-| 1581, a 30K file | 5.8 s | 8.7 s | 1.5x |
-| 1581, a 200K file | 39 s | 58 s | 1.5x |
-| 1581, throughput | 5.3 KB/s | 3.5 KB/s | 1.5x |
+```mermaid
+xychart-beta
+    title "Reading a 200K file from a 1571, seconds (less is better)"
+    x-axis ["CP/M 2.2", "ZSDOS", "our CP/M 3", "ZPM3", "Commodore CP/M 3"]
+    y-axis "seconds" 0 --> 90
+    bar [66.3, 66.0, 61.4, 65.8, 89.5]
+```
 
-The ZSDOS build's 1127 is from before the fast path (its BIOS is the
-same, so it gains with it; not measured again). CP/M 3 has one colour
-mode, so its figure is in both rows.
+**Screen**, characters a second:
+
+| | CP/M 2.2 | ZSDOS | our CP/M 3 | ZPM3 | Commodore CP/M 3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BDOS 2, monochrome | **1347** | 1225 | 743 | 1031 | 263 |
+| BDOS 2, colour | **987** | 901 | 612 | 791 | 263 |
+| CONOUT, monochrome | **2723** | 2723 | 2151 | 2151 | 440 |
+| CONOUT, colour | 1583 | **1584** | 1367 | 1367 | 440 |
+| Timer interrupt, share of the CPU | **2.5%** | 2.5% | 3.2% | 3.2% | 19.8% |
+| BDOS 2, monochrome, against Commodore's | 5.1x | 4.7x | 2.8x | 3.9x | 1x |
+
+**Disk**, seconds to read a file from drive B: (record by record, BDOS 20):
+
+| | CP/M 2.2 | ZSDOS | our CP/M 3 | ZPM3 | Commodore CP/M 3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1581, 30K | 6.1 | **6.1** | 6.7 | 7.0 | 8.7 |
+| 1581, 30K, again | 6.1 | **6.1** | 7.5 | 7.9 | 8.7 |
+| 1581, 200K | 43.4 | **42.6** | 48.7 | 48.5 | 58.0 |
+| 1571, 30K | 8.7 | **8.7** | 8.7 | 9.7 | 13.0 |
+| 1571, 30K, again | 8.7 | **8.7** | 9.1 | 10.2 | 13.0 |
+| 1571, 200K | 66.3 | 66.0 | **61.4** | 65.8 | 89.5 |
+| 200K, 1581 / 1571, KB a second | 4.6 / 3.0 | 4.7 / 3.0 | 4.1 / 3.3 | 4.1 / 3.0 | 3.4 / 2.2 |
+
+- All four of ours beat Commodore's in every row: 2.3 to 5.1 times as
+  fast on the screen through the BDOS, 1.2 to 1.5 times on long reads.
+- The banked systems lose screen speed to 2.2. Called directly, their
+  CONOUT is 21% slower (14% in colour); the rest is in the BDOS, where
+  ZPM3's costs much less than DRI's (39% more characters a second).
+- On a 1581 the banked systems take about 12% longer for 200K, yet on
+  a 1571 our CP/M 3 is the fastest of the five. Why has not been looked
+  into, nor why their second read of the 30K file is slower than the first.
+- Commodore's CP/M 3 has one colour mode, so its figure is in both rows.
+- Same data disks for all: CP/M 3's formats, random data, the 1581's made
+  with `cpmimg format -3`, in drive 9. Commodore's system booted from a
+  1541, the others from a 1581. Single runs, VICE only: nothing here is
+  from a real C128.
+
+The sections below are older and tell how CP/M 2.2 got there; their
+figures are from the dates given, some from other disks.
 
 ## Console output
 
@@ -390,7 +416,7 @@ monochrome; the track cache measured the same day with the same disks:
 | 1571, 200K | 80.9 s | **69.5 s** | -14% |
 | 1571, PIP of 30K with [V] | 103.6 s | **97.6 s** | -6% |
 
-(CKDISK's milliseconds are 16 bits: it printed 15338 and 3952 for the
+(CKDISK's milliseconds were 16 bits then: it printed 15338 and 3952 for the
 1571's 200K; 65536 added.) Reading 4 or 16 sectors at a time instead of
 8 made a 2K read slower on the 1581 (1.7 and 1.3 s); 16 was slower on
 the 1571 too (2K 1.6 s, 200K 73.3 s), 4 changed the rest by 2% or less. The long 1581 read loses in the middle of the file:

@@ -645,7 +645,9 @@ keep it updated; each release gets a section (the user).
    images/cpm3.d81 too. `make zpm3` (ZPM3 + ZCCP as the default
    CCP, the user, + RomWBW's Z-System programs, 2026-12-26) works in VICE:
    docs/CPM3BIOS.md "ZPM3". The Z80's OUT to the MMU (D5xx) needs I/O
-   mapped. Next: lost type-ahead, LIST/AUX.
+   mapped. The speed comparison of all five systems is done (2026-12-26,
+   docs/SPEED.md "At a glance"). Next: lost type-ahead, LIST/AUX; why the
+   banked systems read a 1581 slower than 2.2.
    CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as
