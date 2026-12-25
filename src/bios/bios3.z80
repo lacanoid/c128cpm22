@@ -397,16 +397,18 @@ SETPG0: LD   (0FF02h),A
 
 ; CCPMV - CCPLEN bytes HL to DE in bank 1, with only the top 4K common
 ; meanwhile, so that E000-EFFF is bank 1's (this code is above it)
-CCPMV:  DI
-        LD   (0FF02h),A
-        LD   BC,0D506h
-        LD   A,09h
-        OUT  (C),A
+; The MMU's registers at D5xxh take an OUT only with I/O mapped (CR bit 0
+; = 0; without, the copy lay in common memory, where programs are).
+CCPMV:  LD   A,09h
+        CALL SETRCR
         LD   BC,CCPLEN
         LDIR
-        LD   BC,0D506h
         LD   A,0Ah
+SETRCR: LD   BC,0D506h
+        DI
+        LD   (0FF04h),A         ; bank 1 + I/O
         OUT  (C),A
+        LD   (0FF02h),A         ; bank 1
         EI
         RET
 
@@ -465,9 +467,9 @@ RESLEN   EQU CSEGE-BIOS3        ; for mkspr.py --resident
 ; COLD - cold boot, in bank 0
 ;---------------------------------------------------------------------
 COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
-        XOR  A                  ; B85NOP: B85INIT's page pointers, set with
-        CALL B85CALL            ; bank 0 mapped, took effect only after a
-                                ; first 8502 call (seen in VICE)
+        XOR  A                  ; B85NOP: it sets the page pointers with I/O
+        CALL B85CALL            ; mapped; B85INIT's OUTs, without, are lost
+                                ; (seen in VICE; SETRCR)
         XOR  A
         LD   (MSFLG),A
         LD   (FNBNK),A          ; glyphs from bank 0 here

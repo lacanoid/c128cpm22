@@ -1,0 +1,27 @@
+; CKTOP.COM - fill the program area up to the BDOS, then end with a warm
+; boot: the CCP must come back (CP/M 3 once kept its copy up there).
+        CPU  Z80
+        ORG  0100h
+        LD   HL,(0006h)
+        LD   L,0                ; up to the BDOS's page
+        LD   DE,END+1
+        OR   A
+        SBC  HL,DE
+        LD   B,H
+        LD   C,L
+        LD   SP,END+64
+        LD   HL,END+64
+        LD   DE,END+65
+        LD   A,C                ; 64 bytes less, for the stack
+        SUB  64
+        LD   C,A
+        JR   NC,F1
+        DEC  B
+F1:     LD   (HL),0FFh
+        LDIR
+        LD   DE,MSG
+        LD   C,9
+        CALL 5
+        JP   0
+MSG:    DB   "CKTOP: memory filled up to the BDOS.",0Dh,0Ah,"$"
+END:

@@ -37,22 +37,32 @@ Not there yet, or not tried:
   CKHELLO: only its RETURN arrived). Probably the BDOS's own key check;
   not looked into.
 - Starting from a 1571 (the disk is a .d81). The mouse. A real C128.
-- **ZPM3 does not boot yet** (`make zpm3`, build/zpm3/zpm3.d81; below).
 
 images/cpm3.d81 is this disk (`make images`), with its own readme.
 
-**ZPM3, state of 2026-12-25.** The disk builds: ZPM3's BDOS, ZCCP as CCP.COM,
-the Z-System programs from RomWBW (user 15, help in 10, settings in 14) and
-a terminal description for our console (tools/mktcap.py; not tried). It
-stops after the sign-on, also with DRI's CCP, so it is the BDOS with our
-BIOS. Seen: CCP.COM and CONFIG.COM load; CONFIG opens CONFIG.SYS; of its
-first record 4 bytes of 128 reach the program; then memory is overwritten
-by a block copy with a wild count (LDIR at F41C in the resident BDOS, or in
-our MOVE). Ruled out: the timer tick (stubbed out: the same), interrupts
-during the BDOS's copies, IX/IY (our BIOS keeps them). ZPM3 copies straight
-from a data buffer in common memory instead of calling MOVE (its code at
-BA25, BA45). VICE's trace exec does not fire for the Z80: traps (JR $)
-patched into cpm3.prg do.
+**ZPM3** (`make zpm3`, build/zpm3/zpm3.d81; since 2026-12-26 it works in
+VICE). The same BIOS with ZPM3's BDOS, ZCCP as the CCP and the Z-System
+programs from RomWBW: programs in user 15 (ROOT), help in 10 (HELP),
+settings in 14 (CONFIG). STARTZPM.COM sets the path (this user, A15, A0)
+and loads the directory names and our terminal description
+(tools/mktcap.py, for ZFILER and the like). TPA 60.25K before ZCCP's
+environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
+SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR, TWFILES,
+VI. Not tried: the other Z-System programs, SETUP's "Use".
+
+- ZPM3's data buffer must not be in common memory: its read then jumps to
+  the copy without setting the byte count (BA28 in the BDOS; the write at
+  BA47 sets it). So ALTBNKS = Y in GENCPM's answers, and the BIOS is a page
+  higher (ZPM3_ORG F800, its own loader.bin).
+
+**MMU registers from the Z80.** An OUT to D5xxh counts only with I/O mapped
+(CR bit 0 = 0), in VICE at least. Before 2026-12-26 CCPMV's change of the
+RCR was lost, so the CCP's copy for warm boots lay at E000 in the TPA and a
+big program destroyed it: the system hung at the program's end. CKTOP.COM
+fills the TPA and ends: the prompt must come back.
+
+VICE's trace exec does not fire for the Z80: traps (JR $) patched into
+cpm3.prg do.
 
 Room left: 10 bytes of common memory (the resident BIOS may end at FB00 at
 most: the data buffer follows it, and FC00 is ours), and in bank 0 what is

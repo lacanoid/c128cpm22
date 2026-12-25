@@ -642,9 +642,10 @@ keep it updated; each release gets a section (the user).
    compare them after changes to the shared drivers (IFDEF BANKED).
    Same day: 1571, B:, M:, the clock, our programs (one .COM for both
    systems: c128.inc CMV3, cpm3.inc; settings blocks in common memory).
-   images/cpm3.d81 too. Next: `make zpm3` (ZPM3 + ZCCP as the default
-   CCP, the user, + RomWBW's Z-System programs) builds but does not
-   boot: docs/CPM3BIOS.md "ZPM3, state"; then lost type-ahead, LIST/AUX.
+   images/cpm3.d81 too. `make zpm3` (ZPM3 + ZCCP as the default
+   CCP, the user, + RomWBW's Z-System programs, 2026-12-26) works in VICE:
+   docs/CPM3BIOS.md "ZPM3". The Z80's OUT to the MMU (D5xx) needs I/O
+   mapped. Next: lost type-ahead, LIST/AUX.
    CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as

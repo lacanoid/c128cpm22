@@ -138,7 +138,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com $(B)/setup.com $(B)/config.com $(B)/vi.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/setup.com $(B)/config.com $(B)/vi.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles setup config vi)): src/test/cpm/c128.inc
@@ -165,7 +165,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM
 #   2  applications: SamaruX, TE, KCALC, CAL
 #   3  games: CWORDLE
-CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot
+CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
@@ -664,12 +664,12 @@ define gencpm3
 	cp $(C3DRI)/gencpm.com $(@D)/GENCPM.COM
 	cp $(1)/bnkbdos3.spr $(@D)/BNKBDOS3.SPR
 	cp $(1)/resbdos3.spr $(@D)/RESBDOS3.SPR
-	$(PYTHON) tools/cpm3sys.py --dat src/bios/gencpm3.dat $(@D)/GENCPM.DAT
+	$(PYTHON) tools/cpm3sys.py --dat $(2) $(@D)/GENCPM.DAT
 	$(B)/z80run -t $(@D)/GENCPM.COM $(@D) AUTO
 endef
 $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR src/bios/gencpm3.dat $(B)/z80run
-	$(call gencpm3,$(C3DRI))
-$(B3)/cpm3.prg $(B)/zpm3/cpm3.prg: %/cpm3.prg: %/CPM3.SYS tools/cpm3sys.py config.mk
+	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
+$(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG)
 $(B3)/bios8502.o: src/boot/bios8502.s config.mk | $(B3)
 	$(CA65) -t none -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
@@ -680,7 +680,7 @@ $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B3)
 $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
-C3DISK = --boot $(B3)/loader.bin --extra $(B3)/bios8502.bin --name "CPM3" --cpm1581 \
+C3DISK = --boot $(@D)/loader.bin --extra $(B3)/bios8502.bin --name "CPM3" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
@@ -701,12 +701,23 @@ $(B3)/cpm3.d81: $(B3)/cpm3.prg $(C3DEPS)
 # make zpm3: the same disk with ZPM3 (Simeon Cran's Z80 BDOS) for DRI's
 # BDOS and ZCCP for its CCP: build/zpm3/zpm3.d81. refs/zpm3, refs/zccp from tools/fetch-refs.sh; its
 # terms: passed on only as found, so this image stays local
+# Its data buffer must not be in common memory (ALTBNKS): ZPM3 then reads
+# with a wild byte count (docs/CPM3BIOS.md). So the BIOS is a page higher.
+ZPM3_ORG = F800
 .PHONY: zpm3
 zpm3: $(B)/zpm3/zpm3.d81
 $(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR refs/zpm3/bnkbdos3.spr refs/zpm3/resbdos3.spr src/bios/gencpm3.dat $(B)/z80run
 	mkdir -p $(@D)
 	cp $(B3)/BNKBIOS3.SPR $(@D)/
-	$(call gencpm3,refs/zpm3)
+	sed 's/^ALTBNKS\([AB]\) = N/ALTBNKS\1 = Y/' src/bios/gencpm3.dat > $(@D)/gencpm.txt
+	$(call gencpm3,refs/zpm3,$(@D)/gencpm.txt)
+$(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk
+	mkdir -p $(@D)
+	$(CA65) -t none -I src/boot -D CPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
+$(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
+	$(LD65) -C src/boot/boot.cfg -o $@ $<
+$(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
+	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG)
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
 	--cpmfile STARTZPM.COM=refs/zccp/startzpm.com \
@@ -726,7 +737,7 @@ $(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS))): $(B)/zpm3/%.com: refs/zutil
 $(B)/zpm3/tcap.z3t: tools/mktcap.py
 	mkdir -p $(@D)
 	$(PYTHON) tools/mktcap.py $@
-$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(C3DEPS) refs/zccp/ccp.com \
+$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(C3DEPS) refs/zccp/ccp.com \
 	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 

@@ -32,7 +32,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP; CONFIG.SYS
   is used at cold boot as on 2.2.
 - `make zpm3` builds a disk with ZPM3, ZCCP and Z-System programs, for local
-  use only (their terms). It does not boot yet.
+  use only (their terms).
+- Fixed: a program that used the top 4K of CP/M 3's program area hung the
+  system when it ended (CKTOP.COM tests it).
 
 ### Build
 - A build step that fails no longer leaves its damaged file for the next
