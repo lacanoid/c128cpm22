@@ -222,7 +222,10 @@ is there.
 `REU` shows the size, the partitions and M:. `REU SIZE n` (64-4096 K)
 changes the CPM partition's end, at most up to the next partition, and
 wipes M:'s label, so the next cold boot formats it. `REU BOOT ON|OFF`
-sets label byte 14. src/test/cpm/reu.z80.
+sets label byte 14. `REU INSTALL` copies all files of A: to M:, every
+user area, with their attributes (files of the same name are replaced,
+a running $$$.SUB left out), then does BOOT ON; if M: gets full it
+stops, deletes the half file and leaves BOOT as it was. src/test/cpm/reu.z80.
 
 The C128 itself always boots from the disk in drive 8, and the BDOS
 logs in A: at each warm boot whatever the current drive is: starting on

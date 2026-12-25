@@ -353,6 +353,8 @@ REU - the RAM expansion and the RAM disk M:
   REU                show the REU's size, its partitions and M:
   REU SIZE n         make M: n K at the next cold boot: 64 to 4096,
                      a multiple of 64. Erases M: (it asks first)
+  REU INSTALL        copy all files of A: to M: (every user area; a
+                     file of the same name is replaced), then BOOT ON
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
 
@@ -419,11 +421,16 @@ drives (80 columns) and user areas 0-15 to click.
 Keys: A-P a drive, 0-9 a user area, + and - the next or the one
 before, S system files on or off, the cursor keys choose a file,
 , and . a page up or down, < and > the first or last file, / and a
-letter the next file starting with it, RETURN views it, I shows its
-records, size and attributes, Q or ESC quits. Mouse: click a file to choose it, click it again to view it.
+letter the next file starting with it, RETURN opens it, V views any
+file, I shows its records, size and attributes, Q or ESC quits. Mouse:
+click a file to choose it, click it again to open it.
+Opening a .COM file runs it, with its drive and user area the current
+ones; then a key, and TWFILES comes back. It uses $$$.SUB on A: for
+this, as SUBMIT does, so A: must have room and not be write-protected.
+Other files are viewed.
 The viewer (files up to about 47K; longer ones: the start): text, or
 hex with the characters (H switches). Cursor keys a line or a page,
-SPACE and B a page, T and E the top and the end, ESC back; a click:
+SPACE a page on, DEL or B a page back, T and E the top and the end, ESC back; a click:
 lower half a page on, upper half back, the right button back.
 See also XDIR, TWDEMO.
 @TWDEMO

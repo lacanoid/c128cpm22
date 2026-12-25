@@ -7,6 +7,7 @@
                                   every page but M:'s (CPM) and, if a
                                   file IMAGE.base exists, its bytes at
                                   0, filled with its own number
+    python3 tests/check_reu.py --installed IMAGE DISK.d81   REU INSTALL
     python3 tests/check_reu.py --rest IMAGE   those pages still are, but
                                   for the ones the EBR gives CPM
     python3 tests/check_reu.py IMAGE NAME.EXT HOST    check that M:'s
@@ -132,7 +133,46 @@ def read(img, name, user=0):
     return bytes(data)
 
 
+def installed(path, d81):
+    """REU INSTALL: every file of the .d81 (cpmimg reads it) is on M:,
+    the same bytes, SYS and read only as there, and M: is the boot drive."""
+    import subprocess
+    import tempfile
+    tool = os.path.join(os.path.dirname(__file__), "..", "build", "cpmimg")
+    d81, tool = os.path.abspath(d81), os.path.abspath(tool)
+    img = mount(open(path, "rb").read())
+    entries = geometry(img)[1]
+    names = sorted(files(img)[0])
+    bad = 0 if img[14:15] == b"M" else 1
+    if bad:
+        print("FAIL: M: is not the boot drive")
+    count = 0
+    for user in range(16):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run([tool, d81, "get", f"{user}:*.*"], cwd=d,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for f in sorted(os.listdir(d)):
+                name = f.upper() if "." in f else f.upper() + "."
+                if name == "$$$.SUB":
+                    continue
+                count += 1
+                want = open(os.path.join(d, f), "rb").read()
+                if (user, name) not in names:
+                    print(f"FAIL: {user}:{name} is not on M:")
+                    bad = 1
+                elif read(img, name, user) != want:
+                    print(f"FAIL: {user}:{name} differs")
+                    bad = 1
+    attr = sum(1 for i in range(entries)
+               if img[i * 32] < 16 and img[i * 32 + 10] & 0x80)
+    print(f"  {count} files of {os.path.basename(d81)} compared with M:'s "
+          f"{len(names)}, {attr} SYS entries: {'FAIL' if bad else 'OK'}")
+    return 1 if bad or not count or count != len(names) else 0
+
+
 def main(args):
+    if args[:1] == ["--installed"]:
+        return installed(args[1], args[2])
     if args[:1] == ["--make"]:
         return make(args[1], int(args[2]), args[3:])
     if args[:1] == ["--rest"]:

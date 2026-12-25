@@ -151,7 +151,12 @@ virtual consoles, the loadable extension.
   Select". A viewer: RETURN or a second click, text (LF ends a line,
   tabs, ^Z ends the text) or hex (16 or 8 bytes a row) with the
   characters; the file read whole into the TPA above FILES (the CCP's
-  room too), about 47K. `TWFILES NAME.TYP [H]` views one at once. Checked
+  room too), about 47K. `TWFILES NAME.TYP [H]` views one at once.
+  2026-12-25 (the user): a directory is read in one pass, sizes and
+  sorting included (4.9 s -> 0.4 s for the system disk's user 0, it asked
+  BDOS 35 for each file); opening a .COM runs it and comes back (two
+  commands at the end of $$$.SUB, RUNF); V views any file; DEL pages
+  back in the viewer. Checked
   in VICE: 80 and 40 columns, system files on, a text and a hex view.
 - **Speed**: the VDC's register accesses are the cost. A whole redraw
   (desktop, four windows) is about 0.34 s (`TWDEMO B`: 20 redraws,

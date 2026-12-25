@@ -62,8 +62,8 @@ CYRILLIC.FN1 ARABIC.FN1
                      FONT LATIN2 (ISO 8859-1, -2, -15, the IBM PC's
                      code page 437, ISO 8859-5, 8859-6 in isolated
                      forms)
-REU.COM              the REU's partitions and M:'s size; REU BOOT ON
-                     starts CP/M on M:
+REU.COM              the REU's partitions and M:'s size; REU INSTALL
+                     copies A: to M: and starts CP/M there from then on
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:

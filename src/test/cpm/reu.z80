@@ -5,6 +5,8 @@
 ;   REU SIZE n        make M: n K (64-4096) at the next cold boot;
 ;                     empties it (asks first). Needs an EBR
 ;   REU BOOT ON|OFF   cold boot starts on M: instead of A:
+;   REU INSTALL       copy all files of A: to M: (every user area,
+;                     attributes too), then BOOT ON
 ;   REU ?             help
 ;
 ; The BIOS (src/bios/reu.z80, docs/STORAGE.md) sets M: up at cold boot
@@ -53,6 +55,9 @@ START:  LD    SP,STACK
         LD    DE,WBOOT
         CALL  ARG1
         JP    Z,BOOT
+        LD    DE,WINST
+        CALL  ARG1
+        JP    Z,INST
         LD    DE,MHELP
         JP    DONE
 
@@ -449,6 +454,292 @@ BT2:    LD    A,(NBOOT)
         LD    DE,MONA
         JP    DONE
 
+;---------------------------------------------------------------------
+; INSTALL - all of A:'s files to M:, then BOOT ON. The list first: a
+; search with drive '?' gives every directory entry of every user area.
+;---------------------------------------------------------------------
+INST:   CALL  SELM
+        LD    DE,MNOM
+        JP    Z,DONE
+        LD    C,13              ; the disks as they are now
+        CALL  BDOS
+        LD    E,0               ; A:
+        LD    C,14
+        CALL  BDOS
+        LD    C,31              ; its DPB: EXM
+        CALL  BDOS
+        LD    DE,4
+        ADD   HL,DE
+        LD    A,(HL)
+        CPL
+        AND   1Fh
+        LD    (EXMASK),A
+        LD    HL,LIST
+        LD    (LPTR),HL
+        LD    A,'?'
+        LD    (SFCB),A
+        LD    C,17
+IN1:    LD    DE,SFCB
+        CALL  BDOS
+        INC   A
+        JR    Z,IN4
+        DEC   A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,DMA & 0FFh
+        LD    L,A
+        LD    H,0               ; HL = the entry
+        LD    A,(HL)
+        CP    16                ; erased, a label
+        JR    NC,IN3
+        PUSH  HL
+        LD    DE,12
+        ADD   HL,DE
+        LD    A,(EXMASK)        ; a file's first entry?
+        AND   (HL)
+        INC   HL
+        INC   HL
+        OR    (HL)              ; S2
+        POP   HL
+        JR    NZ,IN3
+        PUSH  HL
+        INC   HL
+        LD    DE,WSUB           ; not the running submit file
+        LD    B,11
+IN2:    LD    A,(DE)
+        XOR   (HL)
+        AND   7Fh
+        JR    NZ,IN2A
+        INC   HL
+        INC   DE
+        DJNZ  IN2
+IN2A:   POP   HL
+        JR    Z,IN3
+        LD    DE,(LPTR)         ; user, name with its attributes
+        LD    BC,12
+        LDIR
+        LD    (LPTR),DE
+IN3:    LD    C,18
+        JR    IN1
+IN4:    LD    HL,(LPTR)         ; the list's end
+        LD    (HL),0FFh
+        INC   HL
+        LD    (BUF),HL          ; the copy buffer: from there to the BDOS
+        EX    DE,HL
+        LD    HL,(6)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,HL             ; / 128
+        LD    L,H
+        LD    H,0
+        RL    H
+        DEC   HL
+        LD    (BUFN),HL
+        LD    HL,LIST
+        LD    (LPTR),HL
+
+IN5:    LD    HL,(LPTR)         ; the next file
+        LD    A,(HL)
+        INC   A
+        JP    Z,INDONE
+        LD    E,(HL)
+        LD    C,32              ; its user area
+        CALL  BDOS
+        CALL  PNAM
+        LD    HL,SFCB           ; both FCBs: 0, the name, 0s
+        LD    B,72
+        XOR   A
+IN6:    LD    (HL),A
+        INC   HL
+        DJNZ  IN6
+        LD    HL,(LPTR)
+        INC   HL
+        LD    DE,SFCB+1
+        LD    IX,DFCB+1
+        LD    B,11
+IN7:    LD    A,(HL)
+        AND   7Fh
+        LD    (DE),A
+        LD    (IX+0),A
+        INC   HL
+        INC   DE
+        INC   IX
+        DJNZ  IN7
+        LD    A,1
+        LD    (SFCB),A          ; A:
+        LD    A,DRVM+1
+        LD    (DFCB),A          ; M:
+        LD    DE,SFCB
+        LD    C,15              ; open
+        CALL  BDOS
+        INC   A
+        LD    DE,MRDERR
+        JP    Z,INERR
+        LD    DE,DFCB           ; an old one on M:, read only too
+        LD    C,30
+        CALL  BDOS
+        LD    DE,DFCB
+        LD    C,19
+        CALL  BDOS
+        CALL  CLRD
+        LD    DE,DFCB
+        LD    C,22              ; make
+        CALL  BDOS
+        INC   A
+        JP    Z,INFULL
+
+IN8:    LD    HL,(BUF)          ; fill the buffer
+        LD    (PTR),HL
+        LD    HL,0
+        LD    (NREC),HL
+IN9:    CALL  SDMA
+        LD    DE,SFCB
+        LD    C,20
+        CALL  BDOS
+        LD    (EOFF),A
+        OR    A
+        JR    NZ,IN10
+        CALL  NEXTP
+        LD    HL,(NREC)
+        INC   HL
+        LD    (NREC),HL
+        LD    DE,(BUFN)
+        OR    A
+        SBC   HL,DE
+        JR    C,IN9
+IN10:   LD    HL,(BUF)          ; and write it
+        LD    (PTR),HL
+IN11:   LD    HL,(NREC)
+        LD    A,H
+        OR    L
+        JR    Z,IN12
+        DEC   HL
+        LD    (NREC),HL
+        CALL  SDMA
+        LD    DE,DFCB
+        LD    C,21
+        CALL  BDOS
+        OR    A
+        JP    NZ,INFULL
+        CALL  NEXTP
+        JR    IN11
+IN12:   LD    A,(EOFF)
+        OR    A
+        JR    Z,IN8
+        LD    DE,DFCB
+        LD    C,16              ; close
+        CALL  BDOS
+        INC   A
+        JP    Z,INFULL
+        LD    HL,(LPTR)         ; its attributes
+        INC   HL
+        LD    DE,DFCB+1
+        LD    BC,11
+        LDIR
+        LD    (LPTR),HL
+        CALL  CLRX
+        LD    DE,DFCB
+        LD    C,30
+        CALL  BDOS
+        LD    HL,(NFILES)
+        INC   HL
+        LD    (NFILES),HL
+        JP    IN5
+
+INDONE: LD    DE,MCRLF
+        CALL  PSTR
+        LD    HL,(NFILES)
+        CALL  PDEC
+        LD    DE,MINST
+        CALL  PSTR
+        LD    DE,DMA
+        LD    C,26
+        CALL  BDOS
+        LD    A,'M'
+        JP    BT1
+
+INFULL: LD    DE,DFCB           ; no half files
+        LD    C,16
+        CALL  BDOS
+        LD    DE,DFCB
+        LD    C,19
+        CALL  BDOS
+        LD    DE,MFULL
+INERR:  PUSH  DE
+        LD    DE,MCRLF
+        CALL  PSTR
+        POP   DE
+        JP    DONE
+
+; CLRD - DFCB as for a new file: extent, record count, map, record 0
+CLRD:
+CLRX:   LD    HL,DFCB+12
+        LD    B,24
+        XOR   A
+CLX1:   LD    (HL),A
+        INC   HL
+        DJNZ  CLX1
+        RET
+SDMA:   LD    DE,(PTR)
+        LD    C,26
+        JP    BDOS
+NEXTP:  LD    HL,(PTR)
+        LD    DE,128
+        ADD   HL,DE
+        LD    (PTR),HL
+        RET
+
+; PNAM - the file at LPTR: "u:NAME.EXT", 4 in a line (2 in 40 columns)
+PNAM:   LD    HL,(LPTR)
+        LD    L,(HL)
+        LD    H,0
+        PUSH  HL
+        CALL  PDEC
+        LD    E,':'
+        CALL  PUTC
+        POP   HL
+        LD    A,L
+        CP    10
+        LD    C,17              ; columns left in 20
+        JR    C,PN1
+        DEC   C
+PN1:    LD    HL,(LPTR)
+        INC   HL
+        LD    B,11
+PN2:    LD    A,B
+        CP    3
+        LD    A,'.'
+        CALL  Z,PN9
+        LD    A,(HL)
+        AND   7Fh
+        INC   HL
+        CP    ' '
+        CALL  NZ,PN9
+        DJNZ  PN2
+PN3:    LD    A,' '
+        CALL  PN9
+        LD    A,C
+        OR    A
+        JR    NZ,PN3
+        LD    HL,PCNT
+        INC   (HL)
+        LD    A,(HL)
+        AND   3
+        RET   NZ
+        LD    DE,MCRLF
+        JP    PSTR
+PN9:    PUSH  BC
+        PUSH  HL
+        LD    E,A
+        CALL  PUTC
+        POP   HL
+        POP   BC
+        DEC   C
+        RET
+
 CPL:    LD    B,12
 CPL1:   LD    A,(DE)
         CP    (HL)
@@ -733,6 +1024,8 @@ DONE:   CALL  PSTR
 
 WSIZE:  DB    "SIZE    "
 WBOOT:  DB    "BOOT    "
+WINST:  DB    "INSTALL "
+WSUB:   DB    "$$$     SUB"
 WON:    DB    "ON      "
 WOFF:   DB    "OFF     "
 CPM3L:  DB    " ERTWINE VON"    ; the labels: CP/M 3's, ours over 512K
@@ -765,11 +1058,15 @@ MNOCHG: DB    0Dh,0Ah,"Nothing changed.",0Dh,0Ah,"$"
 MSIZED: DB    0Dh,0Ah,"Done. Do not use M: now: reset and boot CP/M again.",0Dh,0Ah,"$"
 MNOLBL: DB    "M: has no label: reset and boot CP/M again.",0Dh,0Ah,"$"
 MIOERR: DB    "Cannot write M:'s label.",0Dh,0Ah,"$"
+MRDERR: DB    "Cannot read it.",0Dh,0Ah,"$"
+MFULL:  DB    "M: is full. The files above are there, but not this last one.",0Dh,0Ah,"$"
+MINST:  DB    " files copied to M:",0Dh,0Ah,"$"
 MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
         DB    "  REU              show its size, partitions and M:",0Dh,0Ah
         DB    "  REU SIZE n       make M: n K, 64-4096 (erases it); the",0Dh,0Ah
         DB    "                   next cold boot does it",0Dh,0Ah
         DB    "  REU BOOT ON|OFF  cold boot starts on M: (ON) or A:",0Dh,0Ah
+        DB    "  REU INSTALL      copy all files of A: to M:, then BOOT ON",0Dh,0Ah
         DB    "Over 512K CP/M 3 cannot read M: (and clears it).",0Dh,0Ah,"$"
 
 EBROK:  DB    0
@@ -793,6 +1090,19 @@ LIM:    DW    0
 SAVEB:  DS    9
 LBL:    DS    128
 EBRBUF: DS    256
+EXMASK: DB    0                 ; INSTALL
+PCNT:   DB    0
+EOFF:   DB    0
+NFILES: DW    0
+LPTR:   DW    0
+PTR:    DW    0
+BUF:    DW    0
+BUFN:   DW    0                 ; records it holds
+NREC:   DW    0
+SFCB:   DB    0
+        DS    35
+DFCB:   DS    36
         DS    64
 STACK:
+LIST:                           ; 12 bytes a file, to 256; then BUF
         END

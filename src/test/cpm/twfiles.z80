@@ -2,6 +2,10 @@
 ; twfiles.z80 - TWFILES.COM: a file browser with TWIN (twin.z80)
 ;
 ;   TWFILES [d:] [S]   start on drive d:, with system files (S)
+;   TWFILES [d:]NAME.TYP [H]   view that file (H: in hex)
+;   TWFILES d:NAME.COM Rduus   what TWFILES leaves in $$$.SUB to come
+;                      back after it ran a program (RUNF): d, uu the
+;                      drive and user it was started from, s S or -
 ;
 ; The files of a drive and user area, sorted, in four columns (80
 ; columns) or two (40): name, size, a colour by type; system files
@@ -10,13 +14,14 @@
 ;   keys:  A-P a drive, 0-9 a user area (+ and - the next, the one
 ;          before), S system files, the cursor keys move, , and . a
 ;          page, < and > the first and last file, / and a letter the
-;          next file starting with it, RETURN views the file (text or
-;          hex), I shows its details, Q or ESC quits
+;          next file starting with it, RETURN opens the file: runs a
+;          .COM (then a key, and back here), views others (text or
+;          hex); V views any, I shows its details, Q or ESC quits
 ;   sounds: TWIN's (twin.z80 TWSON): a tick a move, a swoosh for a new
 ;          directory, open/close for the viewer and details, a bump
 ;          when a key does nothing
 ;   mouse: click a button (the right button: the one before), click a
-;          file to choose it, click it again to view it
+;          file to choose it, click it again to open it
 ; Needs colour mode (switched to if not, and back at the end).
 ;=====================================================================
         CPU   Z80
@@ -39,7 +44,46 @@ S_SWSH  EQU   46
 S_BOING EQU   47
 
         LD    SP,STACK
-        CALL  TWINIT
+        LD    HL,006Dh          ; back from a program (RUNF)?
+        LD    A,(HL)
+        CP    'R'
+        JR    NZ,RT2
+        INC   HL
+        LD    A,(HL)
+        SUB   'A'
+        CP    16
+        JR    NC,RT2
+        LD    (RETDRV),A
+        INC   HL
+        LD    A,(HL)            ; the user: two digits
+        SUB   '0'
+        LD    B,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,B
+        ADD   A,A
+        INC   HL
+        ADD   A,(HL)
+        SUB   '0'
+        AND   0Fh
+        LD    (RETUSR),A
+        INC   HL
+        LD    A,(HL)
+        CP    'S'
+        JR    NZ,RT1
+        LD    A,1
+        LD    (SHSYS),A
+RT1:    LD    A,1
+        LD    (RETF),A
+        LD    DE,MRETK          ; what it printed stays until a key
+        LD    C,9
+        CALL  BDOS
+RT1K:   LD    E,0FFh
+        LD    C,6
+        CALL  BDOS
+        OR    A
+        JR    Z,RT1K
+RT2:    CALL  TWINIT
         LD    DE,MNOTUS
         JP    C,MSGOUT
         LD    A,2               ; frames: CP437 double lines (font 3;
@@ -94,6 +138,14 @@ ST1:    LD    C,10              ; the mouse on
         LD    (OLDDRV),A
         LD    (DRV),A
         CALL  PROBE
+        LD    A,(RETF)
+        OR    A
+        JR    Z,ST1B
+        LD    A,(RETDRV)
+        LD    (OLDDRV),A
+        LD    A,(RETUSR)
+        LD    (OLDUSR),A
+ST1B:
         LD    A,(005Ch)         ; TWFILES d: - that drive first
         OR    A
         JR    Z,ST2
@@ -106,8 +158,11 @@ ST1:    LD    C,10              ; the mouse on
         LD    (DRV),A
 ST2:    LD    A,(005Dh)         ; TWFILES [d:] S - system files too
         CP    'S'
+        JR    NZ,ST2B
+        LD    A,(005Eh)         ; (a name with S is a file to view)
+        CP    ' '
         JR    Z,ST3
-        LD    A,(006Dh)
+ST2B:   LD    A,(006Dh)
         CP    'S'
         JR    NZ,ST4
 ST3:    LD    A,1
@@ -115,7 +170,7 @@ ST3:    LD    A,1
 ST4:    CALL  RLOAD
         LD    A,(005Dh)         ; TWFILES [d:]NAME.TYP [H] - view it
         CP    ' '
-        JR    Z,MAIN
+        JP    Z,MAIN
         LD    HL,005Eh          ; (not the S option)
         LD    B,10
 ST5:    LD    A,(HL)
@@ -125,13 +180,13 @@ ST5:    LD    A,(HL)
         DJNZ  ST5
         LD    A,(005Dh)
         CP    'S'
-        JR    Z,MAIN
+        JP    Z,MAIN
 ST6:    LD    HL,0              ; find it in the list
 ST7:    LD    DE,(NFILE)
         OR    A
         SBC   HL,DE
         ADD   HL,DE
-        JR    NC,MAIN
+        JP    NC,MAIN
         PUSH  HL
         CALL  FADDR
         LD    DE,005Dh
@@ -147,6 +202,9 @@ ST9:    POP   HL
         INC   HL
         JR    ST7
 ST10:   CALL  SETSEL
+        LD    A,(RETF)          ; back from it: only chosen
+        OR    A
+        JP    NZ,MAIN
         LD    A,(006Dh)
         CP    'H'
         JR    NZ,ST11
@@ -212,7 +270,7 @@ MN4:    LD    DE,(NFILE)
         LD    A,(SEL+1)
         CP    H
         JR    NZ,MN5
-        CALL  VIEWS             ; clicked again
+        CALL  OPENF             ; clicked again
         JP    MAIN
 MN5:    CALL  SETSEL
         JP    MAIN
@@ -286,6 +344,10 @@ KEYS:   LD    A,C
         CALL  TOGSYS
         JP    MAIN
 KY1:    CP    0Dh
+        JR    NZ,KY1A
+        CALL  OPENF
+        JP    MAIN
+KY1A:   CP    'V'
         JR    NZ,KY1B
         CALL  VIEWS
         JP    MAIN
@@ -430,6 +492,25 @@ KYNO:   CALL  BOING             ; nothing to do: a bump
         JP    MAIN
 BOING:  LD    E,S_BOING
         JP    TWSND
+; OPENF - the chosen file: a .COM runs, others are viewed
+OPENF:  LD    HL,(NFILE)
+        LD    A,H
+        OR    L
+        RET   Z
+        LD    HL,(SEL)
+        CALL  FADDR
+        LD    (VREC),HL
+        LD    DE,8
+        ADD   HL,DE
+        LD    DE,TYPES          ; "COM"
+        LD    B,3
+OF1:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,VIEWS
+        INC   HL
+        INC   DE
+        DJNZ  OF1
+        JP    RUNF
 ; VIEWS - VIEW with an open and a close sound
 VIEWS:  LD    E,S_OPEN
         CALL  TWSND
@@ -549,7 +630,9 @@ RL1:    LD    (OLDSH),A
 
 ;---------------------------------------------------------------------
 ; LOAD - the files of DRV, USR into FTAB (sorted), their sizes, the
-; free space
+; free space. One pass over the directory, every entry of every file:
+; its extent and record count give the size up to there, the largest is
+; the file's (a BDOS 35 a file reads the directory again each time)
 ;---------------------------------------------------------------------
 LOAD:   LD    HL,0
         LD    (NFILE),HL
@@ -568,14 +651,14 @@ LOAD:   LD    HL,0
         LD    DE,DBUF
         LD    C,26
         CALL  BDOS
-        LD    HL,FCB            ; "????????.???", extent 0
-        LD    (HL),0
+        LD    HL,FCB            ; "????????.???", all extents (EX, S1,
+        LD    (HL),0            ; S2 too)
         INC   HL
-        LD    B,11
+        LD    B,14
 LD1:    LD    (HL),'?'
         INC   HL
         DJNZ  LD1
-        LD    B,24
+        LD    B,21
 LD2:    LD    (HL),0
         INC   HL
         DJNZ  LD2
@@ -600,93 +683,24 @@ LD3:    CP    0FFh
         JR    NZ,LD4
         BIT   7,(IX+10)
         JR    NZ,LD6
-LD4:    LD    HL,(NFILE)        ; room?
-        LD    DE,MAXF
-        OR    A
-        SBC   HL,DE
-        JR    NC,LD6
-        ADD   HL,DE
-        CALL  FADDR             ; HL = its record
-        PUSH  IX
-        POP   DE
-        INC   DE
-        LD    B,11              ; the name, the flags
-LD5:    LD    A,(DE)
-        AND   7Fh
-        LD    (HL),A
-        INC   HL
-        INC   DE
-        DJNZ  LD5
-        LD    C,0
-        BIT   7,(IX+9)
-        JR    Z,LD5A
-        SET   0,C               ; read-only
-LD5A:   BIT   7,(IX+10)
-        JR    Z,LD5B
-        SET   1,C               ; system
-LD5B:   BIT   7,(IX+11)
-        JR    Z,LD5C
-        SET   2,C               ; archived
-LD5C:   LD    (HL),C
-        LD    HL,(NFILE)
-        INC   HL
-        LD    (NFILE),HL
+LD4:    CALL  FADD
 LD6:    LD    C,18
         LD    DE,FCB
         CALL  BDOS
         JR    LD3
-LD7:    CALL  SORT
-        LD    HL,0              ; the sizes (BDOS 35)
-LD8:    LD    DE,(NFILE)
-        OR    A
-        SBC   HL,DE
-        ADD   HL,DE
-        JR    NC,LD10
-        PUSH  HL
-        CALL  FADDR
-        PUSH  HL
-        LD    DE,FCB+1
-        LD    BC,11
-        LDIR
-        XOR   A
-        LD    (FCB),A
-        LD    (FCB+12),A
-        LD    HL,0
-        LD    (FCB+33),HL
-        LD    (FCB+35),A
-        LD    C,35
-        LD    DE,FCB
-        CALL  BDOS
-        POP   HL
-        LD    DE,14
-        ADD   HL,DE
-        LD    DE,(FCB+33)       ; records
-        LD    (HL),E
-        INC   HL
-        LD    (HL),D
-        DEC   HL
-        DEC   HL
-        EX    DE,HL             ; K = (records + 7) / 8
-        LD    BC,7
-        ADD   HL,BC
-        LD    A,(FCB+35)        ; (65536 records and more: r2)
-        ADC   A,0
-        LD    B,3
-LD9:    RRA
-        RR    H
-        RR    L
-        DJNZ  LD9
-        EX    DE,HL
-        LD    (HL),D
-        DEC   HL
-        LD    (HL),E
-        PUSH  HL
+LD7:    LD    BC,(NFILE)        ; all of them: TOTK
+        LD    IX,FTAB
+LD8:    LD    A,B
+        OR    C
+        JR    Z,LD10
         LD    HL,(TOTK)
+        LD    E,(IX+12)
+        LD    D,(IX+13)
         ADD   HL,DE
         LD    (TOTK),HL
-        POP   HL
-        POP   HL
-        INC   HL
+        LD    DE,ESIZE
+        ADD   IX,DE
+        DEC   BC
         JR    LD8
 LD10:   ; the free space: zero bits of the allocation vector, blocks
         ; 0..DSM, times the block size
@@ -746,54 +760,151 @@ FADDR:  ADD   HL,HL
         ADD   HL,DE
         RET
 
-; SORT - FTAB by name (insertion sort)
-SORT:   LD    HL,1
-SO1:    LD    DE,(NFILE)
+; FADD - the directory entry at IX into FTAB, kept sorted by name: the
+; file's first entry a new record, a later one its size if larger
+FADD:   LD    HL,NREC           ; the record: name, flags, K, records
+        PUSH  IX
+        POP   DE
+        INC   DE
+        LD    B,11
+FA1:    LD    A,(DE)
+        AND   7Fh
+        LD    (HL),A
+        INC   HL
+        INC   DE
+        DJNZ  FA1
+        LD    C,0
+        BIT   7,(IX+9)
+        JR    Z,FA2
+        SET   0,C               ; read-only
+FA2:    BIT   7,(IX+10)
+        JR    Z,FA3
+        SET   1,C               ; system
+FA3:    BIT   7,(IX+11)
+        JR    Z,FA4
+        SET   2,C               ; archived
+FA4:    LD    (HL),C
+        LD    A,(IX+14)         ; the extent: S2 * 32 + EX
+        AND   3Fh
+        LD    H,A
+        LD    L,0
+        SRL   H
+        RR    L
+        SRL   H
+        RR    L
+        SRL   H
+        RR    L
+        LD    A,(IX+12)
+        AND   1Fh
+        OR    L
+        LD    L,A
+        ADD   HL,HL             ; * 16 = K before it, * 128 = records
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    A,(IX+15)         ; + the records in it
+        LD    C,A
+        ADD   A,7
+        RRA
+        RRA
+        RRA
+        AND   1Fh
+        LD    E,A
+        LD    D,0
+        PUSH  HL
+        ADD   HL,DE
+        LD    (NREC+12),HL
+        POP   HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    B,0
+        ADD   HL,BC
+        LD    (NREC+14),HL
+        LD    HL,0              ; where: LO..HI, halved (FALO, C)
+        LD    (FALO),HL
+        LD    BC,(NFILE)
+FA5:    LD    HL,(FALO)
+        OR    A
+        SBC   HL,BC
+        JR    Z,FA9             ; not there: before BC
+        ADD   HL,BC
+        ADD   HL,BC
+        SRL   H
+        RR    L
+        PUSH  HL
+        CALL  FADDR             ; HL = the middle one
+        LD    DE,NREC
+        PUSH  BC
+        LD    B,11
+FA6:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,FA7
+        INC   HL
+        INC   DE
+        DJNZ  FA6
+FA7:    POP   BC
+        POP   DE
+        JR    Z,FA11            ; the same name
+        JR    C,FA8
+        INC   DE                ; after it
+        LD    (FALO),DE
+        JR    FA5
+FA8:    LD    B,D               ; before it
+        LD    C,E
+        JR    FA5
+FA9:    LD    HL,(NFILE)        ; room?
+        LD    DE,MAXF
         OR    A
         SBC   HL,DE
-        ADD   HL,DE
         RET   NC
-        PUSH  HL                ; j = i
-SO2:    LD    A,H
-        OR    L
-        JR    Z,SO4
+        LD    HL,(NFILE)        ; the ones from BC on a place up
         PUSH  HL
-        CALL  FADDR             ; HL = j, DE = j - 1
+        INC   HL
+        LD    (NFILE),HL
+        POP   HL
+        PUSH  HL
+        OR    A
+        SBC   HL,BC             ; how many
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        EX    (SP),HL
+        CALL  FADDR             ; HL = past the last
+        POP   BC                ; BC = bytes to move
+        LD    A,B
+        OR    C
+        JR    Z,FA10
+        DEC   HL
         LD    D,H
         LD    E,L
-        LD    BC,-ESIZE
-        EX    DE,HL
-        ADD   HL,BC
-        EX    DE,HL
         PUSH  HL
-        PUSH  DE
-        LD    B,11              ; name j < name j-1?
-SO3:    LD    A,(DE)
-        CP    (HL)
-        JR    NZ,SO3B
-        INC   HL
-        INC   DE
-        DJNZ  SO3
-SO3B:   POP   DE
+        LD    HL,ESIZE
+        ADD   HL,DE
+        EX    DE,HL
         POP   HL
-        JR    C,SO3C            ; (j-1) < j: in order
-        JR    Z,SO3C
-        LD    B,ESIZE           ; swap
-SO3S:   LD    A,(DE)
-        LD    C,(HL)
-        LD    (HL),A
-        LD    A,C
-        LD    (DE),A
+        LDDR
         INC   HL
-        INC   DE
-        DJNZ  SO3S
-        POP   HL
+FA10:   EX    DE,HL
+        LD    HL,NREC
+        LD    BC,ESIZE
+        LDIR
+        RET
+FA11:   INC   HL                ; (HL at its flags) K, records: the
+        LD    E,(HL)            ; larger
+        INC   HL
+        LD    D,(HL)
         DEC   HL
-        JR    SO2
-SO3C:   POP   HL
-SO4:    POP   HL
-        INC   HL
-        JR    SO1
+        EX    DE,HL
+        LD    BC,(NREC+12)
+        OR    A
+        SBC   HL,BC
+        RET   NC
+        LD    HL,NREC+12
+        LD    BC,4
+        LDIR
+        RET
 
 ;---------------------------------------------------------------------
 ; drawing
@@ -1522,6 +1633,10 @@ VKEYS:  DB    05h
         DW    VPGUP
         DB    04h
         DW    VPGDN
+        DB    7Fh               ; DEL, as less
+        DW    VPGUP
+        DB    08h
+        DW    VPGUP
         DB    ' '
         DW    VPGDN
         DB    'T'
@@ -2021,18 +2136,204 @@ UPPER:  CP    'a'
         RET
 
 ;---------------------------------------------------------------------
-; the end
+; RUNF - run the .COM at VREC, then come back: two commands at the end of
+; $$$.SUB on A: (the CCP takes the last record first, so a submit file
+; that is running goes on after us), then TWFILES ends with the program's
+; drive and user area the current ones. DRI's CCP (ours, patched) reads
+; $$$.SUB in user 0, ZCPR in the current user area.
 ;---------------------------------------------------------------------
-QUIT:   LD    HL,OLDSND         ; the old sounds back
-        CALL  TWSOFF
-        LD    A,(OLDUSR)        ; the user area and drive as they were
+RUNF:   LD    HL,HFCB+12        ; where TWFILES is: the drive it was
+        CALL  FZERO             ; started from, user 0 or the program's,
+        LD    A,(OLDDRV)        ; else A:
+        INC   A
+        LD    (HFCB),A
+        ADD   A,'A'-1
+        LD    (CMD2+1),A
+        LD    E,0
+        CALL  HOPEN
+        JR    NZ,RU1
+        LD    A,(USR)
+        LD    E,A
+        CALL  HOPEN
+        JR    NZ,RU1
+        LD    A,'A'
+        LD    (CMD2+1),A
+RU1:    LD    DE,CMD1+1         ; "B:NAME"
+        CALL  RUNAM
+        LD    HL,CMD1
+        CALL  CMDEND
+        LD    DE,CMD2+11        ; "A:TWFILES B:NAME.COM RA00-"
+        CALL  RUNAM
+        LD    HL,MRUNC
+        LD    BC,6
+        LDIR
+        LD    A,(OLDDRV)
+        ADD   A,'A'
+        LD    (DE),A
+        INC   DE
+        LD    A,(OLDUSR)
+        LD    B,'0'
+        CP    10
+        JR    C,RU2
+        INC   B
+        SUB   10
+RU2:    ADD   A,'0'
+        EX    DE,HL
+        LD    (HL),B
+        INC   HL
+        LD    (HL),A
+        INC   HL
+        EX    DE,HL
+        LD    A,(SHSYS)
+        OR    A
+        LD    A,'-'
+        JR    Z,RU3
+        LD    A,'S'
+RU3:    LD    (DE),A
+        INC   DE
+        LD    HL,CMD2
+        CALL  CMDEND
+
+        LD    C,48              ; ZSDOS (so ZCPR)? DRI's BDOS says 0
+        CALL  BDOS
+        LD    A,H
+        OR    L
+        LD    E,A
+        JR    Z,RU4
+        LD    A,(USR)
+        LD    E,A
+RU4:    LD    C,32
+        CALL  BDOS
+        LD    HL,SFCB+12
+        CALL  FZERO
+        XOR   A
+        LD    (SUBNEW),A
+        LD    DE,SFCB
+        LD    C,15              ; a submit file running?
+        CALL  BDOS
+        INC   A
+        JR    NZ,RU5
+        LD    HL,SFCB+12
+        CALL  FZERO
+        INC   A                 ; (0 -> 1)
+        LD    (SUBNEW),A
+        LD    DE,SFCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        JR    Z,RUERR
+RU5:    LD    DE,SFCB           ; its size
+        LD    C,35
+        CALL  BDOS
+        LD    HL,(SFCB+33)
+        LD    A,H               ; the CCP reads up to 128 records
+        OR    A
+        JR    NZ,RUERR
+        LD    A,L
+        CP    127
+        JR    NC,RUERR
+        LD    DE,CMD2
+        CALL  RUWR
+        JR    NZ,RUERR
+        LD    HL,(SFCB+33)
+        INC   HL
+        LD    (SFCB+33),HL
+        LD    DE,CMD1
+        CALL  RUWR
+        JR    NZ,RUERR
+        LD    DE,SFCB
+        LD    C,16
+        CALL  BDOS
+        INC   A
+        JR    Z,RUERR
+        LD    A,(USR)           ; the program's drive and user area
+        LD    B,A
+        LD    A,(DRV)
+        JP    LEAVE
+RUERR:  LD    A,(SUBNEW)        ; no room: ours away again
+        OR    A
+        LD    DE,SFCB
+        LD    C,19
+        CALL  NZ,BDOS
+        LD    DE,DBUF
+        LD    C,26
+        CALL  BDOS
+        LD    A,(USR)
         LD    E,A
         LD    C,32
         CALL  BDOS
-        LD    A,(OLDDRV)
-        LD    E,A
-        LD    C,14
+        JP    BOING
+
+; RUWR - record DE to $$$.SUB at its random record: Z OK
+RUWR:   LD    C,26
         CALL  BDOS
+        LD    DE,SFCB
+        LD    C,34
+        CALL  BDOS
+        OR    A
+        RET
+; HOPEN - NZ: TWFILES.COM is in user E of HFCB's drive
+HOPEN:  LD    C,32
+        CALL  BDOS
+        LD    HL,HFCB+12
+        CALL  FZERO
+        LD    DE,HFCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        RET
+; FZERO - an FCB from HL (its byte 12) on to 0; A = 0
+FZERO:  LD    B,24
+        XOR   A
+FZ1:    LD    (HL),A
+        INC   HL
+        DJNZ  FZ1
+        RET
+; RUNAM - "B:NAME" of the program to DE
+RUNAM:  LD    A,(DRV)
+        ADD   A,'A'
+        LD    (DE),A
+        INC   DE
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+        LD    HL,(VREC)
+        LD    B,8
+RN1:    LD    A,(HL)
+        CP    ' '
+        RET   Z
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  RN1
+        RET
+; CMDEND - the command at HL (its length first) ends before DE
+CMDEND: XOR   A
+        LD    (DE),A
+        EX    DE,HL
+        SBC   HL,DE
+        DEC   L
+        EX    DE,HL
+        LD    (HL),E
+        RET
+
+;---------------------------------------------------------------------
+; the end
+;---------------------------------------------------------------------
+QUIT:   LD    A,(OLDUSR)        ; the user area and drive as they were
+        LD    B,A
+        LD    A,(OLDDRV)
+; LEAVE - to the CCP with drive A, user B current
+LEAVE:  LD    C,A
+        LD    A,B
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        OR    C
+        LD    (0004h),A
+        LD    HL,OLDSND         ; the old sounds back
+        CALL  TWSOFF
         LD    A,(OLDMS)         ; the mouse off, if it was
         CP    0FFh
         JR    NZ,QU1
@@ -2061,12 +2362,14 @@ MSGOUT: LD    C,9
 ;---------------------------------------------------------------------
 MNOTUS: DB    "TWFILES needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
 MNAME:  DB    "TWFILES",0
-MKEYS:  DB    " A-P drive  0-9 + - user  S system  cursor keys"
-        DB    "  RETURN view  I details  Q quit",0
-MKEYS4: DB    " A-P drv 0-9+- usr S sys RET view Q quit",0
-MVKEYS: DB    " cursor keys: line, page  SPACE B page  T E top, end"
+MKEYS:  DB    " A-P drive  0-9 + - user  S system"
+        DB    "  RETURN open  V view  I details  Q quit",0
+MKEYS4: DB    " A-P drv 0-9+- usr S sys RET open Q quit",0
+MVKEYS: DB    " cursor keys: line, page  SPACE DEL page  T E top, end"
         DB    "  H hex/text  ESC back",0
-MVKEY4: DB    " SPC B page  T E ends  H hex  ESC back",0
+MVKEY4: DB    " SPC DEL pg  T E ends  H hex  ESC back",0
+MRETK:  DB    0Dh,0Ah,"- a key: back to TWFILES -$"
+MRUNC:  DB    ".COM R"
 MTEXT:  DB    " text ",0
 MHEX:   DB    " hex ",0
 MOF:    DB    " of ",0
@@ -2096,11 +2399,17 @@ TYPES:  DB    "COM",05h, "SUB",0Dh, "TXT",0Fh, "DOC",0Fh, "HLP",0Fh
 DRV:    DB    0
 USR:    DB    0
 OLDDRV: DB    0
+NREC:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+FALO:   DW    0
 OLDUSR: DB    0
 SHSYS:  DB    0
 NCOL:   DB    4
 TOPR:   DB    0
 BUTN:   DB    0
+RETF:   DB    0                 ; 1: back from a program, from
+RETDRV: DB    0
+RETUSR: DB    0
+SUBNEW: DB    0
 BSH:    DB    0
 NFILE:  DW    0
 SEL:    DW    0
@@ -2129,6 +2438,14 @@ OLDMS:  DB    0
 DRVS:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF2:  DB    0,0,0,0,0,0,0,0
+CMD1:   DB    0                 ; $$$.SUB records: the length, the text
+        DS    127
+CMD2:   DB    0,"A:TWFILES "
+        DS    117
+HFCB:   DB    0,"TWFILES COM"
+        DS    24
+SFCB:   DB    1,"$$$     SUB"
+        DS    24
 TMAP:   DS    80                ; TOPROW: the top line's buttons
 OLDSND: DS    240               ; the sound slots 36-47 as they were
 FCB:    DS    36

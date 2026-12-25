@@ -51,8 +51,8 @@ hard-disk and REU support.
   - **Up to 4 MB** (the user: bigger than 512K): 256 blocks of 4-16K,
     label " C128CPM22  " (byte 15 = BSH), so CP/M 3 won't take it for
     its own. New partitions stay 512K; REU SIZE n makes it larger.
-  - **Start on M:** (the user): label byte 14 = 'M' (REU BOOT ON); the
-    C128 still boots from drive 8 and the BDOS logs in A: each warm boot.
+  - **Start on M:** (the user): label byte 14 = 'M' (REU BOOT
+    ON; REU INSTALL, the user, copies A: to M: first); the C128 still boots from drive 8 and the BDOS logs in A: each warm boot.
   - REUINIT's buffers are EQUs at 1000h in the TPA, not in CPM22.SYS.
     BOOT is gone from the resident BIOS: COLD jumps to GOCPM.
   - Transfers through REUBUF (FF10-FF8F), not FE00 (the 1581's host
@@ -319,6 +319,10 @@ hard-disk and REU support.
   skip their 4 bytes (CKBELL.COM; the skip seen in VICE).
   CKTERM.COM (src/test/cpm/ckterm.z80, `make
   build/term.png`) shows the features; no automatic check.
+- **TWFILES runs programs** (the user, 2026-12-25): RUNF appends two
+  records to $$$.SUB on A: (user 0; ZCPR: the current user area) and
+  sets 0004h; the second, `A:TWFILES d:NAME.COM Rduus`, comes back.
+  Checked in VICE on both builds by keys.
 - **images/**: a built system disk (`make images`) and readme.txt are
   committed (the user asked); README.TXT is on the disk too.
 - **Test disk**: `mkd64.py --cpm1581 --cpmfile ... --sub ...` writes CP/M

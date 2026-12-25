@@ -356,7 +356,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # --- unattended runs: boot each image in x128 in the background (no
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
-SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
+SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
 SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
@@ -462,6 +462,25 @@ $(B)/reuebr%.png: $(B)/reuebr.d81 $(B)/reutest.png tools/vicetest.sh
 	$(PYTHON) tests/check_reu.py --rest $(B)/reuebr$*.reu
 	$(PYTHON) tests/check_reu.py $(B)/reuebr$*.reu TWDEMO.COM $(B)/twdemo.com \
 	  PIP.COM $(DRIBIN)/PIP.COM $(REUEBR$*F)
+
+# reuinst: REU INSTALL, twice (the second time over the first), every
+# file compared; then a cold boot, which starts on M:
+$(B)/reuinst.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 INST" \
+	  --sub "REU INSTALL" --sub "REU INSTALL"
+$(B)/reuinst2.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 INST" \
+	  --sub "REU" --sub "PIP HERE.HLP=HELP.HLP"
+$(B)/reuinst.png: $(B)/reuinst.d81 $(B)/reuinst2.d81 $(B)/cpmimg tools/vicetest.sh
+	cp $< $(B)/reuinst-run.d81
+	cp $(B)/reuinst2.d81 $(B)/reuinst2-run.d81
+	head -c 524288 /dev/zero > $(B)/reuinst.reu
+	VICE_OPTS="$(REUVICE) $(abspath $(B)/reuinst.reu)" X128=$(X128) \
+	  tools/vicetest.sh $(B)/reuinst-run.d81 $@ 500000000
+	$(PYTHON) tests/check_reu.py --installed $(B)/reuinst.reu $(B)/reuinst-run.d81
+	VICE_OPTS="$(REUVICE) $(abspath $(B)/reuinst.reu)" X128=$(X128) \
+	  tools/vicetest.sh $(B)/reuinst2-run.d81 $(B)/reuinst2.png 100000000
+	$(PYTHON) tests/check_reu.py $(B)/reuinst.reu HERE.HLP src/help/help.hlp
 
 # reu3, reu3back (with CPM3DISK): that REU under Commodore's CP/M 3,
 # which lists and types our files and writes one with PIP (DRI's 2.2
