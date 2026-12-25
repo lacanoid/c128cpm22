@@ -59,19 +59,19 @@ them.
 ### MODE VIC: the disk cache on the VIC screen
 
 `MODE VIC n` turns the VIC (the 40-column output) on in hires bitmap
-mode over 8K of bank 0, where BIOS8502's track cache is (four 10K
-slots at 3000, 5800, 8000, A800): every bit of the cached tracks is a
-pixel, and the picture changes as tracks are read and written. The
+mode over 8K of bank 0, where BIOS8502's sector cache is (160
+sectors, 3000-CFFF): every bit of the cached sectors is a pixel, and
+the picture changes as sectors are read and written. The
 Z80 sets the VIC itself (CIA2 port A bits 0-1, D011, D016, D018,
 D020).
 
 | n | Bitmap | What is there | Colours from |
 | --- | --- | --- | --- |
-| 0 | 2000-3FFF | BIOS8502's code, slot 0's start | 0400 (the boot note's screen) |
-| 1 (default) | 4000-5FFF | slots 0 and 1 | 6000 |
-| 2 | 6000-7FFF | slot 1 | 4000 |
-| 3 | A000-BFFF | slots 2 and 3 | 8000 |
-| 4 | C000-DFFF | slot 3's end, the font copy (D000) | E000 |
+| 0 | 2000-3FFF | BIOS8502's code, the cache's start | 0400 (the boot note's screen) |
+| 1 (default) | 4000-5FFF | the cache | 6000 |
+| 2 | 6000-7FFF | the cache | 4000 |
+| 3 | A000-BFFF | the cache | 8000 |
+| 4 | C000-DFFF | the cache's end, the font copy (D000) | E000 |
 | 5 | E000-FFFF | the CCP+BDOS copy, the common area with the FE00 host buffer | C000 |
 
 There is no free 1K for the colour matrix, so each cell's colours come
@@ -336,7 +336,7 @@ the user wants the drawing layers out of it: AD-AF close, full and size
 boxes drawn after the Atari ST's window gadgets (ours), and IBM code
 page 437's shades, single and double frames and blocks at their own
 codes B0-DF (single lines as our line glyphs, double at rows and
-columns 2 and 5). They stay until the next cold boot. **MODE CHARS**
+columns 2 and 5). They stay until the next cold boot. **FONT CHARS**
 shows the four fonts as tables (as CP/M 3's CONF MAP; CONF itself is
 CP/M 3 only: it patches Commodore's BIOS); in 40 columns two at a
 time, in monochrome fonts 0 and 1 only.

@@ -48,8 +48,8 @@ NHDPART   = 0
 # per-character colour, blink, underline, half intensity
 VDCATTR   = 0
 
-# 1581 track reads (src/boot/bios8502.s tread): 0 = logical mode, a
-# burst read of 40 256-byte sectors; 1 = physical mode (CP/M 3's), 20
-# 512-byte sectors, both sides in one command. Measured in VICE: 1 is
-# about 5% faster; the 1581 ROM's per-byte handshake limits both.
+# 1581 reads (src/boot/bios8502.s cfill): 0 = logical mode, burst reads
+# of up to 40 256-byte sectors; 1 = physical mode (CP/M 3's), always
+# the whole track: 20 512-byte sectors, both sides, in one command. In
+# VICE 1 reads a long file 1% faster, a 2K one takes twice as long.
 FD81PHYS  = 0

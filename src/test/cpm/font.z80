@@ -7,6 +7,7 @@
 ;                      mode only; tools/mkfn1.py makes them)
 ;   FONT SAVE name     save the font on the screen as name
 ;   FONT DEFAULT       the built-in font back (BIOS version 4)
+;   FONT CHARS         all characters on the screen, as tables
 ;   FONT | FONT ?      help
 ;
 ; A font file is 8 bytes a character, top row first, bit 7 the left
@@ -54,11 +55,22 @@ LOAD:   LD    HL,FCB1+1         ; DEFAULT?
         LD    B,8
 CHK3:   LD    A,(DE)
         CP    (HL)
-        JR    NZ,LOADF
+        JR    NZ,LOADC
         INC   HL
         INC   DE
         DJNZ  CHK3
-        LD    A,(VER)           ; CONMODE 5: version 4
+        JR    DEFLT
+LOADC:  LD    HL,FCB1+1         ; CHARS?
+        LD    DE,WCHARS
+        LD    B,8
+CHK4:   LD    A,(DE)
+        CP    (HL)
+        JP    NZ,LOADF
+        INC   HL
+        INC   DE
+        DJNZ  CHK4
+        JP    CHARS
+DEFLT:  LD    A,(VER)           ; CONMODE 5: version 4
         CP    4
         JP    C,NOTOUR
         LD    C,5
@@ -227,6 +239,283 @@ SF2:    LD    (HL),0
         DJNZ  SF2
         RET
 
+;---------------------------------------------------------------------
+; CHARS - FONT CHARS: the four fonts as 16 x 8 tables (as
+; CP/M 3's CONF MAP): 0 the first set's 00-7F, 1 its 80-FF (the
+; user's; the reverse glyphs in monochrome), 2 and 3 the second set's
+; (attribute bit 7: MouseText, TWIN's glyphs, the pointer at FF;
+; colour mode only). 80 columns: all four; 40: two, a key, two more.
+; The labels go through the BDOS, the glyphs straight to the VDC under
+; the draw lock (CONMODE 10, E = 2 / 3).
+;---------------------------------------------------------------------
+CHARS:  LD    A,(VER)           ; the draw lock: version 9
+        CP    9
+        JP    C,NOTOUR
+        CALL  CHRS
+        LD    DE,MNL
+        JP    DONE
+CHRS:   LD    C,0               ; the mode as it is now
+        CALL  CMCALL
+        LD    A,(HL)
+        LD    (CHVA),A
+        INC   HL
+        LD    A,(HL)
+        LD    (CHNC),A
+        LD    E,1Ah             ; clear the screen
+        CALL  PUTC
+        LD    BC,0000h          ; font 0 at row 0, column 0
+        CALL  CHFONT
+        LD    A,(CHNC)
+        CP    80
+        LD    BC,0120h          ; font 1: beside it (80 columns)
+        JR    Z,CH1
+        LD    BC,010Bh          ;   or below (40)
+CH1:    CALL  CHFONT
+        LD    A,(CHVA)          ; monochrome: no second set
+        OR    A
+        LD    DE,MCHMON
+        JR    Z,CHEND
+        LD    A,(CHNC)
+        CP    80
+        JR    Z,CH2
+        LD    DE,MCHKEY         ; 40 columns: a key, then 2 and 3
+        CALL  CHAT
+        CALL  PSTR
+CHK:    LD    C,6
+        LD    E,0FFh
+        CALL  BDOS
+        OR    A
+        JR    Z,CHK
+        LD    E,1Ah
+        CALL  PUTC
+        LD    BC,0200h
+        CALL  CHFONT
+        LD    BC,030Bh
+        JR    CH3
+CH2:    LD    BC,020Bh          ; 80 columns: 2 and 3 below 0 and 1
+        CALL  CHFONT
+        LD    BC,032Bh
+CH3:    CALL  CHFONT
+        LD    DE,MCHNOT
+CHEND:  CALL  CHAT
+        JP    PSTR
+CHAT:   PUSH  DE                ; the cursor to row 22, column 0
+        LD    BC,1600h
+        CALL  GOTO
+        POP   DE
+        RET
+
+; CHFONT - font B, its table at row C (0 or 11) and column 0 or 40
+; (C bit 5 set: column 40; C's low bits: the row)
+CHFONT: LD    A,C
+        AND   20h
+        ADD   A,A               ; 40h -> column 40 (28h)
+        JR    Z,CF0
+        LD    A,40
+CF0:    LD    (CHCOL),A
+        LD    A,C
+        AND   1Fh
+        LD    (CHROW),A
+        LD    A,B
+        LD    (CHFNT),A
+        LD    A,(CHROW)         ; "Font n"
+        LD    B,A
+        LD    A,(CHCOL)
+        LD    C,A
+        CALL  GOTO
+        LD    DE,MCHF
+        CALL  PSTR
+        LD    A,(CHFNT)
+        ADD   A,'0'
+        LD    E,A
+        CALL  PUTC
+        LD    A,(CHFNT)         ; and what it is
+        ADD   A,A
+        LD    L,A
+        LD    H,0
+        LD    DE,MCHFN
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        CALL  PSTR
+        LD    A,(CHROW)         ; the column numbers
+        INC   A
+        LD    B,A
+        LD    A,(CHCOL)
+        LD    C,A
+        CALL  GOTO
+        LD    DE,MCHHD
+        CALL  PSTR
+        LD    D,0               ; the row labels
+CF1:    PUSH  DE
+        LD    A,(CHROW)
+        ADD   A,2
+        ADD   A,D
+        LD    B,A
+        LD    A,(CHCOL)
+        LD    C,A
+        CALL  GOTO
+        POP   DE
+        PUSH  DE
+        LD    A,(CHFNT)         ; fonts 1 and 3: 80-F0
+        RRCA
+        AND   80h
+        LD    E,A
+        LD    A,D
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        OR    E
+        CALL  PHEX2
+        POP   DE
+        INC   D
+        LD    A,D
+        CP    8
+        JR    NZ,CF1
+        LD    C,10              ; the glyphs, straight to the VDC
+        LD    E,2               ; (the draw lock)
+        CALL  CMCALL
+        LD    D,0               ; D = row 0-7, E = column 0-15
+CF2:    LD    E,0
+CF3:    PUSH  DE
+        LD    A,(CHROW)         ; the cell: row + 2 + D, column + 4
+        ADD   A,2               ; + 2 E
+        ADD   A,D
+        LD    L,A
+        LD    H,0
+        LD    A,(CHNC)          ; HL = row * columns
+        LD    B,A
+        PUSH  DE
+        LD    D,H
+        LD    E,L
+        LD    HL,0
+CF4:    ADD   HL,DE
+        DJNZ  CF4
+        POP   DE
+        LD    A,(CHCOL)
+        ADD   A,4
+        ADD   A,E
+        ADD   A,E
+        LD    C,A
+        LD    B,0
+        ADD   HL,BC
+        LD    A,(CHFNT)         ; the code: D * 16 + E, + 80h for 1, 3
+        RRCA
+        AND   80h
+        LD    C,A
+        LD    A,D
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        OR    E
+        OR    C
+        PUSH  HL
+        CALL  VDPUT
+        POP   HL
+        LD    A,(CHVA)          ; its attribute (colour mode): white,
+        OR    A                 ; + 80h for fonts 2, 3
+        JR    Z,CF5
+        LD    DE,0800h
+        ADD   HL,DE
+        LD    A,(CHFNT)
+        AND   2
+        RRCA
+        RRCA
+        OR    0Fh
+        CALL  VDPUT
+CF5:    POP   DE
+        INC   E
+        LD    A,E
+        CP    16
+        JR    NZ,CF3
+        INC   D
+        LD    A,D
+        CP    8
+        JR    NZ,CF2
+        LD    C,10              ; the lock off
+        LD    E,3
+        JP    CMCALL
+
+; VDPUT - A to VDC address HL
+VDPUT:  PUSH  AF
+        LD    A,18
+        LD    D,H
+        CALL  VDREG
+        LD    A,19
+        LD    D,L
+        CALL  VDREG
+        POP   AF
+        LD    D,A
+        LD    A,31
+VDREG:  LD    BC,0D600h         ; register A = D
+        OUT   (C),A
+VDR1:   IN    A,(C)
+        RLA
+        JR    NC,VDR1
+        INC   C
+        OUT   (C),D
+        RET
+
+; GOTO - the cursor to row B, column C (ESC = row+20h column+20h)
+GOTO:   PUSH  BC
+        LD    E,1Bh
+        CALL  PUTC
+        LD    E,'='
+        CALL  PUTC
+        POP   BC
+        PUSH  BC
+        LD    A,B
+        ADD   A,20h
+        LD    E,A
+        CALL  PUTC
+        POP   BC
+        LD    A,C
+        ADD   A,20h
+        LD    E,A
+        JP    PUTC
+
+; PHEX2 - A as two hex digits
+PHEX2:  PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  PHX1
+        POP   AF
+PHX1:   AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,PHX2
+        ADD   A,7
+PHX2:   LD    E,A
+        JP    PUTC
+
+CHROW:  DB    0
+CHCOL:  DB    0
+CHFNT:  DB    0
+CHVA:   DB    0                 ; the mode it shows: colour, columns
+CHNC:   DB    80
+MNL:    DB    0Dh,0Ah,"$"
+WCHARS: DB    "CHARS   "
+MCHF:   DB    "Font $"
+MCHFN:  DW    MCHF0,MCHF1,MCHF2,MCHF3
+MCHF0:  DB    ": 00-7F$"
+MCHF1:  DB    ": 80-FF, yours$"
+MCHF2:  DB    ": second set 00-7F$"
+MCHF3:  DB    ": second set 80-FF$"
+MCHHD:  DB    "    0 1 2 3 4 5 6 7 8 9 A B C D E F$"
+MCHKEY: DB    "A key: fonts 2 and 3$"
+MCHMON: DB    "Monochrome: font 1 is the reverse glyphs, no fonts 2, 3$"
+MCHNOT: DB    "MouseText 40-5F; TWIN's glyphs A7-DF (after a TWIN program)$"
+
+PSTR:   LD    C,9
+        JP    BDOS
+PUTC:   LD    C,2
+        JP    BDOS
+
         INCLUDE "c128.inc"
 
 NOTOUR: LD    DE,MNOT
@@ -269,9 +558,11 @@ MSAVE:  DB    "Font saved (2K).",0Dh,0Ah,"$"
 MHELP:  DB    "FONT - the console's character set (C128 CP/M 2.2)",0Dh,0Ah
         DB    "  FONT name         load name (.FNT, or .FN1 if no type)",0Dh,0Ah
         DB    "  FONT LATIN2       a language set for codes 80-FF (colour",0Dh,0Ah
-        DB    "                    mode): LATIN1 LATIN2 LATIN9 CP437 ARABIC",0Dh,0Ah
+        DB    "                    mode): LATIN1 LATIN2 LATIN9 CP437",0Dh,0Ah
+        DB    "                    CYRILLIC ARABIC",0Dh,0Ah
         DB    "  FONT SAVE name    save the current font (2K)",0Dh,0Ah
         DB    "  FONT DEFAULT      the built-in font back",0Dh,0Ah
+        DB    "  FONT CHARS        show all characters, as tables",0Dh,0Ah
         DB    "A font file has 8 bytes a character, top row first, bit 7",0Dh,0Ah
         DB    "on the left. 1K: codes 00-7F, and 80-FF become their",0Dh,0Ah
         DB    "reverse video. 2K: all 256 codes as they are.",0Dh,0Ah

@@ -1,0 +1,798 @@
+;=====================================================================
+; reu.z80 - REU.COM: the REU, its partitions (EBR) and the RAM disk M:
+;
+;   REU               show the REU's size, the EBR's partitions, M:
+;   REU SIZE n        make M: n K (64-4096) at the next cold boot;
+;                     empties it (asks first). Needs an EBR
+;   REU BOOT ON|OFF   cold boot starts on M: instead of A:
+;   REU ?             help
+;
+; The BIOS (src/bios/reu.z80, docs/STORAGE.md) sets M: up at cold boot
+; from the EBR's CPM partition. SIZE changes that entry and wipes M:'s
+; label, so that the BIOS formats it. BOOT sets byte 14 of the label
+; ('M'), so it goes with the disk: a new M: starts on A: again.
+;
+; The REU is reached as the BIOS does it: its registers by OUT, the DMA
+; started by BIOS8502's command 4 through B85CALL, 128 bytes at a time
+; through REUBUF. The label by the BIOS's own READ / WRITE.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+FCB1    EQU   005Ch
+FCB2    EQU   006Ch
+DMA     EQU   0080h
+B85DAT  EQU   0FD09h            ; src/bios/b85.z80
+B85CALL EQU   0FD20h
+REUBUF  EQU   0FF10h
+REUIO   EQU   0DF00h
+STASH   EQU   90h
+FETCH   EQU   91h
+DRVM    EQU   12
+
+START:  LD    SP,STACK
+        CALL  CMFIND            ; our BIOS (c128.inc)
+        LD    DE,MNOT
+        JP    NZ,DONE
+        LD    (BIOS),HL
+        LD    A,(FCB1+1)
+        CP    '?'
+        LD    DE,MHELP
+        JP    Z,DONE
+        CALL  REUDET
+        LD    DE,MNOREU
+        JP    C,DONE
+        CALL  EBRRD
+        LD    A,(FCB1+1)
+        CP    ' '
+        JP    Z,SHOW
+        LD    DE,WSIZE
+        CALL  ARG1
+        JP    Z,SIZE
+        LD    DE,WBOOT
+        CALL  ARG1
+        JP    Z,BOOT
+        LD    DE,MHELP
+        JP    DONE
+
+; ARG1 / ARG2 - Z if the first / second word is DE's 8 characters
+ARG2:   LD    HL,FCB2+1
+        JR    ARGC
+ARG1:   LD    HL,FCB1+1
+ARGC:   LD    B,8
+ARG3:   LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  ARG3
+        RET
+
+;---------------------------------------------------------------------
+; SHOW
+;---------------------------------------------------------------------
+SHOW:   LD    DE,MREU
+        CALL  PSTR
+        LD    HL,(EBRPG)        ; (last bank + 1) * 64
+        LD    L,0
+        INC   H
+        LD    A,H               ; 16 MB: 256 banks
+        OR    A
+        LD    HL,16384
+        JR    Z,SH1
+        LD    L,0
+        LD    H,A
+        CALL  PG2K
+SH1:    CALL  PDEC
+        LD    A,(EBROK)
+        OR    A
+        LD    DE,MNOEBR
+        JR    Z,SH5
+        LD    DE,MEBR
+        CALL  PSTR
+        LD    HL,EBRBUF+16
+        LD    B,4
+SH2:    PUSH  BC
+        PUSH  HL
+        LD    A,(HL)
+        OR    A
+        CALL  NZ,PPART
+        POP   HL
+        LD    DE,16
+        ADD   HL,DE
+        POP   BC
+        DJNZ  SH2
+        JR    SH6
+SH5:    CALL  PSTR
+SH6:    CALL  SELM              ; M:
+        LD    DE,MNOM
+        JP    Z,DONE
+        PUSH  HL
+        LD    DE,MM
+        CALL  PSTR
+        POP   HL                ; its DPB: BLM, DSM, DRM
+        LD    DE,10
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,3
+        ADD   HL,DE
+        LD    A,(HL)            ; BLM: (BLM + 1) / 8 = K a block
+        INC   HL
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)            ; DSM
+        INC   HL
+        PUSH  HL
+        INC   DE
+        EX    DE,HL
+        INC   A
+        PUSH  AF
+SH7:    RRCA                    ; blocks * K
+        BIT   2,A
+        JR    NZ,SH8
+        ADD   HL,HL
+        JR    SH7
+SH8:    CALL  PDEC
+        LD    DE,MM2
+        CALL  PSTR
+        POP   AF
+        RRCA
+        RRCA
+        RRCA
+        LD    L,A
+        LD    H,0
+        CALL  PDEC
+        LD    DE,MM3
+        CALL  PSTR
+        POP   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   DE
+        EX    DE,HL
+        CALL  PDEC
+        LD    DE,MM4
+        CALL  PSTR
+        CALL  RDLBL
+        LD    HL,LBL
+        LD    DE,CPM3L
+        CALL  CPL
+        LD    DE,MCPM3
+        CALL  Z,PSTR
+        LD    DE,MCRLF
+        CALL  PSTR
+        LD    A,(LBL+14)
+        CP    'M'
+        LD    DE,MONM
+        JP    Z,DONE
+        LD    DE,MONA
+        JP    DONE
+
+; PPART - the partition at HL: name, from - to in K, size
+PPART:  PUSH  HL
+        LD    E,' '
+        CALL  PUTC
+        LD    E,' '
+        CALL  PUTC
+        POP   HL
+        PUSH  HL
+        LD    B,12
+        LD    C,0               ; 0: past the name's end
+PP1:    LD    A,(HL)
+        OR    A
+        JR    NZ,PP2
+        LD    C,1
+PP2:    BIT   0,C
+        JR    NZ,PP3
+        AND   7Fh
+        CP    20h
+        JR    NC,PP4
+PP3:    LD    A,' '
+PP4:    PUSH  BC
+        PUSH  HL
+        LD    E,A
+        CALL  PUTC
+        POP   HL
+        POP   BC
+        INC   HL
+        DJNZ  PP1
+        LD    E,(HL)            ; first, last
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        PUSH  HL
+        PUSH  DE
+        OR    A
+        SBC   HL,DE             ; its size: pages, up to a K
+        LD    DE,4
+        ADD   HL,DE
+        CALL  PG2K
+        CALL  PDEC5
+        LD    DE,MKAT
+        CALL  PSTR
+        POP   HL
+        CALL  PPAGE
+        LD    E,'-'
+        CALL  PUTC
+        POP   HL
+        CALL  PPAGE
+        LD    DE,MCRLF
+        CALL  PSTR
+        POP   HL
+        RET
+
+; PPAGE - page HL as bank:page in hex
+PPAGE:  PUSH  HL
+        LD    A,H
+        CALL  PHEX2
+        LD    E,':'
+        CALL  PUTC
+        POP   HL
+        LD    A,L
+        JP    PHEX2
+
+;---------------------------------------------------------------------
+; SIZE n
+;---------------------------------------------------------------------
+SIZE:   LD    A,(EBROK)
+        OR    A
+        LD    DE,MNOSIZ
+        JP    Z,DONE
+        LD    HL,0              ; n from the second word
+        LD    DE,FCB2+1
+        LD    B,8
+SZ1:    LD    A,(DE)
+        SUB   '0'
+        CP    10
+        JR    NC,SZ2
+        PUSH  DE
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        ADD   HL,HL
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        POP   DE
+        LD    A,H               ; (over 4096: enough, and no overflow)
+        CP    11h
+        JR    NC,SZBAD
+        INC   DE
+        DJNZ  SZ1
+SZ2:    LD    A,L               ; a multiple of 64, 64-4096
+        AND   3Fh
+        JR    NZ,SZBAD
+        LD    A,H
+        OR    L
+        JR    Z,SZBAD
+        LD    DE,4097
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    C,SZ3
+SZBAD:  LD    DE,MBADSZ
+        JP    DONE
+SZ3:    ADD   HL,HL             ; pages
+        ADD   HL,HL
+        LD    (NPAGES),HL
+        CALL  EBRFND            ; the CPM partition
+        LD    DE,MNOCPM
+        JP    C,DONE
+        LD    (PENT),HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    (PFIRST),DE
+        CALL  LIMIT             ; HL = the page it may go up to
+        LD    DE,(PFIRST)
+        OR    A
+        SBC   HL,DE
+        LD    A,L               ; whole 64K: what SIZE takes
+        LD    L,0
+        PUSH  HL
+        LD    DE,(NPAGES)
+        OR    A
+        SBC   HL,DE
+        POP   HL
+        JR    NC,SZ4
+        PUSH  HL
+        LD    DE,MONLY
+        CALL  PSTR
+        POP   HL
+        CALL  PG2K
+        CALL  PDEC
+        LD    DE,MONLY2
+        JP    DONE
+SZ4:    LD    DE,MASK           ; sure?
+        CALL  PSTR
+        LD    C,1
+        CALL  BDOS
+        AND   5Fh
+        CP    'Y'
+        LD    DE,MNOCHG
+        JP    NZ,DONE
+        LD    HL,(PFIRST)       ; the label away first (M: starts at a
+        LD    DE,31             ; multiple of 32 pages)
+        ADD   HL,DE
+        LD    A,L
+        AND   0E0h
+        LD    L,A
+        LD    (XPAGE),HL
+        LD    HL,LBL
+        LD    B,128
+SZ5:    LD    (HL),0E5h
+        INC   HL
+        DJNZ  SZ5
+        XOR   A
+        LD    (XLOW),A
+        LD    HL,LBL
+        LD    A,STASH
+        LD    BC,128
+        CALL  XFER
+        LD    HL,(PFIRST)       ; then the entry's last page
+        LD    DE,(NPAGES)
+        ADD   HL,DE
+        DEC   HL
+        EX    DE,HL
+        LD    HL,(PENT)
+        INC   HL
+        INC   HL
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        CALL  EBRWR
+        LD    DE,MSIZED
+        JP    DONE
+
+; EBRFND - C = 0, HL = the CPM partition's first page; C = 1 none
+EBRFND: LD    HL,EBRBUF+16
+        LD    C,4
+EF1:    PUSH  HL
+        LD    DE,PNAME
+        LD    B,4
+EF2:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,EF3
+        INC   HL
+        INC   DE
+        DJNZ  EF2
+        POP   HL
+        LD    DE,12
+        ADD   HL,DE
+        RET
+EF3:    POP   HL
+        LD    DE,16
+        ADD   HL,DE
+        DEC   C
+        JR    NZ,EF1
+        SCF
+        RET
+
+; LIMIT - HL = the first page after PFIRST another partition, or the
+; EBR, has
+LIMIT:  LD    HL,(EBRPG)
+        LD    (LIM),HL
+        LD    HL,EBRBUF+16
+        LD    B,4
+LM1:    PUSH  HL
+        LD    A,(HL)
+        OR    A
+        JR    Z,LM2
+        LD    DE,12
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)            ; DE = its first page
+        LD    HL,(PFIRST)
+        OR    A
+        SBC   HL,DE
+        JR    NC,LM2            ; not after ours (or ours)
+        LD    HL,(LIM)
+        SBC   HL,DE             ; (carry set: LIM - DE - 1)
+        JR    C,LM2
+        LD    (LIM),DE
+LM2:    POP   HL
+        LD    DE,16
+        ADD   HL,DE
+        DJNZ  LM1
+        LD    HL,(LIM)
+        RET
+
+;---------------------------------------------------------------------
+; BOOT ON | OFF
+;---------------------------------------------------------------------
+BOOT:   LD    DE,WON
+        CALL  ARG2
+        LD    A,'M'
+        JR    Z,BT1
+        LD    DE,WOFF
+        CALL  ARG2
+        LD    DE,MHELP
+        JP    NZ,DONE
+        XOR   A
+BT1:    LD    (NBOOT),A
+        CALL  SELM
+        LD    DE,MNOM
+        JP    Z,DONE
+        CALL  RDLBL
+        LD    HL,LBL            ; a label we know?
+        LD    DE,CPM3L
+        CALL  CPL
+        JR    Z,BT2
+        LD    HL,LBL
+        LD    DE,OURL
+        CALL  CPL
+        LD    DE,MNOLBL
+        JP    NZ,DONE
+BT2:    LD    A,(NBOOT)
+        LD    (LBL+14),A
+        LD    A,42              ; BIOS WRITE
+        LD    C,1               ; (a directory record)
+        CALL  LBLIO
+        OR    A
+        LD    DE,MIOERR
+        JP    NZ,DONE
+        LD    A,(NBOOT)
+        OR    A
+        LD    DE,MONM
+        JP    NZ,DONE
+        LD    DE,MONA
+        JP    DONE
+
+CPL:    LD    B,12
+CPL1:   LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  CPL1
+        RET
+
+;---------------------------------------------------------------------
+; the BIOS: SELM - Z: no M:, else HL = its DPH. RDLBL - M:'s record 0
+; to LBL. LBLIO - READ (39) or WRITE (42) it: A = 0 OK
+;---------------------------------------------------------------------
+SELM:   LD    C,DRVM
+        LD    E,1
+        LD    A,27              ; SELDSK
+        CALL  BIOSC
+        LD    A,H
+        OR    L
+        RET
+RDLBL:  LD    A,39
+LBLIO:  PUSH  BC
+        PUSH  AF
+        LD    C,DRVM
+        LD    E,1
+        LD    A,27
+        CALL  BIOSC
+        LD    BC,0
+        LD    A,30              ; SETTRK
+        CALL  BIOSC
+        LD    BC,0
+        LD    A,33              ; SETSEC
+        CALL  BIOSC
+        LD    BC,LBL
+        LD    A,36              ; SETDMA
+        CALL  BIOSC
+        POP   AF
+        POP   BC
+BIOSC:  LD    HL,(BIOS)         ; the entry at BIOS + A
+        ADD   A,L
+        LD    L,A
+        JP    (HL)
+
+;---------------------------------------------------------------------
+; the EBR: EBRRD - the REU's last page to EBRBUF, EBROK = 1 if it is
+; one (version 3); EBRWR - back
+;---------------------------------------------------------------------
+EBRRD:  LD    A,FETCH
+        CALL  EBRX
+        LD    HL,EBRBUF
+        LD    DE,EBRSIG
+        LD    B,5
+ER1:    LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  ER1
+        LD    A,1
+        LD    (EBROK),A
+        RET
+EBRWR:  LD    A,STASH
+EBRX:   LD    HL,(EBRPG)
+        LD    (XPAGE),HL
+        LD    HL,EBRBUF
+        PUSH  AF
+        XOR   A
+        LD    (XLOW),A
+        LD    BC,128
+        POP   AF
+        PUSH  AF
+        CALL  XFER
+        LD    A,80h
+        LD    (XLOW),A
+        LD    HL,EBRBUF+128
+        LD    BC,128
+        POP   AF
+
+; XFER - BC (1-128) bytes between HL and the REU at XPAGE, XLOW; A =
+; STASH or FETCH
+XFER:   LD    (XCMD),A
+        LD    (XMEM),HL
+        LD    (XLEN),BC
+        CP    STASH
+        JR    NZ,XF1
+        LD    DE,REUBUF
+        LDIR
+XF1:    LD    HL,XREGS          ; registers 2-10
+        LD    BC,REUIO+2
+XF2:    LD    A,(HL)
+        OUT   (C),A
+        INC   HL
+        INC   C
+        LD    A,C
+        CP    11
+        JR    NZ,XF2
+        LD    A,(XCMD)
+        LD    (B85DAT),A
+        LD    A,4               ; BIOS8502: start the DMA
+        CALL  B85CALL
+        LD    A,(XCMD)
+        CP    FETCH
+        RET   NZ
+        LD    HL,REUBUF
+        LD    DE,(XMEM)
+        LD    BC,(XLEN)
+        LDIR
+        RET
+
+;---------------------------------------------------------------------
+; REUDET - as the BIOS's: each bank's number to its first byte, 255
+; down to 0, read back from 0 up, the bytes put back. EBRPG = the last
+; bank's last page; C = 1 no REU
+;---------------------------------------------------------------------
+REUDET: LD    BC,REUIO+2
+        LD    DE,55AAh
+        OUT   (C),D
+        INC   C
+        OUT   (C),E
+        DEC   C
+        IN    A,(C)
+        CP    D
+        SCF
+        RET   NZ
+        INC   C
+        IN    A,(C)
+        CP    E
+        SCF
+        RET   NZ
+        LD    B,9               ; save, 255 ... 0
+RD1:    CALL  BANKN
+        LD    A,FETCH
+        CALL  ONE
+        LD    A,(ONEB)
+        LD    (DE),A
+        DJNZ  RD1
+        LD    B,9               ; tag
+RD2:    CALL  BANKN
+        LD    (ONEB),A
+        LD    A,STASH
+        CALL  ONE
+        DJNZ  RD2
+        LD    C,0               ; count, from bank 0
+RD3:    LD    B,C
+        INC   B
+        CALL  BANKN
+        LD    (TAG),A
+        LD    A,FETCH
+        CALL  ONE
+        LD    A,(TAG)
+        LD    HL,ONEB
+        CP    (HL)
+        JR    NZ,RD4
+        INC   C
+        LD    A,C
+        CP    9
+        JR    NZ,RD3
+RD4:    LD    B,9               ; put back, the real banks last
+RD5:    CALL  BANKN
+        LD    A,(DE)
+        LD    (ONEB),A
+        LD    A,STASH
+        CALL  ONE
+        DJNZ  RD5
+        LD    A,C
+        OR    A
+        SCF
+        RET   Z
+        LD    B,C
+        CALL  BANKN
+        LD    H,A
+        LD    L,0FFh
+        LD    (EBRPG),HL
+        OR    A
+        RET
+
+; BANKN - B = 1-9: A = its bank (0, 1, 3 ... 255), XPAGE there, DE =
+; SAVEB's byte; BC kept
+BANKN:  LD    HL,SAVEB-1
+        LD    E,B
+        LD    D,0
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,BANKS-1
+        PUSH  BC
+        LD    C,B
+        LD    B,0
+        ADD   HL,BC
+        POP   BC
+        LD    H,(HL)
+        LD    L,0
+        LD    (XPAGE),HL
+        LD    A,H
+        RET
+BANKS:  DB    0,1,3,7,15,31,63,127,255
+
+; ONE - a byte (ONEB) at XPAGE, A = STASH / FETCH; BC, DE kept
+ONE:    PUSH  BC
+        PUSH  DE
+        PUSH  AF
+        XOR   A
+        LD    (XLOW),A
+        POP   AF
+        LD    HL,ONEB
+        LD    BC,1
+        CALL  XFER
+        POP   DE
+        POP   BC
+        RET
+
+;---------------------------------------------------------------------
+; output
+;---------------------------------------------------------------------
+PG2K:   SRL   H                 ; pages to K
+        RR    L
+        SRL   H
+        RR    L
+        RET
+
+PDEC5:  LD    A,' '             ; HL in decimal, 5 wide / as it is
+        JR    PD0
+PDEC:   XOR   A
+PD0:    LD    (PAD),A
+        LD    DE,10000
+        CALL  PDG
+        LD    DE,1000
+        CALL  PDG
+        LD    DE,100
+        CALL  PDG
+        LD    DE,10
+        CALL  PDG
+        LD    A,L
+        ADD   A,'0'
+        LD    E,A
+        JR    PUTC
+PDG:    LD    A,'0'-1
+PDG1:   INC   A
+        OR    A
+        SBC   HL,DE
+        JR    NC,PDG1
+        ADD   HL,DE
+        PUSH  HL
+        CP    '0'
+        JR    NZ,PDG2
+        LD    A,(PAD)           ; a leading zero
+        CP    '0'
+        JR    Z,PDG3
+        OR    A
+        JR    Z,PDG4
+        JR    PDG3
+PDG2:   LD    E,A
+        LD    A,'0'
+        LD    (PAD),A
+        LD    A,E
+PDG3:   LD    E,A
+        CALL  PUTC
+PDG4:   POP   HL
+        RET
+
+PHEX2:  PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  PHX1
+        POP   AF
+PHX1:   AND   0Fh
+        ADD   A,'0'
+        CP    '9'+1
+        JR    C,PHX2
+        ADD   A,7
+PHX2:   LD    E,A
+PUTC:   LD    C,2
+        JP    BDOS
+PSTR:   LD    C,9
+        JP    BDOS
+
+DONE:   CALL  PSTR
+        JP    0
+
+        INCLUDE "c128.inc"
+
+WSIZE:  DB    "SIZE    "
+WBOOT:  DB    "BOOT    "
+WON:    DB    "ON      "
+WOFF:   DB    "OFF     "
+CPM3L:  DB    " ERTWINE VON"    ; the labels: CP/M 3's, ours over 512K
+OURL:   DB    " C128CPM22  "
+EBRSIG: DB    "XEBR",3
+PNAME:  DB    "CPM",0
+
+MNOT:   DB    "REU: needs the C128 CP/M 2.2 BIOS.",0Dh,0Ah,"$"
+MNOREU: DB    "No REU.",0Dh,0Ah,"$"
+MREU:   DB    "REU: $"
+MEBR:   DB    "K, partitions in its EBR (from-to, bank:page):",0Dh,0Ah,"$"
+MNOEBR: DB    "K, no EBR",0Dh,0Ah,"$"
+MKAT:   DB    "K  $"
+MNOM:   DB    "No M:",0Dh,0Ah,"$"
+MM:     DB    "M: $"
+MM2:    DB    "K, $"
+MM3:    DB    "K blocks, $"
+MM4:    DB    " directory entries$"
+MCPM3:  DB    ", CP/M 3 format$"
+MCRLF:  DB    0Dh,0Ah,"$"
+MONM:   DB    "Cold boot starts on M:",0Dh,0Ah,"$"
+MONA:   DB    "Cold boot starts on A:",0Dh,0Ah,"$"
+MNOSIZ: DB    "No EBR: M: is the whole REU (SIZE needs one over 512K).",0Dh,0Ah,"$"
+MNOCPM: DB    "No CPM partition in the EBR.",0Dh,0Ah,"$"
+MBADSZ: DB    "SIZE takes K: 64 to 4096, a multiple of 64.",0Dh,0Ah,"$"
+MONLY:  DB    "Only $"
+MONLY2: DB    "K there, up to the next partition.",0Dh,0Ah,"$"
+MASK:   DB    "This erases M:. Go on (Y/N)? $"
+MNOCHG: DB    0Dh,0Ah,"Nothing changed.",0Dh,0Ah,"$"
+MSIZED: DB    0Dh,0Ah,"Done. Do not use M: now: reset and boot CP/M again.",0Dh,0Ah,"$"
+MNOLBL: DB    "M: has no label: reset and boot CP/M again.",0Dh,0Ah,"$"
+MIOERR: DB    "Cannot write M:'s label.",0Dh,0Ah,"$"
+MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
+        DB    "  REU              show its size, partitions and M:",0Dh,0Ah
+        DB    "  REU SIZE n       make M: n K, 64-4096 (erases it); the",0Dh,0Ah
+        DB    "                   next cold boot does it",0Dh,0Ah
+        DB    "  REU BOOT ON|OFF  cold boot starts on M: (ON) or A:",0Dh,0Ah
+        DB    "Over 512K CP/M 3 cannot read M: (and clears it).",0Dh,0Ah,"$"
+
+EBROK:  DB    0
+NBOOT:  DB    0
+PAD:    DB    0
+ONEB:   DB    0
+TAG:    DB    0
+XCMD:   DB    0
+XMEM:   DW    0
+XREGS:  DB    REUBUF & 0FFh, REUBUF >> 8        ; registers 2-10
+XLOW:   DB    0
+XPAGE:  DW    0
+XLEN:   DW    0
+        DB    0,0               ; no interrupts; count both addresses
+BIOS:   DW    0
+EBRPG:  DW    0
+NPAGES: DW    0
+PENT:   DW    0
+PFIRST: DW    0
+LIM:    DW    0
+SAVEB:  DS    9
+LBL:    DS    128
+EBRBUF: DS    256
+        DS    64
+STACK:
+        END

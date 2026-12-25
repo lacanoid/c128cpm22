@@ -39,17 +39,22 @@ hard-disk and REU support.
   (C:, D:; `NHDPART` in config.mk, 0 for now: no driver yet and the
   resident BIOS needed the 512 bytes; at most 4) are fixed 8 MB DPBs (4K blocks, DSM 2047, 1024 dir entries, CKS 0,
   OFF 0), 512-byte device sectors, LBA = base + track*64 + sector/4.
-- **REU RAM disk** (src/bios/reu.z80, docs/STORAGE.md): **CP/M 3's
-  layout** (the user: "as compatible with CP/M 3 as possible"):
-  - from REU address 0, OFF 0, CP/M 3's DPBs (128K: 1K blocks, 64
-    entries; 512K+: 2K blocks, 256 blocks, 128 entries; 256K: the 512K
-    directory, 128 blocks); at most 512K, as CP/M 3.
-  - CP/M 3's directory label " ERTWINE VON" in entry 0 is the format
-    key: kept if there, else 4K of E5h and the label (last).
-  - The EBR (sonido64/xdos64) only fits beside it on REUs over 512K:
-    written there if missing (XDOS top bank, CPM 00-07). A valid EBR
-    with another partition in M:'s banks: no M:. Never writes an
-    existing EBR.
+- **REU RAM disk** (src/bios/reu.z80, docs/STORAGE.md): to 512K **CP/M
+  3's layout** (the user: "as compatible with CP/M 3 as possible"):
+  CP/M 3's DPBs and its label " ERTWINE VON" in entry 0 as the format
+  key: kept if there, else E5h and the label (last).
+  - **The EBR is honoured** (the user, 2026-12-25: "cp/m should honour
+    EBR (and add an entry there, if it finds CP/3 ram disk)"): M: = its
+    CPM partition; an EBR without one gets an entry for the free space
+    from 0 (at most 512K). No EBR: over 512K a new one, else the whole
+    REU, none written. Other partitions are never changed.
+  - **Up to 4 MB** (the user: bigger than 512K): 256 blocks of 4-16K,
+    label " C128CPM22  " (byte 15 = BSH), so CP/M 3 won't take it for
+    its own. New partitions stay 512K; REU SIZE n makes it larger.
+  - **Start on M:** (the user): label byte 14 = 'M' (REU BOOT ON); the
+    C128 still boots from drive 8 and the BDOS logs in A: each warm boot.
+  - REUINIT's buffers are EQUs at 1000h in the TPA, not in CPM22.SYS.
+    BOOT is gone from the resident BIOS: COLD jumps to GOCPM.
   - Transfers through REUBUF (FF10-FF8F), not FE00 (the 1581's host
     sector); BIOS8502 command 4 starts the DMA.
   - The old design's CCP+BDOS copy on M:'s system track is gone.
@@ -135,9 +140,14 @@ hard-disk and REU support.
 - **Disk I/O is burst (U0) already** (commit a76a10f, 2026-12-19): the
   1571 in CP/M 3's double-sided format next to the 1581 (picked per
   drive by a burst INQUIRE at login), burst reads and writes at 2 MHz,
-  a whole-track cache in bank 0 (4 slots of 10K, 3000-CFFF, LRU). A
-  login (each warm boot) re-reads the first sector of the drive's most
-  recently cached track: the same as the cache = the same disk, the
+  a **sector cache** in bank 0 (the user, 2026-12-25, was whole
+  tracks: 160 sectors, 3000-CFFF, 4 places a position, LRU; tables
+  2200-24FF; 8 sectors a miss, the rest of the track when sequential;
+  writes go in too; docs/SPEED.md "The disk cache"). BIOS8502 may be
+  2551 bytes at most (the CPM program on the disk carries it; 2511
+  now). A login (each warm boot) re-reads the key sector (the first
+  cached after the last full login: the directory's first): the same as
+  the cache = the same disk, the
   cache, type and DPB stay (no INQUIRE, no CBM-directory read); else
   a full login (INQUIRE, cache forgotten). Warm boot login 3.4 s ->
   0.66 s (CKWBOOT L, 2026-12-20). Risk accepted for now: a different
@@ -230,7 +240,7 @@ hard-disk and REU support.
   for disclosure), at A7-AC; the rest left out (in Latin-1 or MouseText). Done 2026-12-20:
   the glyphs are loaded by TWIN's TWINIT (not the BIOS: the user wants
   VDI/AES out of it), VBOX/VFRAME styles (TWFRM), TWDEMO and FILES use
-  them; MODE CHARS shows all four fonts (CONF's map; CONF itself is
+  them; FONT CHARS (was MODE CHARS, the user, 2026-12-25) shows all four fonts (CONF's map; CONF itself is
   CP/M 3 only: it pokes bank 0 and patches Commodore's BIOS). Not done:
   ESC M 2 (print 80-FF from font 3): the resident BIOS has 1 byte.
   Reserved for applications (the user, 2026-12-20): font 2's 60-7F and
@@ -501,7 +511,8 @@ keep it updated; each release gets a section (the user).
    - Tried: physical mode (CP/M 3's): one U0 command, 512-byte sectors
      1-20 (both sides), physical track = DOS track - 1. Only 5% faster
      (30K 5.5 s vs 5.8), passes make shots: a build option, FD81PHYS
-     in config.mk (the user), off by default.
+     in config.mk (the user), off by default (whole tracks only; 1%
+     faster since the sector cache, short reads twice as slow).
    - The 1581 ROM shifts a byte in 56 us (CIA timer A = 6) but its
      per-byte handshake (wait for CLK, debounce, ATN) makes ~170 us.
    - **Queued (the user: "yes, later, after some console and mouse

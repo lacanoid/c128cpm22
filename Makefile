@@ -114,7 +114,7 @@ images: $(B)/cpm22.d81 src/help/readme.txt
 # the language sets for font 1 (codes 80-FF, colour mode; FONT LATIN2):
 # tools/mkfn1.py from refs/fonts (font8x8, public domain; kbd's console
 # fonts, GPL: their source in images/fonts-src.zip)
-FN1SETS = LATIN1 LATIN2 LATIN9 CP437 ARABIC
+FN1SETS = LATIN1 LATIN2 LATIN9 CP437 CYRILLIC ARABIC
 $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))): tools/mkfn1.py | $(B)
 	$(PYTHON) tools/mkfn1.py $(B)
 
@@ -129,10 +129,10 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp: src/test/cpm/twin.z80
-$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode sound xdir twdemo twfiles)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles)): src/test/cpm/c128.inc
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
@@ -156,7 +156,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
-	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com \
+	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com \
 	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
@@ -356,7 +356,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # --- unattended runs: boot each image in x128 in the background (no
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
-SHOTS := $(B)/reutest.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
+SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
 SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
@@ -440,6 +440,28 @@ $(B)/reutest.png: $(B)/reutest.d81 tools/vicetest.sh
 	  tools/vicetest.sh $(B)/reutest-run.d81 $@ 200000000
 	$(PYTHON) tests/check_reu.py $(B)/reutest.reu SAMPLE.ASM src/help/sample.asm \
 	  HELP.HLP src/help/help.hlp
+
+# reuebr1-3: REUs with an EBR (docs/STORAGE.md), every other page filled
+# with its number, which must stay: 1 = 512K, XDOS in the top bank, no
+# CPM (M: gets 448K); 2 = 2 MB, a CP/M 3 RAM disk at 0 and no CPM entry
+# (kept, entered); 3 = 2 MB, CPM = 1 MB at 256K (our large format)
+$(B)/reuebr.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 EBR" --sub "REU" \
+	  --sub "PIP M:=TWDEMO.COM[OV]" --sub "PIP M:=PIP.COM[OV]" --sub "DIR M:"
+REUEBR1 = 512 XDOS=0700-07FE
+REUEBR2 = 2048 XDOS=1F00-1FFE
+REUEBR3 = 2048 XDOS=1F00-1FFE CPM=0400-13FF
+REUEBR2F = SAMPLE.ASM src/help/sample.asm HELP.HLP src/help/help.hlp
+$(B)/reuebr%.png: $(B)/reuebr.d81 $(B)/reutest.png tools/vicetest.sh
+	cp $< $(B)/reuebr$*-run.d81
+	rm -f $(B)/reuebr$*.reu.base
+	$(if $(filter 2,$*),cp $(B)/reutest.reu $(B)/reuebr$*.reu.base)
+	$(PYTHON) tests/check_reu.py --make $(B)/reuebr$*.reu $(REUEBR$*)
+	VICE_OPTS="-reu -reusize $(firstword $(REUEBR$*)) -reuimagerw -reuimage $(abspath $(B)/reuebr$*.reu)" \
+	  X128=$(X128) tools/vicetest.sh $(B)/reuebr$*-run.d81 $@ 200000000
+	$(PYTHON) tests/check_reu.py --rest $(B)/reuebr$*.reu
+	$(PYTHON) tests/check_reu.py $(B)/reuebr$*.reu TWDEMO.COM $(B)/twdemo.com \
+	  PIP.COM $(DRIBIN)/PIP.COM $(REUEBR$*F)
 
 # reu3, reu3back (with CPM3DISK): that REU under Commodore's CP/M 3,
 # which lists and types our files and writes one with PIP (DRI's 2.2

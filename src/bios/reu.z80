@@ -1,31 +1,38 @@
 ;=====================================================================
-; reu.z80 - the REU RAM disk M:, in Commodore's CP/M 3 layout
+; reu.z80 - the REU RAM disk M:, a partition of the REU
 ;
-; As CP/M 3 for the C128 (refs/c128cpm/cpm/cxramdsk.asm), so a RAM disk
-; made by one system is read by the other (the REU keeps its contents
-; through a reset):
-;   - the disk starts at REU address 0 (bank 0), no system tracks;
-;     record n is at REU address n*128
-;   - CP/M 3's geometry: 128K REU   1K blocks, 128 blocks, 64 entries
-;                        512K+ REU  2K blocks, 256 blocks, 128 entries
-;     (CP/M 3 never uses more than 512K). A 256K REU, which CP/M 3
-;     mistakes for 512K, gets the 512K directory with 128 blocks.
-;   - directory entry 0 is CP/M 3's directory label " ERTWINE VON"
-;     (DIRLBL). If its 12 bytes are there at cold boot, the disk is
-;     kept; if not, the directory is filled with E5h and the label
-;     written, as CP/M 3's RM$init does.
-; CP/M 2.2 does not use the label: its user byte (20h) is no user's.
-; Our SPT is 64 (8 KB tracks; CP/M 3's is 2), which changes nothing on
-; the REU: only the record number counts.
+; Where it is: the EBR's "CPM" partition (sonido64/xdos64's expansion
+; boot record, the REU's last page; docs/STORAGE.md "The EBR"):
+;   - an EBR with CPM: M: is that partition, wherever it lies
+;   - an EBR without: the free space from REU address 0 up to the first
+;     partition, at most 512K (Commodore's CP/M 3's RAM disk is there,
+;     if there is one); entered in the EBR if it has a free slot. Under
+;     64K free: no M:
+;   - no EBR, a REU over 512K: a new one (EBRAUTO = 1), xdos64's
+;     default (XDOS = the top bank) and CPM = 0-512K
+;   - no EBR, a REU up to 512K: all of it, as CP/M 3, which leaves no
+;     page for an EBR: none written
 ;
-; The EBR (sonido64/xdos64, docs/STORAGE.md) lives in the REU's last
-; page, inside the 512K a 512K REU gives CP/M 3: so on REUs up to 512K
-; there is no room for it. M: and the EBR:
-;   - a valid EBR with a partition other than "CPM" in M:'s banks
-;     (bank < MBANKS): no M:, so XDOS's data is not overwritten
-;   - no EBR, REU bigger than 512K, EBRAUTO = 1: a new one, xdos64's
-;     default (XDOS = the top bank) plus CPM = M:'s banks
-;   - no EBR on a REU up to 512K: none written (CP/M 3 does not either)
+; What it is: up to 512K, CP/M 3's RAM disk (cxramdsk.asm), so one made
+; by either system is read by the other (the REU keeps its contents
+; through a reset): record n at n*128, no system tracks, directory
+; entry 0 the directory label " ERTWINE VON". Over 512K, ours: larger
+; blocks and directory, the label " C128CPM22  " and its byte 15 = BSH:
+;   pages (256)  block  blocks  entries
+;   to  128K     1K     128     64       CP/M 3's
+;   to  512K     2K     256     128      CP/M 3's
+;   to    1M     4K     256     256
+;   to    2M     8K     256     512
+;   to    4M     16K    256     512      (more is not used)
+; A disk keeps the block size it was made with, whatever the partition's
+; size is now: a CP/M 3 disk in a 2M partition stays 512K until it is
+; formatted (REU.COM). The other label is there because CP/M 3 would
+; take a larger disk with its own label for a 512K one and spoil it.
+; No label: the directory is filled with E5h, the label written last.
+; Label byte 14 = 'M': cold boot starts on M: (REU BOOT ON; REU.COM).
+; CP/M 2.2 ignores the label: its user byte (20h) is no user's.
+; Our SPT is 64 (8 KB tracks, 32 REU pages; CP/M 3's is 2), so M: starts
+; and ends at a multiple of 32 pages (rounded inwards).
 ;
 ; Transfers (REUGET/REUPUT), as CP/M 3: the Z80 sets the REU registers
 ; with OUT; BIOS8502 command 4 writes the command register (the DMA
@@ -143,25 +150,21 @@ REUREC:
         SBC  HL,DE
         CCF
         RET  C                  ; track >= tracks
-        LD   HL,(CURTRK)
-        ADD  HL,HL              ; *64
+        LD   HL,(CURTRK)        ; *32: the track's first page
         ADD  HL,HL
         ADD  HL,HL
         ADD  HL,HL
         ADD  HL,HL
         ADD  HL,HL
-        LD   A,(CURSEC)
-        LD   E,A
-        LD   D,0
-        ADD  HL,DE              ; record
-        XOR  A                  ; *128: H:L:A = bank:page:low
-        SRL  H
-        RR   L
+        LD   DE,(MBASE)         ; + M:'s (a multiple of 32; no carry)
+        ADD  HL,DE
+        LD   A,(CURSEC)         ; + sector/2, E = 80h if it is odd
         RRA
-        LD   E,A
-        LD   D,L
+        LD   E,0
+        RR   E
+        OR   L                  ; (carry clear)
+        LD   D,A
         LD   A,H
-        OR   A                  ; carry clear
         RET
 
 ;---------------------------------------------------------------------
@@ -186,7 +189,8 @@ REUWR:  CALL REUREC
 REUERR: LD   A,1
         RET
 
-PTRKS:  DW   0                  ; M:'s tracks (MBANKS * 8)
+PTRKS:  DW   0                  ; M:'s tracks (pages / 32)
+MBASE:  DW   0                  ; M:'s first REU page (page, bank)
 XCMD:   DS   1
 XREU:   DS   3
 XMEM:   DS   2
@@ -196,10 +200,11 @@ XLEN:   DS   2
 
         IF   BIOSPART<>1        ; ---- cold boot only ----
 ;---------------------------------------------------------------------
-; REUINIT - cold boot: find the REU, set M:'s geometry, check the EBR,
-; format the directory if there is no label, enable M:.
-; out: carry clear = M: ready (A = its size in 64K banks),
-;      carry set = no M:
+; REUINIT - cold boot: find the REU and M:'s place in it, set the
+; geometry, format the directory if there is no label, enable M:.
+; Pages: 16 bits, the REU's bank and page (H, L).
+; out: carry clear = M: ready (HL = its size in K, MBSH its block
+;      shift, BOOTDR = the drive to start on), carry set = no M:
 ;---------------------------------------------------------------------
 REUINIT:
         CALL REUDET             ; REU there? REULAST = last bank
@@ -207,123 +212,274 @@ REUINIT:
         LD   BC,REUIO+9         ; no REU interrupts (as CP/M 3)
         XOR  A
         OUT  (C),A
-        LD   A,(REULAST)        ; MBANKS = min(banks, 8)
-        CP   8                  ; (not banks: 16 MB has 256)
-        LD   A,8
-        JR   NC,RI1
-        LD   A,(REULAST)
-        INC  A
-RI1:    LD   (MBANKS),A
-        CP   2
-        RET  C                  ; under 128K: no M:
         CALL EBRREAD
-        JR   C,RI3              ; no EBR
-        CALL EBRCHK             ; someone else's data in M:'s banks?
-        RET  C
-        JR   RI4
-RI3:
+        JR   NC,RI2
+        LD   A,(REULAST)
     IF EBRAUTO
-        LD   A,(REULAST)        ; over 512K: room for an EBR
-        CP   8
-        CALL NC,EBRNEW
+        CP   8                  ; over 512K: room for an EBR
+        JR   NC,RI1
     ENDIF
-RI4:    LD   A,(MBANKS)         ; geometry
-        LD   HL,GEO128
-        CP   2
-        JR   Z,RI5
-        LD   HL,GEO256
-        CP   4
-        JR   Z,RI5
-        LD   HL,GEO512
-RI5:    LD   DE,DPBREU+2        ; BSH .. AL1
-        LD   BC,9
-        LDIR
-        LD   A,(MBANKS)         ; tracks = banks * 8
+        LD   H,A                ; up to 512K: all of the REU
+        LD   L,0
+        INC  H                  ; HL = the page after the last
+        LD   DE,0
+        JR   RI5
+    IF EBRAUTO
+RI1:    CALL EBRNEW
+    ENDIF
+RI2:    CALL EBRFND             ; its CPM partition
+        CALL C,EBRADD           ; none: the free space from 0
+        RET  C
+        LD   E,(HL)             ; its first page and last page
+        INC  HL
+        LD   D,(HL)
+        INC  HL
+        LD   A,(HL)
+        INC  HL
+        LD   H,(HL)
         LD   L,A
-        LD   H,0
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        LD   (PTRKS),HL
-        CALL DSKCHK             ; label there? else format
-        LD   HL,DPHREU          ; enable M:
+        INC  HL                 ; HL = the page after the last, at
+        LD   A,H                ; most the EBR's
+        OR   L
+        JR   Z,RI3              ; (last = FFFF)
+        LD   BC,(EBRPG)
+        LD   A,C
+        SUB  L
+        LD   A,B
+        SBC  A,H
+        JR   NC,RI5
+RI3:    LD   HL,(EBRPG)
+RI5:    EX   DE,HL              ; whole tracks: the start up,
+        LD   BC,31
+        ADD  HL,BC
+        RET  C
+        LD   A,L
+        AND  0E0h
+        LD   L,A
+        LD   (MBASE),HL
+        EX   DE,HL              ; the end down
+        LD   A,L
+        AND  0E0h
+        LD   L,A
+        OR   A
+        SBC  HL,DE
+        RET  C
+        LD   (MPAGES),HL
+        LD   A,H                ; under 64K: no M:
+        CP   1
+        RET  C
+
+        CALL RDLBL              ; the label: CP/M 3's, ours, none?
+        LD   DE,DIRLBL
+        CALL CPLBL
+        JR   NZ,RI6
+        CALL MAX512             ; CP/M 3's: 512K at most
+        CALL PICKBS
+        JR   RI8
+RI6:    LD   DE,OURLBL
+        CALL CPLBL
+        JR   NZ,RI7
+        LD   A,(SECBUF+15)      ; ours: the BSH it was made with
+        CP   5
+        JR   C,RI7
+        CP   8
+        JR   C,RI8
+RI7:    CALL PICKBS             ; none: a new disk
+        CALL GEOM
+        CALL DFORMAT
+        JR   RI9
+RI8:    CALL GEOM
+        LD   A,(SECBUF+14)      ; kept: start on it?
+        CP   'M'
+        JR   NZ,RI9
+        LD   A,DRVM
+        LD   (BOOTDR),A
+RI9:    LD   HL,DPHREU          ; enable M:
         LD   (DRVTAB+2*DRVM),HL
-        LD   A,(MBANKS)
+        LD   HL,(MPAGES)        ; pages / 4 = K
+        SRL  H
+        RR   L
+        SRL  H
+        RR   L
         OR   A
         RET
 
-;            BSH BLM EXM DSM     DRM     AL0  AL1
-GEO128: DB   3,  7,  0,  127,0,  63,0,   0C0h,0     ; CP/M 3's dpb$RM$128
-GEO256: DB   4,  15, 1,  127,0,  127,0,  0C0h,0     ; 512K's, half the blocks
-GEO512: DB   4,  15, 1,  255,0,  127,0,  0C0h,0     ; CP/M 3's dpb$RM$512
-
-;---------------------------------------------------------------------
-; DSKCHK - directory label at REU 0? If not: 4K (32 records) of E5h,
-; as CP/M 3 clears (16 of its 256-byte tracks), then the label in
-; record 0, last, so an interrupted format is done again next time.
-;---------------------------------------------------------------------
-DSKCHK:
-        LD   HL,SECBUF
-        XOR  A
-        LD   D,A
-        LD   E,A
-        LD   BC,32
-        CALL REUGET
-        LD   HL,SECBUF
-        LD   DE,DIRLBL
-        LD   B,12
-DC1:    LD   A,(DE)
-        CP   (HL)
-        JR   NZ,DFORMAT
-        INC  HL
-        INC  DE
-        DJNZ DC1
-        RET                     ; CP/M 3's key is there: keep the disk
-
-DFORMAT:
-        CALL E5BUF
-        LD   B,32               ; records 31 .. 0
-FM1:    PUSH BC
-        DEC  B
-        LD   A,B                ; REU address = record * 128
-        RRCA
-        AND  80h
-        LD   E,A
-        LD   A,B
-        SRL  A
-        LD   D,A
-        XOR  A
-        LD   HL,SECBUF
-        LD   BC,128
-        CALL REUPUT
-        POP  BC
-        DJNZ FM1
-        LD   HL,DIRLBL          ; then the label in entry 0
-        LD   DE,SECBUF
-        LD   BC,32
-        LDIR
-        LD   HL,SECBUF
-        XOR  A
-        LD   D,A
-        LD   E,A
-        LD   BC,128
-        JP   REUPUT
-
-E5BUF:  LD   HL,SECBUF
-        LD   B,128
-        LD   A,0E5h
-E51:    LD   (HL),A
-        INC  HL
-        DJNZ E51
+; MAX512 - MPAGES at most 2048
+MAX512: LD   HL,(MPAGES)
+        LD   A,H
+        CP   8
+        RET  C
+        LD   HL,2048
+        LD   (MPAGES),HL
         RET
 
-; CP/M 3's directory label (cxramdsk.asm dir$label): label type 20h,
-; name "ERTWINE VON", "label exists", no password; date stamps 0 (CP/M
-; 3 writes the date it was built)
+; PICKBS - A = BSH for a disk of MPAGES pages
+PICKBS: LD   HL,(MPAGES)
+        DEC  HL                 ; H = banks used - 1
+        LD   A,H
+        LD   B,3
+        CP   2                  ; to 128K
+        JR   C,PB9
+        INC  B
+        CP   8                  ; to 512K
+        JR   C,PB9
+        INC  B
+        CP   16                 ; to 1M
+        JR   C,PB9
+        INC  B
+        CP   32                 ; to 2M
+        JR   C,PB9
+        INC  B
+PB9:    LD   A,B
+        RET
+
+;---------------------------------------------------------------------
+; GEOM - BSH = A: the DPB, PTRKS, and MPAGES cut to 256 blocks
+;---------------------------------------------------------------------
+GEOM:   LD   (MBSH),A
+        LD   B,A
+        DEC  B                  ; 2^(BSH-1) pages a block
+        LD   HL,(MPAGES)
+        PUSH BC
+GM1:    SRL  H
+        RR   L
+        DJNZ GM1                ; blocks
+        POP  BC
+        LD   A,H
+        OR   A
+        JR   Z,GM2
+        LD   HL,256             ; 256 at most
+GM2:    PUSH HL
+GM3:    ADD  HL,HL
+        DJNZ GM3
+        LD   (MPAGES),HL        ; whole blocks
+        LD   B,5
+GM4:    SRL  H
+        RR   L
+        DJNZ GM4
+        LD   (PTRKS),HL
+        POP  HL
+        DEC  HL
+        LD   (DPBREU+5),HL      ; DSM
+        LD   A,(MBSH)
+        LD   HL,DPBREU+2
+        LD   (HL),A             ; BSH
+        LD   B,A
+        XOR  A
+GM5:    SCF
+        RLA
+        DJNZ GM5
+        INC  HL
+        LD   (HL),A             ; BLM = 2^BSH - 1
+        RRCA
+        RRCA
+        RRCA
+        AND  1Fh
+        INC  HL
+        LD   (HL),A             ; EXM = BLM / 8 (DSM < 256)
+        LD   A,(MBSH)
+        SUB  3
+        LD   B,A
+        LD   C,0C0h             ; the directory: 2 blocks,
+        CP   4
+        JR   NZ,GM6
+        LD   C,80h              ; 1 of 16K
+        DEC  B
+GM6:    LD   HL,64              ; entries: 64 << (BSH-3), 512 at most
+        INC  B
+        JR   GM8
+GM7:    ADD  HL,HL
+GM8:    DJNZ GM7
+        DEC  HL
+        LD   (DPBREU+7),HL      ; DRM
+        LD   A,C
+        LD   (DPBREU+9),A       ; AL0
+        RET
+
+;---------------------------------------------------------------------
+; RDLBL - M:'s record 0 to SECBUF. CPLBL - Z: its label is DE's
+;---------------------------------------------------------------------
+RDLBL:  LD   B,0
+        CALL RECADR
+        JP   REUGET
+CPLBL:  LD   HL,SECBUF
+        LD   B,12
+CPL1:   LD   A,(DE)
+        CP   (HL)
+        RET  NZ
+        INC  HL
+        INC  DE
+        DJNZ CPL1
+        RET
+
+; RECADR - for REUGET / REUPUT: record B of M:, SECBUF, 128 bytes
+RECADR: LD   HL,(MBASE)
+        LD   E,0
+        LD   A,B
+        SRL  A
+        RR   E                  ; E = 0 or 80h
+        LD   C,A
+        LD   B,0
+        ADD  HL,BC
+        LD   A,H
+        LD   D,L
+        LD   HL,SECBUF
+        LD   BC,128
+        RET
+
+;---------------------------------------------------------------------
+; DFORMAT - the directory filled with E5h (at least 4K, as CP/M 3
+; clears), then the label in record 0, last, so an interrupted format
+; is done again next time.
+;---------------------------------------------------------------------
+DFORMAT:
+        LD   HL,SECBUF
+        LD   B,128
+FM0:    LD   (HL),0E5h
+        INC  HL
+        DJNZ FM0
+        LD   HL,(DPBREU+7)      ; records: entries / 4, at least 32
+        INC  HL
+        SRL  H
+        RR   L
+        SRL  L                  ; (512 / 2 = 256: H = 1)
+        LD   B,L
+        LD   A,H
+        OR   A
+        JR   Z,FM1
+        LD   B,128
+FM1:    LD   A,B
+        CP   32
+        JR   NC,FM2
+        LD   B,32
+FM2:    PUSH BC
+        DEC  B
+        CALL RECADR
+        CALL REUPUT
+        POP  BC
+        DJNZ FM2
+        LD   HL,DIRLBL
+        LD   A,(MBSH)
+        SUB  5                  ; CP/M 3's to 512K
+        JR   C,FM3
+        ADD  A,5
+        LD   (OURLBL+15),A
+        LD   HL,OURLBL
+FM3:    LD   DE,SECBUF
+        LD   BC,16
+        LDIR
+        LD   B,16               ; stamps and password: 0
+FM4:    XOR  A
+        LD   (DE),A
+        INC  DE
+        DJNZ FM4
+        CALL RECADR             ; (B = 0)
+        JP   REUPUT
+
+; the directory labels: type 20h, the name, "label exists", 0; byte 14
+; 'M' = start on M:, byte 15 = BSH (ours only)
 DIRLBL: DB   " ERTWINE VON",1,0,0,0
-        DW   0,0,0,0
-        DW   0,0
-        DW   0,0
+OURLBL: DB   " C128CPM22  ",1,0,0,0
 
 ;---------------------------------------------------------------------
 ; REUDET - is there a REU, and how big (as sonido64's det_reu does:
@@ -440,84 +596,146 @@ PUT1:   ; A = bank, (TMPB) -> bank:0000
         JP   REUPUT
 
 ;---------------------------------------------------------------------
-; EBRREAD - the REU's last page to EBRBUF, check "XEBR",3
-; out: carry clear = valid
+; EBRREAD - the REU's last page (EBRPG) to EBRBUF, check "XEBR",3
+; out: carry clear = valid. EBRPUT writes it back.
 ;---------------------------------------------------------------------
 EBRREAD:
-        LD   HL,EBRBUF
         LD   A,(REULAST)
-        LD   D,0FFh
-        LD   E,0
-        LD   BC,256
+        LD   H,A
+        LD   L,0FFh
+        LD   (EBRPG),HL
+        CALL EBRADR
         CALL REUGET
         LD   HL,EBRBUF
         LD   DE,EBRSIG
         LD   B,5
 ER1:    LD   A,(DE)
         CP   (HL)
-        JR   NZ,ERNO
+        SCF
+        RET  NZ
         INC  HL
         INC  DE
         DJNZ ER1
         OR   A
         RET
-ERNO:   SCF
+EBRPUT: CALL EBRADR
+        JP   REUPUT
+EBRADR: LD   HL,EBRBUF
+        LD   A,(REULAST)
+        LD   DE,0FF00h
+        LD   BC,256
         RET
 
 EBRSIG: DB   'XEBR',3
-
-;---------------------------------------------------------------------
-; EBRCHK - carry set if a partition other than "CPM" starts in one of
-; M:'s banks (first bank < MBANKS)
-;---------------------------------------------------------------------
-EBRCHK:
-        LD   HL,EBRBUF+16
-        LD   B,4
-EC1:    LD   A,(HL)             ; unused entry
-        OR   A
-        JR   Z,ECN
-        PUSH HL
-        LD   DE,PNAME           ; "CPM", 0 after it
-        LD   C,4
-EC2:    LD   A,(DE)
-        CP   (HL)
-        JR   NZ,EC3
-        INC  HL
-        INC  DE
-        DEC  C
-        JR   NZ,EC2
-        POP  HL                 ; ours: fine
-        JR   ECN
-EC3:    POP  HL
-        PUSH HL
-        LD   DE,13              ; first page's bank
-        ADD  HL,DE
-        LD   A,(MBANKS)
-        LD   C,A
-        LD   A,(HL)
-        POP  HL
-        CP   C
-        RET  C                  ; in M:'s banks
-ECN:    LD   DE,16
-        ADD  HL,DE
-        DJNZ EC1
-        OR   A
-        RET
-
 PNAME:  DB   'CPM',0            ; upper case: the same bytes in PETSCII
 
 ;---------------------------------------------------------------------
-; EBRNEW - a fresh EBR, as xdos64 would make with no table given, plus
-; CPM:   XDOS = the last bank, pages 00..FE (FF is the EBR)
-;        CPM  = banks 00 .. MBANKS-1, whole banks (M:)
-; Other fields 0: xdos64 sees RX_RES = 0 and starts its blocks empty.
+; EBRFND - the CPM partition: carry clear, HL = its first page (then
+; its last); carry set: none
+;---------------------------------------------------------------------
+EBRFND: LD   HL,EBRBUF+16
+        LD   C,4
+EF1:    PUSH HL
+        LD   DE,PNAME
+        LD   B,4
+EF2:    LD   A,(DE)
+        CP   (HL)
+        JR   NZ,EF3
+        INC  HL
+        INC  DE
+        DJNZ EF2
+        POP  HL
+        LD   DE,12
+        ADD  HL,DE              ; (carry clear)
+        RET
+EF3:    POP  HL
+        LD   DE,16
+        ADD  HL,DE
+        DEC  C
+        JR   NZ,EF1
+        SCF
+        RET
+
+;---------------------------------------------------------------------
+; EBRADD - no CPM partition: the free space from page 0 to the first
+; partition, at most 512K, entered in a free slot (all 4 used: M: is
+; there, not recorded). out: as EBRFND; carry set: under 64K free
+;---------------------------------------------------------------------
+EBRADD: LD   HL,2048
+        LD   (FRPAGE),HL
+        LD   HL,(EBRPG)         ; (a small REU: to the EBR)
+        CALL FRMIN
+        LD   HL,EBRTMP
+        LD   (FRSLOT),HL
+        LD   HL,EBRBUF+16+3*16
+        LD   B,4
+EA1:    LD   A,(HL)
+        OR   A
+        JR   NZ,EA2
+        LD   (FRSLOT),HL        ; the first free one, at the end
+        JR   EA3
+EA2:    PUSH HL
+        LD   DE,12
+        ADD  HL,DE
+        LD   E,(HL)
+        INC  HL
+        LD   D,(HL)
+        EX   DE,HL
+        CALL FRMIN
+        POP  HL
+EA3:    LD   DE,-16
+        ADD  HL,DE
+        DJNZ EA1
+        LD   HL,(FRPAGE)
+        LD   A,H
+        CP   1
+        RET  C
+        DEC  HL                 ; the last page
+        PUSH HL
+        LD   HL,(FRSLOT)        ; CPM, 0..., first 0
+        EX   DE,HL
+        LD   HL,PNAME
+        LD   BC,3
+        LDIR
+        LD   B,11
+        XOR  A
+EA4:    LD   (DE),A
+        INC  DE
+        DJNZ EA4
+        POP  HL
+        EX   DE,HL
+        LD   (HL),E
+        INC  HL
+        LD   (HL),D
+        DEC  HL
+        DEC  HL
+        DEC  HL
+        PUSH HL
+        CALL EBRPUT
+        POP  HL
+        OR   A
+        RET
+
+; FRMIN - FRPAGE = the smaller of it and HL
+FRMIN:  LD   DE,(FRPAGE)
+        OR   A
+        SBC  HL,DE
+        RET  NC
+        ADD  HL,DE
+        LD   (FRPAGE),HL
+        RET
+
+;---------------------------------------------------------------------
+; EBRNEW - a fresh EBR in EBRBUF, as xdos64 would make with no table
+; given: XDOS = the last bank, pages 00..FE (FF is the EBR); EBRADD
+; adds CPM and writes it. Other fields 0: xdos64 sees RX_RES = 0 and
+; starts its blocks empty.
 ;---------------------------------------------------------------------
     IF EBRAUTO
 EBRNEW:
         LD   HL,EBRBUF
         LD   B,0
-        XOR  A
-EN1:    LD   (HL),A
+EN1:    LD   (HL),0
         INC  HL
         DJNZ EN1                ; 256 zeros
         LD   HL,EBRSIG
@@ -528,35 +746,31 @@ EN1:    LD   (HL),A
         LD   DE,EBRBUF+16
         LD   BC,4
         LDIR
-        LD   A,(REULAST)
-        LD   (EBRBUF+16+13),A   ; first: page 00, this bank
-        LD   (EBRBUF+16+15),A   ; last:  page FE, this bank
-        LD   A,0FEh
-        LD   (EBRBUF+16+14),A
-        LD   HL,PNAME           ; partition 1: CPM, M:'s banks
-        LD   DE,EBRBUF+32
-        LD   BC,3
-        LDIR
-        LD   A,(MBANKS)
-        DEC  A
-        LD   (EBRBUF+32+15),A   ; last bank
-        LD   A,0FFh
-        LD   (EBRBUF+32+14),A   ; last page (first = 00:00 already)
-        LD   HL,EBRBUF
-        LD   A,(REULAST)
-        LD   D,0FFh
-        LD   E,0
-        LD   BC,256
-        JP   REUPUT
+        LD   HL,(EBRPG)
+        LD   L,0
+        LD   (EBRBUF+16+12),HL  ; first: page 00
+        LD   L,0FEh
+        LD   (EBRBUF+16+14),HL  ; last:  page FE
+        RET
 
 XDNAME: DB   'XDOS'
     ENDIF
 
-REULAST: DS  1                  ; REU's last bank
-MBANKS:  DS  1                  ; M:'s 64K banks: 2, 4 or 8
-TMPB:    DS  1
-TMPC:    DS  1
-SAVEB:   DS  9
-SECBUF:  DS  128
-EBRBUF:  DS  256
+BOOTDR:  DB  0                  ; the drive cold boot starts on: 0 A:, 12 M:
+
+; buffers in the free TPA, not in CPM22.SYS (COLD uses 0100-08FF for
+; the fonts before this; its stack is just below INITORG)
+RIBUF    EQU 1000h
+SECBUF   EQU RIBUF              ; 128
+EBRBUF   EQU RIBUF+128          ; 256
+EBRTMP   EQU EBRBUF+256         ; 16: a partition entry, no slot free
+REULAST  EQU EBRTMP+16          ; REU's last bank
+TMPB     EQU REULAST+1
+TMPC     EQU TMPB+1
+SAVEB    EQU TMPC+1             ; 9
+EBRPG    EQU SAVEB+9            ; the EBR's page (REULAST, FF)
+MPAGES   EQU EBRPG+2            ; M:'s size in pages
+MBSH     EQU MPAGES+2           ; its block shift
+FRPAGE   EQU MBSH+1             ; EBRADD: the first page not free
+FRSLOT   EQU FRPAGE+2           ;         the free slot
         ENDIF                   ; ---- end of part ----

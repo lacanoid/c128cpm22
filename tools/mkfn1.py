@@ -34,6 +34,7 @@ SETS = {
     "latin2": ("LATIN2.FN1", "iso8859_2", ["kbd:lat2-08.psfu"]),
     "latin9": ("LATIN9.FN1", "iso8859_15", ["iso:lat9-08.psf"]),
     "cp437":  ("CP437.FN1", "cp437", ["font8x8", "own"]),
+    "cyrillic": ("CYRILLIC.FN1", "iso8859_5", ["kbd:LatArCyrHeb-08.psfu"]),
     "arabic": ("ARABIC.FN1", "iso8859_6", ["kbd:LatArCyrHeb-08.psfu"]),
 }
 

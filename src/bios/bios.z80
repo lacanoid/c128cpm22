@@ -38,7 +38,8 @@ TBUFF    EQU 0080h
         org   BIOSORG
 BIOSPART eval 1
 
-        JP   BOOT               ; the 17 CP/M 2.2 entries
+        JP   WBOOT              ; the 17 CP/M 2.2 entries (BOOT: COLD
+                                ; does it, once)
 WBOOTE: JP   WBOOT
         JP   CONST
         JP   CONIN
@@ -59,15 +60,8 @@ WBOOTE: JP   WBOOT
         DB   'C128',1           ; at BIOS+54: this BIOS, version 1
 
 ;---------------------------------------------------------------------
-; BOOT - from COLD, the end of the cold-boot code. WBOOT - ^C, JP 0.
+; WBOOT - ^C, JP 0. (Cold boot: COLD goes to GOCPM itself.)
 ;---------------------------------------------------------------------
-BOOT:   LD   SP,BIOSSTK
-        XOR  A
-        LD   (IOBYTE),A
-        LD   (CDISK),A          ; drive A:, user 0
-        LD   HL,CCPORG          ; the CCP's "start with the command"
-        JR   GOCPM
-
 ; WBOOT reloads CCP and BDOS from the copy COLD made in bank 0 (SYSCPY),
 ; so a program may overwrite them, as on any CP/M 2.2. It enters the
 ; CCP at CCP+3, "clear the command buffer" (CCP+0 would run what is
@@ -268,24 +262,28 @@ CSAV:   PUSH BC
         DJNZ CSAV
         CALL REUINIT            ; M:, if there is a REU
         JR   C,CNOM
-        LD   L,A                ; banks * 64 = K
-        LD   H,0
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        ADD  HL,HL
-        PUSH HL
+        PUSH HL                 ; its size in K
         LD   HL,SIGNM
         CALL CPUTS
         POP  HL
         CALL CDEC16
         LD   HL,SIGNMK
         CALL CPUTS
+        LD   A,(MBSH)
+        CP   5
+        LD   HL,SIGNM3
+        CALL C,CPUTS
+        LD   HL,SIGNEND
+        CALL CPUTS
 CNOM:   LD   HL,SIGNEND
         CALL CPUTS
-        JP   BOOT
+        LD   SP,BIOSSTK
+        XOR  A
+        LD   (IOBYTE),A
+        LD   A,(BOOTDR)         ; drive A:, or M: (REU BOOT ON); user 0
+        LD   (CDISK),A
+        LD   HL,CCPORG          ; the CCP's "start with the command"
+        JP   GOCPM
 CBAD:   CALL CPUTS              ; no: stop here
         HALT
 
@@ -313,8 +311,10 @@ CD1:    INC  B
         LD   C,A
         JP   CONOUT
 
-; CDEC16 - HL (< 1000) in decimal
-CDEC16: LD   DE,100
+; CDEC16 - HL (< 10000) in decimal
+CDEC16: LD   DE,1000
+        CALL CDG
+        LD   DE,100
         CALL CDG
         LD   DE,10
         CALL CDG
@@ -344,7 +344,8 @@ CDG2:   LD   (CDGNZ),A
 CDGNZ:  DB   0
 
 SIGNM:  DB   "M: ",0
-SIGNMK: DB   "K RAM disk (CP/M 3 format)",0Dh,0Ah,0
+SIGNMK: DB   "K RAM disk",0
+SIGNM3: DB   " (CP/M 3 format)",0
         IFNDEF ZSYS
 ZSYS    EQU  0
         ENDIF

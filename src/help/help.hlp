@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: PIP STAT ED SUBMIT XSUB DUMP
-MODE FONT SOUND XDIR CBM TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
+MODE FONT REU SOUND XDIR CBM TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
 DDT MAC RMAC LINK XREF ZSID; user area 2: SamaruX (SX). Programs in
 user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
@@ -280,7 +280,8 @@ the CP/M part as two partitions, so CBM-DOS leaves it alone.
 
 Change disks only at the A> prompt and press ^C after, so CP/M reads
 the new directory (otherwise: Bdos Err On B: R/O).
-Not yet: 1571 and 1541 disks, the RAM disk (M:), hard disks.
+M: is a RAM disk in the RAM expansion (REU): HELP REU.
+Not yet: 1541 disks, hard disks.
 @KEYS
 The keyboard
 
@@ -329,18 +330,40 @@ FONT - load or save the screen's character set
   FONT LATIN2        a language set for codes 80-FF, colour mode
                      only: LATIN1 (ISO 8859-1), LATIN2 (8859-2:
                      Central Europe), LATIN9 (8859-15: with the euro),
-                     CP437 (the IBM PC), ARABIC (8859-6, the letters'
-                     isolated forms; no right to left)
+                     CP437 (the IBM PC), CYRILLIC (8859-5),
+                     ARABIC (8859-6, the letters' isolated forms;
+                     no right to left)
   FONT SAVE name     save the font on the screen (2K)
   FONT DEFAULT       the built-in font back
+  FONT CHARS         all characters, as tables: font 0 (00-7F), 1
+                     (80-FF: the language sets), and in colour mode
+                     2 and 3 (the second set: MouseText, TWIN's
+                     frames)
   FONT               show this
 A font file has 8 bytes a character, the top row first, bit 7 on the
 left. A 1K file is codes 00-7F; 80-FF become their reverse video. A
 2K file is all 256 codes, as they are. Fonts stay through MODE's
 changes, until the next cold boot; a language set (.FN1, 1K: codes
 80-FF) is lost when MODE changes the colour mode, and FONT DEFAULT
-clears it. MODE CHARS shows it. LATIN1 and CP437 are from font8x8
+clears it. LATIN1 and CP437 are from font8x8
 (public domain), the others from Linux's console fonts (GPL).
+@REU
+REU - the RAM expansion and the RAM disk M:
+
+  REU                show the REU's size, its partitions and M:
+  REU SIZE n         make M: n K at the next cold boot: 64 to 4096,
+                     a multiple of 64. Erases M: (it asks first)
+  REU BOOT ON        cold boot starts on M: (when it is there)
+  REU BOOT OFF       cold boot starts on A:
+
+A REU over 512K is shared with sonido64 / XDOS through a table in its
+last page (the EBR). M: is its CPM partition; without one CP/M takes
+the free space at the start, up to 512K, and enters it.
+To 512K M: is a CP/M 3 RAM disk and CP/M 3 reads it too. A larger
+one is ours: CP/M 3 clears it, and what follows it up to 512K.
+M: keeps its files through a reset, not without power. The C128 still
+boots from the disk in drive 8; BOOT ON only changes the drive CP/M
+starts on.
 @SOUND
 SOUND - the console's sounds
 
@@ -546,16 +569,12 @@ MODE - console settings
   MODE SHIFT L / R   move the picture a character left or right
   MODE DRIVE A=8 B=10   which disk drive (device 8-30) is A: or B:;
                      a 1571 or 1581 is found by itself
-  MODE VIC [n|OFF]   the 40-column (VIC) screen shows the disk track
+  MODE VIC [n|OFF]   the 40-column (VIC) screen shows the disk
                      cache in bank 0 as a bitmap, live: n = 0-5
                      (1 if none), OFF blanks it again
   MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]   a 1351 mouse in port 1,
                      colour mode only; the pointer's colour and
                      shape (HELP MOUSE)
-  MODE CHARS         all characters, as tables: font 0 (00-7F), 1
-                     (80-FF: FONT's language sets), and in colour
-                     mode 2 and 3 (the second set: MouseText, TWIN's
-                     frames)
   MODE SOUND VOL=n   the volume of all sounds, 0-15; OFF: none
   MODE BELL w ...    the ^G sound, MODE CLICK w ...  the key click:
      n               which sound slot (SOUND lists them); OFF: none

@@ -133,7 +133,7 @@ storage is faster but must be checked for C128-mode support.
 
 ## REU RAM disk M: (src/bios/reu.z80)
 
-M: uses **Commodore's CP/M 3 layout** (`refs/c128cpm/cpm/cxramdsk.asm`),
+Up to 512K, M: uses **Commodore's CP/M 3 layout** (`refs/c128cpm/cpm/cxramdsk.asm`),
 so a RAM disk made under one system is read by the other. The REU keeps
 its contents through a reset (not a power-off), so you can boot CP/M 3,
 copy files to M:, reset, boot this CP/M and find them there, and back.
@@ -141,8 +141,9 @@ copy files to M:, reset, boot this CP/M and find them there, and back.
 
 ### Layout
 
-- The disk starts at **REU address 0** (bank 0), no system tracks (OFF
-  0). Record n is at REU address n*128.
+- The disk is the EBR's `CPM` partition (below); without an EBR it
+  starts at **REU address 0**. No system tracks (OFF 0). Record n is at
+  the start + n*128. The start is rounded up and the size down to 8K.
 - **Directory entry 0 is CP/M 3's directory label**: user byte 20h,
   name `ERTWINE VON`, flags 1. Its first 12 bytes are CP/M 3's "key":
   - there at cold boot: the disk is kept as it is;
@@ -151,19 +152,33 @@ copy files to M:, reset, boot this CP/M and find them there, and back.
     label is written last, so an interrupted format is done again.
   - CP/M 2.2 ignores the label: user 20h is no user's, and its empty
     block list takes nothing from the allocation vector.
-- The geometry is CP/M 3's, picked by the REU's size (found as
-  sonido64's `det_reu` does):
+- The geometry comes from the partition's size when it is formatted:
 
-| REU | Block | DSM | Directory | EXM | Size | CP/M 3 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 128K (1700) | 1K | 127 | 64 entries (AL0 C0) | 0 | 128K | dpb$RM$128 |
-| 256K (1764) | 2K | 127 | 128 entries (AL0 C0) | 1 | 256K | (CP/M 3 takes it for 512K) |
-| 512K and more | 2K | 255 | 128 entries (AL0 C0) | 1 | 512K | dpb$RM$512 |
+| Size | Block | Blocks | Directory | EXM | Label |
+| --- | --- | --- | --- | --- | --- |
+| to 128K | 1K | to 128 | 64 entries | 0 | CP/M 3's (dpb$RM$128) |
+| to 512K | 2K | to 256 | 128 entries | 1 | CP/M 3's (dpb$RM$512) |
+| to 1 MB | 4K | to 256 | 256 entries | 3 | ours |
+| to 2 MB | 8K | to 256 | 512 entries | 7 | ours |
+| to 4 MB | 16K | to 256 | 512 entries | 15 | ours |
+
+A disk is never more than 256 blocks, so its allocation vector stays 33
+bytes and M: at most 4 MB. **Over 512K** the label is ` C128CPM22  ` and
+its byte 15 the block shift (5-7). CP/M 3 knows no such disk: with its
+own label there it would take it for a 512K one and spoil it; as it is,
+CP/M 3 does not find its label and formats 512K from REU address 0. So
+do not use a large M: and CP/M 3's M: in the same REU.
+
+**A disk keeps the block size it was made with**: a CP/M 3 disk in a
+partition over 512K stays a 512K disk until it is formatted.
+
+Label byte 14 = `M`: cold boot starts on M: (`REU BOOT ON`). It is on
+the disk, so a new or cleared M: starts on A: again.
 
 CP/M 3 decides 128K or 512K from the REU's status register and never
-uses more than 512K, so neither does M:. Our SPT is 64 (8 KB tracks);
-CP/M 3's is 2 (256-byte tracks). That changes the track and sector the
-BDOS asks for, not where a record is: both give REU address record*128.
+uses more than 512K. Our SPT is 64 (8 KB tracks); CP/M 3's is 2
+(256-byte tracks). That changes the track and sector the BDOS asks for,
+not where a record is.
 
 ### The EBR
 
@@ -182,17 +197,36 @@ software. It lives in the REU's last page:
 
 On a REU of 512K or less that page is inside the 512K CP/M 3 uses for
 its RAM disk, so CP/M 3 compatibility and the EBR cannot both have it.
-What M: does:
+What cold boot does (`REUINIT`):
 
-- **A valid EBR with a partition other than `CPM` starting in M:'s
-  banks** (for example xdos64's default, XDOS in the top bank of a 512K
-  REU): **no M:**, so that partition's data is not overwritten.
+- **An EBR with a `CPM` partition**: M: is that partition, wherever it
+  is.
+- **An EBR without one**: M: gets the free space from REU address 0 up
+  to the first partition, at most 512K, and **is entered as `CPM`** in a
+  free slot. CP/M 3's RAM disk is at address 0, so if there is one it is
+  kept, files and all. All four slots used: M: works, not entered. Less
+  than 64K free: no M:.
 - **No EBR, REU bigger than 512K, `EBRAUTO = 1`**: a new EBR, xdos64's
   default (XDOS = the top bank, pages 00-FE) plus `CPM` = banks 00-07.
-  Tested on 2 MB and 16 MB REUs.
-- **No EBR on a REU of 512K or less**: none is written (CP/M 3 writes
-  none either).
-- An existing EBR is never written.
+- **No EBR on a REU of 512K or less**: M: is the whole REU and none is
+  written (CP/M 3 writes none either).
+
+Other partitions, and the EBR's other fields, are never changed. The
+CPM entry's name is upper-case ASCII, the same bytes in PETSCII.
+
+**CP/M 3 knows nothing of the EBR**: it takes the first 512K whatever
+is there.
+
+### REU.COM
+
+`REU` shows the size, the partitions and M:. `REU SIZE n` (64-4096 K)
+changes the CPM partition's end, at most up to the next partition, and
+wipes M:'s label, so the next cold boot formats it. `REU BOOT ON|OFF`
+sets label byte 14. src/test/cpm/reu.z80.
+
+The C128 itself always boots from the disk in drive 8, and the BDOS
+logs in A: at each warm boot whatever the current drive is: starting on
+M: does not make the disk unnecessary.
 
 ### Transfers
 
@@ -208,12 +242,14 @@ REU bank/page/low, `BC` = length (any).
 ### Checking it from the host
 
 VICE saves the REU's contents to a file (`-reuimage FILE -reuimagerw`).
-`tests/check_reu.py FILE` lists M: from it, and `check_reu.py FILE
-NAME.EXT HOSTFILE` checks a file's bytes.
+`tests/check_reu.py FILE` lists M: from it (through the EBR), and `check_reu.py FILE
+NAME.EXT HOSTFILE` checks a file's bytes. `--make` builds an image with
+an EBR and numbered pages, `--rest` checks that nothing outside CPM
+changed (`make shots`: reuebr1-3).
 
 ### Not done yet
 
 - Warm boot from the REU: the earlier design kept a CCP+BDOS copy on
   M:'s first track, which CP/M 3's layout has no room for. It could go
   above 512K on bigger REUs, or in bank 0.
-- The rest of a REU over 512K is unused by CP/M (XDOS can have it).
+- M: over 4 MB (it needs a larger allocation vector in the BIOS).

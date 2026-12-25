@@ -213,7 +213,7 @@ out from disk images (tools/cpm3d64.py):
   track number. Tracks 1-35 plus the side bit read the wrong data.
 - A burst read of a whole 1571 track sends the sectors in **skew-5
   order**, not 0, 1, 2: page k of what comes in is sector `5k mod n`.
-  This was found while building our track cache. The 5-skew layout and
+  This was found while building our disk cache. The 5-skew layout and
   the drive's order agree, which is likely why Commodore chose it.
 
 ### 1581
@@ -288,5 +288,5 @@ Ours uses the same layout, and each system reads what the other wrote
 | Screen | VDC 80 and VIC 40 (virtual screen), status line | VDC only, 80 or 40 columns, 25 lines |
 | 1571 | C128 single- and double-sided, C64, MFM | C128 double-sided only |
 | 1581 | OFF 0 | OFF 4, bootable |
-| Disk speed | burst, multi-sector | burst, track cache in bank 0, 2 MHz during I/O |
-| REU | M:, 128K/512K | M:, the same layout |
+| Disk speed | burst, multi-sector | burst, sector cache in bank 0, 2 MHz during I/O |
+| REU | M:, 128K/512K | M:, the same layout; larger ones (to 4 MB) in ours |

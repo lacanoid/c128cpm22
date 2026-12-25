@@ -54,12 +54,16 @@ DUMP.COM             a file in hex and characters: DUMP name
 XDIR.COM             an extended directory: sorted, sizes, attributes,
                      free space: XDIR [d:][afn] [S]
 FONT.COM             loads or saves the screen font: FONT name,
-                     FONT SAVE name, FONT DEFAULT (8 bytes a
-                     character, 1K or 2K)
-LATIN1.FN1 LATIN2.FN1 LATIN9.FN1 CP437.FN1 ARABIC.FN1
+                     FONT SAVE name, FONT DEFAULT, FONT CHARS (shows
+                     them all); 8 bytes a character, 1K or 2K
+LATIN1.FN1 LATIN2.FN1 LATIN9.FN1 CP437.FN1
+CYRILLIC.FN1 ARABIC.FN1
                      language sets for codes 80-FF in colour mode:
                      FONT LATIN2 (ISO 8859-1, -2, -15, the IBM PC's
-                     code page 437, ISO 8859-6 in isolated forms)
+                     code page 437, ISO 8859-5, 8859-6 in isolated
+                     forms)
+REU.COM              the REU's partitions and M:'s size; REU BOOT ON
+                     starts CP/M on M:
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
@@ -112,8 +116,8 @@ Licences
   (COPYING.TXT in user 2); its source: samarux-3.01.zip beside the
   disk images (https://github.com/MiguelVis/samarux).
 - The language sets: LATIN1 and CP437 from Daniel Hepper's font8x8
-  (public domain), LATIN2, LATIN9 and ARABIC from the Linux console
-  fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
+  (public domain), LATIN2, LATIN9, CYRILLIC and ARABIC from the Linux
+  console fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
   tools/mkfn1.py; their source: fonts-src.zip beside the disk images.
 
 Status: work in progress. Not there yet: 1541 disks, hard disks, the

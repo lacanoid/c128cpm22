@@ -94,11 +94,12 @@ Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.4 KB with the CBM file
-commands; bios8502.cfg allows 2.5 KB), the track cache 3000-CFFF, the
+commands; bios8502.cfg allows 2.5 KB), the sector cache 3000-CFFF, the
 font copies D000-DBFF, the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part F600-FBFF** (src/bios/bank0.z80,
-its stack the top 64 bytes). Free: 1C00-25FF (the KERNAL does not use
-it once CP/M runs).
+its stack the top 64 bytes). The cache's tables are at 2200-24FF and
+BIOS8502's write buffer at 2500. Free: 1C00-21FF (the KERNAL does not
+use it once CP/M runs).
 
 ### The BIOS's bank 0 part
 

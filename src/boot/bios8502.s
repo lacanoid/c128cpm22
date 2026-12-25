@@ -18,7 +18,8 @@
 ;      in:  B85DAT+0 device, +1 DOS track, +2 DOS sector (for U1/U2),
 ;           +4 burst command bits (80h: 1581 logical sector; 10h: side
 ;           1; FFh: no burst), +5 burst track, +6 sectors on that track
-;           (0: no track cache), +7 the sector's page in the cached track
+;           (0: not cached), +7 the sector's position on the track, in
+;           the order the drive sends them
 ;           (the 1571 sends a track in skew 5 order: its position)
 ;      out: B85DAT+3 = 0 OK, 1 error
 ;   5  log the disk in (burst INQUIRE DISK)
@@ -38,7 +39,7 @@
 ;   9  close: the file, then its command channel
 ;      6-9 out: +3 0 = OK, 1 error; 6, 9: +6/+7 the DOS status's two
 ;      digits ("00": OK, "62" file not found, ...)
-;  10  (VDCTEST builds only, for CKVDC.COM: docs/SPEED.md) write runs to
+;  10  (VDCTEST builds only, without 6-9, for CKVDC.COM: docs/SPEED.md) write runs to
 ;      the VDC: +0/+1 the VDC address, +2 n (1-128) characters from
 ;      $FF10, +3 r runs (1-255), +4 1 = each run's attributes too (+5,
 ;      by the VDC's block fill at the address + $0800)
@@ -50,13 +51,16 @@
 ; (DD00 bit 4). A drive that is not fast is marked slow and gets U1/U2
 ; from then on. A failed burst sector is retried once after an INQUIRE
 ; (needed after a disk change).
-; Track cache: a sector read brings its whole track (burst, one
-; command, sectors 0..n-1) into one of four 10K slots in bank 0
-; (3000-CFFF; 10K is a 1581 track), shared by the devices, the least
-; recently used replaced. Later sectors of it are copied from there.
-; Writes go to the disk and into the cached track. A login (each warm
-; boot) keeps them when the disk is the same (tverify); an INQUIRE (a
-; new disk) or an error forgets the device's tracks.
+; Sector cache: 160 sectors of 256 bytes in bank 0 (3000-CFFF), each
+; with its own device, track and age (cdev, ctrk, cage). A sector has 4
+; places, by its position in the track (0-39: page $30 + position + 0,
+; 40, 80, 120), and takes an empty one or the least recently used. A
+; sector not there is read by burst with the ones after it, up to one
+; CP/M block (RAHEAD); when the reads go on where the last one ended
+; (a file read through), up to the end of the track, in one command.
+; Writes go to the disk and into the cache. A login (each warm boot)
+; keeps the device's sectors when the disk is the same (tverify); an
+; INQUIRE (a new disk) or an error forgets them.
 ;
 ; Disk I/O goes through the KERNAL, with the DOS's block commands on two
 ; channels kept open between calls: 15 (commands, error channel) and 2
@@ -84,8 +88,13 @@ B85RES  = $FD0C
 B85BFL  = $FD0D                 ; burst command bits
 B85BTR  = $FD0E                 ; burst track
 B85TN   = $FD0F                 ; sectors on the burst track
-B85TP   = $FD10                 ; the sector's page in the cached track
-NSLOT   = 4                     ; track slots, 10K each from $3000
+B85TP   = $FD10                 ; the sector's position on the track
+CPAGE   = $30                   ; the sector cache: first page,
+NPOS    = 40                    ; positions (a 1581 track's sectors),
+NLINE   = 160                   ; sectors: 4 for each position
+.ifndef RAHEAD
+RAHEAD  = 8                     ; sectors read at a time: a 2K block
+.endif
 
 B85DAT  = B85DEV
 SERIAL  = $0A1C                 ; KERNAL: bit 6 = fast serial device
@@ -223,10 +232,14 @@ cmds:   .word   c_nop           ; 0
         .word   c_write         ; 3
         .word   c_reu           ; 4
         .word   c_inq           ; 5
+.if VDCTEST                     ; (no room for both)
+        .word   c_nop, c_nop, c_nop, c_nop
+.else
         .word   c_fopen         ; 6
         .word   c_fread         ; 7
         .word   c_fwrite        ; 8
         .word   c_fclose        ; 9
+.endif
 .if VDCTEST
         .word   c_vdct          ; 10
 .endif
@@ -303,7 +316,7 @@ c_reu:  lda     B85DAT
 dok:    lda     #0
         beq     dexit
 
-derr:   jsr     tforget         ; the cached tracks may be wrong now
+derr:   jsr     tforget         ; the cached sectors may be wrong now
         jsr     CLRCHN
         jsr     dclose          ; open again next time
         lda     #1
@@ -333,13 +346,13 @@ c_read: jsr     getarg
         bcs     @u1
         lda     atn
         beq     @one
-        jsr     thit            ; the track in the cache?
+        jsr     chit            ; in the cache?
         bcc     @hit
-        jsr     tread
+        jsr     cfill
         bcc     @hit
         bvs     @u1
         jsr     binq
-        jsr     tread
+        jsr     cfill
         bcs     rderr
 @hit:   jsr     tget
         jmp     dok
@@ -383,7 +396,7 @@ c_write:
         jsr     kon
         jsr     dopen
         bcs     werr
-        jsr     tput            ; the cached track too
+        jsr     tput            ; the cache too
         jsr     canbst
         bcs     @u2
         jsr     bwrite
@@ -437,7 +450,7 @@ c_inq:  jsr     getarg
         bcs     @x
         jsr     tverify         ; the same disk as at the last login?
         bcs     @full
-        lda     #1              ; yes: its tracks stay cached, the last
+        lda     #1              ; yes: its sectors stay cached, the last
         sta     B85DAT+4        ; status stands, +4 = 1 (warm boots)
         lda     adev
         and     #7
@@ -462,43 +475,33 @@ c_inq:  jsr     getarg
         sta     qstat,x
         jmp     dexit
 
-; tverify: C = 0 if adev's most recently used cached track still holds
-; what the disk holds: its first sector, read again from the disk (one
-; burst sector, uncached), is the cached copy. Each warm boot logs the
+; tverify: C = 0 if the disk in adev is the one its cached sectors are
+; from: its key sector (the first one cached after the login, ckey: the
+; directory's first, as the BDOS reads that first), read again from the
+; disk (one burst sector), is the cached copy. Each warm boot logs the
 ; disks in again; this keeps the cache over it. A new disk differs (or
-; fails to read until an INQUIRE): then the login is done in full.
+; fails to read until an INQUIRE): then the login is done in full, and
+; so it is when the key sector is no longer cached.
 tverify:
-        lda     #$FF
-        sta     tbest
-        ldy     #$FF            ; no slot yet
-        ldx     #NSLOT-1
-@f:     lda     tval,x
-        beq     @n
-        lda     tdev,x
-        cmp     adev
-        bne     @n
-        lda     tage,x
-        cmp     tbest
-        bcs     @n
-        sta     tbest
-        txa
-        tay
-@n:     dex
-        bpl     @f
-        tya
-        bmi     @no
+        lda     adev
+        and     #7
         tax
-        stx     tx
-        lda     ttrk,x
+        lda     ktrk,x
+        beq     @no
         sta     abtr
-        lda     tfl,x
+        lda     kpos,x
+        sta     atp
+        lda     kfl,x
         sta     abfl
-        lda     #0
+        lda     ksec,x
         sta     asec
+        jsr     chit
+        bcs     @no
+        stx     tx
         jsr     bread           ; to HSTBUF
         bcs     @no
-        ldx     tx
-        lda     tpage,x
+        lda     tx
+        adc     #CPAGE          ; (C = 0)
         sta     @c+2
         jsr     ram
         ldy     #0
@@ -529,82 +532,136 @@ getarg: lda     B85DEV
         sta     atn
         lda     B85TP
         sta     atp
-        rts
+        lda     cini            ; the first time: an empty cache
+        bne     @x
+        tax
+@z:     sta     cdev,x
+        inx
+        bne     @z
+        inc     cini
+@x:     rts
 
-; --- the track cache -----------------------------------------------------
-; NSLOT slots of 10K in bank 0 (tpage), shared by all devices; a miss
-; replaces the least recently used (the largest tage).
-; thit: C = 0 if a slot holds adev's abtr (with abfl's side): X = it,
-; A = its first page, and it becomes the most recently used
-thit:   ldx     #NSLOT-1
-@c:     lda     tval,x
-        beq     @n
-        lda     tdev,x
+; --- the sector cache ----------------------------------------------------
+; Line X (0-159) is page CPAGE + X; lines atp, + 40, + 80, + 120 are for
+; position atp. cdev = 0: empty.
+; chit: C = 0 if sector atp of adev's track abtr is cached: X = its line
+chit:   ldx     atp
+@c:     lda     cdev,x
         cmp     adev
         bne     @n
-        lda     ttrk,x
+        lda     ctrk,x
         cmp     abtr
-        bne     @n
-        lda     tfl,x
-        cmp     abfl
         beq     @y
-@n:     dex
-        bpl     @c
-        sec
-        rts
-@y:     jsr     tuse
-        lda     tpage,x
+@n:     txa
         clc
+        adc     #NPOS
+        tax
+        cpx     #NLINE
+        bcc     @c
+        rts                     ; (C = 1)
+@y:     clc
         rts
 
-; tuse: slot X is the most recently used (tage 0, the others older)
-tuse:   ldy     #NSLOT-1
-@a:     lda     tage,y
-        cmp     #$FF
-        beq     @s
-        clc
-        adc     #1
-        sta     tage,y
-@s:     dey
-        bpl     @a
-        lda     #0
-        sta     tage,x
-        rts
-
-; tvict: X = the slot to load (an empty one, else the oldest)
-tvict:  ldx     #NSLOT-1
-@e:     lda     tval,x
+; cuse: line X is the most recently used of its four (cage 0, the
+; others older)
+cuse:   lda     cage,x          ; (it is already)
         beq     @x
-        dex
-        bpl     @e
-        ldx     #0
-        ldy     #NSLOT-1
-@o:     lda     tage,y
-        cmp     tage,x
+        ldy     atp
+@a:     lda     cage,y
+        cmp     #$FF
+        bcs     @s
+        adc     #1
+        sta     cage,y
+@s:     tya
+        clc
+        adc     #NPOS
+        tay
+        cpy     #NLINE
+        bcc     @a
+        lda     #0
+        sta     cage,x
+@x:     rts
+
+; cvict: X = the line for sector atp: its own, an empty one, else the
+; oldest; empty now
+cvict:  jsr     chit
+        bcc     @x
+        lda     atp
+        tax
+        tay
+@o:     lda     cdev,y
+        beq     @t
+        lda     cage,y
+        cmp     cage,x
         bcc     @s
         tya
         tax
-@s:     dey
-        bpl     @o
+@s:     tya
+        clc
+        adc     #NPOS
+        tay
+        cpy     #NLINE
+        bcc     @o
+        bcs     @x
+@t:     tya
+        tax
+@x:     lda     #0
+        sta     cdev,x
+        rts
+
+; ctag: line X holds sector atp of adev's track abtr. The first one
+; after a login is the key sector (tverify): not the CBM directory's
+; (a 1581's track 40, FDLOGIN reads it), alike on all our disks.
+ctag:   lda     adev
+        sta     cdev,x
+        lda     abtr
+        sta     ctrk,x
+        lda     #$FF
+        sta     cage,x
+        jsr     cuse
+        lda     adev
+        and     #7
+        tay
+        lda     ktrk,y
+        bne     @x
+        lda     abtr
+        cmp     #40
+        bne     @k
+        bit     abfl
+        bmi     @x
+@k:     sta     ktrk,y
+        lda     atp
+        sta     kpos,y
+        lda     abfl
+        sta     kfl,y
+        lda     asec
+        sta     ksec,y
 @x:     rts
 
-; tforget: no slot holds adev's tracks any more (a new disk, an error)
+; tforget: no sector of adev's is cached any more (a new disk, an error)
 tforget:
-        ldx     #NSLOT-1
-@f:     lda     tdev,x
+        ldx     #NLINE
+@f:     lda     cdev-1,x
         cmp     adev
         bne     @n
         lda     #0
-        sta     tval,x
+        sta     cdev-1,x
 @n:     dex
-        bpl     @f
+        bne     @f
+        lda     adev
+        and     #7
+        tay
+        txa                     ; (0)
+        sta     ktrk,y
         rts
 
-; tget: sector atp of slot X (thit's) to HSTBUF; tput: wbuf into the
-; slot that holds this track, if one does. RAM all through (CR = $3E)
-; while reading a slot: they are under the ROMs.
-tget:   clc
-        adc     atp
+; tget: line X to HSTBUF; tput: wbuf into the cache, for sector atp.
+; RAM all through (CR = $3E) while reading a line: they are under the
+; ROMs.
+tget:   jsr     cuse
+        txa
+        clc
+        adc     #CPAGE
         sta     @s+2
         jsr     ram
         ldy     #0
@@ -613,16 +670,16 @@ tget:   clc
         iny
         bne     @s
         jmp     rom
-tput:   jsr     thit
-        bcs     @x
-        clc
-        adc     atp
+tput:   lda     atn
+        beq     @x
+        jsr     cpage
         sta     @d+2
         ldy     #0
 @c:     lda     wbuf,y          ; (writes reach the RAM under the ROM)
 @d:     sta     $FF00,y
         iny
         bne     @c
+        jmp     ctag
 @x:     rts
 
 ram:    sei
@@ -635,84 +692,130 @@ rom:    lda     tcr
         sta     MMUCR
         rts
 
-; tread: burst-read sectors 0..atn-1 of abtr into a slot; C, V as
-; bread; on success X = the slot, A = its first page
-tread:  jsr     tvict
-        stx     tx
-        lda     #0
-        sta     tval,x
-        lda     tpage,x
-        sta     @st+2
-        lda     asec
-        pha
-        lda     #0
-        sta     asec
-        lda     #$00
-        jsr     bcmd
-        ldx     atn
-        stx     fbuf+5
+; cfill: burst-read sector atp (asec) of abtr and the ones after it into
+; the cache: RAHEAD of them, or the rest of the track if this one is
+; where the last cfill ended; only up to one that is there already. C, V
+; as bread; on success X = atp's line. An error after the first sector
+; is left for the read that needs that one.
+cfill:  lda     atp
+        sta     fpos
+        lda     atn
+        sec
+        sbc     atp
+        tay                     ; Y = the rest of the track
+        lda     adev
+        cmp     ldev
+        bne     @new
+        lda     atp
+        beq     @t0
+        cmp     lend
+        bne     @new
+        lda     abtr
+        cmp     ltrk
+        beq     @go
+        bne     @new
+@t0:    lda     lend            ; a track's start after a track's end
+        cmp     ltn
+        beq     @go
+@new:   cpy     #RAHEAD
+        bcc     @go
+        ldy     #RAHEAD
+@go:
+.if FD81PHYS                    ; (no room for the look ahead)
+        sty     fcnt
+.else
+        sty     fmax
+@sc:    inc     atp             ; up to one already there
+        lda     atp
+        sec
+        sbc     fpos
+        cmp     fmax
+        bcs     @n
+        jsr     chit
+        bcs     @sc
+@n:     lda     atp
+        sec
+        sbc     fpos
+        sta     fcnt
+        lda     fpos
+        sta     atp
+.endif
+        jsr     bcmd0
+        lda     fcnt
+        sta     fbuf+5
+.if FD81PHYS                    ; (config.mk)
         lda     #1              ; pages a sector
         sta     tpps
-.if FD81PHYS                    ; (config.mk)
-        cpx     #40             ; a 1581 track (logical mode asked for)?
-        bne     @go
+        lda     atn
+        cmp     #40             ; a 1581 track (logical mode asked for)?
+        bne     @log
         lda     fbuf+2          ; physical mode streams from the drive's
         and     #$7F            ; track cache (logical runs a job a
         sta     fbuf+2          ; sector): 512-byte sectors 1..20, side
         dec     fbuf+3          ; 0 then 1 (the drive turns over after
         lda     #1              ; sector 10), as CP/M 3's fast8502;
-        sta     fbuf+4          ; physical tracks count from 0
-        ldx     #20
-        stx     fbuf+5
-        asl                     ; 2 pages a sector
-        sta     tpps
+        sta     fbuf+4          ; physical tracks count from 0. Always
+        lda     #20             ; the whole track
+        sta     fbuf+5
+        asl
+        sta     fcnt
+        lda     #0
+        sta     atp
+        inc     tpps            ; 2 pages a sector
+@log:
 .endif
-@go:    pla
-        sta     asec
         jsr     bsend
-        bcs     @x
-        ldx     fbuf+5          ; sectors to come
-@sec:   jsr     toggle          ; this sector's status
-        jsr     wbyte
-        bcs     @e
-        sta     bstat
-        and     #$0E
-        bne     @e
+        bcc     @sec
+        rts
+@sec:
+.if FD81PHYS
         lda     tpps
         sta     tpc
-        ldy     #0
-@l:     lda     D2PRA           ; toggle CLK: the next byte
-        eor     #$10
-        sta     D2PRA
-        lda     #8
-@w:     bit     D1ICR           ; (no time-out inside a sector)
-        beq     @w
-        lda     D1SDR
-@st:    sta     $FF00,y         ; (to the RAM under the ROM)
-        iny
-        bne     @l
-        inc     @st+2
-        dec     tpc
-        bne     @l
-        dex
-        bne     @sec
-        jsr     clkhi
+.endif
+        jsr     cpage           ; (while the drive gets the sector)
+        jsr     rdsec
+        bcs     @e
+@pg:
         ldx     tx
-        lda     adev
-        sta     tdev,x
+        jsr     ctag
+        inc     atp
+        dec     fcnt
+.if FD81PHYS
+        dec     tpc
+        beq     @ns
+        jsr     cpage
+        sta     rdst+2
+        jsr     rdpage
+        bcc     @pg             ; (always)
+@ns:    lda     fcnt
+        bne     @sec
+.else
+        bne     @sec
+.endif
+@end:   jsr     clkhi
+        lda     adev            ; where this one ended
+        sta     ldev
         lda     abtr
-        sta     ttrk,x
-        lda     abfl
-        sta     tfl,x
-        lda     #1
-        sta     tval,x
-        jsr     tuse
-        lda     tpage,x
+        sta     ltrk
+        lda     atn
+        sta     ltn
+        lda     atp
+        sta     lend
+        lda     fpos
+        sta     atp
+        jmp     chit
+@e:     lda     fpos            ; the wanted one is there: enough
+        cmp     atp
+        bcc     @end
+        sta     atp
+        jmp     rderr2
+
+; cpage: tx = the line for sector atp (cvict), A = its page
+cpage:  jsr     cvict
+        stx     tx
+        txa
         clc
-@x:     rts
-@e:     jsr     clkhi
-        clv
-        sec
+        adc     #CPAGE
         rts
 
 ; --- burst ---------------------------------------------------------------
@@ -771,33 +874,44 @@ bsend:  lda     SERIAL
 
 ; bread / bwrite: the sector at abtr, asec (abfl's bits) to / from
 ; HSTBUF (wbuf for writes). C = 0 OK; C = 1: V = 1 not fast, V = 0 error.
-bread:  lda     #$00
-        jsr     bcmd
+bread:  jsr     bcmd0
         jsr     bsend
         bcs     @x
-        jsr     toggle          ; status, please
-        jsr     wbyte
-        bcs     @e
-        sta     bstat
-        and     #$0E
-        bne     @e
-        ldy     #0
-@l:     lda     D2PRA           ; toggle CLK: the next byte
-        eor     #$10
-        sta     D2PRA
-        lda     #8
-@w:     bit     D1ICR
-        beq     @w
-        lda     D1SDR
-        sta     HSTBUF,y        ; (to the RAM under the ROM)
-        iny
-        bne     @l
+        lda     #>HSTBUF
+        jsr     rdsec
+        bcs     rderr2
         jsr     clkhi
         clc
 @x:     rts
-@e:     jsr     clkhi
+rderr2: jsr     clkhi
         clv
         sec
+        rts
+
+; rdsec: a sector of a burst read: its status (bstat; C = 1: an error),
+; then 256 bytes to page A (the RAM under the ROM). rdpage: the bytes
+; alone (to rdst's page).
+rdsec:  sta     rdst+2
+        jsr     toggle          ; the status, please
+        jsr     wbyte
+        bcs     rdx
+        sta     bstat
+        and     #$0E
+        beq     rdpage
+        sec
+rdx:    rts
+rdpage: ldy     #0
+rdloop: lda     D2PRA           ; toggle CLK: the next byte
+        eor     #$10
+        sta     D2PRA
+        lda     #8
+@w:     bit     D1ICR           ; (no time-out inside a sector)
+        beq     @w
+        lda     D1SDR
+rdst:   sta     $FF00,y
+        iny
+        bne     rdloop
+        clc
         rts
 
 bwrite: lda     #$02
@@ -874,6 +988,7 @@ dcmd:   sta     @p+1
         jmp     dstat
 
 ; bcmd: fbuf = "U0", A OR abfl's bits (80h, 10h), abtr, asec, 1; Y = 6
+bcmd0:  lda     #$00            ; (a read)
 bcmd:   sta     fbuf+2
         lda     abfl
         and     #$90
@@ -905,11 +1020,7 @@ wbyte:  jsr     wsdr
         lda     D1SDR
 @x:     rts
 wsent:
-wsdr:   lda     #0
-        sta     tmo
-        sta     tmo+1
-        lda     #8
-        sta     tmo+2
+wsdr:   jsr     tset
 @w:     lda     #8
         bit     D1ICR
         bne     @ok
@@ -924,13 +1035,16 @@ wsdr:   lda     #0
 @ok:    clc
         rts
 
-; wclk: wait for the drive's CLK in (DD00 bit 6) to change, C = 1 on
-; a timeout
-wclk:   lda     #0
+tset:   lda     #0
         sta     tmo
         sta     tmo+1
         lda     #8
         sta     tmo+2
+        rts
+
+; wclk: wait for the drive's CLK in (DD00 bit 6) to change, C = 1 on
+; a timeout
+wclk:   jsr     tset
 @w:     lda     D2PRA
         cmp     D2PRA
         bne     @w
@@ -1078,6 +1192,7 @@ decout: ldx     #0              ; A (< 100) in decimal
         ora     #'0'
         jmp     CHROUT
 
+.if .not VDCTEST
 ; --- CBM files: commands 6-9 ------------------------------------------
 FLFN    = 3                     ; the file
 FCLFN   = 14                    ; its command channel
@@ -1262,6 +1377,7 @@ c_fclose:
         jmp     dok
 @err:   lda     #1
         jmp     dexit
+.endif
 
 hash:   .byte   "#"
 fbuf:   .byte   "U0",0,0,0,0
@@ -1282,14 +1398,22 @@ atn:    .byte   0
 atp:    .byte   0
 atrk:   .byte   0
 asec:   .byte   0
-tpage:  .byte   $30, $58, $80, $A8  ; per slot: first page (10K each)
-tval:   .byte   0, 0, 0, 0      ;   holds a track
-tdev:   .byte   0, 0, 0, 0      ;   of which device
-ttrk:   .byte   0, 0, 0, 0      ;   which (burst track)
-tfl:    .byte   0, 0, 0, 0      ;   its burst bits (side)
-tage:   .byte   0, 0, 0, 0      ;   accesses since its last use
+ldev:   .byte   0               ; where the last cfill ended: device,
+ltrk:   .byte   0               ;   track,
+lend:   .byte   0               ;   the next position,
+ltn:    .byte   0               ;   sectors on that track
+fpos:   .byte   0               ; cfill: the sector asked for
+.if .not FD81PHYS
+fmax:   .byte   0
+.endif
+fcnt:   .byte   0               ;   sectors to come
+cini:   .byte   0               ; cdev cleared
+ktrk:   .res    8               ; per device (AND 7): its key sector
+kpos:   .res    8               ;   (tverify): track (0: none), position,
+ksec:   .res    8               ;   sector and burst bits
+kfl:    .res    8
 tx:     .byte   0
-tpps:   .byte   0               ; tread: pages a sector (1, 2)
+tpps:   .byte   0               ; cfill: pages a sector (1, 2)
 tpc:    .byte   0
 tcr:    .byte   0
 curdev: .byte   0               ; device the channels are open on, 0: none
@@ -1299,5 +1423,8 @@ flen:   .byte   0
 err1:   .byte   0
 err2:   .byte   0
 qstat:  .res    8               ; per device (AND 7): its last INQUIRE status
-tbest:  .byte   0
-wbuf    = $2500                 ; 256 bytes, bank 0's free 1C00-25FF
+; bank 0's free 1C00-25FF
+cdev    = $2200                 ; per line of the sector cache: device,
+ctrk    = $2300                 ;   burst track,
+cage    = $2400                 ;   uses of its position since its own
+wbuf    = $2500                 ; 256 bytes

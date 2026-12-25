@@ -1,29 +1,101 @@
 """Read M: (the REU RAM disk, CP/M 3's layout) out of a VICE REU image.
 
     python3 tests/check_reu.py IMAGE                  list M:
+    python3 tests/check_reu.py --make IMAGE SIZEK [NAME=FIRST-LAST ...]
+                                  a REU image with an EBR of these
+                                  partitions (bank:page, hex) if any;
+                                  every page but M:'s (CPM) and, if a
+                                  file IMAGE.base exists, its bytes at
+                                  0, filled with its own number
+    python3 tests/check_reu.py --rest IMAGE   those pages still are, but
+                                  for the ones the EBR gives CPM
     python3 tests/check_reu.py IMAGE NAME.EXT HOST    check that M:'s
                                   NAME.EXT holds HOST's bytes (pairs repeat)
 
 The layout is Commodore's CP/M 3 one (refs/c128cpm/cpm/cxramdsk.asm,
 src/bios/reu.z80): record n at REU address n*128 from 0, the directory
-first, 8-bit block numbers. 128K: 1K blocks, 64 entries; larger: 2K
+first, 8-bit block numbers, from the start of the EBR's CPM partition
+(REU address 0 without an EBR). 128K: 1K blocks, 64 entries; larger: 2K
 blocks, 128 entries (256K: 128 blocks, else 256). Entry 0 is CP/M 3's
-directory label. Exit 1 if the label or a file is missing or wrong.
+directory label; over 512K ours, with the block shift in its byte 15.
+Exit 1 if the label or a file is missing or wrong.
 """
 
 import sys
 
+import os
+
 LABEL = b" ERTWINE VON"
+OURS = b" C128CPM22  "
+SIG = b"XEBR\x03"
 
 
-def geometry(size):
-    if size <= 128 * 1024:
+def partitions(img):
+    """[(name, first page, last page)] of the EBR, None without one."""
+    ebr = img[-256:]
+    if ebr[:5] != SIG:
+        return None
+    out = []
+    for i in range(16, 80, 16):
+        e = ebr[i:i + 16]
+        if e[0]:
+            out.append((e[:12].split(b"\0")[0].decode("latin1"),
+                        e[12] | e[13] << 8, e[14] | e[15] << 8))
+    return out
+
+
+def mount(img):
+    """M:'s bytes: the CPM partition, or the whole REU."""
+    for name, first, last in partitions(img) or []:
+        if name == "CPM":
+            return img[(first + 31 & ~31) * 256:(last + 1 & ~31) * 256]
+    return img
+
+
+def geometry(m):
+    if m[:12] == OURS:
+        bls = 128 << m[15]
+        return bls, min(64 << (m[15] - 3), 512)
+    if len(m) <= 128 * 1024:
         return 1024, 64
     return 2048, 128
 
 
+def make(path, sizek, parts):
+    n = sizek * 4
+    img = bytearray(b"".join(p.to_bytes(2, "little") * 128 for p in range(n)))
+    if parts:
+        ebr = bytearray(256)
+        ebr[:5] = SIG
+        for i, p in enumerate(parts):
+            name, rng = p.split("=")
+            a, b = (int(x.replace(":", ""), 16) for x in rng.split("-"))
+            e = 16 + 16 * i
+            ebr[e:e + len(name)] = name.encode()
+            ebr[e + 12:e + 16] = a.to_bytes(2, "little") + b.to_bytes(2, "little")
+        img[-256:] = ebr
+    if os.path.exists(path + ".base"):
+        base = open(path + ".base", "rb").read()
+        img[:len(base)] = base
+    open(path, "wb").write(img)
+    return 0
+
+
+def rest(img):
+    bad = [p for p in range(len(img) // 256 - 1)
+           if img[p * 256:p * 256 + 256] != p.to_bytes(2, "little") * 128
+           and not any(n == "CPM" and a <= p <= b for n, a, b in partitions(img) or [])]
+    for n, a, b in partitions(img) or []:
+        print(f"  {n} {a >> 8:02X}:{a & 255:02X}-{b >> 8:02X}:{b & 255:02X}")
+    if bad:
+        print(f"FAIL: {len(bad)} pages outside CPM changed, first {bad[0]:04X}")
+    else:
+        print("  pages outside CPM: untouched")
+    return 1 if bad else 0
+
+
 def files(img):
-    bls, entries = geometry(len(img))
+    bls, entries = geometry(img)
     out = {}
     for i in range(entries):
         e = img[i * 32:i * 32 + 32]
@@ -42,12 +114,12 @@ def read(img, name, user=0):
     exts = sorted(fl[(user, name)])
     data = bytearray()
     for n, (ext_no, rc, blocks) in enumerate(exts):
-        # 16 blocks an entry; with EXM 1 (2K blocks) an entry is two
+        # 16 blocks an entry; with larger blocks an entry is EXM + 1
         # logical extents: rc counts the last one's records
         recs_per_entry = 16 * bls // 128
         last = n == len(exts) - 1
         if last:
-            logical = ext_no & (0 if bls == 1024 else 1)
+            logical = ext_no & (bls // 1024 - 1)
             recs = logical * 128 + rc
         else:
             recs = recs_per_entry
@@ -61,17 +133,22 @@ def read(img, name, user=0):
 
 
 def main(args):
+    if args[:1] == ["--make"]:
+        return make(args[1], int(args[2]), args[3:])
+    if args[:1] == ["--rest"]:
+        return rest(open(args[1], "rb").read())
     if not args or len(args) % 2 == 0:
         print(__doc__, file=sys.stderr)
         return 2
-    img = open(args[0], "rb").read()
+    whole = open(args[0], "rb").read()
+    img = mount(whole)
     bad = 0
-    if img[:12] != LABEL:
-        print(f"FAIL: {args[0]}: no CP/M 3 directory label at REU 0")
+    if img[:12] not in (LABEL, OURS):
+        print(f"FAIL: {args[0]}: no directory label on M:")
         bad += 1
     if len(args) == 1:
         fl, bls = files(img)
-        print(f"{args[0]}: {len(img) // 1024}K, {bls // 1024}K blocks, label"
+        print(f"{args[0]}: {len(whole) // 1024}K, M: {len(img) // 1024}K, {bls // 1024}K blocks, label"
               f" {'there' if not bad else 'missing'}")
         for (user, name), exts in sorted(fl.items()):
             print(f"  {user}:{name}  {len(exts)} entr{'y' if len(exts) == 1 else 'ies'}")

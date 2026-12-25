@@ -9,7 +9,9 @@ repeats the measurements.
 This CP/M 2.2 against Commodore's CP/M 3 (its 28 May 87 boot disk), all in
 VICE's x128 at 80 columns. Console figures are the latest (after the
 CONOUT fast path, 2026-12-20: "The fast path", below); the disk ones
-are CKDISK's, 2026-12-19, on a 1581 (before our own drive code).
+are CKDISK's, 2026-12-19, on a 1581, from before the sector cache
+("The disk cache", below: long reads are about 4% slower since, short
+ones twice as fast).
 GitHub draws the charts; elsewhere the numbers are in the tables
 below them.
 
@@ -364,3 +366,36 @@ the drive type and the DPB stay. When the CBM directory is read, it is
 one sector, not its whole track. The remaining 0.66 s is mostly that
 one burst sector and the BDOS's directory scan from the cache. The
 CKHELLO column was measured before the last step.
+
+## The disk cache
+
+2026-12-25: BIOS8502 caches sectors instead of tracks (the user). The
+same 40K in bank 0 holds 160 sectors of 256 bytes, each on its own (4
+places for each position on a track, the least recently used of the 4
+replaced), in place of 4 whole tracks. A read that misses brings one
+CP/M block (8 sectors); one that goes on where the last ended, the rest
+of the track. Writes go into the cache as well as to the disk. VICE,
+monochrome; the track cache measured the same day with the same disks:
+
+| | track cache | sector cache | |
+| --- | ---: | ---: | ---: |
+| 1581, a 2K file | 1.91 s | **0.87 s** | -55% |
+| 1581, 30K | 8.56 s | 8.36 s | -2% |
+| 1581, 200K | **41.7 s** | 43.2 s | +4% |
+| 1581, STAT, ASM, LOAD, the program | **29.1 s** | 30.0 s | +3% |
+| 1581, PIP of 30K with [V] | 56.3 s | **48.2 s** | -14% |
+| 1581, ten logins (CKWBOOT L) | 7.0 s | 6.7 s | -3% |
+| 1571, a 2K file | 1.28 s | 1.22 s | -4% |
+| 1571, 30K | 9.84 s | **7.69 s** | -22% |
+| 1571, 200K | 80.9 s | **69.5 s** | -14% |
+| 1571, PIP of 30K with [V] | 103.6 s | **97.6 s** | -6% |
+
+(CKDISK's milliseconds are 16 bits: it printed 15338 and 3952 for the
+1571's 200K; 65536 added.) Reading 4 or 16 sectors at a time instead of
+8 made a 2K read slower on the 1581 (1.7 and 1.3 s); 16 was slower on
+the 1571 too (2K 1.6 s, 200K 73.3 s), 4 changed the rest by 2% or less. The long 1581 read loses in the middle of the file:
+the directory's sectors are not all as recent as the one in use, so
+some are read again. The figures are single runs.
+
+The login check now compares the first sector cached after the last
+login (the directory's first), not the first of the latest track.
