@@ -93,7 +93,12 @@ RX2:    LD   (XLEN),BC
         JR   NZ,RX3
         LD   HL,(XMEM)          ; stash: bank 1 -> REUBUF first
         LD   DE,REUBUF
+        IFDEF BANKED
+        LD   A,(XBNK)
+        CALL BKMOVE
+        ELSE
         LDIR
+        ENDIF
 RX3:    LD   BC,REUIO+2         ; C128 address
         LD   A,REUBUF & 0FFh
         OUT  (C),A
@@ -126,7 +131,12 @@ RX3:    LD   BC,REUIO+2         ; C128 address
         LD   HL,REUBUF          ; fetch: REUBUF -> bank 1
         LD   DE,(XMEM)
         LD   BC,(XLEN)
+        IFDEF BANKED
+        LD   A,(XBNK)
+        CALL BKMOVE
+        ELSE
         LDIR
+        ENDIF
 RX4:    LD   BC,(XLEN)          ; on to the next piece
         LD   HL,(XMEM)
         ADD  HL,BC
@@ -189,6 +199,10 @@ REUWR:  CALL REUREC
 REUERR: LD   A,1
         RET
 
+        IFDEF BANKED
+XBNK:   DB   0                  ; the bank of the C128 address
+MREADY: DB   0                  ; 1: there is an M:
+        ENDIF
 PTRKS:  DW   0                  ; M:'s tracks (pages / 32)
 MBASE:  DW   0                  ; M:'s first REU page (page, bank)
 XCMD:   DS   1
@@ -294,8 +308,14 @@ RI8:    CALL GEOM
         JR   NZ,RI9
         LD   A,DRVM
         LD   (BOOTDR),A
-RI9:    LD   HL,DPHREU          ; enable M:
+RI9:
+        IFDEF BANKED
+        LD   A,1
+        LD   (MREADY),A
+        ELSE
+        LD   HL,DPHREU          ; enable M:
         LD   (DRVTAB+2*DRVM),HL
+        ENDIF
         LD   HL,(MPAGES)        ; pages / 4 = K
         SRL  H
         RR   L
@@ -760,7 +780,11 @@ BOOTDR:  DB  0                  ; the drive cold boot starts on: 0 A:, 12 M:
 
 ; buffers in the free TPA, not in CPM22.SYS (COLD uses 0100-08FF for
 ; the fonts before this; its stack is just below INITORG)
+        IFDEF BANKED
+RIBUF    EQU 4000h              ; bank 0: the sector cache, still empty
+        ELSE
 RIBUF    EQU 1000h
+        ENDIF
 SECBUF   EQU RIBUF              ; 128
 EBRBUF   EQU RIBUF+128          ; 256
 EBRTMP   EQU EBRBUF+256         ; 16: a partition entry, no slot free

@@ -8,25 +8,55 @@ Commodore's BIOS behind in the dust", then compare 2.2 with 3.
 boots to `A>` in VICE (1581, 80 columns, monochrome). How Commodore's
 works is in CPM3.md.
 
-Checked in VICE:
+What works, checked in VICE:
 
-- DIR, TYPE, PIP with [V], SHOW, ERASE, CKHELLO, CKWRITE; files copied
-  with PIP compared with the originals on the host.
-- Warm boot (back to `A>` after each program); no drive 9 gives
-  "CP/M Error On B: Disk I/O" and `A>`.
+- **A:, B:** 1581 (ours and Commodore's CP/M 3's format) and 1571
+  (B:, reading and writing). A disk can be changed at the prompt without
+  ^C: a drive not used for 1-2 s is looked at again before the next access
+  (bios3.z80 CLKTIK, FDSET), and the BDOS checks its directory (the media
+  flags). Tried with two disks of different formats.
+- **M:** (reu.z80, as in 2.2): 512K, 1 MB in a 2 MB REU, REU INSTALL,
+  start on M: (REU BOOT ON sets the CCP's drive, SCB+13h). 128-byte
+  sectors, so no data buffer. The files checked on the host.
+- **The clock:** CIA1's time of day, 50 Hz on PAL and 60 on NTSC
+  machines. A reset sets it to 1 January 1978, 00:00. The tick notices
+  midnight. DATE shows and sets it.
+- **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP
+  CONFIG HELP DUMP, on the disk with CONFIG.SYS, the fonts and sounds.
+  The same .COM files run on both systems (c128.inc's CMV3, cpm3.inc).
+  Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
+- DRI's: DIR TYPE ERASE PIP SHOW DATE DEVICE. SET SETDEF SUBMIT RENAME ED
+  GET PUT SAVE are on the disk, not tried.
 - CKSPEED: BDOS 743 characters a second (Commodore's 263, our 2.2 1236),
-  CONOUT 2162; the timer interrupt 3.0%.
+  CONOUT 2152; the timer interrupt 3.2%.
 
 Not there yet, or not tried:
 
-- M:, the clock (TIME does nothing), LIST and AUX.
-- MODE, FONT, CONFIG, TWIN programs. XDIR's free space is wrong (388K for
-  about 550K): it reads the allocation vector itself, which is in bank 0
-  now; it should use BDOS function 46.
+- LIST and AUX devices (output is dropped).
 - Commands typed ahead while a program runs can get lost (SHOW, then
   CKHELLO: only its RETURN arrived). Probably the BDOS's own key check;
   not looked into.
-- The 1571, a second drive, disk changes, colour, a real C128.
+- Starting from a 1571 (the disk is a .d81). The mouse. A real C128.
+- **ZPM3 does not boot yet** (`make zpm3`, build/zpm3/zpm3.d81; below).
+
+images/cpm3.d81 is this disk (`make images`), with its own readme.
+
+**ZPM3, state of 2026-12-25.** The disk builds: ZPM3's BDOS, ZCCP as CCP.COM,
+the Z-System programs from RomWBW (user 15, help in 10, settings in 14) and
+a terminal description for our console (tools/mktcap.py; not tried). It
+stops after the sign-on, also with DRI's CCP, so it is the BDOS with our
+BIOS. Seen: CCP.COM and CONFIG.COM load; CONFIG opens CONFIG.SYS; of its
+first record 4 bytes of 128 reach the program; then memory is overwritten
+by a block copy with a wild count (LDIR at F41C in the resident BDOS, or in
+our MOVE). Ruled out: the timer tick (stubbed out: the same), interrupts
+during the BDOS's copies, IX/IY (our BIOS keeps them). ZPM3 copies straight
+from a data buffer in common memory instead of calling MOVE (its code at
+BA25, BA45). VICE's trace exec does not fire for the Z80: traps (JR $)
+patched into cpm3.prg do.
+
+Room left: 10 bytes of common memory (the resident BIOS may end at FB00 at
+most: the data buffer follows it, and FC00 is ours), and in bank 0 what is
+left of the BIOS's last page; the next page down is the sector cache's.
 
 ## Building it on the host
 
@@ -69,7 +99,7 @@ to bank 0. COLD makes one empty B85CALL (seen in VICE; why is not known).
 | DRI's CP/M 3 (BDOS, CCP.COM, PIP, ...) | Yes. DRDOS, Inc., 2022: use, distribute, modify "CP/M and its derivatives" (text: github.com/davidgiven/cpmish, third_party/dr/COPYING.md) |
 | Commodore's own (BIOS, KEYFIG, CONF, FORMAT, ...) | Not used: no licence found. Our BIOS replaces them |
 | ZPM3 (Simeon Cran) | Free if no money is made, but only "in the form that you found it", nothing changed or added (zpm3.txt). A CPM3.SYS that contains it is not that form |
-| ZCCP (Randy Winchester's CCP for ZPM3) | "used by permission", no terms stated |
+| ZCCP (Simeon Cran's CCP for ZPM3) | "may be freely distributed and used for your own private use", nothing commercial (read.me) |
 
 So the CP/M 3 image can be committed. The **ZPM3 image should be built
 by the user** (`make zpm3`: fetch the original archive, build locally),
@@ -87,10 +117,10 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | --- | --- |
 | Bank 1, 0100-F0FF | the TPA |
 | Common, F100-F6FF | the resident BDOS and the SCB |
-| Common, F700-FA6E | the resident BIOS (BIOS3_ORG in config.mk); GENCPM puts the data buffer after it, to FB6E |
+| Common, F700-FAF5 | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
 | Common, FC00-FFFF | our common area, as in 2.2 (RCR 0Ah: E000 up is common) |
-| Bank 0, 9700-DFFF | the banked BDOS and the banked BIOS |
-| Bank 0, 9000-96FF | the BDOS's directory buffers |
+| Bank 0, 9000-DFFF | the banked BDOS and the banked BIOS |
+| Bank 0, 1300-1FFF | the BDOS's directory buffers (GENCPM's MEMSEG00) |
 | Bank 0, 4000-8FFF | the sector cache, 80 sectors (160 in 2.2) |
 | Bank 0, 2200-3FFF | the cache's tables, BIOS8502, font copies, sounds |
 | Bank 1, E000-EFFF | hidden: the CCP copy for warm boots (RCR 09h while it is copied) |
@@ -122,8 +152,8 @@ Commodore's, into SPEED.md.
 1. The SPR tool (done: from its file GENCPM makes the same CPM3.SYS as
    from LINK's, with Commodore's BIOS).
 2. A BIOS that boots to `A>` in VICE: console, keyboard, 1581 (done).
-3. The rest of the drives: 1571, B:, M:; the clock.
-4. Our programs on it (MODE, FONT, TWFILES, ...); `make images` writes
-   images/cpm3.d81.
+3. The rest of the drives: 1571, B:, M:; the clock (done).
+4. Our programs on it (MODE, FONT, TWFILES, ...: done); `make images`
+   writes images/cpm3.d81.
 5. ZPM3, built locally.
 6. The speed comparison.

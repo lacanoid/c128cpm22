@@ -6,7 +6,7 @@
 ; Where CONMODE is:
 ;   CP/M 2.2 (this system): entry 17, BIOS+51; 'C128' and a version
 ;     byte (not 0) at BIOS+54.
-;   CP/M 3 (planned, docs/CPM3.md): USERF's entry 30, BIOS+90; 'C128'
+;   CP/M 3 (docs/CPM3BIOS.md; CMV3 = 1 then): USERF's entry 30, BIOS+90; 'C128'
 ;     and the version at BIOS+99, after the 33 entries. BIOS+51 and +54
 ;     are CONOST and AUXIST there.
 ; The BIOS is at (0001h) - 3. XSUB moves that vector to itself, so
@@ -30,6 +30,8 @@ CMF1:   LD    DE,54             ; CP/M 2.2's place
         CALL  CMSIG
         LD    DE,90
         RET   NZ
+        LD    A,1
+        LD    (CMV3),A
 CMF2:   PUSH  HL
         ADD   HL,DE
         LD    (CMCALL+1),HL
@@ -56,3 +58,4 @@ CMS2:   POP   HL
 
 CMCALL: JP    0                 ; patched: CONMODE
 CMSIGS: DB    "C128"
+CMV3:   DB    0                 ; 1: CP/M 3 with our BIOS

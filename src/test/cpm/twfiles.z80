@@ -710,7 +710,17 @@ LD10:   ; the free space: zero bits of the allocation vector, blocks
         INC   HL
         LD    A,(HL)            ; BSH
         LD    (BSH),A
-        INC   HL
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,LD10A
+        LD    A,(DRV)
+        LD    E,A
+        CALL  C3FREE
+        LD    (FREEK),HL
+        LD    DE,DBUF
+        LD    C,26
+        JP    BDOS
+LD10A:  INC   HL
         INC   HL
         INC   HL
         LD    E,(HL)            ; DSM
@@ -2442,7 +2452,40 @@ RU3:    LD    (DE),A
         INC   DE
         LD    HL,CMD2
         CALL  CMDEND
-
+        LD    A,(CMV3)          ; CP/M 3: both in one command line, from
+        OR    A                 ; the program's drive and user area
+        JR    Z,RU3A
+        LD    A,(DRV)
+        LD    E,A
+        LD    C,14
+        CALL  BDOS
+        LD    A,(USR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    HL,CMD1+1
+RU3B:   LD    A,(HL)            ; CMD1!CMD2
+        INC   HL
+        OR    A
+        JR    NZ,RU3B
+        DEC   HL
+        LD    (HL),'!'
+        INC   HL
+        EX    DE,HL
+        LD    HL,CMD2+1
+RU3C:   LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,RU3C
+        INC   A
+        LD    (LVMSG),A
+        LD    A,(USR)
+        LD    B,A
+        LD    A,(DRV)
+        JP    LEAVE
+RU3A:
         LD    C,48              ; ZSDOS (so ZCPR)? DRI's BDOS says 0
         CALL  BDOS
         LD    A,H
@@ -2596,7 +2639,23 @@ LEAVE:  LD    C,A
         ADD   A,A
         OR    C
         LD    (0004h),A
-        CALL  HGOFF
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,LVE0
+        LD    A,(0004h)         ; CP/M 3 keeps them in the SCB
+        PUSH  AF
+        AND   0Fh
+        LD    E,13h
+        CALL  C3SCB
+        POP   AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        LD    E,14h
+        CALL  C3SCB
+LVE0:   CALL  HGOFF
         LD    HL,OLDSND         ; the old sounds back
         CALL  TWSOFF
         LD    A,(OLDMS)         ; the mouse off, if it was
@@ -2620,7 +2679,7 @@ QU1:    LD    HL,OLDMD          ; the mode
         LD    HL,BMSG
 LV1:    LD    A,(HL)
         OR    A
-        JP    Z,0
+        JR    Z,LV2
         PUSH  HL
         LD    E,A
         LD    C,2
@@ -2628,12 +2687,18 @@ LV1:    LD    A,(HL)
         POP   HL
         INC   HL
         JR    LV1
+LV2:    LD    A,(CMV3)
+        OR    A
+        JP    Z,0
+        LD    HL,CMD1+1
+        JP    C3CHN
 
 MSGOUT: LD    C,9
         CALL  BDOS
         JP    0
 
         INCLUDE "twin.z80"
+        INCLUDE "cpm3.inc"
 
 ;---------------------------------------------------------------------
 ; data

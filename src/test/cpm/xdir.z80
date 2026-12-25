@@ -312,7 +312,17 @@ FREE:   LD    HL,(NSYS)         ; $SYS files not listed
         LD    DE,MSYS
         CALL  PSTR
         CALL  NEWLN
-FR0:    LD    C,27              ; free space: the zero bits of the
+FR0:    LD    C,12              ; CP/M 3: it knows
+        CALL  BDOS
+        LD    A,L
+        CP    30h
+        JR    C,FR00
+        LD    A,(DRV)
+        DEC   A
+        LD    E,A
+        CALL  C3FREE
+        JR    FR4
+FR00:   LD    C,27              ; free space: the zero bits of the
         CALL  BDOS              ; allocation vector, blocks 0..DSM
         LD    DE,(DSM)
         INC   DE
@@ -336,7 +346,7 @@ FR3:    PUSH  HL
         JR    NZ,FR1
         EX    DE,HL             ; free K = blocks << (BSH-3)
         CALL  BLK2K
-        PUSH  HL
+FR4:    PUSH  HL
         LD    DE,MFREE
         CALL  PSTR
         LD    A,(DRV)
@@ -774,6 +784,7 @@ POW:    DB    80h,96h,98h       ; 10000000
         DB    01h,00h,00h       ; 1
 
         INCLUDE "c128.inc"
+        INCLUDE "cpm3.inc"
 MDIR:   DB    "Directory of $"
 MUSER:  DB    ":, user $"
 MTITLE: DB    "Name    .Typ    Size   Recs Attr    $"

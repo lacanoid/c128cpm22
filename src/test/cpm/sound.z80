@@ -643,13 +643,13 @@ MMORE:  DB    "-- a key: more --$"
 MCRLF:  DB    0Dh,0Ah,"$"
 MLD1:   DB    " sounds into slots $"
 MLD2:   DB    "; the rest did not fit",0Dh,0Ah,"$"
-MNOT:   DB    "SOUND: this needs C128 CP/M 2.2's BIOS (CONMODE 7).",0Dh,0Ah,"$"
+MNOT:   DB    "SOUND: this needs our C128 CP/M's BIOS (CONMODE 7).",0Dh,0Ah,"$"
 MNOF:   DB    "SOUND: no such file.",0Dh,0Ah,"$"
 MNSFX:  DB    "SOUND: not a sound table (SFX, format 1).",0Dh,0Ah,"$"
 MBADS:  DB    "SOUND: the slots are 0-47.",0Dh,0Ah,"$"
 MNONAM: DB    "SOUND: no slot has that name.",0Dh,0Ah,"$"
 MUSE:   DB    "SOUND: what? SOUND ? lists the options.",0Dh,0Ah,"$"
-MHELP:  DB    "SOUND - the console's sounds (C128 CP/M 2.2)",0Dh,0Ah
+MHELP:  DB    "SOUND - the console's sounds (C128 CP/M)",0Dh,0Ah
         DB    "  SOUND               list the slots in use",0Dh,0Ah
         DB    "  SOUND file [n]      load a sound table (sonido64's .SN64,",0Dh,0Ah
         DB    "                      type SFX if none) into slots n... (2)",0Dh,0Ah

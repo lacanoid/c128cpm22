@@ -640,7 +640,12 @@ keep it updated; each release gets a section (the user).
    tools/mkspr.py, tools/cpm3sys.py, mkd64 --shared; state, memory map
    and gaps in docs/CPM3BIOS.md). The 2.2 binaries stayed byte-identical:
    compare them after changes to the shared drivers (IFDEF BANKED).
-   Next: 1571, M:, clock, then our programs. CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
+   Same day: 1571, B:, M:, the clock, our programs (one .COM for both
+   systems: c128.inc CMV3, cpm3.inc; settings blocks in common memory).
+   images/cpm3.d81 too. Next: `make zpm3` (ZPM3 + ZCCP as the default
+   CCP, the user, + RomWBW's Z-System programs) builds but does not
+   boot: docs/CPM3BIOS.md "ZPM3, state"; then lost type-ahead, LIST/AUX.
+   CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as
    a normal c128 program (.prg). it would contain the entire system

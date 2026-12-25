@@ -19,8 +19,9 @@
 ;   FC00 up as in the 2.2 system (b85.z80)
 ; The MMU's page 0 and 1 stay pointed at bank 1's, also in bank 0.
 ;
-; Not here yet: M: (reu.z80), LIST and AUX devices, the clock, MODE's
-; settings block for programs in bank 1.
+; What programs read and write through CONMODE 0's pointers (MODEBLK,
+; KBDBLK, FDDEV) is in the resident part, so bank 1 sees it.
+; Not here yet: LIST and AUX devices.
 ;=====================================================================
 
         cpu   z80
@@ -42,6 +43,10 @@ SCBCOV   EQU SCB+24h
 SCBAIV   EQU SCB+26h
 SCBAOV   EQU SCB+28h
 SCBLOV   EQU SCB+2Ah
+SCBMED   EQU SCB+54h            ; FFh: some drive may have a new disk
+SCBDAT   EQU SCB+58h            ; days since 31 Dec 1977
+SCBHR    EQU SCB+5Ah            ; hours, minutes, seconds: BCD
+SCBCDR   EQU SCB+13h            ; the CCP's drive
 SCBMXT   EQU SCB+62h            ; the BDOS entry, for 0006h
 
 ;=====================================================================
@@ -94,9 +99,9 @@ XCONIN: LD   HL,CONIN
         JR   B0GO
 XSELD:  LD   HL,SELDSK
         JR   B0GO
-XREAD:  LD   HL,FDREAD
+XREAD:  LD   HL,DREAD
         JR   B0GO
-XWRITE: LD   HL,FDWRITE
+XWRITE: LD   HL,DWRITE
         JR   B0GO
 XCONMD: LD   (UHL),HL
         LD   A,1                ; glyphs come from the program's bank
@@ -117,6 +122,14 @@ B0GO:   LD   (CSP),SP
         LD   SP,(CSP)
         RET
 JPHL:   JP   (HL)
+; TIME: C = 0 the clock to the SCB, FFh the SCB to it; keeps HL, DE
+GETTIM: PUSH HL
+        PUSH DE
+        LD   HL,CLOCK
+        CALL B0GO
+        POP  DE
+        POP  HL
+        RET
 
 ;---------------------------------------------------------------------
 ; INTH - the timer interrupt (IM 2, FDFD): kbd.z80's KINT in bank 0
@@ -231,8 +244,7 @@ AUXIN:  LD   A,1Ah
 LIST:
 AUXOUT:
 MULTIO:
-DEVINI:
-GETTIM: RET
+DEVINI: RET
 DEVTBL: LD   HL,CTBL
         RET
 DRVTBL: LD   HL,DTBL            ; (GENCPM reads this instruction)
@@ -242,7 +254,7 @@ CTBL:   DB   "CRT   ",3,0       ; in and out, no baud rate
         DB   0
 
 DTBL:   DW   DPHFD0,DPHFD1,0,0,0,0,0,0
-        DW   0,0,0,0,0,0,0,0
+        DW   0,0,0,0,DPHREU,0,0,0
 
 ; DPHs: XLT, 9 bytes BDOS scratch, media flag, DPB, then what GENCPM
 ; allocates (FFFEh): CSV, ALV, directory and data BCBs, hash; hash bank.
@@ -257,6 +269,18 @@ DPHFD1: DW   0
         DB   0,0,0,0,0,0,0,0,0,0
         DW   DPBGEN,0FFFEh,0FFFEh,0FFFEh,0FFFEh,0FFFEh
         DB   0
+
+DPHMF    EQU 11                 ; the media flag's place
+DPHREU: DW   0                  ; M: (reu.z80)
+        DB   0,0,0,0,0,0,0,0,0,0
+        DW   DPBREU,0FFFEh,0FFFEh,0FFFEh,0FFFEh,0FFFEh
+        DB   0
+DPBREU: DW   64                 ; the largest: REUINIT's GEOM fills it
+        DB   3,7,0
+        DW   255,511
+        DB   0C0h,0
+        DW   8000h,0            ; fixed: never checked
+        DB   0,0                ; 128-byte sectors
 
 ; as fd1581.z80's, with PSH, PHM: physical sectors of 256 bytes
 DPBGEN: DW   40
@@ -292,30 +316,54 @@ BOOT:   DI
         LD   (0FF01h),A         ; bank 0
         CALL COLD
         CALL SETPG0
-BOOT1:  LD   DE,CCPFCB          ; CCP.COM to 0100h
-        XOR  A
-        LD   (CCPFCB+12),A
-        LD   (CCPFCB+32),A
+BOOT1:  LD   DE,CCPFCB          ; CCP.COM
+        CALL LOADF
+        JR   Z,NOCCP
+        LD   HL,0100h           ; and a copy for warm boots
+        LD   DE,CCPCPY
+        CALL CCPMV
+        LD   DE,CFGFCB          ; first CONFIG BOOT (docs/CONFIG.md), if
+        CALL LOADF              ; it is there: CONFIG.SYS's settings. It
+        JR   Z,WBOOT            ; ends with RET or JP 0: the warm boot
+        LD   HL,CFGARG          ; starts the CCP
+        LD   DE,0080h
+        LD   BC,CFGARE-CFGARG
+        LDIR
+        LD   HL,0
+        PUSH HL
+        JP   0100h
+
+; LOADF - the .COM of the FCB at DE to 0100h; Z: not there
+LOADF:  LD   HL,12
+        ADD  HL,DE
+        LD   (HL),0
+        LD   HL,32
+        ADD  HL,DE
+        LD   (HL),0
+        PUSH DE
         LD   C,15
         CALL 0005h
+        POP  DE
         INC  A
-        JR   Z,NOCCP
+        RET  Z
+        PUSH DE
         LD   DE,0100h
         LD   C,26
         CALL 0005h
         LD   E,128              ; up to 16K in one read
         LD   C,44
         CALL 0005h
-        LD   DE,CCPFCB
+        POP  DE
         LD   C,20
         CALL 0005h
         LD   E,1
         LD   C,44
         CALL 0005h
-        LD   HL,0100h           ; and a copy for warm boots
-        LD   DE,CCPCPY
-        CALL CCPMV
-        JP   0100h
+        LD   DE,0080h
+        LD   C,26
+        CALL 0005h
+        OR   1
+        RET
 NOCCP:  LD   HL,MNOCCP
 NOC1:   LD   A,(HL)
         OR   A
@@ -364,8 +412,13 @@ CCPMV:  DI
 
 CCPFCB: DB   1,"CCP     COM",0,0,0,0
         DS   16
-        DB   0,0,0,0
-MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key to try again",0
+        DB   0
+CFGFCB: DB   1,"CONFIG  COM",0,0,0,0
+        DS   16
+        DB   0
+CFGARG: DB   5," BOOT",0
+CFGARE:
+MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key",0
 
 CURTRK: DW   0
 CURSEC: DW   0
@@ -373,6 +426,22 @@ DMAADR: DW   0
 CURDRV: DB   0
 DBNK:   DB   0
 XBNKS:  DB   0FFh,0             ; XMOVE's banks: from (FFh none), to
+; the settings CONMODE 0 points to (vdc.z80, kbd.z80, fd1581.z80)
+MODEBLK:
+VATTR:  DB   VDCATTR
+NCOLS:  DB   80
+CURSTY: DB   60h                ; slow blink, block
+COLOR:  DB   VDCFG
+BGCOL:  DB   VDCBG
+HP80:   DB   66h
+HP40:   DB   36h
+SNDVOL: DB   8
+BELSLT: DB   0
+CLKSLT: DB   1
+KBDBLK:
+KDLY:   DB   KDELAY
+KRAT:   DB   KRATE
+FDDEV:  DB   F81DEV,F81DEV+1    ; A:'s and B:'s devices
 FNBNK:  DB   0                  ; vdc.z80 FNTPUT, FNTGET: the glyphs' bank
 CSP:    DW   0
 CRETA:  DB   0
@@ -434,8 +503,22 @@ COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         LD   (SCBAIV),HL
         LD   (SCBAOV),HL
         LD   (SCBLOV),HL
+        CALL CLKINI
         CALL KBINIT
         LD   HL,SIGNON
+        CALL CPUTS
+        CALL REUINIT            ; M:, if there is a REU
+        JR   C,COLD2
+        PUSH HL                 ; its size in K
+        LD   HL,SIGNM
+        CALL CPUTS
+        POP  HL
+        CALL CDEC16
+        LD   HL,SIGNMK
+        CALL CPUTS
+        LD   A,(BOOTDR)         ; start on M: (REU BOOT ON)
+        LD   (SCBCDR),A
+COLD2:  LD   HL,SIGNE
 CPUTS:  LD   A,(HL)
         OR   A
         RET  Z
@@ -445,7 +528,165 @@ CPUTS:  LD   A,(HL)
         POP  HL
         INC  HL
         JR   CPUTS
-SIGNON: DB   "CP/M 3 for the Commodore 128",0Dh,0Ah,0
+SIGNON: DB   "CP/M 3 for the Commodore 128",0
+SIGNM:  DB   ", M: ",0
+SIGNMK: DB   "K",0
+SIGNE:  DB   0Dh,0Ah,0
+
+; CDEC16 - HL (< 10000) in decimal
+CDEC16: LD   B,0                ; no digit yet
+        LD   DE,1000
+        CALL CDG
+        LD   DE,100
+        CALL CDG
+        LD   DE,10
+        CALL CDG
+        LD   A,L
+        JR   CDG2
+CDG:    LD   A,0FFh
+CDG1:   INC  A
+        OR   A
+        SBC  HL,DE
+        JR   NC,CDG1
+        ADD  HL,DE
+        LD   C,A
+        OR   B
+        RET  Z                  ; a leading 0
+        LD   B,A
+        LD   A,C
+CDG2:   ADD  A,'0'
+        LD   C,A
+        PUSH HL
+        PUSH BC
+        CALL CONOUT
+        POP  BC
+        POP  HL
+        RET
+
+;---------------------------------------------------------------------
+; the clock: CIA1's time of day (hours 1-12, bit 7 = PM), the date in
+; the SCB. A new day is noticed when the hour gets smaller: by the tick
+; about every 4 s (CLKTIK), so also when nobody asks for the time.
+;---------------------------------------------------------------------
+CIAHR    EQU 0DC0Bh             ; 0A minutes, 09 seconds, 08 tenths
+CLKINI: LD   BC,0DC0Eh          ; the mains: PAL 50 Hz, NTSC 60
+        LD   A,(SNTSC)
+        DEC  A
+        AND  80h
+        LD   L,A
+        IN   A,(C)
+        AND  7Fh
+        OR   L
+        OUT  (C),A
+        LD   HL,1               ; not set: 1 January 1978, 00:00
+        LD   (SCBDAT),HL
+        DEC  HL
+        LD   (SCBHR),HL
+        LD   (SCBHR+1),HL
+        LD   C,0FFh             ; (sets it)
+CLOCK:  DI                      ; TIME: C = 0 get, FFh set
+        INC  C
+        LD   BC,CIAHR
+        JR   Z,CLKSET
+        CALL CLKHR
+        LD   (SCBHR),A
+        DEC  C
+        IN   A,(C)
+        LD   (SCBHR+1),A
+        DEC  C
+        IN   A,(C)
+        LD   (SCBHR+2),A
+        DEC  C
+        IN   A,(C)              ; (the tenths: the registers run on)
+        JP   BKEI
+CLKSET: LD   A,(SCBHR)
+        LD   (OLDHR),A
+        CP   12h                ; noon: as it is (the 6526 turns the PM
+        JR   Z,CLKS1            ; bit over when 12 is written)
+        OR   A
+        JR   NZ,CLKS0
+        LD   A,92h              ; midnight
+        JR   CLKS1
+CLKS0:  CP   12h
+        JR   C,CLKS1            ; 1-11 AM
+        SUB  12h
+        DAA
+        OR   80h
+CLKS1:  OUT  (C),A
+        DEC  C
+        LD   A,(SCBHR+1)
+        OUT  (C),A
+        DEC  C
+        LD   A,(SCBHR+2)
+        OUT  (C),A
+        DEC  C
+        XOR  A
+        OUT  (C),A              ; this starts it
+        JP   BKEI
+; CLKHR - A = the hour, BCD 00-23 (BC = CIAHR, kept); the date moves on
+; if it is smaller than the last one
+CLKHR:  IN   A,(C)
+        JP   P,CLKH1
+        AND  7Fh                ; PM: + 12, but 12 is noon
+        CP   12h
+        JR   Z,CLKH2
+        ADD  A,12h
+        DAA
+        JR   CLKH2
+CLKH1:  CP   12h
+        JR   NZ,CLKH2
+        XOR  A
+CLKH2:  LD   HL,OLDHR
+        CP   (HL)
+        LD   (HL),A
+        RET  NC
+        LD   HL,(SCBDAT)
+        INC  HL
+        LD   (SCBDAT),HL
+        RET
+; CLKTIK - from the timer interrupt (kbd.z80 KINT). Every 64th tick
+; (about 1 s; none while the 8502 works): a drive not used for 1 to 2 s
+; may have a new disk: the BIOS looks at its cache's disk before the
+; next access (RECHK, FDSET), the BDOS at the directory (media flags)
+CLKTIK: LD   HL,CLKDIV
+        DEC  (HL)
+        LD   A,(HL)
+        AND  3Fh
+        RET  NZ
+        PUSH HL
+        LD   HL,DACT
+        LD   DE,DPHFD0+DPHMF
+        CALL CLKD
+        INC  HL
+        LD   DE,DPHFD1+DPHMF
+        CALL CLKD
+        POP  HL
+        LD   A,(HL)
+        OR   A
+        RET  NZ
+        LD   BC,CIAHR
+        CALL CLKHR
+        LD   C,08h
+        IN   A,(C)
+        RET
+CLKD:   LD   A,(HL)             ; HL = the drive's DACT, DE = its flag
+        OR   A
+        RET  Z                  ; seen already, or never used
+        DEC  (HL)
+        RET  NZ
+        LD   A,0FFh
+        LD   (DE),A
+        LD   (SCBMED),A
+        INC  HL
+        INC  HL
+        LD   (HL),A             ; RECHK
+        DEC  HL
+        DEC  HL
+        RET
+DACT:   DB   0,0                ; per drive: seconds until it counts as idle
+RECHK:  DB   0,0                ; per drive: check for a disk change
+OLDHR:  DB   0
+CLKDIV: DB   0
 
 CONMD3: LD   HL,(UHL)
         JP   CONMODE
@@ -490,6 +731,8 @@ B0C1:   POP  AF
 ;---------------------------------------------------------------------
 SELDSK: LD   HL,0
         LD   A,C
+        CP   DRVM
+        JR   Z,SELDM
         CP   2
         RET  NC
         LD   (CURDRV),A
@@ -499,7 +742,40 @@ SELDSK: LD   HL,0
         LD   HL,DPHFD1
 SELD1:  BIT  0,E
         RET  NZ
+        PUSH HL
+        CALL RECHKA
+        LD   (HL),0
+        DEC  HL
+        DEC  HL
+        LD   (HL),2             ; DACT
+        POP  HL
         JP   FDLOGIN
+SELDM:  LD   A,(MREADY)
+        OR   A
+        RET  Z
+        LD   A,C
+        LD   (CURDRV),A
+        LD   HL,DPHREU
+        RET
+RECHKA: LD   HL,RECHK           ; HL = drive C's flag (C = 0, 1)
+        LD   A,C
+        OR   A
+        RET  Z
+        INC  HL
+        RET
+
+DREAD:  LD   A,(CURDRV)
+        CP   DRVM
+        JR   NZ,FDREAD
+        LD   A,(DBNK)
+        LD   (XBNK),A
+        JP   REURD
+DWRITE: LD   A,(CURDRV)
+        CP   DRVM
+        JR   NZ,FDWRITE
+        LD   A,(DBNK)
+        LD   (XBNK),A
+        JP   REUWR
 
 ; FDREAD, FDWRITE - a 256-byte sector: CURTRK, CURSEC, DMAADR in DBNK
 FDREAD: CALL FDSET
@@ -523,8 +799,30 @@ FDWRITE: CALL FDSET
         CALL WRHST
         LD   A,(ERFLAG)
         RET
+; FDSET - the sector wanted. After a pause first: still the disk the
+; sector cache is from? If not, FDLOGIN empties it and sets the new
+; disk's DPB; the BDOS then reads a directory with other checksums and
+; logs the drive in.
 FDSET:  LD   A,(CURDRV)
         LD   (HSTDSK),A
+        LD   C,A
+        CALL RECHKA
+        DEC  HL
+        DEC  HL
+        LD   (HL),2             ; DACT: in use
+        INC  HL
+        INC  HL
+        LD   A,(HL)
+        OR   A
+        JR   Z,FDSET1
+        LD   (HL),0
+        LD   HL,DPHFD0          ; (C = the drive)
+        INC  C
+        DEC  C
+        JR   Z,FDSET0
+        LD   HL,DPHFD1
+FDSET0: CALL FDLOGIN
+FDSET1:
         LD   HL,(CURTRK)
         LD   (HSTTRK),HL
         LD   A,(CURSEC)
@@ -539,6 +837,7 @@ FDFLUSH: RET                    ; nothing is held back
         include "sound.z80"
         include "b85.z80"
         include "fd1581.z80"
+        include "reu.z80"
 B0DISP:
         include "bank0.z80"
 

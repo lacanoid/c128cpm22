@@ -173,7 +173,9 @@ FDL3:   PUSH BC
 ; device. FDSETD (CONMODE function 2): new devices from DE, DE+1; a
 ; changed host sector goes to the old device first.
 ;---------------------------------------------------------------------
+        IFNDEF BANKED           ; (bios3.z80: in common memory)
 FDDEV:  DB   F81DEV, F81DEV+1
+        ENDIF
 FDDEVA: PUSH HL
         LD   HL,FDDEV
         ADD  A,L
@@ -188,8 +190,13 @@ FDSETD: PUSH DE
         POP  HL
         LD   DE,FDDEV
         LD   BC,2
+        IFDEF BANKED
+        LD   A,(FNBNK)          ; the caller's bank
+        JP   BKMOVE
+        ELSE
         LDIR
         RET
+        ENDIF
 
 ; FDTYP - A = the type of drive A (0 1581, 1 1571, 2 a CP/M 3 1581
 ; disk); Z if 1571

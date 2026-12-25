@@ -115,6 +115,94 @@ LINK.COM    714115910168df0900a41698551d518c921fe8329dae78378756f2445a4dc175
 XREF.COM    75bb1b8cb9aa6474583b02befe6d31fb476c11109ee034a34f8eb737e13ced7a
 EOF
 
+# refs/zpm3: ZPM3, Simeon Cran's Z80 BDOS for CP/M 3 (make zpm3), with the
+# fixes of zpm3fix.txt. Free, but to be passed on only as found (zpm3.txt):
+# not committed, and no image with it either
+fetchraw zpm3 $RWBW/ZPM3 <<'EOF'
+bnkbdos3.spr 00c53fb454e907f28527891e20a9589d046b0aee32d45224fa2e53bdf8b2ca35
+resbdos3.spr dc43283f3087f0bd760e0f84870e74e6dd4a72e235dae42f71ed04377838c831
+zpm3.txt     ddfae605dc56e85b51981db35c92b2358b01162a69ea587956aed37a24f235a9
+zpm3fix.txt  4ceec941e7828ef9f755f8cc6d2a86ea5eca921b45f4d8760f149c0b9efecc73
+EOF
+
+# refs/zccp: ZCCP, his ZCPR 3.3 command processor for ZPM3: free for
+# private use (read.me)
+fetchraw zccp $RWBW/ZCCP <<'EOF'
+ccp.com      053ced1a03e9feb77dc722ba2772ed8088439f0532898930c788095fe66d25e4
+diskinfo.com 3587c5e0ea50f7cbf296f8428ed27ead8cf20321550f62b795ebdcf6777f4c05
+loadseg.com  e8c05508d87ffb86e13bfc9bac74da80807ddb96a816c34c17006eecdc56694f
+read.me      25e9cf981ed10a18493b4781a767b6fe17c2f7cd26972fce36f9d59b26a58416
+rsxdir.com   df022a4648a729c084e1c5201c107ed431151b187193315cdbd812297374539d
+startzpm.com c2c8470bebb8c68675aa6dfc54d7c5403d79f4d01d1ebd0e3dd10eca1177ece0
+zccp.txt     8bb013eb7f34b8226cece84cfd65b5d70ce12a3cdd411206d78878aa70ee7f50
+zinstal.zpm  ffb10d951fe939f388639a6db6ce0ae12554024ec172501525b9b6761af0dfd7
+EOF
+
+# refs/zutils: ZCPR 3 programs, help and settings files from RomWBW's ZPM3
+# disk, for ours (make zpm3; not committed); ZPM3's AUTOTOG, CLRHIST and
+# SETZ3 as source
+fetchraw zutils/u10 $RWBW/Images/d_zpm3/u10 <<'EOF'
+IF.HLP       a5db77cc0715b40943951b7f3b167daa347b0d189cc23a9539afbcf2cc74ec4c
+MENU.HLP     92aa509dc790ff2a8520b2c02853a2e620c978765c3f146ed2bdbdcaa0926d60
+VLU.HLP      7066e9c7a49d7e9ff44666cd63af0caa388f2bb3838dd6c7b92e370ab657fa30
+ZFHIST.HLP   3c62471ec103e92bf31aec9f8f365a6160993849f0bfdffec7565473e0fbd85c
+ZFILER.HLP   a4ab7eb85bbfeb5c62a8868bab84f350210dff3be0949112ad7e4b7460cb280c
+ZFMACRO.HLP  f6fd948c80e54eab69e072145bb61aa62159ca5cfcacbd387047fe4d9b8557e6
+EOF
+fetchraw zutils/u14 $RWBW/Images/d_zpm3/u14 <<'EOF'
+ERASE.CFG    a03fa84ea81b63c70e2bbba00da763ee91f070187fa1e93a3197380d40fd4158
+HELPC15.CFG  ff4ff2829274a781df92fef5e1d16860082874cd5847af4c188d8d53a228f2ae
+ZF11.CFG     efc4e19594d759db16b38c9f010bb781eca6c0f0ff2c4cde9d91c4d721394ac2
+EOF
+fetchraw zutils/u15 $RWBW/Images/d_zpm3/u15 <<'EOF'
+arunz.com    c11d258aee9c43f35e542067abdca43ae940f3733ea0cadeaa0b34ab2d2f789a
+dev.com      b6ccacefa43d31101805ad675749e604c6c885235b1736a480aa9b597b110bd3
+du.com       0cd9446b4f6d94bcd6f88e14f6ea555d7271dfa1067fbe57eb062d260bdf173c
+goto.com     7b60112be16ccbd24c3092e434be5ac5b67b8d2264f016c9600d6cc24f5d7a7e
+if.com       b5e958cf419d2ae90ef05c6d2428e88758fba36df060f61889edb112294ab541
+names.ndr    ce6b969f5a1e996d85458eaf689e206e1fdc5fd66e751b69cfe07ec05124deee
+remove.com   f0a1af214ffb452fa6d359e6b56b908173b34bf4f979ba2515c77a16087a7910
+setpath.com  79cec4c16ed0d76b9f0329c37a5ca9c5cb04efa3ee4e712d75ae218ca7e276f6
+verror.com   ef1dcf1d074c2c8a9deed42db56ddaf6b55f830beed5a01617875fe7b1de198a
+vlu.com      2eebb822f6090ebd7fdf36a3bd201bd885655c18fafb7b346aba796227bac10d
+zerase.com   45b146a26f598ef0af9cf0b11037a60779715558c10a2a0c6326075c63f8d649
+zfiler.com   3c85ae5678c97a4a2f76f39d3c955f16c65474d0b1d0983aadfe450ea07b48be
+zhelp.com    fcbc52cf6659bd9ad3bee5b0b64c02d241c60be98934ed9375617587d98c2407
+zshow.com    788c7ff66b50e8d6acbdc4532b4e33cc19da7558cc20aea9201d8d85bfc0c202
+EOF
+fetchraw zutils/u14 $RWBW/Images/Common/Z/u14 <<'EOF'
+ZXD.CFG      fb627471cf5d3b9110da207c5574eb19ff2d13d972c6fcd5f5f871a7693786e2
+EOF
+fetchraw zutils/u15 $RWBW/Images/Common/Z/u15 <<'EOF'
+LBREXT.COM   8aa54bb932900d7a39aedbac6cb5f667b6010da2826cc29625c5dc00fd708c08
+ZCNFG.COM    efa310da61de1b2a051c1d7d83aa3a33f19483472131722ec401b3697f83e7bc
+ZXD.COM      43199cc54d0c7ec0011cbf6ce8806e7d1a3dbcdea3ddc04deadd0de2ec24a4d0
+EOF
+fetchraw zutils/u10 $RWBW/Images/Common/Z3/u10 <<'EOF'
+ALIAS.HLP    6185dd194a1314ed4067dffba4c409317a6080929127e40a277fb77ff4a7df2d
+SALIAS.HLP   bfc773c46f72cfa211b8106c5e17582b34003cb06a79650796905f2205c131eb
+ZP.HLP       053207a6446208b335187c73d0b1952bbb69fc183e6df103be657cd2dfd17f45
+EOF
+fetchraw zutils/u14 $RWBW/Images/Common/Z3/u14 <<'EOF'
+ZEX.CFG      7ddbbafd5d0f4236bc56521de320c1f3571464412c0100b4433c273eadf7c1af
+EOF
+fetchraw zutils/u15 $RWBW/Images/Common/Z3/u15 <<'EOF'
+ALIAS.COM    0acd7800fd77da9deabb1b2d25f47cc6aeeb9b59dcc6ed9e008eed6fd6a8161c
+EDITNDR.COM  3805d952db5cf84c8dde771080e10ca6f0f67fe2b964150fccc8f9d2466c28c4
+SALIAS.COM   be6abeb82ff2e7cdf6b2e51060558ea5535b559c672a0bef82620d331c17f2f0
+SAVENDR.COM  2dc1e13f6b014318f6a5e0e37a6d4c0d86079d069563da149c2dbba3fc2776e5
+SDZ.COM      5598e80566efa1329e6aefcaa7c96ef1f6871b767c0b72b75e10a2c4a6201e22
+TCAP.Z3T     ca6292b42317b2e7a059a37ef5858283b2e0ce303a1f3e49ebb4a62d09a1f2bf
+TCSELECT.COM 851d4ffa4c6069ee90fa55448675cafa00761aa34b1465a5900fcf4be12cd356
+ZEX.COM      fa42805ec24f435bcdb33b7f866d56ce4a86a8e715d0c32cd103ed01e483efc3
+zp.com       569b066c38146dca96b8b6a3ede63e87f436d5f60dfd5c1db07794ae816d9839
+EOF
+fetchraw zutils/ZPM3 $RWBW/ZPM3 <<'EOF'
+autotog.z80  5b386fd0ebf929417a3b2718a9c95e94b503412de8e49f5034ccaceec1b46b0b
+clrhist.z80  5028d6002d655b7a6db3b713baef5e43af82c03a798709d7fe035807daa35775
+setz3.z80    1657758e45424947a0b8534efa260f0f76d0841e41f03003bc1fa85f5cae8815
+EOF
+
 fetchtools() {
     local dir=refs/zsystem/tools p sum f
     mkdir -p "$dir"

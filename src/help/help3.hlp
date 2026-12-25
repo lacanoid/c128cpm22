@@ -1,0 +1,105 @@
+-ERA REN USERS TE KCALC CAL CWORDLE SX STAT ASM LOAD DDT MAC RMAC LINK XREF ZSID XSUB COPY ZXD ZSCONFIG FILEATTR RELOG GO JUMP LIST DFU CKBELL
+CP/M 3 for the Commodore 128
+
+HELP topic     shows help on a topic, for example HELP PIP.
+Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
+DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE FONT REU SOUND XDIR CBM TWFILES
+TWDEMO SETUP CONFIG.
+About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
+CKHELLO CKWRITE.
+Long topics stop after a screen: press a key for more, ^C to stop.
+
+Topics:
+@DIR
+DIR - list the files on a disk
+
+  DIR              all files on the current drive (user area)
+  DIR B:X?Y.*      a drive and a pattern: ? one character, * the rest
+  DIR [FULL]       sizes, attributes, sorted (needs DIR.COM)
+  DIR [USER=ALL]   every user area
+  DIRSYS           files with the SYS attribute, which DIR leaves out
+
+XDIR is ours: sorted, with sizes and the free space.
+@ERASE
+ERASE (ERA) - erase files
+
+  ERA X.BAK        erase one file
+  ERA *.BAK        every file that matches, after asking (Y/N)?
+  ERA *.BAK [C]    asks for each file
+
+Erased files are gone: CP/M has no undelete.
+@RENAME
+RENAME (REN) - rename a file
+
+  REN NEW.TXT=OLD.TXT
+  REN B:NEW.TXT=OLD.TXT     on drive B:
+
+The new name comes first.
+@SAVE
+SAVE - write memory to a file
+
+Type SAVE before the program to look at: when that program ends, SAVE
+asks for a file name and the addresses to write (hex).
+@SHOW
+SHOW - the space on the disks, and more
+
+  SHOW             free space on the drives used so far
+  SHOW B:          on one drive
+  SHOW B:[DRIVE]   its format
+  SHOW [USERS]     files in each user area
+@SET
+SET - file and drive attributes
+
+  SET X.TXT [RO]   read only; [RW] read and write
+  SET X.COM [SYS]  not listed by DIR; [DIR] listed. A SYS file in user
+                   area 0 can be run from every user area
+@SETDEF
+SETDEF - where commands are looked for
+
+  SETDEF           shows it
+  SETDEF M:,*      M: first, then the current drive
+  SETDEF [NOPAGE]  no "Press RETURN to continue"
+@DATE
+DATE - the clock
+
+  DATE                       shows date and time
+  DATE 12/25/95 20:15:00     sets it (month/day/year): press a key at
+                             that moment
+  DATE SET                   asks for them
+
+The clock is the C128's: it runs on when CP/M is busy, but a reset or
+turning the computer off sets it to 1 January 1978.
+@DEVICE
+DEVICE - the console and the other devices
+
+  DEVICE           shows them. This BIOS has one, CRT: the screen and
+                   the keyboard. No printer yet.
+@GET
+GET, PUT - input from a file, output to a file
+
+  GET FILE X.TXT            the next program's keys come from X.TXT
+  PUT CONSOLE FILE X.TXT    the next program's output goes to X.TXT
+@PUT
+PUT - output to a file: see HELP GET.
+@C128
+This CP/M on the C128
+
+Digital Research's CP/M 3 with a new BIOS for the C128: the 80-column
+screen, an interrupt-driven keyboard with type-ahead, 1581 and 1571
+drives, a RAM disk, a clock. 60K TPA: the BDOS and most of the BIOS are
+in bank 0. The Z80 runs CP/M, the 8502 does the disk I/O for it.
+
+CPM3.SYS is the system: it is loaded when the C128 starts. Don't erase
+or copy it. CCP.COM must be on the disk too.
+See also DISKS, KEYS, SCREEN.
+Sources: https://github.com/lacanoid/c128cpm22
+@DISKS
+Disks
+
+  A:  drive 8      B:  drive 9      (HELP MODE: MODE DRIVE)
+  M:  a RAM disk in the RAM expansion (HELP REU)
+
+1581 disks: this system's (770K) and Commodore's CP/M 3's. 1571 disks:
+Commodore's CP/M 3's double-sided format (340K). Which one it is is
+found when the disk is first used.
+Disks can be changed at the A> prompt; no ^C is needed.

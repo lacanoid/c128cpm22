@@ -25,8 +25,14 @@ released yet is under "Unreleased". Dates are when the work was done.
 ### CP/M 3
 - `make cpm3`: a first banked CP/M 3 with our own BIOS (docs/CPM3BIOS.md).
   It boots to A> from a 1581 in VICE and runs DRI's utilities; 60 KB TPA,
-  743 characters a second (Commodore's CP/M 3: 263). No M:, no clock yet;
-  not in images/.
+  743 characters a second (Commodore's CP/M 3: 263). images/cpm3.d81.
+- Its drives: 1581 and 1571, M: on the REU (REU INSTALL and starting on M:
+  too); disks can be changed at the prompt without ^C. The clock (DATE).
+- Our programs run on both systems and are on the CP/M 3 disk: MODE FONT
+  REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP; CONFIG.SYS
+  is used at cold boot as on 2.2.
+- `make zpm3` builds a disk with ZPM3, ZCCP and Z-System programs, for local
+  use only (their terms). It does not boot yet.
 
 ### Build
 - A build step that fails no longer leaves its damaged file for the next

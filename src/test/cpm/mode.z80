@@ -224,6 +224,7 @@ NX8:    LD    A,(CFG)
         JP    0
 
         INCLUDE "c128.inc"
+        INCLUDE "cpm3.inc"
 
         IF    CFGPGM
 ;---------------------------------------------------------------------
@@ -339,8 +340,13 @@ CFAGN:  LD    HL,FBUF
         LD    A,H
         OR    L
         LD    DE,MSIGN
-        JR    Z,CFAG1
+        JR    Z,CFAG0
         LD    DE,MSIGNZ
+        JR    CFAG1
+CFAG0:  LD    A,(CMV3)
+        OR    A
+        JR    Z,CFAG1
+        LD    DE,MSIGN3
 CFAG1:  CALL  PSTR
         JP    CFLINE
 CFDONE: CALL  CFEND
@@ -406,7 +412,14 @@ CFEND:  LD    A,(FNAME)
         JP    (HL)
 CFSR:   LD    A,H
         OR    L
-        RET   NZ
+        JR    Z,CFSN
+        LD    A,(CMV3)          ; CP/M 3: the CCP's drive is in the SCB
+        OR    A
+        RET   Z
+        LD    A,(0004h)
+        LD    E,13h
+        JP    C3SCB
+CFSN:
         LD    (0004h),A         ; no: A:
         LD    DE,MNODRV
         JP    PSTR
@@ -1672,6 +1685,7 @@ NCFG:   DB    "CONFIG.SYS",0
 TFNT:   DB    "FNT"
 TFN1:   DB    "FN1"
 OLDSM:  DW    0                 ; the screen's mode and columns before
+MSIGN3: DB    "CP/M 3 for the Commodore 128",0Dh,0Ah,"$"
 MSIGN:  DB    "CP/M 2.2 for the Commodore 128",0Dh,0Ah,0Ah,"$"
 MSIGNZ: DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128",0Dh,0Ah,0Ah,"$"
 CFNO:   DW    0                 ; the line's number
@@ -1905,7 +1919,7 @@ MV4:    DB    "VIC:      view 4, C000-DFFF: cache slot 3, the font",0Dh,0Ah,"$"
 MV5:    DB    "VIC:      view 5, E000-FFFF: CCP+BDOS copy, FE00 buffer",0Dh,0Ah,"$"
         ENDIF
 NDRV:   DB    8,9               ; new devices of A:, B:
-MNOT:   DB    "MODE: this is not C128 CP/M 2.2's BIOS.",0Dh,0Ah,"$"
+MNOT:   DB    "MODE: this is not our C128 CP/M's BIOS.",0Dh,0Ah,"$"
 MNOARG: DB    "MODE: a word is missing at the end.",0Dh,0Ah,"$"
 MBAD:   DB    "MODE: what is ",'"',"$"
 MBAD2:  DB    '"',"?",0Dh,0Ah,"$"
@@ -1960,7 +1974,7 @@ SHN:    DB    "        $"       ; a name
 MSAME:  DB    "MODE: A: and B: cannot be the same device.",0Dh,0Ah,"$"
 
         IF    CFGPGM = 0
-MHELP:  DB    "MODE - console settings (C128 CP/M 2.2)",0Dh,0Ah
+MHELP:  DB    "MODE - console settings (C128 CP/M)",0Dh,0Ah
         DB    "  MODE               show the settings",0Dh,0Ah
         DB    "  MODE MONO | BW80   monochrome, 80 columns (fastest)",0Dh,0Ah
         DB    "  MODE CO80          colour and attributes, 80 columns",0Dh,0Ah

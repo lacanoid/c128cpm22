@@ -1237,6 +1237,10 @@ USE:    CALL  SAVE              ; and CONFIG by the CCP
         LD    DE,MUSING
         LD    C,9
         CALL  BDOS
+        LD    A,(CMV3)
+        OR    A
+        LD    HL,MCMD+1
+        JP    NZ,C3CHN
         LD    HL,(0006h)        ; the CCP below the BDOS: its command
         LD    DE,-0806h         ; buffer, and it is started
         ADD   HL,DE
@@ -1769,6 +1773,7 @@ MSGOUT: LD    C,9
         JP    0
 
         INCLUDE "twin.z80"
+        INCLUDE "cpm3.inc"
 
 ;---------------------------------------------------------------------
 ; data

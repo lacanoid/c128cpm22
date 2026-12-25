@@ -116,6 +116,9 @@ KINT:   LD   (KISP),SP
         CALL KPOLL
         CALL VDCTIK             ; the cursor CONOUT moved (vdc.z80)
         CALL SNDTIK             ; a sound frame (sound.z80)
+        IFDEF BANKED
+        CALL CLKTIK             ; a new day? (bios3.z80)
+        ENDIF
 KINT1:
         LD   A,1
         LD   (B85IEN),A
@@ -509,9 +512,11 @@ KMODM:  DB   0FFh
 ; KBDBLK - repeat timing, set by MODE.COM (vdc.z80 CONMODE gives its
 ; address): +0 ticks before a held key repeats, +1 ticks between repeats
 ;---------------------------------------------------------------------
+        IFNDEF BANKED           ; (bios3.z80: in common memory)
 KBDBLK:
 KDLY:    DB  KDELAY
 KRAT:    DB  KRATE
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; state (KBINIT clears KVARS..KVARSZ)

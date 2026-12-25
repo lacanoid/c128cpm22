@@ -117,7 +117,11 @@ SH6:    CALL  SELM              ; M:
         LD    DE,MM
         CALL  PSTR
         POP   HL                ; its DPB: BLM, DSM, DRM
-        LD    DE,10
+        LD    DE,10             ; (its place in the DPH; CP/M 3: 12)
+        LD    A,(CMV3)
+        ADD   A,A
+        ADD   A,E
+        LD    E,A
         ADD   HL,DE
         LD    E,(HL)
         INC   HL
@@ -810,8 +814,17 @@ LBLIO:  PUSH  BC
         LD    BC,LBL
         LD    A,36              ; SETDMA
         CALL  BIOSC
+        LD    A,(CMV3)          ; CP/M 3: and SETBNK, the TPA's bank
+        OR    A
+        CALL  NZ,C3SBNK
         POP   AF
         POP   BC
+        JR    BIOSC
+C3SBNK: LD    HL,(BIOS)         ; SETBNK takes A
+        LD    DE,84
+        ADD   HL,DE
+        LD    A,1
+        JP    (HL)
 BIOSC:  LD    HL,(BIOS)         ; the entry at BIOS + A
         ADD   A,L
         LD    L,A
@@ -1067,7 +1080,7 @@ OURL:   DB    " C128CPM22  "
 EBRSIG: DB    "XEBR",3
 PNAME:  DB    "CPM",0
 
-MNOT:   DB    "REU: needs the C128 CP/M 2.2 BIOS.",0Dh,0Ah,"$"
+MNOT:   DB    "REU: needs our C128 CP/M's BIOS.",0Dh,0Ah,"$"
 MNOREU: DB    "No REU.",0Dh,0Ah,"$"
 MREU:   DB    "REU: $"
 MEBR:   DB    "K, partitions in its EBR (from-to, bank:page):",0Dh,0Ah,"$"

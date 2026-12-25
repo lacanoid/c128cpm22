@@ -911,10 +911,28 @@ CM10X:  PUSH AF                 ; (MSB0 forgets VDUA only if A <> 0:
         RET
 CM7:    LD   C,B                ; (C was the function)
         LD   B,A
+        IFDEF BANKED
+        LD   A,D                ; programs know the sounds at DC00
+        CALL SFXADR
+        LD   D,A
+        ENDIF
         JP   BK0PUT
 CM8:    LD   C,B
         LD   B,A
+        IFDEF BANKED
+        LD   A,H
+        CALL SFXADR
+        LD   H,A
+        ENDIF
         JP   BK0GET
+        IFDEF BANKED
+SFXADR: CP   0DCh               ; DC00-DFFF -> SFXTAB (B = 0, kept)
+        RET  C
+        CP   0E0h
+        RET  NC
+        SUB  0DCh-(SFXTAB>>8)
+        RET
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; FNTPUT, FNTGET - CONMODE 3 and 4: glyphs to or from the font at
@@ -1085,6 +1103,7 @@ SMD9:
 H80TAB: DB   0,7Fh, 1,50h, 2,66h, 22,78h, 34,7Dh, 35,64h
 H40TAB: DB   0,3Fh, 1,28h, 2,36h, 22,89h, 34,3Eh, 35,36h
 
+        IFNDEF BANKED           ; (bios3.z80: in common memory)
 MODEBLK:
 VATTR:   DB  VDCATTR
 NCOLS:   DB  80
@@ -1097,6 +1116,7 @@ HP40:    DB  36h
 SNDVOL:  DB  8                  ; the SID's volume 0-15, 0: no sound
 BELSLT:  DB  0                  ; the slot ^G plays, FFh none
 CLKSLT:  DB  1                  ; the slot each key plays, FFh none
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; VDC access

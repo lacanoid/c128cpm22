@@ -56,7 +56,7 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `cpmprg.s` (the same as a program: `RUN"CPM"`), `startcpm.inc` (their shared part), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
 | `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disks (CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKSWAP.COM, CKTERM.COM: the console's features; MODE.COM: console settings; FONT.COM: load and save fonts) |
 | `src/help/` | `help.hlp` (HELP.COM's text), `sample.asm`, `readme.txt` (README.TXT on the disk, images/readme.txt) |
-| `images/` | built system disks (`make images`): `cpm22.d81`, and `zsdos.d81` with ZCPR 1.0 + ZSDOS 1.1 (`make zsys`, docs/ZSYSTEM.md); and their readme |
+| `images/` | built system disks (`make images`): `cpm22.d81`, and `zsdos.d81` with ZCPR 1.0 + ZSDOS 1.1 (`make zsys`, docs/ZSYSTEM.md); `cpm3.d81`, CP/M 3 with our BIOS (`make cpm3`, docs/CPM3BIOS.md); and their readmes |
 | `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs), `vicetest-swap.py` (the same, changing drive 9's disk mid-run), `cpm3d64.py` (files on Commodore's CP/M 3 1541 disks) |
 | `tests/` | host-side tests; `check_cpmtest.py` checks the disk the CP/M test run wrote |
 | `docs/` | design, plan, storage, console, speed, toolchain, references; [CPM3.md](docs/CPM3.md): how Commodore's C128 CP/M 3 works |

@@ -103,10 +103,12 @@ $(B)/readme.txt: src/help/readme.txt | $(B)
 
 # make images: the system disk and its readme into images/ (committed,
 # so the repository has a disk to try without building)
-images: $(B)/cpm22.d81 src/help/readme.txt
+images: $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81 src/help/readme.txt src/help/readme3.txt
 	mkdir -p images
 	cp $(B)/cpm22.d81 images/cpm22.d81
 	cp src/help/readme.txt images/readme.txt
+	cp $(B)/cpm3/cpm3.d81 images/cpm3.d81
+	cp src/help/readme3.txt images/readme-cpm3.txt
 	$(MAKE) B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
 	rm -f images/samarux-3.01.zip
@@ -140,6 +142,7 @@ CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles setup config vi)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles xdir)): src/test/cpm/cpm3.inc
 $(B)/config.cp: src/test/cpm/mode.z80
 # tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
 $(B)/z80run: tests/z80run.c | $(B)
@@ -643,7 +646,9 @@ test: $(B)/z80run $(B)/vi.com
 B3 = $(B)/cpm3
 C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
-C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED DUMP GET PUT HELP SAVE
+C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
+# our programs, as on the 2.2 disk
+C3OURS = MODE FONT REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP
 cpm3: $(B3)/cpm3.d81
 
 $(B3):
@@ -654,13 +659,17 @@ $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
 	$(PYTHON) tools/mkspr.py $@ $(B3)/bios0.bin $(B3)/bios100.bin --listing $(B3)/bios0.lst
+# GENCPM joins it with a BDOS: DRI's, or ZPM3's (same sizes)
+define gencpm3
+	cp $(C3DRI)/gencpm.com $(@D)/GENCPM.COM
+	cp $(1)/bnkbdos3.spr $(@D)/BNKBDOS3.SPR
+	cp $(1)/resbdos3.spr $(@D)/RESBDOS3.SPR
+	$(PYTHON) tools/cpm3sys.py --dat src/bios/gencpm3.dat $(@D)/GENCPM.DAT
+	$(B)/z80run -t $(@D)/GENCPM.COM $(@D) AUTO
+endef
 $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR src/bios/gencpm3.dat $(B)/z80run
-	cp $(C3DRI)/gencpm.com $(B3)/GENCPM.COM
-	cp $(C3DRI)/bnkbdos3.spr $(B3)/BNKBDOS3.SPR
-	cp $(C3DRI)/resbdos3.spr $(B3)/RESBDOS3.SPR
-	$(PYTHON) tools/cpm3sys.py --dat src/bios/gencpm3.dat $(B3)/GENCPM.DAT
-	$(B)/z80run -t $(B3)/GENCPM.COM $(B3) AUTO
-$(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
+	$(call gencpm3,$(C3DRI))
+$(B3)/cpm3.prg $(B)/zpm3/cpm3.prg: %/cpm3.prg: %/CPM3.SYS tools/cpm3sys.py config.mk
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG)
 $(B3)/bios8502.o: src/boot/bios8502.s config.mk | $(B3)
 	$(CA65) -t none -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
@@ -670,13 +679,55 @@ $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B3)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
 $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
+C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
 C3DISK = --boot $(B3)/loader.bin --extra $(B3)/bios8502.bin --name "CPM3" --cpm1581 \
-	--shared CPM3.SYS=$(B3)/cpm3.prg --cpmfile CCP.COM=$(C3UTIL)/CCP.COM \
+	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
-	--cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com --cpmfile README.TXT=$(B)/readme.txt
-C3DEPS = $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(CPMCOM) $(B)/readme.txt tools/mkd64.py
-$(B3)/cpm3.d81: $(C3DEPS)
+	$(foreach f,$(C3OURS),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) \
+	--cpmfile README.TXT=$(B3)/readme.txt \
+	--cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile HELP.HLP=$(B3)/help.hlp \
+	--cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
+	$(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1)
+C3DEPS = $(B3)/loader.bin $(B3)/bios8502.bin $(CPMCOM) $(B)/config.sys $(B3)/help.hlp $(B3)/readme.txt \
+	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
+$(B3)/readme.txt: src/help/readme3.txt | $(B3)
+	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
+$(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py | $(B3)
+	$(PYTHON) tools/mkhelp3.py src/help/help.hlp src/help/help3.hlp $@
+$(B3)/cpm3.d81: $(B3)/cpm3.prg $(C3DEPS)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
+
+# make zpm3: the same disk with ZPM3 (Simeon Cran's Z80 BDOS) for DRI's
+# BDOS and ZCCP for its CCP: build/zpm3/zpm3.d81. refs/zpm3, refs/zccp from tools/fetch-refs.sh; its
+# terms: passed on only as found, so this image stays local
+.PHONY: zpm3
+zpm3: $(B)/zpm3/zpm3.d81
+$(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR refs/zpm3/bnkbdos3.spr refs/zpm3/resbdos3.spr src/bios/gencpm3.dat $(B)/z80run
+	mkdir -p $(@D)
+	cp $(B3)/BNKBIOS3.SPR $(@D)/
+	$(call gencpm3,refs/zpm3)
+$(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
+	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
+	--cpmfile STARTZPM.COM=refs/zccp/startzpm.com \
+	$(foreach f,loadseg rsxdir diskinfo,--cpmfile 15:$(call uc,$(f)).COM=refs/zccp/$(f).com) \
+	$(foreach f,$(ZTOOLS),--cpmfile 15:$(call uc,$(f)).COM=$(B)/zpm3/$(f).com) \
+	--cpmfile 15:TCAP.Z3T=$(B)/zpm3/tcap.z3t \
+	$(foreach u,10 14 15,$(foreach f,$(filter-out TCAP.Z3T,$(notdir $(wildcard refs/zutils/u$(u)/*))),--cpmfile $(u):$(call uc,$(f))=refs/zutils/u$(u)/$(f)))
+# the Z-System's programs in user 15, their help in 10, settings in 14, as
+# on RomWBW's disk: STARTZPM sets the path (this user, A15, A0), loads the
+# directory names and our terminal description (tools/mktcap.py)
+ZTOOLS = autotog clrhist setz3
+$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS))): $(B)/zpm3/%.com: refs/zutils/ZPM3/%.z80
+	mkdir -p $(@D)
+	(printf '\tcpu z80\n\torg 100h\n'; tr -d '\r\032' < $<) > $(@D)/$*.asm
+	$(ASL) -q -o $(@D)/$*.p $(@D)/$*.asm
+	$(P2BIN) -q -l '$$00' -r '$$100-$$' $(@D)/$*.p $@
+$(B)/zpm3/tcap.z3t: tools/mktcap.py
+	mkdir -p $(@D)
+	$(PYTHON) tools/mktcap.py $@
+$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(C3DEPS) refs/zccp/ccp.com \
+	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 
 # Commodore's CP/M 3 built on the host by DRI's tools, against the

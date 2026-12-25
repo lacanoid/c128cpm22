@@ -555,7 +555,7 @@ MLOAD:  DB    "Font loaded.",0Dh,0Ah,"$"
 MLOAD1: DB    "Language set loaded: codes 80-FF.",0Dh,0Ah,"$"
 MNOCOL: DB    "A language set needs colour mode (MODE CO80).",0Dh,0Ah,"$"
 MSAVE:  DB    "Font saved (2K).",0Dh,0Ah,"$"
-MHELP:  DB    "FONT - the console's character set (C128 CP/M 2.2)",0Dh,0Ah
+MHELP:  DB    "FONT - the console's character set (C128 CP/M)",0Dh,0Ah
         DB    "  FONT name         load name (.FNT, or .FN1 if no type)",0Dh,0Ah
         DB    "  FONT LATIN2       a language set for codes 80-FF (colour",0Dh,0Ah
         DB    "                    mode): LATIN1 LATIN2 LATIN9 CP437",0Dh,0Ah

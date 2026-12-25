@@ -37,6 +37,9 @@ still views a file with the built-in viewer.
   length, text, 0; the same place in DRI's CCP and ZCPR 1.0) and enters
   the CCP at CCP+0. A `$$$.SUB` runs after it. The copy of the CCP that
   a warm boot reloads is made before, so this happens once.
+- CP/M 3: the BIOS loads CONFIG.COM with the tail BOOT before the CCP
+  first starts (BOOT in bios3.z80); START goes to the SCB; SETUP's "Use"
+  and TWFILES start programs with BDOS 47.
 - CONFIG BOOT (CONFIG.COM: config.z80, MODE's source without its help
   and display) reads the file twice: the first pass is quiet and
   collects the settings, which are applied together; the second one
