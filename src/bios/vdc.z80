@@ -829,7 +829,8 @@ CHRN:   LD   A,(CURCOL)
 ;   8  B bytes (1-128) from bank 0 HL to DE (BK0GET)
 ;   9  play sound slot E (SNDCPL, sound.z80)
 ;  10  the 1351 mouse in port 1 (bank0.z80 MCTL0; version 8): E = 0
-;      off, 1 on (A = 0 OK, 1 not in monochrome mode), FFh read: A =
+;      off, 1 on (A = 0 OK, 1 not in monochrome mode), 4 on but the
+;      pointer hidden until the mouse moves, FFh read: A =
 ;      buttons (bit 0 left, bit 1 right; FFh off), H = column, L = row;
 ;      2 begin drawing (docs/TWIN.md "draw lock": CONOUT's attributes
 ;      written, the pointer hidden, the tick off the VDC), 3 end it

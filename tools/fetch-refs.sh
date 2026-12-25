@@ -23,6 +23,9 @@
 #                  font8x8 by Daniel Hepper (public domain,
 #                  github.com/dhepper/font8x8) and three Linux console
 #                  fonts of kbd 2.9.0 (GPL; sources.debian.org)
+#   refs/te        TE 1.73, Miguel Garcia's text editor (GPL-2, copying.txt)
+#   refs/kcalc     KCalc-CPM, refs/cpmcal cal, refs/cwordle cwordle:
+#                  Kevin Boone (GPL-3)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p refs
@@ -208,3 +211,13 @@ fetchfile refs/fonts/kbd/LatArCyrHeb-08.psfu $KBD/LatArCyrHeb-08.psfu d29a57b7c8
 fetchfile refs/fonts/kbd/README.lat9 $KBD/README.lat9 63c3c55da3d88e43e1ef0d8085cd53296586ced716c7c43aeef0093700055d15
 fetchfile refs/fonts/kbd/README.Arabic $KBD/README.Arabic 53685ec6bd24e1b077519fcfbff2b321bb4d537422f5606492ed3cc69a80ee1c
 echo "refs/fonts: ok"
+
+# free programs for user areas 2 and 3 (docs: src/help/readme.txt)
+fetchzip te https://codeload.github.com/MiguelVis/te/zip/95d1d33be82513825bd7d455f0f5af06539a6b9f \
+    43e12a10a02c61cd069a89f6c59f20420d08b5049ce521eef7909dca12b052a9
+fetchzip kcalc https://codeload.github.com/kevinboone/KCalc-CPM/zip/dd486707b43e14a4a7ded2f2c3b62a4c2b6bbe6c \
+    4350c7416ca1feb4a86bdaa6786290cf8ede8dbabdf9f7be6074bd578c45b5c3
+fetchzip cpmcal https://codeload.github.com/kevinboone/cpm-cal/zip/62615a6b1fc05aeb181ba7001ff7bd441dba2333 \
+    5aba008575e0d70082d64ab1f66249a0efc186196ff2983b2d907c33906e16c2
+fetchzip cwordle https://codeload.github.com/kevinboone/cwordle/zip/6a2a404fadc4337473f33d56021a00cf9657e543 \
+    9209796c455ddb5d35e144b0ea0a00bd5f531549d24f61726a10ad100a89db44

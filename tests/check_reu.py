@@ -135,7 +135,8 @@ def read(img, name, user=0):
 
 def installed(path, d81):
     """REU INSTALL: every file of the .d81 (cpmimg reads it) is on M:,
-    the same bytes, SYS and read only as there, and M: is the boot drive."""
+    the same bytes, SYS and read only as there, and M: is the boot drive.
+    M: may be too small for all of user areas 2 and up."""
     import subprocess
     import tempfile
     tool = os.path.join(os.path.dirname(__file__), "..", "build", "cpmimg")
@@ -146,7 +147,7 @@ def installed(path, d81):
     bad = 0 if img[14:15] == b"M" else 1
     if bad:
         print("FAIL: M: is not the boot drive")
-    count = 0
+    count = left = 0
     for user in range(16):
         with tempfile.TemporaryDirectory() as d:
             subprocess.run([tool, d81, "get", f"{user}:*.*"], cwd=d,
@@ -157,7 +158,10 @@ def installed(path, d81):
                     continue
                 count += 1
                 want = open(os.path.join(d, f), "rb").read()
-                if (user, name) not in names:
+                if (user, name) not in names and user >= 2:
+                    count -= 1      # M: full: user 2 and up may miss some
+                    left += 1
+                elif (user, name) not in names:
                     print(f"FAIL: {user}:{name} is not on M:")
                     bad = 1
                 elif read(img, name, user) != want:
@@ -166,7 +170,8 @@ def installed(path, d81):
     attr = sum(1 for i in range(entries)
                if img[i * 32] < 16 and img[i * 32 + 10] & 0x80)
     print(f"  {count} files of {os.path.basename(d81)} compared with M:'s "
-          f"{len(names)}, {attr} SYS entries: {'FAIL' if bad else 'OK'}")
+          f"{len(names)}, {attr} SYS entries, {left} of user 2 and up "
+          f"left out: {'FAIL' if bad else 'OK'}")
     return 1 if bad or not count or count != len(names) else 0
 
 

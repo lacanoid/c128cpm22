@@ -1,0 +1,3777 @@
+;=====================================================================
+; vi.z80 - VI.COM: a small vi
+;
+;   VI [d:]NAME.TYP    edit a file (HELP VI lists the commands)
+;   VI                 start with an empty text
+;
+; The usual one-file core of vi: motions, d c y with a motion, counts,
+; p P u . J r ~, / ? n N, the : commands w q x e r f and a line number.
+; Not there: :s, marks, named buffers, more than one level of undo.
+; Long lines are not wrapped: the screen moves sideways.
+;
+; It draws with ADM-3A/ADM-31 codes (ESC = row col, ESC T, ESC E, ESC R)
+; through the BIOS's CONOUT and reads keys through CONST/CONIN, so ^C
+; and ^S are ordinary keys. Any CP/M 2.2 with such a console will do;
+; on ours it asks CONMODE for the width.
+;
+; Memory:
+;   TEXT..TEND   the text, lines end with LF only, the last one too;
+;                the byte before TEXT is an LF as well (LSTART)
+;   ... free ...
+;   LIM..MEMTOP  the yanked text (YPTR, YLEN), above it the undo record's
+;                (UPTR, UDL); after a delete both are the same bytes
+; In insert mode the text after the cursor sits at the top of the free
+; room (GAPE..LIM) and typed characters go to GAPS; an LF at GAPS stops
+; line scans there (NXTLN).
+;
+; Undo: every change replaces UDL bytes at UPOS by UINS new ones; undo
+; swaps them, so a second u undoes the undo. "." plays the keys of the
+; last change again.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+DMA     EQU   0080h
+LF      EQU   10
+CR      EQU   13
+ESC     EQU   27
+ROWS    EQU   24                ; text rows; the status line is below
+SPARE   EQU   64                ; bytes always left free
+RECMAX  EQU   250
+
+START:  LD    SP,STACK
+        LD    HL,(0001h)        ; the BIOS's console entries
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    (KEYP+1),HL
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    (RAWIN+1),HL
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    (OUTC+1),HL
+        LD    A,(0007h)         ; memory up to the BDOS
+        LD    H,A
+        LD    L,0
+        LD    (MEMTOP),HL
+        CALL  CMFIND            ; our BIOS: 80 or 40 columns
+        JR    NZ,ST1
+        LD    C,0
+        CALL  CMCALL
+        INC   HL
+        LD    A,(HL)
+        LD    (COLS),A
+ST1:    LD    HL,DMA            ; the command line
+        LD    A,(HL)
+        INC   HL
+        LD    E,A
+        LD    D,0
+        PUSH  HL
+        ADD   HL,DE
+        LD    (HL),0
+        POP   HL
+        LD    DE,LBUF
+        LD    BC,100
+        LDIR
+        CALL  NEWTXT
+        LD    A,1Ah
+        CALL  OUT
+        CALL  DALL
+        LD    HL,LBUF
+        CALL  SKIPSP
+        OR    A
+        JR    Z,ST2
+        LD    DE,FNAME
+        CALL  PARSE
+        JR    C,ST3
+        LD    A,1
+        LD    (FHAS),A
+        CALL  EDIT
+        JR    MAIN
+ST2:    LD    HL,MHELLO
+        CALL  SAY
+        JR    MAIN
+ST3:    LD    HL,MBADN
+        CALL  SAY
+
+;---------------------------------------------------------------------
+; command mode
+;---------------------------------------------------------------------
+MAIN:   LD    SP,STACK
+        LD    A,(DOTF)          ; a change done: its keys for "."
+        OR    A
+        JR    Z,MN1
+        XOR   A
+        LD    (DOTF),A
+        LD    A,(PLAY)
+        OR    A
+        JR    NZ,MN1
+        LD    A,(RECN)
+        LD    (DOTN),A
+        LD    HL,REC
+        LD    DE,DOT
+        LD    BC,RECMAX
+        LDIR
+MN1:    LD    HL,PLAY           ; "." played to its end: draw again
+        LD    A,(HL)
+        CP    2
+        JR    NZ,MN1A
+        LD    (HL),0
+MN1A:   LD    HL,WKEEP          ; j and k keep their column
+        LD    A,(HL)
+        LD    (HL),0
+        LD    (WVALID),A
+        CALL  REFRESH
+        XOR   A
+        LD    (RECN),A
+        LD    HL,0
+        LD    (CNT),HL
+        CALL  GETKEY
+        PUSH  AF
+        CALL  NOMSG
+        POP   AF
+        CALL  COUNT
+        LD    (KEY),A
+        LD    HL,CMDTAB
+        CALL  FIND
+        JR    C,MN2
+        LD    DE,MAIN
+        PUSH  DE
+        JP    (HL)
+MN2:    LD    A,(KEY)
+        CALL  MOTION
+        JR    C,MN3
+        LD    HL,(MTGT)
+        LD    (CUR),HL
+        JR    MAIN
+MN3:    CALL  BEEP
+        JR    MAIN
+
+; COUNT - A = a key: digits go to CNT, returns the first other key
+COUNT:  CP    '0'
+        JR    NZ,CT1
+        LD    HL,(CNT)          ; 0 alone is a motion
+        LD    A,H
+        OR    L
+        LD    A,'0'
+        RET   Z
+CT1:    CP    '0'
+        RET   C
+        CP    '9'+1
+        RET   NC
+        SUB   '0'
+        LD    HL,(CNT)
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        ADD   HL,HL
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        LD    (CNT),HL
+        CALL  GETKEY
+        JR    COUNT
+
+; FIND - key A in table HL (key, address; 0 ends): HL = address, or C
+FIND:   LD    B,A
+FN1:    LD    A,(HL)
+        INC   HL
+        OR    A
+        SCF
+        RET   Z
+        CP    B
+        JR    Z,FN2
+        INC   HL
+        INC   HL
+        JR    FN1
+FN2:    LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        OR    A
+        RET
+
+CMDTAB: DB    'd'
+        DW    OPER
+        DB    'c'
+        DW    OPER
+        DB    'y'
+        DW    OPER
+        DB    'x'
+        DW    CX
+        DB    'X'
+        DW    CXB
+        DB    'D'
+        DW    CDEOL
+        DB    'C'
+        DW    CCEOL
+        DB    's'
+        DW    CSUB
+        DB    'S'
+        DW    CLINE
+        DB    'Y'
+        DW    CYANK
+        DB    'i'
+        DW    CI
+        DB    'a'
+        DW    CA
+        DB    'I'
+        DW    CIBOL
+        DB    'A'
+        DW    CAEOL
+        DB    'o'
+        DW    COPEN
+        DB    'O'
+        DW    COPENB
+        DB    'p'
+        DW    CPUT
+        DB    'P'
+        DW    CPUTB
+        DB    'u'
+        DW    CUNDO
+        DB    '.'
+        DW    CDOT
+        DB    'J'
+        DW    CJOIN
+        DB    'r'
+        DW    CREPL
+        DB    '~'
+        DW    CCASE
+        DB    ':'
+        DW    CEX
+        DB    'Z'
+        DW    CZZ
+        DB    06h
+        DW    CPGDN
+        DB    02h
+        DW    CPGUP
+        DB    07h
+        DW    CINFO
+        DB    0Ch
+        DW    CREDR
+        DB    ESC
+        DW    CNONE
+        DB    03h
+        DW    CNONE
+        DB    0
+
+CNONE:  RET
+CREDR:  LD    A,1Ah
+        CALL  OUT
+        CALL  DALL
+        LD    A,1
+        LD    (STD),A
+        LD    HL,0
+        LD    (RLN),HL
+        RET
+
+CDOT:   LD    A,(DOTN)          ; the last change's keys again
+        OR    A
+        JP    Z,BEEP
+        LD    (PLAYN),A
+        LD    A,1
+        LD    (PLAY),A
+        LD    HL,DOT
+        LD    (PLAYP),HL
+        RET
+
+CZZ:    CALL  GETKEY
+        CP    'Z'
+        JP    NZ,BEEP
+        LD    A,(MOD)
+        OR    A
+        JP    Z,QUIT
+        CALL  WRITE
+        RET   C
+        JP    QUIT
+
+;---------------------------------------------------------------------
+; operators: d c y + motion, or doubled for whole lines
+;---------------------------------------------------------------------
+OPER:   LD    A,(KEY)
+        LD    (OPK),A
+        LD    HL,(CNT)
+        LD    (OPCNT),HL
+        LD    HL,0
+        LD    (CNT),HL
+        CALL  GETKEY
+        CALL  COUNT
+        LD    (KEY),A
+        LD    HL,(OPCNT)        ; 2d3w = 6 words
+        LD    A,H
+        OR    L
+        JR    Z,OP3
+        EX    DE,HL
+        LD    BC,(CNT)
+        LD    A,B
+        OR    C
+        JR    NZ,OP1
+        INC   BC
+OP1:    LD    HL,0
+OP2:    ADD   HL,DE
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,OP2
+        LD    (CNT),HL
+OP3:    LD    A,(OPK)
+        LD    HL,KEY
+        CP    (HL)
+        JR    NZ,OP4
+        CALL  LINES             ; dd cc yy
+        JP    OPDO
+OP4:    CP    'c'               ; cw leaves the space after the word
+        JR    NZ,OP5
+        LD    A,(HL)
+        CP    'w'
+        JR    Z,OP4A
+        CP    'W'
+        JR    NZ,OP5
+OP4A:   CALL  SETBIG
+        LD    HL,(CUR)
+        LD    A,(HL)
+        CALL  CLS
+        JR    Z,OP5
+        CALL  CWEND
+        JR    OP6
+OP5:    LD    A,(KEY)
+        CALL  MOTION
+        JP    C,BEEP
+OP6:    LD    HL,(CUR)          ; the range: RLO, RLEN
+        LD    DE,(MTGT)
+        CALL  CPHLDE
+        JR    C,OP7
+        EX    DE,HL
+OP7:    LD    A,(MFLG)          ; HL = low, DE = high
+        LD    (RLIN),A
+        BIT   0,A
+        JR    Z,OP8
+        PUSH  DE                ; whole lines
+        CALL  LSTART
+        LD    (RLO),HL
+        POP   HL
+        CALL  LSTART
+        CALL  NXTLN
+        JR    OP11
+OP8:    LD    (RLO),HL
+        EX    DE,HL
+        BIT   1,A
+        JR    Z,OP9
+        INC   HL                ; the motion's last character too
+OP9:    LD    A,(KEY)           ; dw at a line's end stays in the line
+        AND   5Fh
+        CP    'W'
+        JR    NZ,OP11
+        LD    D,H
+        LD    E,L
+OP10:   LD    BC,(CUR)          ; back over blanks to an LF after CUR
+        PUSH  HL
+        OR    A
+        SBC   HL,BC
+        POP   HL
+        JR    Z,OP10X
+        DEC   HL
+        LD    A,(HL)
+        CP    ' '
+        JR    Z,OP10
+        CP    9
+        JR    Z,OP10
+        CP    LF
+        JR    NZ,OP10X
+        PUSH  HL
+        OR    A
+        SBC   HL,BC
+        POP   HL
+        JR    NZ,OP11
+OP10X:  EX    DE,HL
+OP11:   LD    DE,(RLO)
+        OR    A
+        SBC   HL,DE
+        LD    (RLEN),HL
+        LD    A,(MFLG)          ; a motion to the start of a later line
+        OR    A                 ; ends before that line's LF; from the
+        JR    NZ,OPDO           ; first non-blank it is whole lines
+        ADD   HL,DE
+        DEC   HL
+        LD    A,(HL)
+        CP    LF
+        JR    NZ,OPDO
+        CALL  CPHLDE
+        JR    C,OPDO
+        EX    DE,HL
+        SBC   HL,DE             ; (HL = RLO - the LF)
+        LD    HL,(RLO)
+OP12:   DEC   HL
+        LD    A,(HL)
+        CP    ' '
+        JR    Z,OP12
+        CP    9
+        JR    Z,OP12
+        CP    LF
+        INC   HL
+        JR    NZ,OP13
+        LD    A,(KEY)           ; (not for w)
+        AND   5Fh
+        CP    'W'
+        JR    Z,OP13
+        LD    (RLO),HL          ; whole lines, up to and with DE
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        INC   HL
+        LD    (RLEN),HL
+        LD    A,1
+        LD    (RLIN),A
+        JR    OPDO
+OP13:   LD    HL,(RLEN)
+        DEC   HL
+        LD    (RLEN),HL
+OPDO:   XOR   A                 ; (d$ is no $: j goes on in its column)
+        LD    (WKEEP),A
+        LD    A,(RLIN)
+        AND   1
+        LD    (RLIN),A
+        LD    A,(OPK)
+        CP    'd'
+        JP    Z,DODEL
+        CP    'c'
+        JP    Z,DOCHG
+        ; y
+        LD    HL,(RLO)
+        LD    BC,(RLEN)
+        LD    A,B
+        OR    C
+        JP    Z,BEEP
+        CALL  NEWYANK
+        JP    C,TOOBIG
+        LD    A,(RLIN)
+        LD    (YLIN),A
+        OR    A
+        JR    NZ,OPY1
+        LD    HL,(RLO)
+        LD    (CUR),HL
+        RET
+OPY1:   LD    HL,(RLO)          ; lines: the cursor moves only up
+        CALL  NXTLN
+        LD    DE,(CUR)
+        CALL  CPHLDE
+        JR    Z,OPY2
+        RET   NC                ; it is in the first one
+OPY2:   LD    HL,(RLO)
+        LD    A,(KEY)
+        LD    B,A
+        LD    A,(OPK)
+        CP    B
+        RET   Z                 ; (yy)
+        LD    (CUR),HL
+        RET
+
+; LINES - the range of CNT whole lines from the cursor's
+LINES:  LD    HL,(CUR)
+        CALL  LSTART
+        LD    (RLO),HL
+        CALL  CNT1
+LN1:    CALL  ATEND
+        JR    Z,LN2
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,LN1
+LN2:    LD    DE,(RLO)
+        OR    A
+        SBC   HL,DE
+        LD    (RLEN),HL
+        LD    A,1
+        LD    (RLIN),A
+        RET
+
+; DODEL - delete the range, into the yank buffer
+DODEL:  LD    BC,(RLEN)
+        LD    A,B
+        OR    C
+        JP    Z,BEEP
+        LD    HL,(RLO)
+        CALL  NEWDEL
+        JP    C,TOOBIG
+        LD    A,(RLIN)
+        LD    (YLIN),A
+        LD    HL,(RLO)          ; everything: one empty line stays
+        LD    BC,(RLEN)
+        ADD   HL,BC
+        LD    DE,(TEND)
+        CALL  CPHLDE
+        JR    NZ,DD1
+        LD    HL,(RLO)
+        LD    DE,TEXT
+        CALL  CPHLDE
+        JR    NZ,DD1
+        DEC   BC
+        LD    (RLEN),BC
+        LD    (UDL),BC
+DD1:    CALL  CUT
+        LD    HL,(RLO)
+        LD    (CUR),HL
+        LD    A,1
+        LD    (DOTF),A
+        LD    A,(RLIN)
+        OR    A
+        RET   Z
+        CALL  CLAMP
+        LD    HL,(CUR)
+        CALL  LSTART
+        CALL  NONBL
+        LD    (CUR),HL
+        RET
+
+; CUT - take the range out of the text (its undo record is made)
+CUT:    LD    HL,(RLO)
+        LD    BC,(RLEN)
+        CALL  CHANGE
+        JP    DELRAW
+
+; DOCHG - delete the range and insert
+DOCHG:  LD    A,(RLIN)
+        ADD   A,A               ; (2: the last LF is not in it)
+        LD    (YLIN2),A
+        OR    A
+        JR    Z,DC1
+        LD    HL,(RLEN)         ; whole lines: the last LF stays
+        DEC   HL
+        LD    (RLEN),HL
+DC1:    LD    HL,(RLO)
+        LD    (CUR),HL
+        LD    BC,(RLEN)
+        LD    A,B
+        OR    C
+        JR    Z,DC2
+        CALL  NEWDEL
+        JP    C,TOOBIG
+        LD    A,(YLIN2)
+        LD    (YLIN),A
+        CALL  CUT
+        JP    INSERT
+DC2:    CALL  SETU
+        JP    C,NOROOM
+        JP    INSERT
+
+; TOLF - HL = the LF that ends the cursor's line
+TOLF:   LD    HL,(CUR)
+TL1:    LD    A,(HL)
+        CP    LF
+        RET   Z
+        INC   HL
+        JR    TL1
+
+; CHARS - the range of CNT characters from the cursor, in the line
+CHARS:  LD    HL,(CUR)
+        LD    (RLO),HL
+        XOR   A
+        LD    (RLIN),A
+        CALL  CNT1
+CH1:    LD    A,(HL)
+        CP    LF
+        JR    Z,CH2
+        INC   HL
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,CH1
+CH2:    LD    DE,(RLO)
+        OR    A
+        SBC   HL,DE
+        LD    (RLEN),HL
+        LD    A,H
+        OR    L
+        RET
+
+CX:     CALL  CHARS
+        JP    DODEL
+CXB:    LD    HL,(CUR)
+        CALL  CNT1
+CXB1:   DEC   HL
+        LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    Z,CXB2
+        DEC   HL
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,CXB1
+CXB2:   LD    (RLO),HL
+        EX    DE,HL
+        LD    HL,(CUR)
+        OR    A
+        SBC   HL,DE
+        LD    (RLEN),HL
+        XOR   A
+        LD    (RLIN),A
+        JP    DODEL
+TOEOL:  XOR   A
+        LD    (RLIN),A
+        CALL  TOLF
+        LD    DE,(CUR)
+        LD    (RLO),DE
+        OR    A
+        SBC   HL,DE
+        LD    (RLEN),HL
+        RET
+CDEOL:  CALL  TOEOL
+        JP    DODEL
+CCEOL:  CALL  TOEOL
+        JP    DOCHG
+CSUB:   CALL  CHARS
+        JP    DOCHG
+CLINE:  CALL  LINES
+        JP    DOCHG
+CYANK:  LD    A,'y'
+        LD    (OPK),A
+        LD    (KEY),A
+        CALL  LINES
+        JP    OPDO
+
+;---------------------------------------------------------------------
+; insert mode
+;---------------------------------------------------------------------
+CIBOL:  LD    HL,(CUR)
+        CALL  LSTART
+        CALL  NONBL
+        JR    CI1
+CAEOL:  CALL  TOLF
+        JR    CI1
+CA:     LD    HL,(CUR)
+        LD    A,(HL)
+        CP    LF
+        JR    Z,CI1
+        INC   HL
+CI1:    LD    (CUR),HL
+CI:     LD    HL,(CUR)
+        LD    BC,0
+        CALL  SETU
+        JP    C,NOROOM
+        JP    INSERT
+
+COPEN:  CALL  TOLF              ; o: an LF at the end of the line
+        LD    (CUR),HL
+        LD    BC,0
+        CALL  SETU
+        JP    C,NOROOM
+        LD    A,1
+        LD    (AUTOLF),A
+        JP    INSERT
+
+COPENB: LD    HL,(CUR)          ; O: an LF at its start, before it
+        CALL  LSTART
+        LD    (CUR),HL
+        LD    BC,0
+        CALL  SETU
+        JP    C,NOROOM
+        LD    HL,(CUR)
+        LD    BC,1
+        CALL  CHANGE
+        CALL  INSGAP
+        JP    C,NOROOM
+        LD    (HL),LF
+        LD    A,1
+        LD    (CHGL),A
+        LD    (UXTRA),A
+        ; to INSERT
+
+; INSERT - from the cursor, up to ESC; the undo record is there already
+INSERT: LD    A,1
+        LD    (DOTF),A
+        LD    (INS),A
+        LD    (STD),A
+IN0:    CALL  GOPEN
+        JR    C,INNR
+        LD    HL,(GAPS)
+        LD    (IMIN),HL
+        LD    A,(AUTOLF)
+        OR    A
+        JR    Z,INL
+        XOR   A
+        LD    (AUTOLF),A
+        LD    A,LF
+        CALL  INCH
+        LD    HL,(GAPS)
+        LD    (IMIN),HL
+INL:    CALL  REFRESH
+        CALL  GETKEY
+        CP    ESC
+        JR    Z,INEND
+        CP    03h
+        JR    Z,INEND
+        CP    CR
+        JR    Z,INRET
+        CP    08h
+        JR    Z,INBS
+        CP    7Fh
+        JR    Z,INBS
+        CP    17h
+        JP    Z,INWORD
+        CP    16h
+        JR    Z,INLIT
+        CP    09h
+        JR    Z,INPUT
+        LD    HL,ARROWS
+        PUSH  AF
+        CALL  FIND
+        JR    NC,INMOVE
+        POP   AF
+        CP    ' '
+        JR    NC,INPUT
+        CALL  BEEP
+        JR    INL
+INLIT:  CALL  GETKEY            ; ^V: the next key as it is
+        CP    LF
+        JR    Z,INRET
+        JR    INPUT
+INRET:  LD    A,LF
+INPUT:  CALL  INCH
+        JR    INL
+INBS:   CALL  INBK
+        CALL  C,BEEP
+        JR    INL
+INNR:   XOR   A
+        LD    (INS),A
+        LD    (UXTRA),A
+        LD    (AUTOLF),A
+        JP    NOROOM
+
+INEND:  CALL  GCLOSE
+        XOR   A
+        LD    (INS),A
+        INC   A
+        LD    (STD),A
+        LD    HL,(CUR)          ; ESC goes one back
+        DEC   HL
+        LD    A,(HL)
+        CP    LF
+        RET   Z
+        LD    (CUR),HL
+        RET
+
+INMOVE: CALL  GCLOSE            ; a cursor key: a new insert there
+        LD    HL,0
+        LD    (CNT),HL
+        LD    A,(WKEEP)
+        LD    (WVALID),A
+        XOR   A
+        LD    (WKEEP),A
+        POP   AF
+        CALL  MOTION
+        JR    C,INM1
+        LD    HL,(MTGT)
+        LD    (CUR),HL
+INM1:   LD    HL,(CUR)
+        LD    BC,0
+        CALL  SETU
+        JR    C,INNR
+        JP    IN0
+
+INWORD: CALL  INBK              ; ^W: blanks, then a word
+        JP    C,INL
+        LD    A,(INC1)
+        CP    ' '
+        JR    Z,INWORD
+INW1:   LD    HL,(GAPS)
+        DEC   HL
+        LD    A,(HL)
+        CP    ' '+1
+        JP    C,INL
+        CALL  INBK
+        JR    NC,INW1
+        JP    INL
+
+; INCH - put A at the cursor
+INCH:   LD    B,A
+        LD    HL,(GAPS)
+        INC   HL
+        INC   HL
+        LD    DE,(GAPE)
+        CALL  CPHLDE
+        JR    C,INC2
+        JP    BEEP
+INC2:   LD    HL,(GAPS)
+        CALL  CHGMIN
+        LD    (HL),B
+        INC   HL
+        LD    (HL),LF           ; the stop for line scans
+        LD    (GAPS),HL
+        LD    (CUR),HL
+        LD    A,1
+        LD    (MOD),A
+        LD    A,B
+        CP    LF
+        RET   NZ
+        LD    (CHGL),A
+        RET
+; INBK - take one back, not past where the insert began (C)
+INBK:   LD    HL,(GAPS)
+        LD    DE,(IMIN)
+        CALL  CPHLDE
+        SCF
+        RET   Z
+        DEC   HL
+        LD    A,(HL)
+        LD    (INC1),A
+        LD    (HL),LF
+        LD    (GAPS),HL
+        LD    (CUR),HL
+        CALL  CHGMIN
+        CP    LF
+        JR    NZ,INB1
+        LD    (CHGL),A
+INB1:   OR    A
+        RET
+
+; GOPEN - the text from the cursor on up to LIM (C: no room)
+GOPEN:  LD    HL,(TEND)
+        LD    DE,SPARE/2
+        ADD   HL,DE
+        LD    DE,(LIM)
+        CALL  CPHLDE
+        CCF
+        RET   C
+        LD    HL,(CUR)          ; above the screen: TOP must not be in
+        LD    DE,(TOP)          ; what moves
+        CALL  CPHLDE
+        JR    NC,GO1
+        CALL  LSTART
+        CALL  SETTOP
+        CALL  DALL
+GO1:    LD    HL,(TEND)
+        LD    DE,(CUR)
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        LD    HL,(LIM)
+        OR    A
+        SBC   HL,BC
+        LD    (GAPE),HL
+        EX    DE,HL
+        LD    (GAPS),HL
+        CALL  MOVE
+        LD    HL,(GAPS)
+        LD    (HL),LF
+        OR    A
+        RET
+; GCLOSE - and back; UINS
+GCLOSE: LD    HL,(LIM)
+        LD    DE,(GAPE)
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        LD    HL,(GAPS)
+        PUSH  HL
+        ADD   HL,BC
+        LD    (TEND),HL
+        LD    HL,(GAPS)
+        LD    DE,(UPOS)
+        OR    A
+        SBC   HL,DE
+        LD    A,(UXTRA)
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        LD    (UINS),HL
+        XOR   A
+        LD    (UXTRA),A
+        POP   DE
+        LD    HL,0
+        LD    (GAPS),HL
+        LD    HL,(GAPE)
+        JP    MOVE
+
+;---------------------------------------------------------------------
+; other changes
+;---------------------------------------------------------------------
+CPUTB:  LD    A,(YLIN)
+        OR    A
+        LD    HL,(CUR)
+        JR    Z,PU1
+        CALL  LSTART
+        JR    PU1
+CPUT:   LD    A,(YLIN)
+        OR    A
+        LD    HL,(CUR)
+        JR    Z,PU0
+        CALL  LSTART
+        CALL  NXTLN
+        JR    PU1
+PU0:    LD    A,(HL)
+        CP    LF
+        JR    Z,PU1
+        INC   HL
+PU1:    LD    DE,(YLEN)
+        LD    A,D
+        OR    E
+        JP    Z,BEEP
+        PUSH  HL
+        LD    BC,0
+        CALL  SETU
+        POP   HL
+        JP    C,NOROOM
+        CALL  CNT1
+PU2:    PUSH  BC                ; HL = where
+        LD    BC,(YLEN)
+        CALL  CHANGE
+        CALL  INSGAP
+        JR    C,PU9
+        EX    DE,HL
+        LD    HL,(YPTR)
+        PUSH  BC
+        LDIR
+        POP   BC
+        LD    HL,(UINS)
+        ADD   HL,BC
+        LD    (UINS),HL
+        LD    HL,(YPTR)
+        CALL  CHGLF
+        EX    DE,HL             ; HL = after it
+        LD    A,(YLIN)
+        OR    A
+        JR    Z,PU3
+        LD    (CHGL),A
+        DEC   A                 ; 2: lines cut by cc, without the last LF
+        JR    Z,PU3
+        LD    BC,1
+        CALL  INSGAP
+        JR    C,PU9
+        LD    (HL),LF
+        INC   HL
+        PUSH  HL
+        LD    HL,(UINS)
+        INC   HL
+        LD    (UINS),HL
+        POP   HL
+PU3:    POP   BC
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,PU2
+        JR    PU4
+PU9:    POP   BC
+        CALL  NOROOM
+PU4:    LD    A,1
+        LD    (DOTF),A
+        LD    HL,(UPOS)
+        LD    (CUR),HL
+        LD    A,(YLIN)
+        OR    A
+        JR    Z,PU5
+        CALL  NONBL
+        LD    (CUR),HL
+        RET
+PU5:    LD    A,(CHGL)          ; characters: on the last of them
+        OR    A
+        RET   NZ
+        LD    BC,(UINS)
+        LD    A,B
+        OR    C
+        RET   Z
+        ADD   HL,BC
+        DEC   HL
+        LD    (CUR),HL
+        RET
+
+CUNDO:  LD    A,(UOK)
+        OR    A
+        JP    Z,BEEP
+        LD    HL,(UPOS)         ; what was deleted, after what is there
+        LD    BC,(UINS)
+        ADD   HL,BC
+        LD    BC,(UDL)
+        CALL  INSGAP
+        JP    C,NOROOM
+        LD    A,B
+        OR    C
+        JR    Z,UN1
+        EX    DE,HL
+        LD    HL,(UPTR)
+        PUSH  HL
+        PUSH  BC
+        LDIR
+        POP   BC
+        POP   HL
+        CALL  CHGLF
+UN1:    PUSH  BC
+        LD    HL,(UPOS)         ; what is there into the undo buffer
+        LD    BC,(UINS)
+        CALL  SETU
+        JR    C,UN2
+        CALL  CHANGE
+        CALL  DELRAW
+        POP   HL
+        LD    (UINS),HL
+        LD    HL,(UPOS)
+        LD    (CUR),HL
+        RET
+UN2:    POP   BC                ; no room: as it was
+        LD    HL,(UPOS)
+        LD    DE,(UINS)
+        ADD   HL,DE
+        CALL  DELRAW
+        JP    NOROOM
+
+CREPL:  CALL  GETKEY
+        CP    ESC
+        RET   Z
+        CP    CR
+        JR    NZ,RE1
+        LD    A,LF
+RE1:    LD    (INC1),A
+        CALL  WHOLE
+        JP    C,BEEP
+        LD    HL,(RLO)
+        LD    BC,(RLEN)
+        CALL  SETU
+        JP    C,NOROOM
+        LD    (UINS),BC
+        CALL  CHANGE
+        LD    A,(INC1)
+        LD    D,A
+        CP    LF
+        JR    NZ,RE2
+        LD    (CHGL),A
+RE2:    LD    (HL),D
+        LD    (CUR),HL
+        INC   HL
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,RE2
+        LD    A,D
+        CP    LF
+        JR    NZ,RE3
+        LD    (CUR),HL
+RE3:    LD    A,1
+        LD    (DOTF),A
+        RET
+; WHOLE - CHARS, C if the line has not that many (or none)
+WHOLE:  CALL  CHARS
+        SCF
+        RET   Z
+        CALL  CNT1
+        LD    HL,(RLEN)
+        OR    A
+        SBC   HL,BC
+        RET
+
+CCASE:  CALL  CHARS
+        JP    Z,BEEP
+        LD    HL,(RLO)
+        LD    BC,(RLEN)
+        CALL  SETU
+        JP    C,NOROOM
+        LD    (UINS),BC
+        CALL  CHANGE
+CC1:    LD    A,(HL)
+        LD    D,A
+        AND   5Fh
+        CP    'A'
+        JR    C,CC2
+        CP    'Z'+1
+        JR    NC,CC2
+        LD    A,D
+        BIT   7,A
+        JR    NZ,CC2
+        XOR   20h
+        LD    (HL),A
+CC2:    INC   HL
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,CC1
+        LD    (CUR),HL
+        LD    A,1
+        LD    (DOTF),A
+        RET
+
+; J - join CNT lines (2 if less): each LF and the blanks after it
+; become a space
+CJOIN:  CALL  TOLF
+        LD    (RLO),HL
+        CALL  CNT1
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,JO1
+        INC   BC
+JO1:    LD    DE,0              ; how many were joined
+JO2:    INC   HL                ; HL = an LF
+        CALL  ATEND
+        JR    Z,JO4
+        INC   DE
+        CALL  BLANKS
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    Z,JO5
+JO3:    LD    A,(HL)
+        CP    LF
+        JR    Z,JO2
+        INC   HL
+        JR    JO3
+JO4:    DEC   HL                ; no more lines
+JO5:    LD    A,D
+        OR    E
+        JP    Z,BEEP
+        LD    (JEND),HL
+        LD    DE,(RLO)
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        EX    DE,HL
+        CALL  SETU
+        JP    C,NOROOM
+        CALL  CHANGE
+        LD    D,H               ; DE = to, HL = from
+        LD    E,L
+JO6:    LD    BC,(JEND)
+        LD    A,H
+        CP    B
+        JR    NZ,JO7
+        LD    A,L
+        CP    C
+        JR    Z,JO9
+JO7:    LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    NZ,JO8
+        LD    (CUR),DE
+        CALL  BLANKS
+        LD    A,(HL)            ; nothing there: no space
+        CP    LF
+        JR    Z,JO6
+        LD    A,' '
+JO8:    LD    (DE),A
+        INC   DE
+        JR    JO6
+JO9:    OR    A                 ; close up
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        LD    H,D
+        LD    L,E
+        PUSH  HL
+        CALL  DELRAW
+        POP   HL
+        LD    DE,(RLO)
+        OR    A
+        SBC   HL,DE
+        LD    (UINS),HL
+        LD    A,1
+        LD    (DOTF),A
+        LD    (CHGL),A
+        RET
+; BLANKS - HL past blanks and tabs
+BLANKS: LD    A,(HL)
+        CP    ' '
+        JR    Z,BL1
+        CP    9
+        RET   NZ
+BL1:    INC   HL
+        JR    BLANKS
+
+;---------------------------------------------------------------------
+; pages, ^G
+;---------------------------------------------------------------------
+CPGDN:  LD    HL,(TOP)
+        LD    B,ROWS-2
+PD1:    CALL  ATEND
+        JR    Z,PD2
+        LD    (TMP),HL
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        DJNZ  PD1
+        CALL  ATEND
+        JR    NZ,PD3
+PD2:    LD    HL,(TMP)          ; the last line
+        LD    DE,(TOP)
+        CALL  CPHLDE
+        JP    Z,BEEP
+PD3:    CALL  SETTOP
+        LD    HL,(TOP)
+        CALL  NONBL
+        LD    (CUR),HL
+        JP    DALL
+CPGUP:  LD    HL,(TOP)
+        LD    DE,TEXT
+        CALL  CPHLDE
+        JP    Z,BEEP
+        PUSH  HL
+        LD    B,ROWS-2
+        CALL  BACKN
+        CALL  SETTOP
+        POP   HL
+        CALL  NXTLN
+        CALL  ATEND
+        JR    NZ,PG1
+        LD    HL,(TEND)
+        DEC   HL
+        CALL  LSTART
+PG1:    CALL  NONBL
+        LD    (CUR),HL
+        JP    DALL
+
+CINFO:  CALL  MNAME
+        LD    A,(MOD)
+        OR    A
+        LD    HL,MMOD
+        CALL  NZ,MADD
+        LD    HL,MLINE
+        CALL  MADD
+        LD    HL,TEXT           ; the line's number
+        LD    DE,(CUR)
+        CALL  CNTLF
+        INC   HL
+        CALL  MNUM
+        LD    HL,MOF
+        CALL  MADD
+        JP    MTOTAL
+
+;---------------------------------------------------------------------
+; MOTION - key A, CNT: MTGT, MFLG (bit 0 lines, bit 1 the target's
+; character belongs to it), or C: no motion, or it can't
+;---------------------------------------------------------------------
+MOTION: LD    (MKEY),A
+        LD    HL,ARROWS
+        CALL  FIND
+        JR    NC,MO1
+        LD    A,(MKEY)
+        LD    HL,MOTTAB
+        CALL  FIND
+        RET   C
+MO1:    XOR   A
+        LD    (MFLG),A
+        PUSH  HL
+        LD    HL,MOX
+        EX    (SP),HL
+        PUSH  HL
+        CALL  CNT1
+        LD    HL,(CUR)
+        RET                     ; to it: HL = CUR, BC = count
+MOX:    RET   C
+        LD    (MTGT),HL
+        RET
+
+ARROWS: DB    13h               ; the cursor keys
+        DW    MLEFT
+        DB    04h
+        DW    MRIGHT
+        DB    05h
+        DW    MUP
+        DB    18h
+        DW    MDOWN
+        DB    0
+MOTTAB: DB    'h'
+        DW    MLEFT
+        DB    08h
+        DW    MLEFT
+        DB    7Fh
+        DW    MLEFT
+        DB    'l'
+        DW    MRIGHT
+        DB    ' '
+        DW    MRIGHT
+        DB    'k'
+        DW    MUP
+        DB    10h
+        DW    MUP
+        DB    'j'
+        DW    MDOWN
+        DB    0Eh
+        DW    MDOWN
+        DB    0Ah
+        DW    MDOWN
+        DB    CR
+        DW    MPLUS
+        DB    '+'
+        DW    MPLUS
+        DB    '-'
+        DW    MMINUS
+        DB    '0'
+        DW    MBOL
+        DB    '^'
+        DW    MNB
+        DB    '$'
+        DW    MEOL
+        DB    'w'
+        DW    MWORD
+        DB    'W'
+        DW    MWORD
+        DB    'b'
+        DW    MBACK
+        DB    'B'
+        DW    MBACK
+        DB    'e'
+        DW    MEND
+        DB    'E'
+        DW    MEND
+        DB    'G'
+        DW    MGOTO
+        DB    'g'
+        DW    MGG
+        DB    'H'
+        DW    MHIGH
+        DB    'M'
+        DW    MMID
+        DB    'L'
+        DW    MLOW
+        DB    'f'
+        DW    MFIND
+        DB    'F'
+        DW    MFIND
+        DB    't'
+        DW    MFIND
+        DB    'T'
+        DW    MFIND
+        DB    ';'
+        DW    MFAGN
+        DB    ','
+        DW    MFREV
+        DB    '{'
+        DW    MPARB
+        DB    '}'
+        DW    MPAR
+        DB    '/'
+        DW    MSRCH
+        DB    '?'
+        DW    MSRCH
+        DB    'n'
+        DW    MNEXT
+        DB    'N'
+        DW    MPREV
+        DB    0
+
+MLEFT:  LD    DE,(CUR)
+ML1:    DEC   HL
+        LD    A,(HL)
+        CP    LF
+        JR    Z,ML2
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,ML1
+        RET                     ; (NC)
+ML2:    INC   HL
+        CALL  CPHLDE
+        SCF
+        RET   Z
+        OR    A
+        RET
+MRIGHT: LD    A,(HL)
+        CP    LF
+        SCF
+        RET   Z
+MR1:    INC   HL
+        LD    A,(HL)
+        CP    LF
+        JR    Z,MR2
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MR1
+MR2:    OR    A
+        RET
+
+; MDOWN, MUP - lines, to the column WANT
+MDOWN:  CALL  GETWNT
+        CALL  LSTART
+MD1:    PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        CALL  ATEND
+        SCF
+        RET   Z
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MD1
+MD2:    LD    A,1
+        LD    (MFLG),A
+        LD    (WKEEP),A
+        JP    SEEK
+MUP:    CALL  GETWNT
+        CALL  LSTART
+MU1:    LD    DE,TEXT
+        CALL  CPHLDE
+        SCF
+        RET   Z
+        DEC   HL
+        CALL  LSTART
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MU1
+        JR    MD2
+MPLUS:  CALL  MDOWN
+        RET   C
+MPL1:   XOR   A
+        LD    (WKEEP),A
+        CALL  LSTART
+        CALL  NONBL
+        OR    A
+        RET
+MMINUS: CALL  MUP
+        RET   C
+        JR    MPL1
+; GETWNT - WANT, if j or k was not the last motion (HL, BC kept)
+GETWNT: LD    A,(WVALID)
+        OR    A
+        RET   NZ
+        PUSH  HL
+        PUSH  BC
+        CALL  GETCOL
+        LD    (WANT),DE
+        POP   BC
+        POP   HL
+        RET
+
+MBOL:   CALL  LSTART
+        OR    A
+        RET
+MNB:    CALL  LSTART
+        CALL  NONBL
+        OR    A
+        RET
+MEOL:   DEC   BC                ; $: n-1 lines down
+        LD    A,B
+        OR    C
+        JR    Z,ME1
+        CALL  MDOWN
+        RET   C
+        XOR   A
+        LD    (MFLG),A
+        LD    (CUR),HL
+ME1:    CALL  TL1
+        LD    DE,0FFFFh
+        LD    (WANT),DE
+        LD    A,1
+        LD    (WKEEP),A
+        OR    A
+        RET
+
+MGG:    CALL  GETKEY
+        CP    'g'
+        SCF
+        RET   NZ
+        LD    HL,(CNT)
+        LD    A,H
+        OR    L
+        JR    NZ,MGOTO
+        INC   HL
+        LD    (CNT),HL
+MGOTO:  LD    A,1
+        LD    (MFLG),A
+        LD    BC,(CNT)
+        LD    A,B
+        OR    C
+        JR    NZ,MG1
+        LD    HL,(TEND)         ; the last line
+        DEC   HL
+        CALL  LSTART
+        CALL  NONBL
+        OR    A
+        RET
+MG1:    LD    HL,TEXT
+MG2:    DEC   BC
+        LD    A,B
+        OR    C
+        JR    Z,MG3
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        CALL  ATEND
+        JR    NZ,MG2
+        LD    A,1Bh             ; there are not that many
+        SCF
+        RET
+MG3:    CALL  NONBL
+        OR    A
+        RET
+
+MHIGH:  LD    A,C
+        DEC   A
+        JR    MW1
+MMID:   LD    A,ROWS/2
+        JR    MW1
+MLOW:   LD    A,ROWS
+        SUB   C
+MW1:    CP    ROWS
+        JR    C,MW2
+        XOR   A
+MW2:    LD    HL,(TOP)
+        LD    B,A
+        INC   B
+MW3:    LD    (TMP),HL
+        DEC   B
+        JR    Z,MW4
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        CALL  ATEND
+        JR    NZ,MW3
+MW4:    LD    A,1
+        LD    (MFLG),A
+        LD    HL,(TMP)
+        CALL  NONBL
+        OR    A
+        RET
+
+; words. CLS - the class of A: 0 blank, 1 letter/digit, 2 other (Z: 0)
+CLS:    CP    ' '+1
+        JR    NC,CL1
+        XOR   A
+        RET
+CL1:    LD    D,A
+        LD    A,(BIG)
+        OR    A
+        LD    A,D
+        JR    NZ,CLW
+        CP    80h
+        JR    NC,CLW
+        CP    '_'
+        JR    Z,CLW
+        CP    '0'
+        JR    C,CLP
+        CP    '9'+1
+        JR    C,CLW
+        AND   5Fh
+        CP    'A'
+        JR    C,CLP
+        CP    'Z'+1
+        JR    C,CLW
+CLP:    LD    A,2
+        OR    A
+        RET
+CLW:    LD    A,1
+        OR    A
+        RET
+; SETBIG - BIG = the motion's letter A is upper case
+SETBIG: AND   20h
+        XOR   20h
+        LD    (BIG),A
+        RET
+; LAST - Z if HL is the text's last byte (its final LF)
+LAST:   INC   HL
+        CALL  ATEND
+        DEC   HL                ; (keeps the flags)
+        RET
+
+MWORD:  LD    A,(MKEY)
+        CALL  SETBIG
+        CALL  LAST
+        SCF
+        RET   Z
+MWO1:   LD    A,(HL)
+        CALL  CLS
+        JR    Z,MWO3
+        LD    E,A
+MWO2:   INC   HL                ; the rest of this word
+        LD    A,(HL)
+        CALL  CLS
+        CP    E
+        JR    Z,MWO2
+MWO3:   CALL  LAST              ; blanks, to a word or an empty line
+        JR    Z,MWO5
+        LD    A,(HL)
+        CALL  CLS
+        JR    NZ,MWO4
+        LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    NZ,MWO3
+        CP    (HL)
+        JR    NZ,MWO3
+MWO4:   DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MWO1
+MWO5:   OR    A
+        RET
+; CWEND - cw's end: like w, but without the last word's blanks
+CWEND:  CALL  CNT1
+        XOR   A
+        LD    (MFLG),A
+        LD    HL,(CUR)
+CE1:    LD    A,(HL)
+        CALL  CLS
+        LD    E,A
+CE2:    INC   HL
+        LD    A,(HL)
+        CALL  CLS
+        CP    E
+        JR    Z,CE2
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    Z,CE4
+CE3:    CALL  LAST
+        JR    Z,CE4
+        LD    A,(HL)
+        CALL  CLS
+        JR    NZ,CE1
+        INC   HL
+        JR    CE3
+CE4:    LD    (MTGT),HL
+        XOR   A                 ; (the W rule of OP9 is not for this)
+        LD    (KEY),A
+        RET
+
+MBACK:  LD    A,(MKEY)
+        CALL  SETBIG
+        LD    DE,TEXT
+        CALL  CPHLDE
+        SCF
+        RET   Z
+MB1:    CALL  ATTOP
+        JR    Z,MB6
+        DEC   HL
+MB2:    CALL  ATTOP             ; blanks before, to a word or an empty
+        JR    Z,MB6             ; line
+        LD    A,(HL)
+        CALL  CLS
+        JR    NZ,MB3
+        LD    A,(HL)
+        DEC   HL
+        CP    LF
+        JR    NZ,MB2
+        CP    (HL)
+        JR    NZ,MB2
+        INC   HL
+        JR    MB5
+MB3:    LD    E,A               ; to its start (an LF is before TEXT)
+MB4:    DEC   HL
+        LD    A,(HL)
+        CALL  CLS
+        CP    E
+        JR    Z,MB4
+        INC   HL
+MB5:    DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MB1
+MB6:    OR    A
+        RET
+ATTOP:  PUSH  DE
+        LD    DE,TEXT
+        CALL  CPHLDE
+        POP   DE
+        RET
+
+MEND:   LD    A,(MKEY)
+        CALL  SETBIG
+MN11:   CALL  LAST
+        SCF
+        RET   Z
+        INC   HL
+MN12:   CALL  LAST
+        JR    Z,MN14
+        LD    A,(HL)
+        CALL  CLS
+        JR    NZ,MN13
+        INC   HL
+        JR    MN12
+MN13:   LD    E,A
+MN13A:  INC   HL
+        LD    A,(HL)
+        CALL  CLS
+        CP    E
+        JR    Z,MN13A
+        DEC   HL
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MN11
+MN14:   LD    A,(HL)
+        CP    LF
+        JR    Z,MN15
+        LD    A,2
+        LD    (MFLG),A
+MN15:   OR    A
+        RET
+
+MPAR:   CALL  LSTART            ; } the next empty line after text
+MP1:    CALL  MPSK
+        JR    Z,MP4
+MP2:    LD    A,(HL)
+        CP    LF
+        JR    Z,MP3
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        CALL  ATEND
+        JR    NZ,MP2
+        DEC   HL
+        OR    A
+        RET
+MP3:    DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MP1
+MP4:    OR    A
+        RET
+MPSK:   LD    A,(HL)            ; past empty lines (Z: at the end)
+        CP    LF
+        RET   NZ
+        CALL  LAST
+        RET   Z
+        INC   HL
+        JR    MPSK
+MPARB:  CALL  LSTART            ; {
+MQ1:    CALL  ATTOP
+        JR    Z,MP4
+        DEC   HL
+        CALL  LSTART
+        LD    A,(HL)
+        CP    LF
+        JR    Z,MQ1
+MQ2:    CALL  ATTOP
+        JR    Z,MP4
+        DEC   HL
+        CALL  LSTART
+        LD    A,(HL)
+        CP    LF
+        JR    NZ,MQ2
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MQ1
+        RET
+
+; f F t T, ; and ,
+MFIND:  PUSH  HL
+        PUSH  BC
+        CALL  GETKEY
+        LD    (FCH),A
+        POP   BC
+        POP   HL
+        LD    A,(MKEY)
+        LD    (FKEY),A
+        JR    MF1
+MFREV:  LD    A,(FKEY)          ; , = the other way
+        OR    A
+        SCF
+        RET   Z
+        XOR   20h
+        JR    MF0
+MFAGN:  LD    A,(FKEY)
+        OR    A
+        SCF
+        RET   Z
+MF0:    LD    E,A
+        AND   5Fh
+        CP    'T'               ; t again: past the one it is at
+        LD    A,E
+        JR    NZ,MF1
+        CP    't'
+        JR    NZ,MF0B
+        INC   HL
+        LD    A,(HL)
+        CP    LF
+        SCF
+        RET   Z
+        LD    A,E
+        JR    MF1
+MF0B:   DEC   HL
+        LD    A,(HL)
+        CP    LF
+        SCF
+        RET   Z
+        LD    A,E
+MF1:    LD    E,A               ; E = f F t T
+        LD    A,(FCH)
+        LD    D,A
+MF2:    BIT   5,E
+        JR    Z,MF5
+MF3:    LD    A,(HL)            ; forward
+        CP    LF
+        SCF
+        RET   Z
+        INC   HL
+        LD    A,(HL)
+        CP    LF
+        SCF
+        RET   Z
+        CP    D
+        JR    NZ,MF3
+        JR    MF7
+MF5:    DEC   HL                ; back
+        LD    A,(HL)
+        CP    LF
+        SCF
+        RET   Z
+        CP    D
+        JR    NZ,MF5
+MF7:    DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MF2
+        LD    A,E
+        CP    'F'
+        JR    Z,MF9
+        CP    'T'
+        JR    NZ,MF8
+        INC   HL
+        JR    MF9
+MF8:    CP    't'
+        JR    NZ,MF8A
+        DEC   HL
+MF8A:   LD    A,2
+        LD    (MFLG),A
+MF9:    OR    A
+        RET
+
+; / ? n N: a plain string, around the text's end
+MSRCH:  LD    A,(MKEY)
+        CALL  CMDLIN
+        RET   C
+        LD    A,(MKEY)
+        LD    (SDIR),A
+        LD    HL,LBUF
+        LD    A,(HL)
+        OR    A
+        JR    Z,MNEXT           ; the last one again
+        LD    DE,PAT
+        LD    BC,64
+        LDIR
+MNEXT:  LD    A,(SDIR)
+        JR    MS1
+MPREV:  LD    A,(SDIR)
+        XOR   '/'!'?'
+MS1:    LD    E,A
+        LD    A,(PAT)
+        OR    A
+        SCF
+        RET   Z
+        CALL  CNT1
+        LD    HL,(CUR)
+        LD    A,E
+        CP    '?'
+        JR    Z,MSB
+MSF1:   PUSH  BC                ; forward
+        LD    (TMP),HL
+MSF2:   LD    A,(PAT)
+        LD    D,A
+MSF3:   CALL  LAST
+        JR    NZ,MSF4
+        LD    HL,TEXT-1
+        CALL  WRAPD
+MSF4:   INC   HL
+        LD    A,(HL)
+        CP    D
+        JR    Z,MSF5
+        CP    LF
+        JR    NZ,MSF4           ; (LAST only at an LF)
+        CALL  ATSTRT
+        JR    NC,MSF6
+        JR    MSF3
+MSF5:   CALL  MATCH
+        JR    Z,MSF7
+        LD    A,(HL)
+        CP    LF
+        JR    Z,MSF3
+        CALL  ATSTRT
+        JR    C,MSF4
+MSF6:   POP   BC                ; all around
+        LD    HL,MNOPAT
+        CALL  SAY
+        SCF
+        RET
+MSF7:   POP   BC
+        XOR   A
+        LD    (WRAPF),A
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MSF1
+        RET
+MSB:    PUSH  BC                ; back
+        LD    (TMP),HL
+MSB2:   CALL  ATTOP
+        JR    NZ,MSB3
+        LD    HL,(TEND)
+        CALL  WRAPD
+MSB3:   DEC   HL
+        CALL  MATCH
+        JR    Z,MSB5
+        LD    A,(WRAPF)         ; around and at the start again?
+        OR    A
+        JR    Z,MSB2
+        LD    DE,(TMP)
+        CALL  CPHLDE
+        JR    Z,MSF6
+        JR    MSB2
+MSB5:   POP   BC
+        XOR   A
+        LD    (WRAPF),A
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,MSB
+        RET
+; WRAPD - went around once; twice: give up
+WRAPD:  LD    A,(WRAPF)
+        INC   A
+        LD    (WRAPF),A
+        PUSH  HL
+        PUSH  DE
+        LD    HL,MWRAP
+        CALL  SAY
+        POP   DE
+        POP   HL
+        RET
+; ATSTRT - NC: wrapped and past the start again (HL kept)
+ATSTRT: LD    A,(WRAPF)
+        OR    A
+        SCF
+        RET   Z
+        PUSH  DE
+        LD    DE,(TMP)
+        CALL  CPHLDE
+        POP   DE
+        RET
+; MATCH - Z if PAT is at HL (HL, D kept)
+MATCH:  PUSH  HL
+        PUSH  DE
+        LD    DE,PAT
+MA1:    LD    A,(DE)
+        OR    A
+        JR    Z,MA2
+        CP    (HL)
+        INC   HL
+        INC   DE
+        JR    Z,MA1
+MA2:    POP   DE
+        POP   HL
+        RET
+
+;---------------------------------------------------------------------
+; : commands
+;---------------------------------------------------------------------
+CEX:    LD    A,':'
+        CALL  CMDLIN
+        RET   C
+        LD    HL,LBUF
+        CALL  SKIPSP
+        OR    A
+        RET   Z
+        CP    '$'
+        JR    NZ,EX1
+        LD    BC,0
+        JR    EXGO
+EX1:    CP    '0'
+        JR    C,EX3
+        CP    '9'+1
+        JR    NC,EX3
+        LD    BC,0              ; a line number
+EX2:    LD    A,(HL)
+        SUB   '0'
+        JR    C,EXGO
+        CP    10
+        JR    NC,EXGO
+        INC   HL
+        PUSH  HL
+        LD    H,B
+        LD    L,C
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,BC
+        ADD   HL,HL
+        LD    C,A
+        LD    B,0
+        ADD   HL,BC
+        LD    B,H
+        LD    C,L
+        POP   HL
+        JR    EX2
+EXGO:   LD    (CNT),BC
+        CALL  MGOTO
+        JP    C,BEEP
+        LD    (CUR),HL
+        RET
+EX3:    LD    DE,EXTAB          ; the word, up to 2 letters
+        LD    B,(HL)
+        INC   HL
+        LD    C,0
+        LD    A,(HL)
+        CP    'a'
+        JR    C,EX4
+        CP    'z'+1
+        JR    NC,EX4
+        LD    C,A
+        INC   HL
+EX4:    LD    A,(HL)
+        SUB   '!'
+        JR    NZ,EX5
+        INC   HL
+        INC   A
+        JR    EX5A
+EX5:    XOR   A
+EX5A:   LD    (BANG),A
+        CALL  SKIPSP
+        LD    (ARG),HL
+        LD    A,(HL)
+        LD    (HASARG),A
+EX6:    LD    A,(DE)
+        OR    A
+        JR    Z,EXBAD
+        CP    B
+        JR    NZ,EX7
+        INC   DE
+        LD    A,(DE)
+        DEC   DE
+        CP    C
+        JR    Z,EX8
+EX7:    INC   DE
+        INC   DE
+        INC   DE
+        INC   DE
+        JR    EX6
+EX8:    INC   DE
+        INC   DE
+        EX    DE,HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        JP    (HL)
+EXBAD:  LD    HL,MNOCMD
+        JP    SAYB
+EXTAB:  DB    'w',0
+        DW    XWRITE
+        DB    'q',0
+        DW    XQUIT
+        DB    'w','q'
+        DW    XWQ
+        DB    'x',0
+        DW    XX
+        DB    'e',0
+        DW    XEDIT
+        DB    'r',0
+        DW    XREAD
+        DB    'f',0
+        DW    XFILE
+        DB    0
+
+XQUIT:  LD    A,(BANG)
+        OR    A
+        JR    NZ,QUIT
+        LD    A,(MOD)
+        OR    A
+        JR    Z,QUIT
+        LD    HL,MNOWR
+        JP    SAYB
+XX:     LD    A,(MOD)
+        OR    A
+        JR    NZ,XWQ
+        LD    A,(HASARG)
+        OR    A
+        JR    Z,QUIT
+XWQ:    CALL  XWRITE
+        RET   C
+QUIT:   LD    A,1Ah
+        CALL  OUT
+        JP    0
+
+XFILE:  LD    A,(HASARG)
+        OR    A
+        JP    Z,CINFO
+        LD    DE,TFCB
+        CALL  GETARG
+        RET   C
+        CALL  SETNAM
+        JP    CINFO
+
+XEDIT:  LD    A,(BANG)
+        OR    A
+        JR    NZ,XE1
+        LD    A,(MOD)
+        OR    A
+        LD    HL,MNOWE
+        JP    NZ,SAYB
+XE1:    LD    A,(HASARG)
+        OR    A
+        JR    Z,XE2
+        LD    DE,TFCB
+        CALL  GETARG
+        RET   C
+        CALL  SETNAM
+XE2:    LD    A,(FHAS)
+        OR    A
+        LD    HL,MNONAM
+        JP    Z,SAYB
+        ; to EDIT
+
+; EDIT - read FNAME, in place of the text
+EDIT:   CALL  NEWTXT
+        CALL  DALL
+        LD    HL,FNAME
+        CALL  FCBCPY
+        LD    HL,TEXT
+        LD    DE,(MEMTOP)
+        CALL  LOADF
+        JR    C,ED2
+        LD    DE,TEXT           ; empty, or no LF at the end
+        CALL  CPHLDE
+        JR    Z,ED1
+        DEC   HL
+        LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    Z,ED1A
+ED1:    LD    (HL),LF
+        INC   HL
+ED1A:   LD    (TEND),HL
+        CALL  MNAME
+        JP    MSIZE
+ED2:    OR    A                 ; A = 1: not there
+        JR    Z,ED3
+        CALL  MNAME
+        LD    HL,MNEW
+        JP    MADD
+ED3:    LD    (FHAS),A          ; too big: no name, so that :w can't
+        LD    HL,MBIG           ; write a part of it over it
+        JP    SAYB
+
+XREAD:  LD    A,(HASARG)
+        OR    A
+        LD    HL,MNONAM
+        JP    Z,SAYB
+        LD    DE,TFCB
+        CALL  GETARG
+        RET   C
+        LD    HL,(CUR)          ; after this line
+        CALL  LSTART
+        CALL  NXTLN
+        LD    (CUR),HL
+        LD    BC,0
+        CALL  SETU
+        JP    C,NOROOM
+        CALL  GOPEN
+        JP    C,NOROOM
+        LD    HL,TFCB
+        CALL  FCBCPY
+        LD    HL,(GAPS)
+        LD    DE,(GAPE)
+        CALL  LOADF
+        LD    (TMP),A
+        JR    C,XR3
+        LD    DE,(GAPS)
+        CALL  CPHLDE
+        JR    Z,XR2
+        DEC   HL
+        LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    Z,XR1
+        LD    (HL),LF
+        INC   HL
+XR1:    LD    (GAPS),HL
+XR2:    CALL  GCLOSE
+        LD    HL,(UPOS)
+        LD    BC,1
+        CALL  CHANGE
+        LD    A,1
+        LD    (CHGL),A
+        LD    HL,(UPOS)
+        LD    (CUR),HL
+        RET
+XR3:    CALL  GCLOSE
+        LD    HL,(UPOS)
+        LD    (CUR),HL
+        LD    A,(TMP)
+        OR    A
+        LD    HL,MNOFIL
+        JP    NZ,SAYB
+        LD    HL,MBIG
+        JP    SAYB
+
+; GETARG - the argument as a file name into the FCB at DE (C: bad)
+GETARG: LD    HL,(ARG)
+        CALL  PARSE
+        RET   NC
+        LD    HL,MBADN
+        CALL  SAYB
+        SCF
+        RET
+; SETNAM - FNAME = TFCB
+SETNAM: LD    HL,TFCB
+        LD    DE,FNAME
+        LD    BC,12
+        LDIR
+        LD    A,1
+        LD    (FHAS),A
+        RET
+; FCBCPY - FCB = the name at HL, the rest 0
+FCBCPY: LD    DE,FCB
+        LD    BC,12
+        LDIR
+        LD    B,24
+        XOR   A
+FC1:    LD    (DE),A
+        INC   DE
+        DJNZ  FC1
+        RET
+
+; PARSE - [d:]name[.typ] at HL into the 12 bytes at DE; C: bad
+PARSE:  XOR   A
+        LD    (DE),A
+        INC   HL
+        LD    A,(HL)
+        DEC   HL
+        CP    ':'
+        JR    NZ,PA1
+        LD    A,(HL)
+        AND   5Fh
+        SUB   'A'-1
+        JR    C,PABAD
+        JR    Z,PABAD
+        CP    17
+        JR    NC,PABAD
+        LD    (DE),A
+        INC   HL
+        INC   HL
+PA1:    INC   DE
+        LD    B,8
+        LD    A,(HL)
+        CP    '.'
+        JR    Z,PABAD
+        OR    A
+        JR    Z,PABAD
+        CALL  PAPART
+        RET   C
+        LD    B,3
+        LD    A,(HL)
+        CP    '.'
+        JR    NZ,PA2
+        INC   HL
+PA2:    CALL  PAPART
+        RET   C
+        CALL  SKIPSP            ; nothing after it
+        OR    A
+        RET   Z
+PABAD:  SCF
+        RET
+PAPART: LD    A,(HL)            ; B characters, blanks after
+        CP    ' '+1
+        JR    C,PAB
+        CP    '.'
+        JR    Z,PAB
+        LD    C,A
+        PUSH  HL
+        PUSH  BC
+        LD    HL,BADCH
+        LD    BC,NBADCH
+        CPIR
+        POP   BC
+        POP   HL
+        JR    Z,PABAD
+        LD    A,C
+        CP    'a'
+        JR    C,PAP1
+        CP    'z'+1
+        JR    NC,PAP1
+        SUB   20h
+PAP1:   LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  PAPART
+        LD    A,(HL)            ; longer: bad
+        CP    ' '+1
+        CCF
+        RET   NC
+        CP    '.'
+        SCF
+        RET   NZ
+        OR    A
+        RET
+PAB:    LD    A,' '
+        LD    (DE),A
+        INC   DE
+        DJNZ  PAB
+        OR    A
+        RET
+BADCH:  DB    "<>,;:=?*[]"
+NBADCH  EQU   $-BADCH
+
+; LOADF - the file FCB to HL, at most to DE, up to ^Z, CR LF as LF.
+; HL = its end; C and A = 1: no such file, A = 0: too big
+LOADF:  LD    (LSTRT),HL
+        LD    (LPTR),HL
+        LD    HL,-(SPARE+128)
+        ADD   HL,DE
+        LD    (LMAX),HL
+        LD    DE,DMA
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        LD    A,1
+        SCF
+        RET   Z
+LO1:    LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        OR    A
+        JR    NZ,LO9
+        LD    HL,(LPTR)
+        LD    DE,(LMAX)
+        CALL  CPHLDE
+        LD    A,0
+        CCF
+        RET   C
+        LD    DE,DMA
+LO2:    LD    A,(DE)
+        CP    1Ah
+        JR    Z,LO8
+        CP    LF
+        JR    NZ,LO4
+        PUSH  DE                ; CR LF: over the CR
+        LD    DE,(LSTRT)
+        CALL  CPHLDE
+        POP   DE
+        JR    Z,LO3
+        DEC   HL
+        LD    A,(HL)
+        CP    CR
+        JR    Z,LO3
+        INC   HL
+LO3:    LD    A,LF
+LO4:    LD    (HL),A
+        INC   HL
+        INC   E
+        JP    NZ,LO2+0          ; (DMA is 0080h-00FFh)
+        LD    (LPTR),HL
+        JR    LO1
+LO8:    LD    (LPTR),HL
+LO9:    LD    HL,(LPTR)
+        OR    A
+        RET
+
+;---------------------------------------------------------------------
+; writing: to NAME.VI$ first, then it takes the file's place
+;---------------------------------------------------------------------
+XWRITE: LD    A,(HASARG)
+        OR    A
+        JR    Z,WR0
+        LD    DE,TFCB
+        CALL  GETARG
+        RET   C
+        LD    A,(FHAS)          ; the same name, or none yet?
+        OR    A
+        JR    Z,XW1
+        LD    HL,TFCB
+        LD    DE,FNAME
+        LD    B,12
+XW0:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,XW1
+        INC   HL
+        INC   DE
+        DJNZ  XW0
+        JR    WR0
+XW1:    LD    A,1               ; another file: only over it with !
+        LD    (WNEW),A
+        LD    HL,TFCB
+        JR    WR1
+WRITE:  XOR   A                 ; (from ZZ)
+        LD    (BANG),A
+WR0:    LD    A,(FHAS)
+        OR    A
+        JR    NZ,WR0A
+        LD    HL,MNONAM
+        JP    WRERR
+WR0A:   XOR   A
+        LD    (WNEW),A
+        LD    HL,FNAME
+WR1:    LD    DE,WNAME
+        LD    BC,12
+        LDIR
+        LD    C,25              ; the current drive
+        CALL  BDOS
+        LD    (CURDRV),A
+        LD    B,A
+        LD    A,(WNAME)
+        OR    A
+        JR    Z,WR2
+        DEC   A
+        LD    B,A
+WR2:    LD    A,(BANG)
+        OR    A
+        JR    NZ,WR4
+        PUSH  BC                ; read-only (STAT)?
+        LD    C,29
+        CALL  BDOS
+        POP   BC
+        INC   B
+WR3:    DEC   B
+        JR    Z,WR3A
+        SRL   H
+        RR    L
+        JR    WR3
+WR3A:   BIT   0,L
+        JR    Z,WR4
+        LD    HL,MDRO
+        JP    WRERR
+WR4:    LD    C,13              ; the disk may have been changed: a write
+        CALL  BDOS              ; would end in "Bdos Err ... R/O"
+        LD    A,(CURDRV)
+        LD    E,A
+        LD    C,14
+        CALL  BDOS
+        LD    DE,DMA
+        LD    C,26
+        CALL  BDOS
+        LD    HL,WNAME          ; is it there, and read-only?
+        CALL  FCBCPY
+        LD    DE,FCB
+        LD    C,17
+        CALL  BDOS
+        INC   A
+        JR    Z,WR6
+        DEC   A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,80h+9
+        LD    L,A
+        LD    H,0
+        BIT   7,(HL)
+        LD    HL,MFRO
+        JP    NZ,WRERR
+        LD    A,(WNEW)
+        LD    HL,BANG
+        OR    A
+        JR    Z,WR6
+        LD    A,(HL)
+        OR    A
+        LD    HL,MEXIST
+        JP    Z,WRERR
+WR6:    LD    HL,WNAME          ; NAME.VI$
+        CALL  FCBTMP
+        LD    DE,FCB
+        LD    C,19
+        CALL  BDOS
+        LD    HL,WNAME
+        CALL  FCBTMP
+        LD    DE,FCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        LD    HL,MDIRF
+        JP    Z,WRERR
+        LD    HL,TEXT
+        LD    DE,DMA
+WR7:    CALL  ATEND
+        JR    Z,WR9
+        LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    NZ,WR8
+        LD    A,CR
+        CALL  WPUT
+        JR    C,WRFULL
+        LD    A,LF
+WR8:    CALL  WPUT
+        JR    C,WRFULL
+        JR    WR7
+WR9:    LD    A,E               ; the last record
+        CP    80h
+        JR    Z,WR10
+        LD    A,1Ah
+        CALL  WPUT
+        JR    C,WRFULL
+        JR    WR9
+WR10:   LD    DE,FCB
+        LD    C,16
+        CALL  BDOS
+        INC   A
+        JR    Z,WRFULL
+        LD    HL,WNAME          ; the old one away, the new one's name
+        CALL  FCBCPY
+        LD    DE,FCB
+        LD    C,19
+        CALL  BDOS
+        LD    HL,WNAME
+        CALL  FCBTMP
+        LD    HL,WNAME
+        LD    DE,FCB+16
+        LD    BC,12
+        LDIR
+        LD    DE,FCB
+        LD    C,23
+        CALL  BDOS
+        INC   A
+        LD    HL,MREN
+        JP    Z,WRERR
+        CALL  NOMSG
+        LD    HL,WNAME
+        CALL  MNAM2
+        CALL  MSIZE
+        LD    HL,MWRIT
+        CALL  MADD
+        LD    A,(WNEW)          ; it is the file now, if there was none
+        OR    A
+        JR    Z,WR11
+        LD    A,(FHAS)
+        OR    A
+        RET   NZ                ; (NC)
+        CALL  SETNAM
+WR11:   XOR   A
+        LD    (MOD),A
+        RET
+WRFULL: LD    DE,FCB            ; what was written away again
+        LD    C,16
+        CALL  BDOS
+        LD    HL,WNAME
+        CALL  FCBTMP
+        LD    DE,FCB
+        LD    C,19
+        CALL  BDOS
+        LD    HL,MFULL
+WRERR:  CALL  SAYB
+        SCF
+        RET
+; WPUT - A to the record at DE; a full one to the disk (C: no room)
+WPUT:   LD    (DE),A
+        INC   E
+        LD    A,E
+        OR    A
+        RET   NZ
+        PUSH  HL
+        LD    DE,FCB
+        LD    C,21
+        CALL  BDOS
+        POP   HL
+        LD    DE,DMA
+        OR    A
+        RET   Z
+        SCF
+        RET
+; FCBTMP - FCBCPY with the type VI$
+FCBTMP: CALL  FCBCPY
+        LD    HL,TMPTYP
+        LD    DE,FCB+9
+        LD    BC,3
+        LDIR
+        RET
+TMPTYP: DB    "VI$"
+
+;---------------------------------------------------------------------
+; the text and its buffers
+;---------------------------------------------------------------------
+; NEWTXT - empty: one empty line; nothing yanked, no undo
+NEWTXT: LD    HL,TEXT-1
+        LD    (HL),LF
+        INC   HL
+        LD    (HL),LF
+        LD    (TOP),HL
+        LD    (CUR),HL
+        INC   HL
+        LD    (TEND),HL
+        LD    HL,(MEMTOP)
+        LD    (LIM),HL
+        LD    (UPTR),HL
+        LD    (YPTR),HL
+        LD    HL,0
+        LD    (YLEN),HL
+        LD    (UDL),HL
+        LD    (UINS),HL
+        LD    (LEFT),HL
+        LD    (GAPS),HL
+        LD    (CHGP),HL
+        INC   HL
+        LD    (TOPLN),HL
+        XOR   A
+        LD    (UOK),A
+        LD    (MOD),A
+        LD    (CHGL),A
+        RET
+
+; ROOM - NC if BC more bytes fit between TEND and DE (HL, BC, DE kept)
+ROOM:   PUSH  HL
+        PUSH  DE
+        LD    HL,(TEND)
+        ADD   HL,BC
+        JR    C,RO1
+        PUSH  BC
+        LD    BC,SPARE
+        ADD   HL,BC
+        POP   BC
+        JR    C,RO1
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+RO1:    POP   DE
+        POP   HL
+        RET
+
+; NEWDEL - BC bytes at HL, about to be deleted, are the yanked and the
+; undo text (C: no room)
+NEWDEL: LD    DE,(MEMTOP)
+        CALL  ROOM
+        RET   C
+        LD    (UPOS),HL
+        LD    (YLEN),BC
+        LD    (UDL),BC
+        PUSH  HL
+        EX    DE,HL
+        OR    A
+        SBC   HL,BC
+        LD    (YPTR),HL
+        LD    (UPTR),HL
+        LD    (LIM),HL
+        EX    DE,HL
+        POP   HL
+        LDIR
+        LD    HL,0
+        LD    (UINS),HL
+        LD    A,1
+        LD    (UOK),A
+        OR    A
+        RET
+
+; NEWYANK - BC bytes at HL are the yanked text; undo stays
+NEWYANK:
+        LD    DE,(UPTR)
+        CALL  ROOM
+        RET   C
+        LD    (YLEN),BC
+        PUSH  HL
+        EX    DE,HL
+        OR    A
+        SBC   HL,BC
+        LD    (YPTR),HL
+        LD    (LIM),HL
+        EX    DE,HL
+        POP   HL
+        LDIR
+        OR    A
+        RET
+
+; SETU - BC bytes at HL (may be 0), about to be replaced, are the undo
+; text; the yanked text stays (moved). HL, BC kept; C: no room
+SETU:   PUSH  HL
+        PUSH  BC
+        LD    HL,(YLEN)
+        ADD   HL,BC
+        LD    B,H
+        LD    C,L
+        LD    DE,(MEMTOP)
+        CALL  ROOM
+        POP   BC
+        POP   HL
+        RET   C
+        PUSH  HL
+        PUSH  BC
+        LD    HL,(MEMTOP)
+        OR    A
+        SBC   HL,BC
+        PUSH  HL                ; the undo text's place
+        LD    BC,(YLEN)
+        OR    A
+        SBC   HL,BC
+        EX    DE,HL
+        LD    HL,(YPTR)
+        LD    (YPTR),DE
+        LD    (LIM),DE
+        CALL  MOVE
+        POP   DE
+        LD    (UPTR),DE
+        POP   BC
+        POP   HL
+        LD    (UPOS),HL
+        LD    (UDL),BC
+        PUSH  HL
+        PUSH  BC
+        CALL  MOVE
+        LD    HL,0
+        LD    (UINS),HL
+        LD    A,1
+        LD    (UOK),A
+        POP   BC
+        POP   HL
+        OR    A
+        RET
+
+; MOVE - BC bytes (0 too) from HL to DE, overlapping or not
+MOVE:   LD    A,B
+        OR    C
+        RET   Z
+        CALL  CPHLDE
+        JR    C,MV1
+        LDIR
+        RET
+MV1:    ADD   HL,BC
+        DEC   HL
+        EX    DE,HL
+        ADD   HL,BC
+        DEC   HL
+        EX    DE,HL
+        LDDR
+        RET
+
+; INSGAP - BC bytes of room at HL (HL, BC kept; C: no room)
+INSGAP: PUSH  DE
+        LD    DE,(LIM)
+        CALL  ROOM
+        POP   DE
+        RET   C
+        PUSH  HL
+        PUSH  BC
+        EX    DE,HL             ; DE = from
+        LD    HL,(TEND)
+        PUSH  HL
+        ADD   HL,BC
+        LD    (TEND),HL
+        POP   HL
+        OR    A
+        SBC   HL,DE             ; how many
+        PUSH  HL
+        LD    H,D
+        LD    L,E
+        ADD   HL,BC
+        EX    DE,HL             ; HL = from, DE = to
+        POP   BC
+        CALL  MOVE
+        POP   BC
+        POP   HL
+        OR    A
+        RET
+
+; DELRAW - BC bytes at HL out of the text
+DELRAW: PUSH  HL
+        ADD   HL,BC             ; from
+        EX    DE,HL
+        LD    HL,(TEND)
+        PUSH  HL
+        OR    A
+        SBC   HL,BC
+        LD    (TEND),HL
+        POP   HL
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        EX    DE,HL
+        POP   DE
+        JP    MOVE
+
+; CHANGE - BC bytes at HL change: the screen from there, MOD, and TOP
+; not after it (HL, BC kept)
+CHANGE: PUSH  HL
+        PUSH  BC
+        LD    A,1
+        LD    (MOD),A
+        CALL  CHGMIN
+        CALL  CHGLF
+        LD    DE,(TOP)
+        CALL  CPHLDE
+        JR    NC,CG1
+        CALL  LSTART
+        CALL  SETTOP
+        CALL  DALL
+CG1:    POP   BC
+        POP   HL
+        RET
+; CHGMIN - CHGP = HL if lower, or none yet (HL, BC, A kept)
+CHGMIN: PUSH  AF
+        LD    DE,(CHGP)
+        LD    A,D
+        OR    E
+        JR    Z,CM1
+        LD    A,(PLAY)          ; "." may change several rows at once
+        OR    A
+        JR    Z,CM0
+        LD    (CHGL),A
+CM0:    CALL  CPHLDE
+        JR    NC,CM2
+CM1:    LD    (CHGP),HL
+CM2:    POP   AF
+        RET
+; CHGLF - an LF in the BC bytes at HL: the rows below change too
+CHGLF:  LD    A,B
+        OR    C
+        RET   Z
+        PUSH  HL
+        PUSH  BC
+        LD    A,LF
+        CPIR
+        POP   BC
+        POP   HL
+        RET   NZ
+        LD    (CHGL),A
+        RET
+
+; CPHLDE - flags of HL - DE (A, HL, DE, BC kept)
+CPHLDE: PUSH  HL
+        OR    A
+        SBC   HL,DE
+        POP   HL
+        RET
+; ATEND - Z if HL = the text's end (all kept)
+ATEND:  PUSH  DE
+        LD    DE,(TEND)
+        CALL  CPHLDE
+        POP   DE
+        RET
+; CNT1 - BC = the count, 1 if none
+CNT1:   LD    BC,(CNT)
+        LD    A,B
+        OR    C
+        RET   NZ
+        INC   BC
+        RET
+
+; LSTART - HL to the start of its line (BC, DE kept)
+LSTART: LD    A,LF
+LS1:    DEC   HL
+        CP    (HL)
+        JR    NZ,LS1
+        INC   HL
+        RET
+; NONBL - HL = a line's start: to its first non-blank (or its last
+; character)
+NONBL:  CALL  BLANKS
+        CP    LF
+        RET   NZ
+        DEC   HL
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        RET
+; NXTLN - HL to the start of the next line, over the gap (DE kept)
+NXTLN:  LD    A,LF
+        LD    BC,0
+        CPIR
+        PUSH  DE
+        LD    DE,(GAPS)
+        DEC   HL
+        CALL  CPHLDE
+        INC   HL
+        POP   DE
+        RET   NZ
+        LD    HL,(GAPE)
+        JR    NXTLN
+; BACKN - HL = a line's start: B lines back, at most to the first
+BACKN:  CALL  ATTOP
+        RET   Z
+        DEC   HL
+        CALL  LSTART
+        DJNZ  BACKN
+        RET
+
+; CNTLF - HL = the LFs from HL up to DE (not in it)
+CNTLF:  EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        EX    DE,HL
+        LD    DE,0
+CN1:    LD    A,B
+        OR    C
+        JR    Z,CN2
+        LD    A,LF
+        CPIR
+        JR    NZ,CN2
+        INC   DE
+        JR    CN1
+CN2:    EX    DE,HL
+        RET
+
+; SETTOP - the screen's first line = HL, its number too
+SETTOP: LD    DE,(TOP)
+        LD    (TOP),HL
+        CALL  CPHLDE
+        RET   Z
+        JR    C,SP1
+        EX    DE,HL             ; down
+        CALL  CNTLF
+        LD    DE,(TOPLN)
+        ADD   HL,DE
+        LD    (TOPLN),HL
+        RET
+SP1:    CALL  CNTLF             ; up
+        EX    DE,HL
+        LD    HL,(TOPLN)
+        OR    A
+        SBC   HL,DE
+        LD    (TOPLN),HL
+        RET
+
+; CLAMP - the cursor on a character (on the LF only in an empty line)
+CLAMP:  LD    HL,(CUR)
+        CALL  ATEND
+        JR    C,CP1
+        LD    HL,(TEND)
+        DEC   HL
+        CALL  LSTART
+CP1:    LD    A,(HL)
+        CP    LF
+        JR    NZ,CP2
+        DEC   HL
+        CP    (HL)
+        JR    NZ,CP2
+        INC   HL
+CP2:    LD    (CUR),HL
+        RET
+
+; COLADV - DE = the column after character A at column DE
+COLADV: CP    9
+        JR    NZ,CV1
+        LD    A,E
+        OR    7
+        LD    E,A
+        INC   DE
+        RET
+CV1:    INC   DE
+        CP    7Fh
+        JR    Z,CV2
+        CP    ' '
+        RET   NC
+CV2:    INC   DE
+        RET
+; GETCOL - DE = the cursor's column; HL = CUR
+GETCOL: LD    HL,(CUR)
+        CALL  LSTART
+        LD    DE,0
+        LD    BC,(CUR)
+GC1:    LD    A,L
+        CP    C
+        JR    NZ,GC2
+        LD    A,H
+        CP    B
+        RET   Z
+GC2:    LD    A,(HL)
+        INC   HL
+        CALL  COLADV
+        JR    GC1
+; SEEK - HL = a line's start: to the character at column WANT
+SEEK:   LD    DE,0
+SK1:    LD    A,(HL)
+        CP    LF
+        RET   Z                 ; (NC)
+        CALL  COLADV
+        PUSH  HL
+        LD    HL,(WANT)
+        CALL  CPHLDE
+        POP   HL
+        CCF
+        RET   NC
+        INC   HL
+        JR    SK1
+
+;---------------------------------------------------------------------
+; the screen
+;---------------------------------------------------------------------
+; REFRESH - what changed; stops when a key waits, the rest is drawn
+; after it
+REFRESH:
+        LD    A,(PLAY)          ; "." is playing: later
+        OR    A
+        RET   NZ
+        LD    A,(INS)
+        OR    A
+        CALL  Z,CLAMP
+        LD    HL,(CHGP)         ; a change: its rows
+        LD    A,H
+        OR    L
+        JR    Z,RF2
+        CALL  LSTART
+        CALL  ROWOF
+        JR    NC,RF1
+        LD    D,B
+        LD    E,B
+        LD    A,(CHGL)
+        OR    A
+        JR    Z,RF0
+        LD    E,ROWS-1
+RF0:    CALL  MARK
+RF1:    LD    HL,0
+        LD    (CHGP),HL
+        XOR   A
+        LD    (CHGL),A
+RF2:    LD    HL,(CUR)          ; the cursor's row
+        CALL  LSTART
+        LD    (LS),HL
+        LD    DE,(TOP)
+        CALL  CPHLDE
+        JR    C,RFUP
+        CALL  ROWOF
+        JR    C,RF6
+        JR    NZ,RFJUMP
+        LD    HL,(TOP)          ; one below the last: scroll
+        CALL  NXTLN
+        LD    (TOP),HL
+        LD    HL,(TOPLN)
+        INC   HL
+        LD    (TOPLN),HL
+        CALL  CLEAN
+        LD    B,ROWS-1
+        JR    NC,RF5
+        LD    B,0               ; delete the first row, insert the last
+        LD    C,ROWS-1
+RF4:    CALL  ROLL
+        LD    D,C
+        LD    E,C
+        CALL  MARK
+        LD    B,C
+        JR    RF6
+RF5:    CALL  DALL
+        JR    RF6
+RFUP:   CALL  NXTLN             ; one above the first?
+        LD    DE,(TOP)
+        CALL  CPHLDE
+        JR    NZ,RFJUMP
+        LD    HL,(LS)
+        LD    (TOP),HL
+        LD    HL,(TOPLN)
+        DEC   HL
+        LD    (TOPLN),HL
+        CALL  CLEAN
+        LD    B,0
+        JR    NC,RF5
+        LD    B,ROWS-1
+        LD    C,0
+        JR    RF4
+RFJUMP: LD    HL,(LS)           ; far: the cursor in the middle
+        LD    B,ROWS/2
+        CALL  BACKN
+        CALL  SETTOP
+        CALL  DALL
+        LD    HL,(LS)
+        CALL  ROWOF
+RF6:    LD    A,B
+        LD    (CROW),A
+        CALL  GETCOL            ; the cursor's column, sideways
+        LD    (CCOL),DE
+        LD    HL,(LEFT)
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        JR    C,RF7
+        LD    A,H
+        OR    A
+        JR    NZ,RF7
+        LD    A,(COLS)
+        DEC   A
+        CP    L
+        JR    NC,RF9
+RF7:    LD    HL,(CCOL)
+        LD    A,(COLS)
+        LD    E,A
+        LD    D,0
+        CALL  CPHLDE
+        JR    C,RF8
+        SRL   E
+        OR    A
+        SBC   HL,DE
+        LD    A,L               ; (a multiple of 8)
+        AND   0F8h
+        LD    L,A
+        DB    3Eh               ; LD A,n: over the next LD
+RF8:    LD    HL,0
+        LD    (LEFT),HL
+        CALL  DALL
+RF9:    LD    A,(D1)            ; the changed rows
+        LD    HL,D0
+        CP    (HL)
+        JR    C,RF13
+        LD    B,(HL)
+        INC   B
+        LD    HL,(TOP)
+RF10:   DEC   B
+        JR    Z,RF11
+        CALL  ROWNXT
+        JR    RF10
+RF11:   LD    A,(D0)
+        LD    B,A
+        LD    A,(D1)
+        CP    B
+        JR    C,RF13
+        JR    Z,RF12            ; (a single one always)
+        CALL  PENDING
+        RET   NZ
+RF12:   PUSH  HL
+        CALL  DRAWR
+        POP   HL
+        CALL  ROWNXT
+        LD    A,(D0)
+        INC   A
+        LD    (D0),A
+        JR    RF11
+RF13:   LD    HL,00FFh          ; none: D0 = 255, D1 = 0
+        LD    (D0),HL
+        CALL  STATUS
+CURPOS: LD    HL,(CCOL)         ; the cursor in its place
+        LD    DE,(LEFT)
+        OR    A
+        SBC   HL,DE
+        LD    C,L
+        LD    A,(CROW)
+        LD    B,A
+        JP    GOTO
+
+; ROWNXT - HL to the next row's line, if there is one (B kept)
+ROWNXT: CALL  DEND
+        RET   Z
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        RET
+; DEND - Z if HL is the end of the text on the screen
+DEND:   PUSH  DE
+        LD    DE,(GAPS)
+        LD    A,D
+        OR    E
+        LD    DE,(TEND)
+        JR    Z,DE1
+        LD    DE,(LIM)
+DE1:    CALL  CPHLDE
+        POP   DE
+        RET
+; ROWOF - B = the row of the line that starts at HL; C it is on the
+; screen, else Z the row below it
+ROWOF:  EX    DE,HL
+        LD    HL,(TOP)
+        LD    B,0
+RW1:    CALL  CPHLDE
+        JR    Z,RW2
+        LD    A,B
+        CP    ROWS
+        JR    NC,RW3
+        CALL  DEND
+        JR    Z,RW3
+        PUSH  BC
+        CALL  NXTLN
+        POP   BC
+        INC   B
+        JR    RW1
+RW2:    LD    A,B
+        CP    ROWS
+        RET
+RW3:    LD    A,1               ; NC, NZ
+        OR    A
+        RET
+
+; MARK - rows D to E are to be drawn; DALL - all
+DALL:   LD    DE,ROWS-1
+MARK:   LD    A,(D0)
+        CP    D
+        JR    C,MK1
+        LD    A,D
+        LD    (D0),A
+MK1:    LD    A,(D1)
+        CP    E
+        RET   NC
+        LD    A,E
+        LD    (D1),A
+        RET
+; CLEAN - C if no row waits to be drawn
+CLEAN:  LD    A,(D0)
+        LD    E,A
+        LD    A,(D1)
+        CP    E
+        RET
+; ROLL - delete row B, insert an empty row C (BC kept)
+ROLL:   PUSH  BC
+        PUSH  BC
+        LD    C,0
+        CALL  GOTO
+        LD    A,'R'
+        CALL  ESCC
+        POP   BC
+        LD    B,C
+        LD    C,0
+        CALL  GOTO
+        LD    A,'E'
+        CALL  ESCC
+        POP   BC
+        RET
+
+; DRAWR - row B: the line at HL
+DRAWR:  LD    C,0
+        PUSH  HL
+        CALL  GOTO
+        POP   HL
+        LD    A,(COLS)
+        LD    (RLEFT),A
+        CALL  DEND
+        JR    NZ,DR1
+        LD    A,'~'
+        CALL  OUT
+        JR    DR8
+DR1:    LD    DE,(LEFT)         ; E, D: columns to skip
+        LD    (SKIP),DE
+        LD    DE,0              ; the column
+DR2:    LD    BC,(GAPS)
+        LD    A,L
+        CP    C
+        JR    NZ,DR3
+        LD    A,H
+        CP    B
+        JR    NZ,DR3
+        LD    HL,(GAPE)
+DR3:    LD    A,(HL)
+        INC   HL
+        CP    LF
+        JR    Z,DR8
+        CP    9
+        JR    Z,DRTAB
+        CP    ' '
+        JR    C,DRCTL
+        CP    7Fh
+        JR    Z,DRCTL
+DR4:    CALL  DRPUT
+        RET   Z
+        JR    DR2
+DRTAB:  LD    A,' '
+        CALL  DRPUT
+        RET   Z
+        LD    A,E
+        AND   7
+        JR    NZ,DRTAB
+        JR    DR2
+DRCTL:  LD    B,A
+        PUSH  BC
+        LD    A,'^'
+        CALL  DRPUT
+        POP   BC
+        RET   Z
+        LD    A,B
+        XOR   40h
+        JR    DR4
+DR8:    LD    A,'T'             ; clear the rest
+        JP    ESCC
+; DRPUT - A at column DE, if it is in the window; Z: the row is full
+DRPUT:  INC   DE
+        LD    C,A
+        LD    A,(SKIP)
+        LD    B,A
+        LD    A,(SKIP+1)
+        OR    B
+        JR    NZ,DP2
+        PUSH  HL
+        PUSH  DE
+        CALL  OUTC
+        POP   DE
+        POP   HL
+        LD    A,(RLEFT)
+        DEC   A
+        LD    (RLEFT),A
+        RET
+DP2:    PUSH  HL
+        LD    HL,(SKIP)
+        DEC   HL
+        LD    (SKIP),HL
+        POP   HL
+        OR    H                 ; NZ (HL is never below 0100h)
+        RET
+
+; STATUS - the status line: a message or the mode, and at the right
+; line,column (not while keys wait)
+STATUS: LD    A,(STD)
+        OR    A
+        JR    Z,SU3
+        XOR   A
+        LD    (STD),A
+        LD    BC,ROWS*256
+        CALL  GOTO
+        LD    A,'T'
+        CALL  ESCC
+        LD    HL,0
+        LD    (RLN),HL
+        LD    A,(COLS)          ; up to the numbers
+        SUB   12
+        LD    B,A
+        LD    HL,MBUF
+        LD    A,(HL)
+        OR    A
+        JR    NZ,SU1
+        LD    A,(INS)
+        OR    A
+        JR    Z,SU3
+        LD    HL,MINS
+SU1:    LD    A,(HL)
+        OR    A
+        JR    Z,SU3
+        INC   HL
+        CALL  OUT
+        DJNZ  SU1
+SU3:    CALL  PENDING
+        RET   NZ
+        LD    HL,(TOPLN)
+        LD    A,(CROW)
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        LD    DE,(RLN)
+        CALL  CPHLDE
+        JR    NZ,SU4
+        LD    DE,(RCOL)
+        LD    BC,(CCOL)
+        LD    A,E
+        CP    C
+        JR    NZ,SU4
+        LD    A,D
+        CP    B
+        RET   Z
+SU4:    LD    (RLN),HL
+        PUSH  HL
+        LD    A,(COLS)
+        SUB   11
+        LD    C,A
+        LD    B,ROWS
+        CALL  GOTO
+        POP   HL
+        LD    DE,NBUF
+        CALL  DEC16
+        LD    A,','
+        LD    (DE),A
+        INC   DE
+        LD    HL,(CCOL)
+        LD    (RCOL),HL
+        INC   HL
+        CALL  DEC16
+        LD    A,' '             ; blanks over a longer one, 10 in all
+SU5:    LD    (DE),A
+        INC   E
+        LD    A,E
+        CP    (NBUF+10)&0FFh
+        LD    A,' '
+        JR    NZ,SU5
+        LD    HL,NBUF
+        LD    B,10
+SU6:    LD    A,(HL)
+        INC   HL
+        CALL  OUT
+        DJNZ  SU6
+        RET
+
+; CMDLIN - read a line on the status line, after A: LBUF, 0 at its end;
+; C: cancelled
+CMDLIN: LD    (LBUF-1),A
+        LD    BC,ROWS*256
+        CALL  GOTO
+        LD    A,'T'
+        CALL  ESCC
+        LD    A,1
+        LD    (STD),A
+        LD    A,(LBUF-1)
+        CALL  OUT
+        LD    HL,LBUF
+CD1:    PUSH  HL
+        CALL  GETKEY
+        POP   HL
+        CP    ESC
+        JR    Z,CDX
+        CP    03h
+        JR    Z,CDX
+        CP    CR
+        JR    Z,CD9
+        CP    08h
+        JR    Z,CDBS
+        CP    7Fh
+        JR    Z,CDBS
+        CP    ' '
+        JR    C,CD1
+        LD    B,A
+        LD    A,L
+        CP    (LBUF+36)&0FFh    ; (fits 40 columns)
+        JR    Z,CD1
+        LD    (HL),B
+        INC   HL
+        LD    A,B
+        CALL  OUT
+        JR    CD1
+CDBS:   LD    A,L
+        CP    LBUF&0FFh
+        JR    Z,CDX
+        DEC   HL
+        LD    A,08h
+        CALL  OUT
+        LD    A,' '
+        CALL  OUT
+        LD    A,08h
+        CALL  OUT
+        JR    CD1
+CD9:    LD    (HL),0
+        OR    A
+        RET
+CDX:    LD    HL,WKEEP          ; (no beep)
+        SCF
+        RET
+
+; messages: SAY text HL; SAYB with a beep; MADD adds to it, MNUM a
+; number HL
+NOMSG:  LD    A,(MBUF)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (MBUF),A
+        INC   A
+        LD    (STD),A
+        RET
+NOROOM: LD    HL,MNOROM
+        JR    SAYB
+TOOBIG: LD    HL,MTOOB
+SAYB:   PUSH  HL
+        CALL  BEEP
+        POP   HL
+SAY:    XOR   A
+        LD    (MBUF),A
+MADD:   PUSH  HL
+        LD    HL,MBUF
+MA10:   LD    A,(HL)
+        OR    A
+        JR    Z,MA11
+        INC   HL
+        JR    MA10
+MA11:   EX    DE,HL
+        POP   HL
+MA12:   LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,MA12
+        LD    A,1
+        LD    (STD),A
+        RET
+MNUM:   LD    DE,NBUF2
+        CALL  DEC16
+        XOR   A
+        LD    (DE),A
+        LD    HL,NBUF2
+        JR    MADD
+; MNAME - the file's name, MNAM2 - the one at HL; both start a message
+MNAME:  LD    HL,FNAME
+        LD    A,(FHAS)
+        OR    A
+        JR    NZ,MNAM2
+        LD    HL,MNOFN
+        JR    SAY
+MNAM2:  LD    DE,NBUF2
+        LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,MM1
+        ADD   A,'A'-1
+        LD    (DE),A
+        INC   DE
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+MM1:    LD    B,8
+        CALL  MMPART
+        LD    A,(HL)
+        CP    ' '
+        JR    Z,MM2
+        LD    A,'.'
+        LD    (DE),A
+        INC   DE
+        LD    B,3
+        CALL  MMPART
+MM2:    XOR   A
+        LD    (DE),A
+        LD    HL,NBUF2
+        JP    SAY
+MMPART: LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,MMP1
+        LD    (DE),A
+        INC   DE
+MMP1:   DJNZ  MMPART
+        RET
+; MSIZE - ": n lines, n characters"
+MSIZE:  LD    HL,MCOLON
+        CALL  MADD
+        CALL  MTOTAL
+        LD    HL,MCOMMA
+        CALL  MADD
+        LD    HL,(TEND)
+        LD    DE,TEXT
+        OR    A
+        SBC   HL,DE
+        CALL  MNUM
+        LD    HL,MCHARS
+        JP    MADD
+MTOTAL: LD    HL,TEXT
+        LD    DE,(TEND)
+        CALL  CNTLF
+        CALL  MNUM
+        LD    HL,MLINES
+        JP    MADD
+
+; DEC16 - HL in decimal to DE
+DEC16:  LD    BC,-10000
+        XOR   A
+        LD    (NZF),A
+        CALL  DG
+        LD    BC,-1000
+        CALL  DG
+        LD    BC,-100
+        CALL  DG
+        LD    BC,-10
+        CALL  DG
+        LD    A,L
+        ADD   A,'0'
+        LD    (DE),A
+        INC   DE
+        RET
+DG:     LD    A,'0'-1
+DG1:    INC   A
+        ADD   HL,BC
+        JR    C,DG1
+        SBC   HL,BC
+        CP    '0'
+        JR    NZ,DG2
+        LD    B,A
+        LD    A,(NZF)
+        OR    A
+        RET   Z
+        LD    A,B
+DG2:    LD    (DE),A
+        INC   DE
+        LD    (NZF),A
+        RET
+
+; SKIPSP - HL past spaces, A = the character there
+SKIPSP: LD    A,(HL)
+        CP    ' '
+        RET   NZ
+        INC   HL
+        JR    SKIPSP
+
+;---------------------------------------------------------------------
+; the console
+;---------------------------------------------------------------------
+; GETKEY - the next key: of "." if it plays, else the keyboard's
+GETKEY: LD    A,(PLAY)
+        OR    A
+        JR    Z,GK2
+        LD    HL,PLAYN
+        LD    A,(HL)
+        OR    A
+        JR    Z,GK1
+        DEC   (HL)
+        LD    HL,(PLAYP)
+        LD    A,(HL)
+        INC   HL
+        LD    (PLAYP),HL
+        PUSH  AF
+        LD    A,(PLAYN)         ; the last one: on with the keyboard
+        OR    A
+        JR    NZ,GK0
+        LD    A,2
+        LD    (PLAY),A
+GK0:    POP   AF
+        RET
+GK1:    XOR   A
+        LD    (PLAY),A
+GK2:    CALL  RAWIN
+        LD    B,A
+        LD    A,(RECN)
+        CP    RECMAX
+        LD    C,A
+        LD    A,B
+        JR    NC,GK4
+        PUSH  AF
+        LD    B,0
+        LD    HL,REC
+        ADD   HL,BC
+        LD    (HL),A
+        LD    A,C
+        INC   A
+        LD    (RECN),A
+        POP   AF
+        RET
+GK4:    LD    A,0               ; too long to do again
+        LD    (RECN),A
+        LD    A,B
+        RET
+; PENDING - NZ: a key waits (HL, DE, BC kept)
+PENDING:
+        PUSH  HL
+        PUSH  DE
+        PUSH  BC
+        CALL  KEYP
+        POP   BC
+        POP   DE
+        POP   HL
+        OR    A
+        RET
+BEEP:   LD    A,7
+; OUT - A to the screen (HL, DE, BC kept)
+OUT:    PUSH  HL
+        PUSH  DE
+        PUSH  BC
+        LD    C,A
+        CALL  OUTC
+        POP   BC
+        POP   DE
+        POP   HL
+        RET
+ESCC:   PUSH  AF                ; ESC A
+        LD    A,ESC
+        CALL  OUT
+        POP   AF
+        JR    OUT
+GOTO:   LD    A,'='             ; the cursor to row B, column C
+        CALL  ESCC
+        LD    A,B
+        ADD   A,20h
+        CALL  OUT
+        LD    A,C
+        ADD   A,20h
+        JR    OUT
+KEYP:   JP    0                 ; the BIOS's CONST, CONIN, CONOUT
+RAWIN:  JP    0
+OUTC:   JP    0
+
+        INCLUDE "c128.inc"
+
+MHELLO: DB    "VI: i inserts, ESC ends, :w NAME writes, :q quits",0
+MINS:   DB    "-- INSERT --",0
+MNEW:   DB    ": new file",0
+MNOFN:  DB    "No name",0
+MMOD:   DB    " [changed]",0
+MLINE:  DB    ": line ",0
+MOF:    DB    " of ",0
+MCOLON: DB    ": ",0
+MCOMMA: DB    ", ",0
+MLINES: DB    " lines",0
+MCHARS: DB    " chars",0
+MWRIT:  DB    " written",0
+MNOROM: DB    "No room",0
+MTOOB:  DB    "Too big at once",0
+MBIG:   DB    "Too big for the memory",0
+MNOPAT: DB    "Not found",0
+MWRAP:  DB    "Went around the end",0
+MNOCMD: DB    "Not a command (HELP VI)",0
+MNOWR:  DB    "Not written (:q! quits)",0
+MNOWE:  DB    "Not written (:e! drops it)",0
+MNONAM: DB    "No file name",0
+MBADN:  DB    "Bad file name",0
+MNOFIL: DB    "No such file",0
+MDRO:   DB    "Drive is R/O (:w! writes)",0
+MFRO:   DB    "File is read-only",0
+MEXIST: DB    "File exists (:w! writes)",0
+MDIRF:  DB    "Directory full",0
+MFULL:  DB    "Disk full, not written",0
+MREN:   DB    "It is in the .VI$ file",0
+
+COLS:   DB    80
+FHAS:   DB    0                 ; FNAME is set
+FNAME:  DB    0,"           "
+TFCB:   DB    0,"           "
+WNAME:  DB    0,"           "
+MOD:    DB    0
+INS:    DB    0                 ; insert mode
+STD:    DB    1                 ; draw the status line
+D0:     DB    255               ; rows to draw, D0 to D1 (one word)
+D1:     DB    0
+CNT:    DW    0
+WKEEP:  DB    0
+WVALID: DB    0
+WANT:   DW    0
+RECN:   DB    0
+DOTN:   DB    0
+DOTF:   DB    0
+PLAY:   DB    0
+PLAYN:  DB    0
+PLAYP:  DW    0
+FKEY:   DB    0
+FCH:    DB    0
+SDIR:   DB    '/'
+PAT:    DB    0
+        DB    64 DUP (0)
+WRAPF:  DB    0
+AUTOLF: DB    0
+UXTRA:  DB    0
+MBUF:   DB    100 DUP (0)
+RLN:    DW    0
+RCOL:   DW    0
+YLIN:   DB    0
+; NBUF and LBUF: their low bytes are compared, each in one page
+        ALIGN 128
+NBUF:   DB    16 DUP (0)
+NBUF2:  DB    20 DUP (0)
+        DB    0
+LBUF:   DB    101 DUP (0)
+CODEEND:
+; not in the file
+YLIN2   EQU   CODEEND
+KEY     EQU   YLIN2+1
+MKEY    EQU   KEY+1
+OPK     EQU   MKEY+1
+OPCNT   EQU   OPK+1
+MFLG    EQU   OPCNT+2
+MTGT    EQU   MFLG+1
+BIG     EQU   MTGT+2
+RLO     EQU   BIG+1
+RLEN    EQU   RLO+2
+RLIN    EQU   RLEN+2
+INC1    EQU   RLIN+1
+IMIN    EQU   INC1+1
+JEND    EQU   IMIN+2
+TMP     EQU   JEND+2
+MEMTOP  EQU   TMP+2
+TEND    EQU   MEMTOP+2
+LIM     EQU   TEND+2
+CUR     EQU   LIM+2
+LS      EQU   CUR+2
+TOP     EQU   LS+2
+TOPLN   EQU   TOP+2
+LEFT    EQU   TOPLN+2
+CROW    EQU   LEFT+2
+CCOL    EQU   CROW+1
+GAPS    EQU   CCOL+2
+GAPE    EQU   GAPS+2
+CHGP    EQU   GAPE+2
+CHGL    EQU   CHGP+2
+UPTR    EQU   CHGL+1
+UDL     EQU   UPTR+2
+UPOS    EQU   UDL+2
+UINS    EQU   UPOS+2
+UOK     EQU   UINS+2
+YPTR    EQU   UOK+1
+YLEN    EQU   YPTR+2
+SKIP    EQU   YLEN+2
+RLEFT   EQU   SKIP+2
+NZF     EQU   RLEFT+1
+BANG    EQU   NZF+1
+HASARG  EQU   BANG+1
+ARG     EQU   HASARG+1
+WNEW    EQU   ARG+2
+CURDRV  EQU   WNEW+1
+LSTRT   EQU   CURDRV+1
+LPTR    EQU   LSTRT+2
+LMAX    EQU   LPTR+2
+FCB     EQU   LMAX+2
+REC     EQU   FCB+36
+DOT     EQU   REC+RECMAX
+STACK   EQU   DOT+RECMAX+160
+TEXT    EQU   STACK+2           ; (TEXT-1: an LF)

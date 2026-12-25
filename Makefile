@@ -107,6 +107,9 @@ images: $(B)/cpm22.d81 src/help/readme.txt
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
 	rm -f images/samarux-3.01.zip
 	cd refs/samarux && zip -qrX ../../images/samarux-3.01.zip $(SXVER)
+	rm -rf images/free-src.zip $(B)/free-src && mkdir -p $(B)/free-src
+	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(B)/free-src/
+	cd $(B)/free-src && zip -qrX ../../images/free-src.zip . -x '*.png' '*.jpg'
 	rm -f images/fonts-src.zip
 	cd refs/fonts && zip -qrX ../../images/fonts-src.zip kbd font8x8 && \
 	  cd ../../tools && zip -qX ../images/fonts-src.zip mkfn1.py
@@ -129,10 +132,13 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com $(B)/vi.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp: src/test/cpm/twin.z80
-$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles vi)): src/test/cpm/c128.inc
+# tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
+$(B)/z80run: tests/z80run.c | $(B)
+	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
 
@@ -149,14 +155,15 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #   0  everyday programs, HELP, README; the CK* tests with the SYS
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM
-#   2  applications, 3 games (to come)
+#   2  applications: SamaruX, TE, KCALC, CAL
+#   3  games: CWORDLE
 CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
-	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com \
+	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
 	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
@@ -167,6 +174,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	$(foreach f,$(SXCMDS),--cpmfile 2:$(call uc,$(f)).X=$(SXDIR)/$(f).x) --cpmfile 2:SAMARUX.MAN=$(SXDIR)/samarux.man \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt \
 	--cpmfile 2:COPYING.TXT=$(B)/sxcopy.txt
+SYSFILES += $(FREEFILES)
 SYSDISK = --boot $(B)/loader.bin --extra $(B)/bios8502.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
@@ -182,9 +190,34 @@ SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
 $(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
 	sed 's/$$/\r/' $< > $@
+# free programs (tools/fetch-refs.sh; all GPL: their source goes beside
+# the image, images/free-src.zip): user 2 TE, KCALC, CAL; user 3 games
+TEDIR = refs/te/te-95d1d33be82513825bd7d455f0f5af06539a6b9f
+KCDIR = refs/kcalc/KCalc-CPM-dd486707b43e14a4a7ded2f2c3b62a4c2b6bbe6c
+CALDIR = refs/cpmcal/cpm-cal-62615a6b1fc05aeb181ba7001ff7bd441dba2333
+CWDIR = refs/cwordle/cwordle-6a2a404fadc4337473f33d56021a00cf9657e543
+crlf = $(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\r',b'').replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')"
+$(B)/te.txt: $(TEDIR)/README.MD | $(B)
+	$(crlf) $< $@
+$(B)/kcalc.txt: $(KCDIR)/KCALC.TXT | $(B)
+	$(crlf) $< $@
+$(B)/cal.txt: $(CALDIR)/CAL.TXT | $(B)
+	$(crlf) $< $@
+$(B)/cwordle.txt: $(CWDIR)/CWORDLE.TXT | $(B)
+	$(crlf) $< $@
+$(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
+	$(crlf) $< $@
+FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
+	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl3.txt)
+FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
+	--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt \
+	--cpmfile 2:CAL.COM=$(CALDIR)/cal.com --cpmfile 2:CAL.TXT=$(B)/cal.txt \
+	--cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
+	--cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
+	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -470,7 +503,7 @@ $(B)/reuinst.d81: $(SYSDEPS)
 	  --sub "REU INSTALL" --sub "REU INSTALL"
 $(B)/reuinst2.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 INST" \
-	  --sub "REU" --sub "PIP HERE.HLP=HELP.HLP"
+	  --sub "REU" --sub "ERA *.FN1" --sub "PIP HERE.TXT=README.TXT"
 $(B)/reuinst.png: $(B)/reuinst.d81 $(B)/reuinst2.d81 $(B)/cpmimg tools/vicetest.sh
 	cp $< $(B)/reuinst-run.d81
 	cp $(B)/reuinst2.d81 $(B)/reuinst2-run.d81
@@ -480,7 +513,7 @@ $(B)/reuinst.png: $(B)/reuinst.d81 $(B)/reuinst2.d81 $(B)/cpmimg tools/vicetest.
 	$(PYTHON) tests/check_reu.py --installed $(B)/reuinst.reu $(B)/reuinst-run.d81
 	VICE_OPTS="$(REUVICE) $(abspath $(B)/reuinst.reu)" X128=$(X128) \
 	  tools/vicetest.sh $(B)/reuinst2-run.d81 $(B)/reuinst2.png 100000000
-	$(PYTHON) tests/check_reu.py $(B)/reuinst.reu HERE.HLP src/help/help.hlp
+	$(PYTHON) tests/check_reu.py $(B)/reuinst.reu HERE.TXT $(B)/readme.txt
 
 # reu3, reu3back (with CPM3DISK): that REU under Commodore's CP/M 3,
 # which lists and types our files and writes one with PIP (DRI's 2.2
@@ -586,7 +619,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test:
+test: $(B)/z80run $(B)/vi.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 clean:

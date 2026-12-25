@@ -15,13 +15,20 @@ released yet is under "Unreleased". Dates are when the work was done.
 - REU.COM: shows the REU, its partitions and M:; REU SIZE n sets M:'s
   size (erases it); REU BOOT ON|OFF: cold boot starts on M: or A:;
   REU INSTALL copies all of A: (every user area) to M: and turns that
-  on. The system disk's files fit in 512K.
+  on. User areas 0 and 1 go first; what does not fit of the others is
+  named and left out (all of the system disk needs about 600K).
 - The disk cache holds 160 single sectors instead of 4 tracks, and
   writes go into it: a 2K file reads in 0.87 s (was 1.91) on a 1581, a
   verified copy takes 14% less, 1571 reads 14-22% less for 30K and
   more; a 200K read from a 1581 takes 4% more (docs/SPEED.md).
 
 ### Programs
+- VI.COM, a small vi: motions, d c y with counts, p, u, ., J, r, ~,
+  / ?, : commands; RUN/STOP is ESC, the cursor keys work (HELP VI). Its
+  tests run on the host (tests/z80run.c) against what vim does.
+- Free programs: TE, KCALC and CAL in user 2, CWORDLE in user 3, with
+  their source in images/free-src.zip.
+- TWFILES shows no mouse pointer until the mouse moves.
 - TWFILES reads a directory in one pass: 0.4 s instead of 4.9 for the
   system disk's 27 files. Opening a .COM runs it, then TWFILES comes
   back to the same file (through $$$.SUB on A:); V views any file; DEL

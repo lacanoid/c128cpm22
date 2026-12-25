@@ -541,10 +541,24 @@ IN4:    LD    HL,(LPTR)         ; the list's end
         LD    HL,LIST
         LD    (LPTR),HL
 
-IN5:    LD    HL,(LPTR)         ; the next file
-        LD    A,(HL)
+IN5:    LD    HL,(LPTR)         ; the next file of this user area: 0 and
+        LD    A,(HL)            ; 1 first, should M: get full
         INC   A
-        JP    Z,INDONE
+        JR    NZ,IN5B
+        LD    HL,LIST
+        LD    (LPTR),HL
+        LD    HL,INUSR
+        INC   (HL)
+        BIT   4,(HL)
+        JR    Z,IN5
+        JP    INDONE
+IN5A:   LD    DE,12
+        ADD   HL,DE
+        LD    (LPTR),HL
+        JR    IN5
+IN5B:   LD    A,(INUSR)
+        CP    (HL)
+        JR    NZ,IN5A
         LD    E,(HL)
         LD    C,32              ; its user area
         CALL  BDOS
@@ -655,6 +669,14 @@ INDONE: LD    DE,MCRLF
         CALL  PDEC
         LD    DE,MINST
         CALL  PSTR
+        LD    HL,(NLEFT)
+        LD    A,H
+        OR    L
+        JR    Z,IND1
+        CALL  PDEC
+        LD    DE,MNLEFT
+        CALL  PSTR
+IND1:
         LD    DE,DMA
         LD    C,26
         CALL  BDOS
@@ -667,7 +689,19 @@ INFULL: LD    DE,DFCB           ; no half files
         LD    DE,DFCB
         LD    C,19
         CALL  BDOS
-        LD    DE,MFULL
+        LD    A,(INUSR)         ; user 2 and up: CP/M starts without it
+        CP    2
+        JR    C,INFUL1
+        LD    HL,(NLEFT)
+        INC   HL
+        LD    (NLEFT),HL
+        XOR   A
+        LD    (PCNT),A
+        LD    DE,MLEFT
+        CALL  PSTR
+        LD    HL,(LPTR)
+        JP    IN5A
+INFUL1: LD    DE,MFULL
 INERR:  PUSH  DE
         LD    DE,MCRLF
         CALL  PSTR
@@ -1059,6 +1093,10 @@ MSIZED: DB    0Dh,0Ah,"Done. Do not use M: now: reset and boot CP/M again.",0Dh,
 MNOLBL: DB    "M: has no label: reset and boot CP/M again.",0Dh,0Ah,"$"
 MIOERR: DB    "Cannot write M:'s label.",0Dh,0Ah,"$"
 MRDERR: DB    "Cannot read it.",0Dh,0Ah,"$"
+MLEFT:  DB    " <- no room",0Dh,0Ah,"$"
+MNLEFT: DB    " files of user areas 2 and up did not fit: M: is full.",0Dh,0Ah,"$"
+INUSR:  DB    0
+NLEFT:  DW    0
 MFULL:  DB    "M: is full. The files above are there, but not this last one.",0Dh,0Ah,"$"
 MINST:  DB    " files copied to M:",0Dh,0Ah,"$"
 MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah

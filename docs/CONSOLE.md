@@ -352,6 +352,8 @@ screen shows all of it.
 A Commodore 1351 in **control port 1**, in its proportional mode
 (src/bios/bank0.z80, the user's spec, 2026-12-19):
 
+- **Hidden at first**: CONMODE 10 with E = 4 turns it on without the
+  pointer, which appears at the first move (TWFILES, 2026-12-25).
 - **Off until asked**: `MODE MOUSE ON` (often `MODE CO80 MOUSE ON`),
   `MODE MOUSE OFF`; `MODE MOUSE COLOR=c` sets the pointer's colour
   (light red at boot, the user), `MODE MOUSE SHAPE=s` its shape (the user): ARROW

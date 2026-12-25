@@ -1,0 +1,241 @@
+/* z80run.c - run a CP/M .COM on the host, for tests (tests/test_vi.py)
+ *
+ *   z80run PROG.COM DIR KEYFILE [ARGS] [-c COLS] [-f RECORDS]
+ *
+ * A Z80 (documented instructions; anything else stops it), the BDOS file
+ * calls VI uses on the files of DIR (upper-case names, whole records),
+ * the BIOS's CONST/CONIN fed from KEYFILE, CONOUT into an 80x25 ADM-3A/
+ * ADM-31 screen. When the program ends or the keys run out the screen is
+ * printed, then "exit" or "keys" and the cursor. -f: the disk is full
+ * after so many records written. CONST says "no key" when the KEYFILE's
+ * next byte is to be typed after a redraw: always.
+ */
+#include <ctype.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+typedef uint8_t u8; typedef uint16_t u16;
+static u8 M[65536 + 4]; static u8 r[8]; /* B C D E H L (HL) A */
+static u8 F; static u16 SP, PC; static u16 alt[4];
+static unsigned long long cyc;
+enum { CF = 1, NF = 2, PF = 4, HF = 16, ZF = 64, SF = 128 };
+#define BC (r[0] << 8 | r[1])
+#define DE (r[2] << 8 | r[3])
+#define HL (r[4] << 8 | r[5])
+static void s16(int p, u16 v) { if (p == 3) SP = v; else { r[p * 2] = v >> 8; r[p * 2 + 1] = v; } }
+static u16 g16(int p) { return p == 3 ? SP : r[p * 2] << 8 | r[p * 2 + 1]; }
+static u16 rw(u16 a) { return M[a] | M[(u16)(a + 1)] << 8; }
+static void ww(u16 a, u16 v) { M[a] = v; M[(u16)(a + 1)] = v >> 8; }
+static u16 imm(void) { u16 v = rw(PC); PC += 2; return v; }
+static void push(u16 v) { SP -= 2; ww(SP, v); }
+static u16 pop(void) { u16 v = rw(SP); SP += 2; return v; }
+static u8 rd(int i) { return i == 6 ? M[HL] : r[i]; }
+static void wr(int i, u8 v) { if (i == 6) M[HL] = v; else r[i] = v; }
+static int par(u8 v) { v ^= v >> 4; v ^= v >> 2; v ^= v >> 1; return v & 1 ? 0 : PF; }
+static u8 sz(u8 v) { return (v & SF) | (v ? 0 : ZF); }
+static void die(const char *s) {
+    fprintf(stderr, "z80run: %s at %04X: %02X %02X %02X SP %04X HL %04X DE %04X BC %04X\n",
+            s, PC, M[PC], M[(u16)(PC + 1)], M[(u16)(PC + 2)], SP, HL, DE, BC);
+    exit(3);
+}
+static void alu(int op, u8 v) {
+    u8 a = r[7]; int c = F & CF, t;
+    switch (op) {
+    case 0: c = 0; /* fall through */
+    case 1: t = a + v + c; F = sz(t) | ((a ^ v ^ t) & HF) | ((~(a ^ v) & (a ^ t) & 0x80) ? PF : 0) | (t > 255); r[7] = t; break;
+    case 2: case 7: c = 0; /* fall through */
+    case 3: t = a - v - c; F = sz(t) | ((a ^ v ^ t) & HF) | (((a ^ v) & (a ^ t) & 0x80) ? PF : 0) | NF | (t < 0); if (op != 7) r[7] = t; break;
+    case 4: r[7] &= v; F = sz(r[7]) | par(r[7]) | HF; break;
+    case 5: r[7] ^= v; F = sz(r[7]) | par(r[7]); break;
+    case 6: r[7] |= v; F = sz(r[7]) | par(r[7]); break;
+    }
+}
+static int cond(int c) { static const u8 m[4] = { ZF, CF, PF, SF }; int b = (F & m[c >> 1]) != 0; return (c & 1) ? b : !b; }
+static u8 rot(int op, u8 v) {
+    int c = F & CF, o;
+    switch (op) {
+    case 0: o = v >> 7; v = v << 1 | o; break;
+    case 1: o = v & 1; v = v >> 1 | o << 7; break;
+    case 2: o = v >> 7; v = v << 1 | c; break;
+    case 3: o = v & 1; v = v >> 1 | c << 7; break;
+    case 4: o = v >> 7; v <<= 1; break;
+    case 5: o = v & 1; v = (v >> 1) | (v & 0x80); break;
+    case 7: o = v & 1; v >>= 1; break;
+    default: die("SLL"); return 0;
+    }
+    F = sz(v) | par(v) | o; return v;
+}
+static void step(void) {
+    u8 op = M[PC++]; int x = op >> 6, y = op >> 3 & 7, z = op & 7, p = y >> 1, q = y & 1; u16 a, b; uint32_t t; u8 v;
+    cyc += 7;
+    if (x == 1) { if (op == 0x76) die("HALT"); wr(y, rd(z)); return; }
+    if (x == 2) { alu(y, rd(z)); return; }
+    if (x == 0) switch (z) {
+    case 0:
+        if (y == 0) return;
+        if (y == 1) { a = alt[3]; alt[3] = r[7] << 8 | F; r[7] = a >> 8; F = a; return; }
+        v = M[PC++];
+        if (y == 2) { if (!--r[0]) return; } else if (y > 3 && !cond(y - 4)) return;
+        PC += (int8_t)v; cyc += 5; return;
+    case 1: if (!q) { a = imm(); s16(p, a); } else { a = HL; b = g16(p); t = a + b; F = (F & (SF | ZF | PF)) | (t >> 16) | (((a ^ b ^ t) >> 8) & HF); s16(2, t); } return;
+    case 2:
+        switch (y) {
+        case 0: M[BC] = r[7]; break; case 1: r[7] = M[BC]; break;
+        case 2: M[DE] = r[7]; break; case 3: r[7] = M[DE]; break;
+        case 4: ww(imm(), HL); break; case 5: s16(2, rw(imm())); break;
+        case 6: M[imm()] = r[7]; break; case 7: r[7] = M[imm()]; break;
+        } cyc += 6; return;
+    case 3: s16(p, g16(p) + (q ? -1 : 1)); return;
+    case 4: v = rd(y) + 1; wr(y, v); F = (F & CF) | sz(v) | (v == 0x80 ? PF : 0) | ((v & 15) ? 0 : HF); return;
+    case 5: v = rd(y) - 1; wr(y, v); F = (F & CF) | sz(v) | (v == 0x7F ? PF : 0) | NF | ((v & 15) == 15 ? HF : 0); return;
+    case 6: v = M[PC++]; wr(y, v); return;
+    case 7:
+        if (y < 4) { v = F & (SF | ZF | PF); r[7] = rot(y, r[7]); F = v | (F & CF); }
+        else if (y == 5) { r[7] = ~r[7]; F |= HF | NF; }
+        else if (y == 6) F = (F & (SF | ZF | PF)) | CF;
+        else if (y == 7) F = (F & (SF | ZF | PF)) | ((F & CF) ? HF : CF);
+        else die("DAA");
+        return;
+    }
+    switch (z) {
+    case 0: if (cond(y)) PC = pop(); return;
+    case 1:
+        if (!q) { a = pop(); if (p == 3) { r[7] = a >> 8; F = a; } else s16(p, a); }
+        else if (p == 0) PC = pop();
+        else if (p == 1) { for (int i = 0; i < 3; i++) { a = g16(i); s16(i, alt[i]); alt[i] = a; } }
+        else if (p == 2) PC = HL; else SP = HL;
+        return;
+    case 2: a = imm(); if (cond(y)) PC = a; return;
+    case 3:
+        if (y == 0) PC = imm();
+        else if (y == 1) {
+            op = M[PC++]; x = op >> 6; y = op >> 3 & 7; z = op & 7; v = rd(z);
+            if (x == 0) wr(z, rot(y, v)); else if (x == 1) F = (F & CF) | HF | ((v >> y & 1) ? 0 : ZF | PF);
+            else wr(z, x == 2 ? v & ~(1 << y) : v | 1 << y);
+        } else if (y == 4) { a = rw(SP); ww(SP, HL); s16(2, a); }
+        else if (y == 5) { a = DE; s16(1, HL); s16(2, a); }
+        else if (y < 4) die("IN/OUT");
+        return;
+    case 4: a = imm(); if (cond(y)) { push(PC); PC = a; } return;
+    case 5:
+        if (!q) { push(p == 3 ? r[7] << 8 | F : g16(p)); return; }
+        if (p == 0) { a = imm(); push(PC); PC = a; return; }
+        if (p != 2) die("IX/IY");
+        op = M[PC++]; y = op >> 3 & 7; z = op & 7; p = y >> 1; q = y & 1;
+        if ((op >> 6) == 1) {
+            if (z == 2) { a = HL; b = g16(p); t = q ? a + b + (F & CF) : a - b - (F & CF);
+                F = ((t >> 8) & SF) | ((u16)t ? 0 : ZF) | ((t >> 16) & 1) | (((a ^ b ^ t) >> 8) & HF) | (q ? 0 : NF)
+                  | (((q ? ~(a ^ b) : (a ^ b)) & (a ^ t) & 0x8000) ? PF : 0); s16(2, t); return; }
+            if (z == 3) { a = imm(); if (q) s16(p, rw(a)); else ww(a, g16(p)); return; }
+            if (z == 4) { v = r[7]; r[7] = 0; alu(2, v); return; }
+        }
+        if (op >= 0xA0 && z < 2 && y >= 4) {
+            int d = (y & 1) ? -1 : 1, rep = y >= 6;
+            do {
+                cyc += 14; v = M[HL];
+                if (z == 0) { M[DE] = v; s16(1, DE + d); } else { int c = F & CF; u8 s = r[7]; alu(7, v); F = (F & ~CF) | c; r[7] = s; }
+                s16(2, HL + d); s16(0, BC - 1);
+                F = (F & ~PF) | (BC ? PF : 0);
+            } while (rep && BC && !(z == 1 && (F & ZF)));
+            return;
+        }
+        PC -= 2; die("ED");
+        return;
+    case 6: alu(y, M[PC++]); return;
+    case 7: die("RST");
+    }
+}
+/* the screen */
+static char scr[25][81]; static int row, col, est, cols = 80, bells;
+static void scroll(void) { memmove(scr[0], scr[1], 24 * 81); memset(scr[24], ' ', 80); }
+static void out(u8 c) {
+    if (est == 1) {
+        est = 0;
+        if (c == '=') est = 2;
+        else if (c == 'T') memset(scr[row] + col, ' ', cols - col);
+        else if (c == 'R') { memmove(scr[row], scr[row + 1], (24 - row) * 81); memset(scr[24], ' ', 80); }
+        else if (c == 'E') { memmove(scr[row + 1], scr[row], (24 - row) * 81); memset(scr[row], ' ', 80); }
+        else die("escape sequence");
+        return;
+    }
+    if (est == 2) { row = c - 32; est = 3; if (row < 0 || row > 24) die("row"); return; }
+    if (est == 3) { col = c - 32; est = 0; if (col < 0 || col >= cols) die("column"); return; }
+    if (c == 27) est = 1;
+    else if (c == 26) { memset(scr, ' ', sizeof scr); row = col = 0; }
+    else if (c == 7) bells++;
+    else if (c == 8) { if (col) col--; }
+    else if (c == 13) col = 0;
+    else if (c == 10) { if (row < 24) row++; else scroll(); }
+    else if (c < 32) die("control code to the screen");
+    else { scr[row][col++] = c; if (col == cols) { col = 0; if (row < 24) row++; else die("scrolled"); } }
+}
+/* the files */
+static const char *dir; static long full = -1;
+static void fname(u16 f, char *o) {
+    int n = sprintf(o, "%s/", dir), i;
+    for (i = 1; i < 12; i++) { char c = M[f + i] & 127; if (i == 9 && c != ' ') o[n++] = '.'; if (c != ' ') o[n++] = c; }
+    o[n] = 0;
+}
+static void bdos(void) {
+    char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
+    fname(f, n);
+    switch (r[1]) {
+    case 13: case 14: case 25: case 29: break;
+    case 26: dma = f; break;
+    case 15: res = access(n, F_OK) ? 255 : 0; break;
+    case 16: res = 0; break;
+    case 17: res = access(n, F_OK) ? 255 : 0; if (!res) { M[dma] = 0; memcpy(M + dma + 1, M + f + 1, 11); if (access(n, W_OK)) M[dma + 9] |= 0x80; } break;
+    case 19: res = remove(n) ? 255 : 0; break;
+    case 22: h = fopen(n, "wb"); if (!h) die("make"); fclose(h); break;
+    case 23: fname(f + 16, n2); res = rename(n, n2) ? 255 : 0; break;
+    case 20: case 21:
+        pos = (M[f + 12] * 128L + M[f + 32]) * 128;
+        if (r[1] == 20) {
+            h = fopen(n, "rb"); if (!h) die("read"); fseek(h, pos, SEEK_SET);
+            memset(M + dma, 0x1A, 128); res = fread(M + dma, 1, 128, h) ? 0 : 1; fclose(h);
+        } else if (full == 0) { res = 2; break; }
+        else { if (full > 0) full--; h = fopen(n, "r+b"); if (!h) die("write"); fseek(h, pos, SEEK_SET); fwrite(M + dma, 1, 128, h); fclose(h); }
+        if (++M[f + 32] == 128) { M[f + 32] = 0; M[f + 12]++; }
+        break;
+    default: die("BDOS call");
+    }
+    r[7] = r[5] = res; r[4] = r[0] = 0;
+}
+static void show(const char *why) {
+    for (int i = 0; i < 25; i++) { fwrite(scr[i], 1, cols, stdout); putchar('\n'); }
+    printf("%s %d %d bells %d cycles %llu\n", why, row, col, bells, cyc); exit(0);
+}
+int main(int argc, char **argv) {
+    static u8 keys[1 << 20]; size_t nk, k = 0; FILE *h; char args[128] = "";
+    if (argc < 4) return 2;
+    dir = argv[2];
+    for (int i = 4; i < argc; i++) {
+        if (!strcmp(argv[i], "-c")) cols = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-f")) full = atol(argv[++i]);
+        else { strcat(args, " "); strcat(args, argv[i]); }
+    }
+    memset(M, 0xA5, sizeof M); memset(scr, ' ', sizeof scr);
+    if (!(h = fopen(argv[1], "rb"))) return 2;
+    fread(M + 0x100, 1, 0xD000, h); fclose(h);
+    if (!(h = fopen(argv[3], "rb"))) return 2;
+    nk = fread(keys, 1, sizeof keys, h); fclose(h);
+    M[0] = 0xC3; ww(1, 0xE803); M[5] = 0xC3; ww(6, 0xDA06);
+    M[0x80] = strlen(args); strcpy((char *)M + 0x81, args);
+    for (char *c = (char *)M + 0x81; *c; c++) *c = toupper(*c);
+    memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
+    SP = 0xD9FE; ww(SP, 0); PC = 0x100;
+    for (;;) {
+        if (cyc > 20000000000ull) die("too long");
+        switch (PC) {
+        case 0: show("exit"); break;
+        case 0xDA06: case 5: bdos(); PC = pop(); break;
+        case 0xE806: r[7] = 0; PC = pop(); break;
+        case 0xE809: if (k == nk) show("keys"); r[7] = keys[k++]; PC = pop(); break;
+        case 0xE80C: out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
+        case 0xE833: s16(2, 0xF000); PC = pop(); break;
+        default: if (PC >= 0xD000) die("ran off"); step();
+        }
+    }
+}

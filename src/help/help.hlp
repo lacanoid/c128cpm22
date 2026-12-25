@@ -2,10 +2,10 @@ CP/M 2.2 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
-Programs on the system disk, user area 0: PIP STAT ED SUBMIT XSUB DUMP
+Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
 MODE FONT REU SOUND XDIR CBM TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
-DDT MAC RMAC LINK XREF ZSID; user area 2: SamaruX (SX). Programs in
-user 0 run from any user area. What is where: HELP USERS.
+DDT MAC RMAC LINK XREF ZSID; user area 2: SX TE KCALC CAL; 3: CWORDLE.
+Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKBELL CKHELLO CKWRITE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
 FILEATTR RELOG, and ZCPR's own GO GET JUMP LIST DFU.
@@ -79,7 +79,7 @@ area of the system disk holds: HELP USERS.
 @USERS
 USERS - what is in each user area of the system disk
 
-  0  everyday programs: PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
+  0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
      XDIR CBM TWFILES TWDEMO, HELP.COM and HELP.HLP, README.TXT, the
      sounds ALARMS.SFX and GAME.SFX; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
@@ -87,10 +87,52 @@ USERS - what is in each user area of the system disk
   1  programming: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
   2  applications: SamaruX, a Unix-like shell (SX.COM, its commands
-     as .X files, SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
-  3  games: none yet.
+     as .X files, SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX;
+     TE, a text editor (TE.TXT), KCALC, a calculator (KCALC.TXT), CAL,
+     a calendar (CAL.TXT): HELP TE, HELP KCALC, HELP CAL.
+  3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE.
 Programs in user 0 run from every user area; the others run only
 from their own (USER 1, then MAC ...). TWFILES shows each area: + and -.
+@VI
+VI - a small vi, the Unix text editor
+
+  VI [d:]NAME.TYP    edit a file (or start a new one)
+Keys are commands until i a o or c start inserting; ESC or RUN/STOP
+(^C) ends that. The cursor keys work in both.
+  h j k l            left down up right (n before a command: n times)
+  w b e, W B E       words; 0 ^ $ the line; { } paragraphs
+  G nG gg            the last, the n-th, the first line; H M L the screen
+  ^F ^B              a page on, back;  f F t T c ; ,  to a character c
+  i a I A o O        insert: here, after, line start or end, new line
+  x X s r ~ J        delete, replace, change case, join lines
+  d c y + motion     delete, change, copy: dw, c$, y}; dd cc yy: lines
+  D C S Y, p P       to the line's end, whole line; put it back after,
+                     before
+  u .                undo (again: redo), repeat the last change
+  /text ?text n N    search on, back, again (plain text)
+  :w [NAME] :q :wq :q! :x ZZ, :e NAME, :r NAME (insert a file), :f, :n
+In insert mode DEL takes back what was just typed, ^W a word, ^V takes
+the next key as it is. ^L draws the screen again, ^G shows the line.
+Files up to about 44K; long lines are not wrapped, the screen moves
+sideways. Text files only: reading stops at the first ^Z.
+@TE
+TE - a text editor with menus (user area 2, by Miguel Garcia)
+
+  USER 2, then TE [NAME.TYP]    ESC shows the menu; TE.TXT tells more
+Cursor keys move; lines up to 76 characters, 512 lines at most.
+@KCALC
+KCALC - a scientific calculator (user area 2, by Kevin Boone)
+
+  KCALC SIN(PI/4)    one sum;  KCALC alone asks for them: help, list,
+                     keys, quit. KCALC.TXT tells more
+@CAL
+CAL - a month's calendar (user area 2, by Kevin Boone)
+
+  CAL 12 2026        /S: weeks from Sunday. It needs month and year
+@CWORDLE
+CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
+
+  USER 3, then CWORDLE    !X!: right letter and place. ^C stops
 @SX
 SX - SamaruX, a Unix-like shell (user area 2)
 
@@ -354,7 +396,11 @@ REU - the RAM expansion and the RAM disk M:
   REU SIZE n         make M: n K at the next cold boot: 64 to 4096,
                      a multiple of 64. Erases M: (it asks first)
   REU INSTALL        copy all files of A: to M: (every user area; a
-                     file of the same name is replaced), then BOOT ON
+                     file of the same name is replaced), then BOOT ON.
+                     User areas 0 and 1 go first; files of the others
+                     that don't fit are named and left out: this
+                     disk needs about 600K (REU SIZE 1024). M: is full then:
+                     erase what you don't need
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
 

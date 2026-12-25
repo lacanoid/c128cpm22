@@ -375,10 +375,11 @@ MPUT:   PUSH DE
         LD   A,31
         JP   B0W
 
-; MCTL0 - CONMODE 10: E = 0 off, 1 on, FFh read, 3 the lock's end
+; MCTL0 - CONMODE 10: E = 0 off, 1 on, 4 on but hidden until it moves,
+; FFh read, 3 the lock's end
 MCTL0:  LD   A,E
         CP   3
-        JR   Z,MLKEND
+        JP   Z,MLKEND
         INC  A
         JP   Z,MRD
         LD   A,E
@@ -405,12 +406,20 @@ MCT0:   CP   10h
         LD   (MCOLR),A
 MCT2:   CALL MUND               ; drawn again at the next tick
         CALL MGLYF
-        LD   A,(MSFLG)
+        LD   A,(MKEYH)          ; (unless it is hidden until a move)
+        CPL
+        LD   HL,MSFLG
+        AND  (HL)
         AND  1
         LD   (MMOV),A
         XOR  A
         RET
-MCT1:        LD   A,B
+MCT1:   LD   A,E                ; 4: on, but not shown until it moves
+        RRCA
+        RRCA
+        AND  1
+        LD   (MKEYH),A
+        LD   A,B
         LD   (MCOLS),A
         PUSH DE
         CALL MUND
@@ -435,8 +444,10 @@ MCT1:        LD   A,B
         LD   (OPY),A
         CALL MGLYF
         LD   A,1
-        LD   (MMOV),A           ; show it
         LD   (MSFLG),A          ; on
+        LD   HL,MKEYH
+        XOR  (HL)
+        LD   (MMOV),A           ; show it, unless E was 4
         XOR  A
         RET
 

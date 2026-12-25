@@ -123,8 +123,8 @@ ST1:    LD    C,10              ; the mouse on
         LD    E,0FFh
         CALL  TWCM
         LD    (OLDMS),A
-        LD    C,10
-        LD    E,1
+        LD    C,10              ; (4: no pointer until the mouse moves,
+        LD    E,4               ; the user)
         CALL  TWCM
         LD    DE,OLDSND         ; TWIN's sounds in, the old kept
         CALL  TWSON

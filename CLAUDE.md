@@ -323,6 +323,20 @@ hard-disk and REU support.
   records to $$$.SUB on A: (user 0; ZCPR: the current user area) and
   sets 0004h; the second, `A:TWFILES d:NAME.COM Rduus`, comes back.
   Checked in VICE on both builds by keys.
+- **VI.COM** (src/test/cpm/vi.z80; the user, 2026-12-25: "a simple unix
+  vi editor clone", RUN/STOP = ESC, cursor keys): gap in insert mode,
+  one undo record, lines not wrapped. `make test` runs it on
+  tests/z80run.c (a host Z80 + BDOS + ADM-3A screen; good for other
+  .COMs too): the saved files against vim's (vi_expected.json,
+  VI_VIM=1 makes it again), the screen against a ^L redraw, random keys.
+  Seen in VICE too. Not there: :s, marks, named buffers.
+- **Free programs** (the user, 2026-12-25): TE KCALC CAL (user 2),
+  CWORDLE (user 3), GPL, refs/te kcalc cpmcal cwordle. Lighthouse of
+  Doom dropped (the user): ANSI codes, and it writes D000-F75D (our
+  CCP, BDOS, BIOS). All files now need ~600K: REU INSTALL copies user
+  0 and 1 first and leaves out what does not fit of 2 and up.
+- **Mouse hidden until it moves**: CONMODE 10 E = 4 (TWFILES, the
+  user; TWDEMO stays with E = 1: "twdemo is fine").
 - **images/**: a built system disk (`make images`) and readme.txt are
   committed (the user asked); README.TXT is on the disk too.
 - **Test disk**: `mkd64.py --cpm1581 --cpmfile ... --sub ...` writes CP/M
@@ -586,6 +600,21 @@ keep it updated; each release gets a section (the user).
    Later (the user, 2026-12-20): switchable by control codes too (an
    escape sequence, so programs can switch), and each console keeps
    its own settings: columns (80/40), colours, mono or colour mode.
+5e. Mouse copy/paste in the console driver, as on Unix (the user,
+   2026-12-25; not started): drag marks cells on the VDC screen, a
+   button pastes them through the type-ahead buffer (KBPUT), so any
+   program gets them; programs that use the mouse (TWIN) keep the
+   buttons. Code in bank 0, written so that a banked CP/M 3 BIOS (the
+   user asked if that would help: yes, with the room) can use it too.
+5f. CONFIG.SYS + SETUP.COM (the user, 2026-12-25; the plan below got
+   "excellent!"; not started): a plain text file on the system disk,
+   read by a small program that cold boot runs (no parsing in the BIOS:
+   no room). First: screen mode, colours, cursor, key repeat, sounds,
+   font, start drive, and file extensions with the programs that open
+   them (TWFILES reads those itself). SETUP.COM edits it, with TWIN.
+   Second: the REU disk's size for a new M: (M: is made before a file
+   can be read; never touch an M: with files). Left out for now: the
+   number of disk buffers (nothing else needs that part of bank 0).
 6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
    draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a
    file browser, the user asked); their mouse and keys not tested by

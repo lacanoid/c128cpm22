@@ -50,6 +50,7 @@ User 0:
 HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
 PIP, STAT, ED, SUBMIT, XSUB
                      Digital Research's CP/M 2.2 programs
+VI.COM               a small vi, the Unix text editor: VI name, HELP VI
 DUMP.COM             a file in hex and characters: DUMP name
 XDIR.COM             an extended directory: sorted, sizes, attributes,
                      free space: XDIR [d:][afn] [S]
@@ -64,6 +65,7 @@ CYRILLIC.FN1 ARABIC.FN1
                      forms)
 REU.COM              the REU's partitions and M:'s size; REU INSTALL
                      copies A: to M: and starts CP/M there from then on
+                     (all of this disk needs a REU over 512K)
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
@@ -98,6 +100,13 @@ User 2:
 SX.COM and its .X commands
                      SamaruX 3.01, a Unix-like shell (ls, grep, sort,
                      more, man, pipes): USER 2, then SX. HELP SX
+TE.COM, TE.TXT       TE 1.73, a text editor with menus
+KCALC.COM, KCALC.TXT a scientific calculator
+CAL.COM, CAL.TXT     a calendar: CAL 12 2026
+
+User 3:
+CWORDLE.COM, .LST, .TXT
+                     guess the five-letter word
 
 Keys and screen
 ---------------
@@ -115,6 +124,11 @@ Licences
 - SamaruX 3.01: Miguel Garcia / FloppySoftware, GPL v2 or later
   (COPYING.TXT in user 2); its source: samarux-3.01.zip beside the
   disk images (https://github.com/MiguelVis/samarux).
+- TE 1.73: Miguel Garcia / FloppySoftware, GPL v2 or later
+  (COPYING.TXT in user 2; https://github.com/MiguelVis/te).
+- KCALC, CAL, CWORDLE: Kevin Boone, GPL v3 (GPL3.TXT in user 2;
+  https://github.com/kevinboone: KCalc-CPM, cpm-cal, cwordle).
+  The source of these four: free-src.zip beside the disk images.
 - The language sets: LATIN1 and CP437 from Daniel Hepper's font8x8
   (public domain), LATIN2, LATIN9, CYRILLIC and ARABIC from the Linux
   console fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
