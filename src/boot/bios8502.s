@@ -89,9 +89,14 @@ B85BFL  = $FD0D                 ; burst command bits
 B85BTR  = $FD0E                 ; burst track
 B85TN   = $FD0F                 ; sectors on the burst track
 B85TP   = $FD10                 ; the sector's position on the track
+.ifdef CPM3                     ; (banked CP/M 3: BDOS and BIOS from 9000)
+CPAGE   = $40
+NLINE   = 80
+.else
 CPAGE   = $30                   ; the sector cache: first page,
-NPOS    = 40                    ; positions (a 1581 track's sectors),
 NLINE   = 160                   ; sectors: 4 for each position
+.endif
+NPOS    = 40                    ; positions (a 1581 track's sectors)
 .ifndef RAHEAD
 RAHEAD  = 8                     ; sectors read at a time: a 2K block
 .endif
@@ -200,7 +205,12 @@ vicmsg: lda     #$16            ; screen 0400, lower/upper case set
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
         .byte   str, 0
 .endmacro
-vlines: vline   9, "CP/M 2.2 for the Commodore 128"
+.ifdef CPM3
+.define SYSNAME "CP/M 3"
+.else
+.define SYSNAME "CP/M 2.2"
+.endif
+vlines: vline   9, .concat(SYSNAME, " for the Commodore 128")
         vline   11, "runs on the 80-column screen:"
         vline   13, "switch the monitor to 80 columns"
         vline   15, "(the RGBI output)."

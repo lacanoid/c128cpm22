@@ -636,8 +636,11 @@ keep it updated; each release gets a section (the user).
    **Started 2026-12-25** (docs/CPM3BIOS.md: licences, memory map,
    steps): `make cpm3ref` builds Commodore's CP/M 3 with DRI's tools on
    the host (tests/z80run.c -t), identical to the released CPM+.SYS.
-   Our BIOS is not written yet; tools/mkspr.py (SPR from two assemblies)
-   is done; next: a BIOS that boots. CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
+   **`make cpm3` boots to A> in VICE** (same day; src/bios/bios3.z80,
+   tools/mkspr.py, tools/cpm3sys.py, mkd64 --shared; state, memory map
+   and gaps in docs/CPM3BIOS.md). The 2.2 binaries stayed byte-identical:
+   compare them after changes to the shared drivers (IFDEF BANKED).
+   Next: 1571, M:, clock, then our programs. CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as
    a normal c128 program (.prg). it would contain the entire system

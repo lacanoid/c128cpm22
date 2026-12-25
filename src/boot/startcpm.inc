@@ -35,7 +35,11 @@ RCR     = $D506
 
 ; ldcpm: load CPM22.SYS from device FA (8 if 0) into bank 1 and start
 ; CP/M; returns (with a message printed) only if the load fails.
+.ifdef CPM3
+ldcpm:  lda     #0              ; CPM3.SYS: to bank 0 (the common area is)
+.else
 ldcpm:  lda     #1              ; data to bank 1, file name in bank 0
+.endif
         ldx     #0
         jsr     SETBNK
         ldx     FA
@@ -70,7 +74,11 @@ ldcpm:  lda     #1              ; data to bank 1, file name in bank 0
         sta     PCRA,x
         dex
         bpl     @pcr
+.ifdef CPM3
+        lda     #$0A            ; CP/M 3: the top 8 KB
+.else
         lda     #$08            ; top 1 KB common, VIC in bank 0
+.endif
         sta     RCR
         ldx     #common_len-1
 @cp:    lda     common,x
@@ -89,10 +97,15 @@ fail:   ldy     #0
 
 pcrs:   .byte   $3F, $7F, $3E, $7E
 
-name:   .byte   "CPM22.SYS"
+.ifdef CPM3
+.define SYSFILE "CPM3.SYS"
+.else
+.define SYSFILE "CPM22.SYS"
+.endif
+name:   .byte   SYSFILE
 namelen = * - name
 
-failmsg: .byte  13, "CPM22.SYS NOT LOADED", 13, 0
+failmsg: .byte  13, SYSFILE, " NOT LOADED", 13, 0
 
 ; FFD0-FFFF, as CP/M 3's (cxequ.lib: enable$z80 FFD0, return$z80 FFDC,
 ; enable$6502 FFE0, return$6502 FFEE). The Z80 bytes are hand-assembled.

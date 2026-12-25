@@ -43,7 +43,9 @@ BIOSPART EVAL 0
 
         IF   BIOSPART<>2        ; ---- resident ----
 
+        IFNDEF SFXTAB           ; (bios3.z80 has its own place)
 SFXTAB   EQU 0DC00h             ; bank 0: the rows, 48 x 12
+        ENDIF
 NSFX     EQU 48
 SFXNAM   EQU SFXTAB+NSFX*12     ; bank 0: the names, 48 x 8 (DE40)
 SFXROW   EQU 0FF90h             ; common: the row ROWGET copied (12)
@@ -347,7 +349,11 @@ SNDIDC:  DS  1                  ; voices found idle this frame
 SNDINI: LD   HL,0A03h           ; the KERNAL's PALNTS: 0 NTSC, FFh PAL
         LD   DE,SNTSC
         LD   BC,1
+        IFDEF BANKED
+        LDIR
+        ELSE
         CALL BK0GET
+        ENDIF
         LD   A,(SNTSC)
         CPL
         AND  1
@@ -361,7 +367,12 @@ SNI1:   XOR  A
         JR   NZ,SNI1
         LD   A,6
         LD   (SFXDIV),A
-        LD   HL,0100h           ; the slots, built in the TPA
+        IFDEF BANKED
+SNDBLD   EQU SFXTAB             ; the slots, built in place
+        ELSE
+SNDBLD   EQU 0100h              ; the slots, built in the TPA
+        ENDIF
+        LD   HL,SNDBLD
         LD   B,NSFX
 SNI2:   LD   (HL),3             ; voice 3: empty
         INC  HL
@@ -380,13 +391,14 @@ SNI3:   LD   (HL),0
         LD   BC,NSFX*8-1
         LDIR
         LD   HL,SDEFR
-        LD   DE,0100h
+        LD   DE,SNDBLD
         LD   BC,2*12
         LDIR
         LD   HL,SDEFN
-        LD   DE,0100h+NSFX*12
+        LD   DE,SNDBLD+NSFX*12
         LD   BC,2*8
         LDIR
+        IFNDEF BANKED
         LD   HL,0100h
         LD   DE,SFXTAB
         LD   B,8                ; (1K: DC00-DFFF)
@@ -395,6 +407,7 @@ SNI4:   PUSH BC
         CALL BK0PUT
         POP  BC
         DJNZ SNI4
+        ENDIF
         RET
 
 ; CP/M 3's bell (cxkycode.asm: saw 3000h, attack 2 ms, decay 750 ms)

@@ -124,8 +124,12 @@ KINT1:
         POP  BC
         POP  AF
         LD   SP,(KISP)
+        IFDEF BANKED
+        RET                     ; to bios3.z80's INTH
+        ELSE
         EI
         RETI
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; KPOLL - one tick: buffer a newly pressed key, or repeat a held one
@@ -567,7 +571,11 @@ KBI1:   LD   (HL),A
         LDIR
         LD   A,0C3h             ; FDFD: JP KINT
         LD   (IM2JP),A
+        IFDEF BANKED
+        LD   HL,INTH            ; (common: maps bank 0, calls KINT)
+        ELSE
         LD   HL,KINT
+        ENDIF
         LD   (IM2JP+1),HL
         LD   A,IM2TAB >> 8
         LD   I,A

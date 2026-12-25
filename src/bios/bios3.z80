@@ -1,0 +1,548 @@
+;=====================================================================
+; bios3.z80 - the banked CP/M 3 BIOS for the C128: top level
+; (docs/CPM3BIOS.md)
+;
+; Assembled twice, for ORG0 = 0000h and 0100h (-D); tools/mkspr.py makes
+; BNKBIOS3.SPR of the two and DRI's GENCPM joins it with the BDOS:
+;   the resident part (CP/M's CSEG) goes to common memory, just below
+;   FC00h: the jump table, stubs, disk tables, interrupt entry, bank
+;   moves, the CCP loader
+;   the banked part (DSEG, from the next page) to bank 0, below E000h:
+;   the drivers of the 2.2 BIOS (vdc, kbd, sound, fd1581, bank0),
+;   assembled with BANKED defined
+;
+; Memory (RCR 0Ah: E000-FFFF is common, and is bank 0's RAM):
+;   bank 1  0000 page zero, 0100 up the TPA; its own E000-EFFF, hidden
+;           under the common area: the CCP's copy for warm boots
+;   bank 0  2200 cache tables, 2600 BIOS8502, 3000 the font copies, 3C00
+;           the sounds, 4000 the sector cache, then BDOS and BIOS
+;   FC00 up as in the 2.2 system (b85.z80)
+; The MMU's page 0 and 1 stay pointed at bank 1's, also in bank 0.
+;
+; Not here yet: M: (reu.z80), LIST and AUX devices, the clock, MODE's
+; settings block for programs in bank 1.
+;=====================================================================
+
+        cpu   z80
+
+BANKED   EQU 1
+BIOSPART EVAL 0                 ; the modules whole
+
+FONTCPY  EQU 3000h              ; bank 0: the built-in font (2K)
+GFXCPY   EQU 3800h              ; bank 0: font codes 80-FF, colour mode
+SFXTAB   EQU 3C00h              ; bank 0: the sounds (sound.z80), 1K
+CCPCPY   EQU 0E000h             ; bank 1's hidden RAM: the CCP
+CCPLEN   EQU 1000h              ; (CCP.COM is 0C80h)
+
+; the System Control Block: FE00h in the source by DRI's rule; GENCPM
+; finds and moves these addresses, so they shift with ORG0
+SCB      EQU 0FE00h+ORG0
+SCBCIV   EQU SCB+22h            ; console input, output vectors
+SCBCOV   EQU SCB+24h
+SCBAIV   EQU SCB+26h
+SCBAOV   EQU SCB+28h
+SCBLOV   EQU SCB+2Ah
+SCBMXT   EQU SCB+62h            ; the BDOS entry, for 0006h
+
+;=====================================================================
+; resident (common memory)
+;=====================================================================
+        org   ORG0
+
+BIOS3:  JP   BOOT               ;  0
+WBOOTE: JP   WBOOT              ;  1
+        JP   XCONST             ;  2
+        JP   XCONIN             ;  3
+        JP   XCONOU             ;  4
+        JP   LIST               ;  5
+        JP   AUXOUT             ;  6
+        JP   AUXIN              ;  7
+        JP   XHOME              ;  8
+        JP   XSELD              ;  9
+        JP   SETTRK             ; 10
+        JP   SETSEC             ; 11
+        JP   SETDMA             ; 12
+        JP   XREAD              ; 13
+        JP   XWRITE             ; 14
+        JP   RETFF              ; 15 LISTST: ready (LIST drops it)
+        JP   SECTRN             ; 16
+        JP   RETFF              ; 17 CONOST
+        JP   RET0               ; 18 AUXIST
+        JP   RETFF              ; 19 AUXOST
+        JP   DEVTBL             ; 20
+        JP   DEVINI             ; 21
+        JP   DRVTBL             ; 22
+        JP   MULTIO             ; 23
+        JP   RET0               ; 24 FLUSH: nothing is held back
+        JP   MOVE               ; 25
+        JP   GETTIM             ; 26
+        JP   SELMEM             ; 27
+        JP   SETBNK             ; 28
+        JP   XMOVE              ; 29
+        JP   XCONMD             ; 30 USERF: CONMODE (docs/CONSOLE.md)
+        JP   0                  ; 31
+        JP   0                  ; 32
+        DB   'C128',9           ; at BIOS+99: this BIOS (c128.inc)
+
+;---------------------------------------------------------------------
+; the drivers' entries: B0GO runs HL in bank 0 on our stack (the
+; caller's may be in either bank); BC, DE go in, A, HL come back
+;---------------------------------------------------------------------
+XCONST: LD   HL,CONST
+        JR   B0GO
+XCONIN: LD   HL,CONIN
+        JR   B0GO
+XSELD:  LD   HL,SELDSK
+        JR   B0GO
+XREAD:  LD   HL,FDREAD
+        JR   B0GO
+XWRITE: LD   HL,FDWRITE
+        JR   B0GO
+XCONMD: LD   (UHL),HL
+        LD   A,1                ; glyphs come from the program's bank
+        LD   (FNBNK),A
+        LD   HL,CONMD3
+        JR   B0GO
+XCONOU: LD   HL,CONOUT
+B0GO:   LD   (CSP),SP
+        LD   SP,CSTK
+        LD   A,(0FF00h)         ; the caller's bank
+        PUSH AF
+        LD   (0FF01h),A         ; bank 0
+        CALL JPHL
+        LD   (CRETA),A
+        POP  AF
+        LD   (0FF00h),A
+        LD   A,(CRETA)
+        LD   SP,(CSP)
+        RET
+JPHL:   JP   (HL)
+
+;---------------------------------------------------------------------
+; INTH - the timer interrupt (IM 2, FDFD): kbd.z80's KINT in bank 0
+;---------------------------------------------------------------------
+INTH:   LD   (ISP),SP
+        LD   SP,ISTK
+        PUSH AF
+        LD   A,(0FF00h)
+        PUSH AF
+        LD   (0FF01h),A         ; bank 0
+        CALL KINT
+        POP  AF
+        LD   (0FF00h),A
+        POP  AF
+        LD   SP,(ISP)
+        EI
+        RETI
+
+;---------------------------------------------------------------------
+; banks: SELMEM (A), SETBNK (A: the disk's), XMOVE (B to, C from), MOVE
+; (BC bytes, DE to HL; both come back past the end)
+;---------------------------------------------------------------------
+SELMEM: OR   A
+        JR   NZ,SELM1
+        LD   (0FF01h),A
+        RET
+SELM1:  LD   (0FF02h),A
+        RET
+SETBNK: LD   (DBNK),A
+        RET
+XMOVE:  LD   (XBNKS),BC         ; C from, B to
+        RET
+MOVE:   LD   A,(XBNKS)
+        INC  A
+        JR   NZ,MOVX
+        EX   DE,HL
+        LDIR
+        EX   DE,HL
+        RET
+MOVX:   EX   DE,HL              ; between banks, 256 bytes at a time
+        LD   (CSP),SP           ; through the common buffer
+        LD   SP,CSTK
+        LD   A,(0FF00h)
+        PUSH AF
+MOVX1:  LD   A,B
+        OR   C
+        JR   Z,MOVX9
+        PUSH BC                 ; bytes left
+        PUSH DE
+        LD   A,B
+        OR   A
+        JR   Z,MOVX2
+        LD   BC,256
+MOVX2:  PUSH BC
+        LD   DE,HSTBUF
+        LD   A,(XBNKS)
+        CALL SELMEM
+        LDIR
+        POP  BC
+        POP  DE
+        PUSH HL
+        PUSH BC
+        LD   HL,HSTBUF
+        LD   A,(XBNKS+1)
+        CALL SELMEM
+        LDIR
+        POP  BC
+        POP  HL
+        EX   (SP),HL            ; HL = bytes left, the source on the stack
+        OR   A
+        SBC  HL,BC
+        LD   B,H
+        LD   C,L
+        POP  HL
+        JR   MOVX1
+MOVX9:  LD   A,0FFh             ; the next MOVE is in one bank again
+        LD   (XBNKS),A
+        POP  AF
+        LD   (0FF00h),A
+        LD   SP,(CSP)
+        EX   DE,HL
+        RET
+
+; BKMOVE - LDIR with bank A mapped, for code in bank 0
+BKMOVE: CALL SELMEM
+        LDIR
+        LD   (0FF01h),A
+        RET
+
+;---------------------------------------------------------------------
+; disk parameters: only noted
+;---------------------------------------------------------------------
+XHOME:  LD   BC,0
+SETTRK: LD   (CURTRK),BC
+        RET
+SETSEC: LD   (CURSEC),BC
+        RET
+SETDMA: LD   (DMAADR),BC
+        RET
+SECTRN: LD   H,B
+        LD   L,C
+        RET
+
+;---------------------------------------------------------------------
+; small ones
+;---------------------------------------------------------------------
+RETFF:  LD   A,0FFh
+        RET
+RET0:   XOR  A
+        RET
+AUXIN:  LD   A,1Ah
+LIST:
+AUXOUT:
+MULTIO:
+DEVINI:
+GETTIM: RET
+DEVTBL: LD   HL,CTBL
+        RET
+DRVTBL: LD   HL,DTBL            ; (GENCPM reads this instruction)
+        RET
+
+CTBL:   DB   "CRT   ",3,0       ; in and out, no baud rate
+        DB   0
+
+DTBL:   DW   DPHFD0,DPHFD1,0,0,0,0,0,0
+        DW   0,0,0,0,0,0,0,0
+
+; DPHs: XLT, 9 bytes BDOS scratch, media flag, DPB, then what GENCPM
+; allocates (FFFEh): CSV, ALV, directory and data BCBs, hash; hash bank.
+; It takes the sizes from DPBGEN, the largest of all formats; the first
+; login puts the real one there.
+DPHDPB   EQU 12
+DPHFD0: DW   0
+        DB   0,0,0,0,0,0,0,0,0,0
+        DW   DPBGEN,0FFFEh,0FFFEh,0FFFEh,0FFFEh,0FFFEh
+        DB   0
+DPHFD1: DW   0
+        DB   0,0,0,0,0,0,0,0,0,0
+        DW   DPBGEN,0FFFEh,0FFFEh,0FFFEh,0FFFEh,0FFFEh
+        DB   0
+
+; as fd1581.z80's, with PSH, PHM: physical sectors of 256 bytes
+DPBGEN: DW   40
+        DB   4,15,0
+        DW   396,255
+        DB   0F0h,0
+        DW   64,0
+        DB   1,1
+DPB1581: DW  40
+        DB   4,15,0
+        DW   384,255
+        DB   0F0h,0
+        DW   64,4
+        DB   1,1
+DPB1571: DW  8
+        DB   4,15,1
+        DW   169,127
+        DB   0C0h,0
+        DW   32,0
+        DB   1,1
+DPB3581: DW  40
+        DB   4,15,0
+        DW   396,127
+        DB   0C0h,0
+        DW   32,0
+        DB   1,1
+
+;---------------------------------------------------------------------
+; BOOT, WBOOT
+;---------------------------------------------------------------------
+BOOT:   DI
+        LD   SP,BTSTK           ; (CSTK is for calls to the BIOS)
+        LD   (0FF01h),A         ; bank 0
+        CALL COLD
+        CALL SETPG0
+BOOT1:  LD   DE,CCPFCB          ; CCP.COM to 0100h
+        XOR  A
+        LD   (CCPFCB+12),A
+        LD   (CCPFCB+32),A
+        LD   C,15
+        CALL 0005h
+        INC  A
+        JR   Z,NOCCP
+        LD   DE,0100h
+        LD   C,26
+        CALL 0005h
+        LD   E,128              ; up to 16K in one read
+        LD   C,44
+        CALL 0005h
+        LD   DE,CCPFCB
+        LD   C,20
+        CALL 0005h
+        LD   E,1
+        LD   C,44
+        CALL 0005h
+        LD   HL,0100h           ; and a copy for warm boots
+        LD   DE,CCPCPY
+        CALL CCPMV
+        JP   0100h
+NOCCP:  LD   HL,MNOCCP
+NOC1:   LD   A,(HL)
+        OR   A
+        JR   Z,NOC2
+        PUSH HL
+        LD   C,A
+        CALL XCONOU
+        POP  HL
+        INC  HL
+        JR   NOC1
+NOC2:   CALL XCONIN
+        JR   BOOT1
+
+WBOOT:  LD   SP,BTSTK
+        CALL SETPG0
+        LD   HL,CCPCPY
+        LD   DE,0100h
+        CALL CCPMV
+        JP   0100h
+
+; SETPG0 - bank 1, JP WBOOT and JP BDOS in page zero
+SETPG0: LD   (0FF02h),A
+        LD   A,0C3h
+        LD   (0000h),A
+        LD   (0005h),A
+        LD   HL,WBOOTE
+        LD   (0001h),HL
+        LD   HL,(SCBMXT)
+        LD   (0006h),HL
+        RET
+
+; CCPMV - CCPLEN bytes HL to DE in bank 1, with only the top 4K common
+; meanwhile, so that E000-EFFF is bank 1's (this code is above it)
+CCPMV:  DI
+        LD   (0FF02h),A
+        LD   BC,0D506h
+        LD   A,09h
+        OUT  (C),A
+        LD   BC,CCPLEN
+        LDIR
+        LD   BC,0D506h
+        LD   A,0Ah
+        OUT  (C),A
+        EI
+        RET
+
+CCPFCB: DB   1,"CCP     COM",0,0,0,0
+        DS   16
+        DB   0,0,0,0
+MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key to try again",0
+
+CURTRK: DW   0
+CURSEC: DW   0
+DMAADR: DW   0
+CURDRV: DB   0
+DBNK:   DB   0
+XBNKS:  DB   0FFh,0             ; XMOVE's banks: from (FFh none), to
+FNBNK:  DB   0                  ; vdc.z80 FNTPUT, FNTGET: the glyphs' bank
+CSP:    DW   0
+CRETA:  DB   0
+UHL:    DW   0
+ISP:    DW   0
+        DS   16                 ; INTH's stack (KINT has its own)
+ISTK:
+        DS   48
+CSTK:                           ; the drivers' stack
+        DS   32
+BTSTK:                          ; BOOT's and WBOOT's stack
+CSEGE:
+RESLEN   EQU CSEGE-BIOS3        ; for mkspr.py --resident
+
+;=====================================================================
+; banked (bank 0)
+;=====================================================================
+        org   ORG0+((RESLEN+255)/256)*256
+
+;---------------------------------------------------------------------
+; COLD - cold boot, in bank 0
+;---------------------------------------------------------------------
+COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
+        XOR  A                  ; B85NOP: B85INIT's page pointers, set with
+        CALL B85CALL            ; bank 0 mapped, took effect only after a
+                                ; first 8502 call (seen in VICE)
+        XOR  A
+        LD   (MSFLG),A
+        LD   (FNBNK),A          ; glyphs from bank 0 here
+        CALL VDCINIT
+        LD   A,(VATTR)          ; (as bios.z80 COLD)
+        PUSH AF
+        XOR  A
+        LD   (VATTR),A
+        LD   HL,LINGLY
+        LD   DE,0B01h
+        LD   B,1
+        CALL FNTPUT
+        POP  AF
+        LD   (VATTR),A
+        LD   HL,FONTCPY
+        LD   DE,0
+        CALL FNTGET
+        LD   HL,GFXCPY
+        LD   DE,GFXCPY+1
+        LD   BC,1023
+        LD   (HL),0
+        LDIR
+        LD   HL,MTEXT
+        LD   DE,GFXCPY
+        LD   BC,32*8
+        LDIR
+        CALL FNTHI
+        CALL SNDINI
+        LD   HL,8000h           ; one device: the first bit
+        LD   (SCBCIV),HL
+        LD   (SCBCOV),HL
+        LD   HL,0
+        LD   (SCBAIV),HL
+        LD   (SCBAOV),HL
+        LD   (SCBLOV),HL
+        CALL KBINIT
+        LD   HL,SIGNON
+CPUTS:  LD   A,(HL)
+        OR   A
+        RET  Z
+        PUSH HL
+        LD   C,A
+        CALL CONOUT
+        POP  HL
+        INC  HL
+        JR   CPUTS
+SIGNON: DB   "CP/M 3 for the Commodore 128",0Dh,0Ah,0
+
+CONMD3: LD   HL,(UHL)
+        JP   CONMODE
+
+; FNTDEF, FNTHI - as in bios.z80
+FNTDEF: LD   A,1
+        JR   FNTB0
+FNTHI:  LD   A,2
+FNTB0:  PUSH AF
+        LD   A,(VATTR)
+        LD   C,A
+        POP  AF
+        CALL B0CALL
+FNTFG:  LD   HL,0FFFFh
+        LD   (VDUA),HL
+        RET
+
+; B0CALL - the 2.2 BIOS's bank 0 functions (bank0.z80): here a plain
+; call, with interrupts off and on a stack of its own as there
+B0CALL: DI
+        LD   (B0FN),A
+        LD   A,(B85IEN)
+        LD   (B0IEN),A
+        XOR  A
+        LD   (B85IEN),A
+        LD   (B0SP),SP
+        LD   SP,B0STKT
+        LD   A,(B0FN)
+        CALL B0DISP
+        LD   SP,(B0SP)
+        PUSH AF
+        LD   A,(B0IEN)
+        LD   (B85IEN),A
+        OR   A
+        JR   Z,B0C1
+        EI
+B0C1:   POP  AF
+        RET
+
+;---------------------------------------------------------------------
+; disk: A:, B: (fd1581.z80). SELDSK: C = drive, E bit 0 = logged in
+;---------------------------------------------------------------------
+SELDSK: LD   HL,0
+        LD   A,C
+        CP   2
+        RET  NC
+        LD   (CURDRV),A
+        LD   HL,DPHFD0
+        OR   A
+        JR   Z,SELD1
+        LD   HL,DPHFD1
+SELD1:  BIT  0,E
+        RET  NZ
+        JP   FDLOGIN
+
+; FDREAD, FDWRITE - a 256-byte sector: CURTRK, CURSEC, DMAADR in DBNK
+FDREAD: CALL FDSET
+        CALL RDHST
+        LD   A,(ERFLAG)
+        OR   A
+        RET  NZ
+        LD   HL,HSTBUF
+        LD   DE,(DMAADR)
+        LD   BC,256
+        LD   A,(DBNK)
+        CALL BKMOVE
+        XOR  A
+        RET
+FDWRITE: CALL FDSET
+        LD   HL,(DMAADR)
+        LD   DE,HSTBUF
+        LD   BC,256
+        LD   A,(DBNK)
+        CALL BKMOVE
+        CALL WRHST
+        LD   A,(ERFLAG)
+        RET
+FDSET:  LD   A,(CURDRV)
+        LD   (HSTDSK),A
+        LD   HL,(CURTRK)
+        LD   (HSTTRK),HL
+        LD   A,(CURSEC)
+        LD   (HSTSEC),A
+        XOR  A
+        LD   (ERFLAG),A
+FDFLUSH: RET                    ; nothing is held back
+
+        include "glyphs.z80"
+        include "vdc.z80"
+        include "kbd.z80"
+        include "sound.z80"
+        include "b85.z80"
+        include "fd1581.z80"
+B0DISP:
+        include "bank0.z80"
+
+        DS   64
+B0STKT:
+        DB   0                  ; (so that the DS above are in the file)
+bios3end:

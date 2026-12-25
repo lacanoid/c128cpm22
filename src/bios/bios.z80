@@ -364,58 +364,7 @@ SIGNK:  DB   "K TPA",0Dh,0Ah,0
 SIGNEND: DB  0Dh,0Ah,0
 SYSBAD: DB   "No CCP/BDOS: stopped.",0Dh,0Ah,0
 
-; LINGLY - the ADM-31's limited graphics (ESC G 8, its manual's figure
-; 4-2), our own glyphs, font codes 01-0B (vdc.z80 LINMAP: - | \ ^ ~
-; [ { ] } < >): lines two pixels wide through the middle of the cell
-LINGLY: DB   00h,00h,00h,0FFh,0FFh,00h,00h,00h  ; 01 -  horizontal
-        DB   18h,18h,18h,18h,18h,18h,18h,18h    ; 02 |  vertical
-        DB   18h,18h,18h,0FFh,0FFh,18h,18h,18h  ; 03 \  cross
-        DB   18h,18h,18h,0FFh,0FFh,00h,00h,00h  ; 04 ^  up tee
-        DB   00h,00h,00h,0FFh,0FFh,18h,18h,18h  ; 05 ~  down tee
-        DB   00h,00h,00h,1Fh,1Fh,18h,18h,18h    ; 06 [  top left
-        DB   18h,18h,18h,1Fh,1Fh,00h,00h,00h    ; 07 {  bottom left
-        DB   00h,00h,00h,0F8h,0F8h,18h,18h,18h  ; 08 ]  top right
-        DB   18h,18h,18h,0F8h,0F8h,00h,00h,00h  ; 09 }  bottom right
-        DB   18h,18h,18h,0F8h,0F8h,18h,18h,18h  ; 0A <  left tee
-        DB   18h,18h,18h,1Fh,1Fh,18h,18h,18h    ; 0B >  right tee
-
-; MTEXT - MouseText (enhanced Apple IIe / IIc, codes 40-5F of its
-; alternate set; Unicode's Symbols for Legacy Computing), drawn here
-; for an 8x8 cell, font codes 80-9F in colour mode (ESC M 1 shows
-; 40-5F with them). Apple's two logos (40, 41) are a solid and an open
-; circle here.
-MTEXT:  DB   3Ch,7Eh,0FFh,0FFh,0FFh,0FFh,7Eh,3Ch  ; 40 solid circle
-        DB   3Ch,42h,81h,81h,81h,81h,42h,3Ch      ; 41 open circle
-        DB   80h,0C0h,0E0h,0F0h,0F8h,0E0h,0B0h,18h ; 42 pointer
-        DB   7Eh,42h,24h,18h,24h,42h,7Eh,00h      ; 43 hourglass
-        DB   00h,01h,03h,06h,8Ch,0D8h,70h,20h     ; 44 check mark
-        DB   0FFh,0FEh,0FCh,0F9h,73h,27h,8Fh,0DFh ; 45 inverse check
-        DB   0F3h,0F3h,0E7h,0C3h,0A5h,0E7h,0DBh,0BDh ; 46 inverse runner
-        DB   0Ch,0Ch,18h,3Ch,5Ah,18h,24h,42h      ; 47 runner
-        DB   00h,10h,30h,7Fh,30h,10h,00h,00h      ; 48 left arrow
-        DB   00h,00h,00h,00h,00h,00h,54h,00h      ; 49 ellipsis
-        DB   18h,18h,18h,18h,7Eh,3Ch,18h,00h      ; 4A down arrow
-        DB   18h,3Ch,7Eh,18h,18h,18h,18h,00h      ; 4B up arrow
-        DB   0FFh,00h,00h,00h,00h,00h,00h,00h     ; 4C top line
-        DB   02h,02h,22h,62h,0FEh,60h,20h,00h     ; 4D return
-        DB   0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh ; 4E block
-        DB   06h,0Eh,1Eh,3Eh,1Eh,0Eh,06h,00h      ; 4F scroll left
-        DB   60h,70h,78h,7Ch,78h,70h,60h,00h      ; 50 scroll right
-        DB   00h,0FEh,7Ch,7Ch,38h,38h,10h,00h     ; 51 scroll down
-        DB   00h,10h,38h,38h,7Ch,7Ch,0FEh,00h     ; 52 scroll up
-        DB   00h,00h,00h,0FFh,00h,00h,00h,00h     ; 53 middle line
-        DB   80h,80h,80h,80h,80h,80h,80h,0FFh     ; 54 bottom left
-        DB   00h,08h,0Ch,0FEh,0Ch,08h,00h,00h     ; 55 right arrow
-        DB   55h,0AAh,55h,0AAh,55h,0AAh,55h,0AAh  ; 56 checkerboard
-        DB   0AAh,55h,0AAh,55h,0AAh,55h,0AAh,55h  ; 57 checkerboard
-        DB   00h,78h,84h,0FFh,80h,80h,80h,0FFh    ; 58 folder, left
-        DB   00h,00h,00h,0FEh,02h,02h,02h,0FEh    ; 59 folder, right
-        DB   01h,01h,01h,01h,01h,01h,01h,01h      ; 5A right line
-        DB   10h,38h,7Ch,0FEh,7Ch,38h,10h,00h     ; 5B diamond
-        DB   0FFh,00h,00h,00h,00h,00h,00h,0FFh    ; 5C top and bottom
-        DB   10h,10h,10h,0FEh,10h,10h,10h,00h     ; 5D cross
-        DB   0FEh,82h,82h,82h,82h,82h,0FEh,00h    ; 5E box
-        DB   80h,80h,80h,80h,80h,80h,80h,80h      ; 5F left line
+        include "glyphs.z80"
 
         include "reu.z80"
         include "vdc.z80"

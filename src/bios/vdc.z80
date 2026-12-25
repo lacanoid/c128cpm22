@@ -934,7 +934,12 @@ FNT0:   PUSH BC                 ; a glyph a call, through BKBUF (bank
         LD   DE,BKBUF
         LD   BC,8
         JR   NZ,FNT1
+        IFDEF BANKED
+        LD   A,(FNBNK)          ; the glyphs' bank (bios3.z80)
+        CALL BKMOVE
+        ELSE
         LDIR                    ; HL + 8
+        ENDIF
 FNT1:   POP  DE
         POP  BC
         LD   A,C
@@ -947,7 +952,12 @@ FNT1:   POP  DE
         EX   DE,HL
         LD   HL,BKBUF
         LD   BC,8
+        IFDEF BANKED
+        LD   A,(FNBNK)
+        CALL BKMOVE
+        ELSE
         LDIR
+        ENDIF
         EX   DE,HL              ; HL + 8
         POP  DE
         POP  BC

@@ -13,6 +13,7 @@ The file: a 256-byte header (1-2 the length, 0A-0B the resident length),
 the code, the bit map (bit 7 = the first byte), to whole records of 1Ah.
 """
 import argparse
+import re
 
 
 def make(at0, at100, resident=0):
@@ -48,7 +49,11 @@ def main():
     p.add_argument("at0")
     p.add_argument("at100")
     p.add_argument("--resident", type=lambda s: int(s, 0), default=0)
+    p.add_argument("--listing", help="asl's listing: N is its symbol RESLEN")
     a = p.parse_args()
+    if a.listing:
+        with open(a.listing, encoding="latin-1") as f:
+            a.resident = int(re.search(r"RESLEN : *([0-9A-F]+) ", f.read()).group(1), 16)
     spr = make(open(a.at0, "rb").read(), open(a.at100, "rb").read(), a.resident)
     open(a.out, "wb").write(spr)
 

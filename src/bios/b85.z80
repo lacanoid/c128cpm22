@@ -173,6 +173,36 @@ BKEI:   LD   A,(B85IEN)
 ; RAM). Page 0 and 1 stay pointed at bank 1, so not for bank 0's
 ; 0000-01FF. No stack use while bank 0 is mapped. HL, DE end past the
 ; bytes moved.
+        IFDEF BANKED            ; CP/M 3 (bios3.z80): called from bank 0
+BK0PUT: DI
+        LD   (0FF02h),A         ; bank 1
+        PUSH BC
+        PUSH DE
+        LD   DE,BKBUF
+        LDIR
+        LD   (0FF01h),A         ; bank 0
+        POP  DE
+        POP  BC
+        PUSH HL
+        LD   HL,BKBUF
+        LDIR
+        POP  HL
+        JR   BKEI
+BK0GET: DI
+        PUSH DE
+        PUSH BC
+        LD   DE,BKBUF
+        LDIR
+        POP  BC
+        POP  DE
+        PUSH HL
+        LD   HL,BKBUF
+        LD   (0FF02h),A         ; bank 1
+        LDIR
+        LD   (0FF01h),A         ; bank 0
+        POP  HL
+        JR   BKEI
+        ELSE
 BK0PUT: DI
         PUSH BC
         PUSH DE
@@ -201,15 +231,21 @@ BK0GET: DI
         LDIR
         POP  HL
         JR   BKEI
+        ENDIF
 ; ROWGET - 12 bytes from bank 0 HL to SFXROW (FF90, common: sound.z80),
 ; for the sound player, also in the timer interrupt; the caller has
 ; interrupts off. Not BKBUF, which the program may be using.
 ROWGET: LD   DE,0FF90h
         LD   BC,12
+        IFDEF BANKED
+        LDIR
+        ELSE
         LD   (0FF01h),A         ; bank 0
         LDIR
         LD   (0FF02h),A         ; bank 1
+        ENDIF
         RET
+        IFNDEF BANKED           ; (bios3.z80 has its own B0CALL)
 
 ; B0CALL - call the BIOS's bank 0 part (bank0.z80): A = its function,
 ; BC, DE, HL as it takes them; A, BC, DE, HL, flags come back. Bank 0
@@ -238,6 +274,7 @@ B0CALL: DI
         EI
 B0C1:   POP  AF
         RET
+        ENDIF
         DEPHASE
 B85LEN   EQU $-B85IMG
 

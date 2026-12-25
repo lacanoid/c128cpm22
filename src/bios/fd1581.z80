@@ -52,6 +52,7 @@ HSTBUF   EQU 0FE00h             ; common buffer (b85.z80)
 WRDIR    EQU 1                  ; BDOS write types
 WRUAL    EQU 2
 
+        IFNDEF BANKED           ; (CP/M 3: bios3.z80 has its own)
 DPB1581:
         DW   F81SPT             ; SPT
         DB   4,15               ; BSH, BLM: 2K blocks
@@ -84,6 +85,8 @@ DPB3581:                        ; CP/M 3's dpb$1581 (later versions)
 
 DPHFD0: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD0, ALVFD0
 DPHFD1: DW   0,0,0,0, DIRBUF, DPB1581, CSVFD1, ALVFD1
+DPHDPB   EQU 10                 ; the DPB pointer's place in a DPH
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; FDLOGIN - from SELDSK (C = 0/1, HL = its DPH): which drive, which DPB.
@@ -132,7 +135,7 @@ FDL1:   LD   A,B
 FDL2:   LD   (HL),B
         POP  HL
         PUSH HL
-        LD   BC,10              ; the DPH's DPB pointer
+        LD   BC,DPHDPB          ; the DPH's DPB pointer
         ADD  HL,BC
         LD   (HL),E
         INC  HL
@@ -202,8 +205,10 @@ FDT1:   LD   A,(HL)
         RET
 
 ;---------------------------------------------------------------------
+; (from here to HSTIO CP/M 2.2 only: CP/M 3's BDOS deblocks)
 ; FDREAD / FDWRITE (C = write type)   out: A = 0 OK, 1 error
 ;---------------------------------------------------------------------
+        IFNDEF BANKED
 FDREAD: XOR  A
         LD   (UNACNT),A
         INC  A
@@ -348,6 +353,7 @@ FDHOME: LD   A,(HSTWRT)         ; nothing pending: forget the buffer
         RET  NZ
         LD   (HSTACT),A
         RET
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; RDHST / WRHST - the host sector (HSTDSK, HSTTRK, HSTSEC) through
@@ -488,17 +494,22 @@ SPT71:  LD   E,21
 ; RAM
 ;---------------------------------------------------------------------
 FDTYPE:  DS  2                  ; per drive: 0 1581, 1 1571
+        IFNDEF BANKED
 HSTACT:  DS  1                  ; host buffer holds a sector
 HSTWRT:  DS  1                  ; ... changed
+        ENDIF
 HSTDSK:  DS  1
 HSTTRK:  DS  2
 HSTSEC:  DS  1
+        IFNDEF BANKED
 SEKHST:  DS  1
 UNACNT:  DS  1                  ; unallocated records left
 UNADSK:  DS  1
 UNATRK:  DS  2
 UNASEC:  DS  1
+        ENDIF
 ERFLAG:  DS  1
+        IFNDEF BANKED
 RSFLAG:  DS  1
 READOP:  DS  1
 WRTYPE:  DS  1
@@ -506,5 +517,6 @@ CSVFD0:  DS  64
 CSVFD1:  DS  64
 ALVFD0:  DS  396/8+1            ; (CP/M 3's 1581 format: DSM 396)
 ALVFD1:  DS  396/8+1
+        ENDIF
 
         ENDIF                   ; ---- end of part ----

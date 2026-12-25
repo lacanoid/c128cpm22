@@ -275,3 +275,29 @@ class NoBoot(unittest.TestCase):
     def test_extra_needs_boot(self):
         with self.assertRaises(SystemExit):
             mkd64.build("t.d81", None, b"x", "X", "22")
+
+
+class SharedPrg(unittest.TestCase):
+    """--shared: a CBM file whose sectors are a CP/M file's blocks."""
+
+    def test_chain_is_the_cpm_file(self):
+        data = b"\x00\x97" + bytes(i * 7 & 255 for i in range(25600))
+        img = mkd64.build("t.d81", boot_sector(), b"", "CPM3", "22",
+                          cpm1581=True, shared=[("CPM3.SYS", data)],
+                          cpmfiles=[("A.TXT", b"\x41" * 9000, None)])
+        d = img.read(40, 3)
+        o = next(i for i in range(0, 256, 32) if d[i + 5:i + 13] == b"CPM3.SYS")
+        t, s, got, where = d[o + 3], d[o + 4], b"", []
+        while t:
+            where.append((t, s))
+            sec = img.read(t, s)
+            t, s = sec[0], sec[1]
+            got += sec[2:] if t else sec[2:s + 1]
+        self.assertEqual(got, data)
+        self.assertEqual(len(set(where)), 101)
+        self.assertTrue(all(3 <= a[0] and a[0] != 40 for a in where))
+        # the other file is whole, elsewhere
+        a = {(x, y) for x in range(3, 81) if x != 40 for y in range(40)
+             if img.read(x, y) == b"\x41" * 256}
+        self.assertGreaterEqual(len(a), 35)
+        self.assertFalse(a & set(where))

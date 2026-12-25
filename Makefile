@@ -32,7 +32,7 @@ endif
 
 B := build
 
-.PHONY: cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
 all: lint system smoke vdctest cpmimg
 
@@ -636,6 +636,48 @@ check-image: $(B)/smoke.d81
 
 test: $(B)/z80run $(B)/vi.com
 	$(PYTHON) -m unittest discover -s tests -v
+
+# --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------
+# the BIOS (bios3.z80) assembled for 0 and for 100h, an .SPR of the two,
+# DRI's GENCPM on the host (z80run -t), one file for the loader
+B3 = $(B)/cpm3
+C3DRI = refs/c128cpm/cpm
+C3UTIL = refs/c128cpm/releases/cpmfast
+C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED DUMP GET PUT HELP SAVE
+cpm3: $(B3)/cpm3.d81
+
+$(B3):
+	mkdir -p $@
+$(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) | $(B3)
+	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -D ORG0=0$*h,VDCATTR=$(VDCATTR) -o $@ src/bios/bios3.z80
+$(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
+	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
+$(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
+	$(PYTHON) tools/mkspr.py $@ $(B3)/bios0.bin $(B3)/bios100.bin --listing $(B3)/bios0.lst
+$(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR src/bios/gencpm3.dat $(B)/z80run
+	cp $(C3DRI)/gencpm.com $(B3)/GENCPM.COM
+	cp $(C3DRI)/bnkbdos3.spr $(B3)/BNKBDOS3.SPR
+	cp $(C3DRI)/resbdos3.spr $(B3)/RESBDOS3.SPR
+	$(PYTHON) tools/cpm3sys.py --dat src/bios/gencpm3.dat $(B3)/GENCPM.DAT
+	$(B)/z80run -t $(B3)/GENCPM.COM $(B3) AUTO
+$(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
+	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG)
+$(B3)/bios8502.o: src/boot/bios8502.s config.mk | $(B3)
+	$(CA65) -t none -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
+$(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
+	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
+$(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B3)
+	$(CA65) -t none -I src/boot -D CPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
+$(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
+	$(LD65) -C src/boot/boot.cfg -o $@ $<
+C3DISK = --boot $(B3)/loader.bin --extra $(B3)/bios8502.bin --name "CPM3" --cpm1581 \
+	--shared CPM3.SYS=$(B3)/cpm3.prg --cpmfile CCP.COM=$(C3UTIL)/CCP.COM \
+	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
+	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
+	--cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com --cpmfile README.TXT=$(B)/readme.txt
+C3DEPS = $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(CPMCOM) $(B)/readme.txt tools/mkd64.py
+$(B3)/cpm3.d81: $(C3DEPS)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 
 # Commodore's CP/M 3 built on the host by DRI's tools, against the
 # released one: proves the tools for our own CP/M 3 (docs/CPM3BIOS.md)

@@ -234,6 +234,10 @@ class Image:
             else:
                 link = bytes([0, len(chunk) + 1])
             self.write(*where[i], link + chunk)
+        self.add_dirent(name, where[0], len(chunks))
+
+    def add_dirent(self, name: str, first, blocks: int) -> None:
+        """A closed PRG's CBM directory entry."""
         dt, ds = (40, 3) if self.kind == "d81" else (18, 1)
         dirsec = bytearray(self.read(dt, ds))
         for slot in range(8):
@@ -243,9 +247,9 @@ class Image:
         else:
             raise SystemExit("directory full (8 files)")
         dirsec[o + 2] = 0x82                         # PRG, closed
-        dirsec[o + 3], dirsec[o + 4] = where[0]
+        dirsec[o + 3], dirsec[o + 4] = first
         dirsec[o + 5:o + 21] = self._pet(name, 16, b"\xA0")
-        dirsec[o + 30:o + 32] = len(chunks).to_bytes(2, "little")
+        dirsec[o + 30:o + 32] = blocks.to_bytes(2, "little")
         self.write(dt, ds, dirsec)
 
     def add_partition(self, name: str, first: int, last: int) -> None:
@@ -370,6 +374,27 @@ class Cpm1581:
             self.dir[32 * self.nent:32 * self.nent + 32] = e
             self.nent += 1
 
+    def add_shared_prg(self, fname: str, data: bytes) -> None:
+        """A PRG for the KERNAL's LOAD in the CP/M area: a CBM file whose
+        sectors are also the blocks of a (SYS) CP/M file of that name, so
+        both sides know them as taken. For a system too long for the
+        system tracks. The CP/M file shows the DOS's sector links."""
+        chunks = [data[i:i + 254] for i in range(0, len(data), 254)]
+        nblk = (2 * len(chunks) + self.RPB - 1) // self.RPB
+        start = 0
+        while any(b in self.used for b in range(start, start + nblk)):
+            start += 1
+        where = []
+        for i in range(len(chunks)):
+            r = start * self.RPB + 2 * i
+            where.append(self.dos(self.OFF + r // self.SPT, r % self.SPT)[:2])
+        raw = b""
+        for i, c in enumerate(chunks):
+            last = i + 1 == len(chunks)
+            raw += (bytes([0, len(c) + 1] if last else where[i + 1]) + c).ljust(SECTOR, b"\0")
+        self.add_file(fname + "/S", raw, start)
+        self.img.add_dirent(fname, where[0], len(chunks))
+
     def add_submit(self, commands) -> None:
         """$$$.SUB: the CCP reads the last record first."""
         recs = b""
@@ -414,7 +439,7 @@ class Cpm1581:
 
 
 def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
-          prgs=(), cpm1581=False, cpmfiles=(), sub=()) -> Image:
+          prgs=(), cpm1581=False, cpmfiles=(), sub=(), shared=()) -> Image:
     kind = out.lower().rsplit(".", 1)[-1]
     img = Image(kind if kind in ("d71", "d81") else "d64")
     img.format(name, disk_id)
@@ -440,6 +465,8 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
         for fname, data in prgs:    # first in the directory: RUN"*" finds them
             img.add_prg(fname, data, tracks=(1, 2))   # the system tracks
         cpm = Cpm1581(img)
+        for fname, data in shared:
+            cpm.add_shared_prg(fname, data)
         for fname, data, start in cpmfiles:
             cpm.add_file(fname, data, start)
         if sub:
@@ -464,6 +491,8 @@ def main(argv=None) -> int:
     ap.add_argument("--id", default="22", help="disk ID (2 chars)")
     ap.add_argument("--prg", action="append", default=[], metavar="NAME=PATH,ADDR",
                     help="add PATH as PRG file NAME loading at ADDR (hex)")
+    ap.add_argument("--shared", action="append", default=[], metavar="NAME=PATH",
+                    help="a PRG (with its load address) in the CP/M area, also a CP/M file")
     ap.add_argument("--cpm1581", action="store_true",
                     help="a CP/M 2.2 1581 disk (.d81): system tracks + CP/M area")
     ap.add_argument("--cpmfile", action="append", default=[], metavar="[U:]NAME.EXT[/S]=PATH[@BLOCK]",
@@ -494,9 +523,10 @@ def main(argv=None) -> int:
             raise SystemExit(f"--prg {spec}: want NAME=PATH,ADDR")
         prgs.append((fname, load.to_bytes(2, "little") + open(path, "rb").read()))
 
+    shared = [(n, open(p, "rb").read()) for n, p in (s.split("=", 1) for s in a.shared)]
     boot = open(a.boot, "rb").read() if a.boot else None
     extra = open(a.extra, "rb").read() if a.extra else b""
-    img = build(a.out, boot, extra, a.name, a.id, prgs, a.cpm1581, cpmfiles, a.sub)
+    img = build(a.out, boot, extra, a.name, a.id, prgs, a.cpm1581, cpmfiles, a.sub, shared)
     with open(a.out, "wb") as f:
         f.write(img.data)
     n = (len(extra) + SECTOR - 1) // SECTOR
