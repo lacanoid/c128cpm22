@@ -1,0 +1,1972 @@
+;=====================================================================
+; setup.z80 - SETUP.COM: edit A:CONFIG.SYS with TWIN (twin.z80)
+;
+; CONFIG.SYS (user 0) is what CONFIG.COM applies at a cold boot, and where
+; TWFILES finds the programs that open files (docs/CONFIG.md). SETUP
+; shows its settings on two pages:
+;   Settings  a line each: the cursor keys (or the mouse) choose a line
+;             and change it; "not set" leaves it to the BIOS
+;   Files     OPEN typ=program: RETURN edits a line, an empty one goes
+;   S saves, U saves and uses the settings now (CONFIG.COM), Q quits
+;
+; Everything it does not know stays in the file: comments, other lines,
+; and a line with words it does not know (BELL 0 PITCH=500) is kept,
+; with the new setting after it. Only what was changed is written.
+;
+; The settings are tables: FTAB (a line on the screen, its group, how
+; its value is written), KWTAB (the file's words, their groups).
+; Needs colour mode (switched to if not, and back at the end).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+A_BAR   EQU   4Fh
+A_HIL   EQU   0Fh
+A_FRM   EQU   07h
+A_TXT   EQU   0Eh
+A_VAL   EQU   0Fh
+A_SEL   EQU   4Fh
+A_HELP  EQU   06h
+NFLD    EQU   15                ; fields (FTAB)
+NGRP    EQU   11                ; groups: lines of the file
+GOPEN   EQU   10                ;   the last: OPEN
+GNONE   EQU   0FFh
+FSIZE   EQU   8
+MAXTYP  EQU   14
+TSIZE   EQU   20                ; a type: 4 (3 + 0), its program 16
+BTOP    EQU   2                 ; the box: rows 2-18, 40 wide
+BROWS   EQU   17
+MAXCFG  EQU   4096              ; MODE reads no more
+MAXFNT  EQU   24
+
+START:  LD    SP,STACK
+        CALL  TWINIT
+        LD    DE,MNOTUS
+        JP    C,MSGOUT
+        LD    HL,STACK          ; the variables
+        LD    DE,STACK+1
+        LD    BC,VEND-STACK-1
+        LD    (HL),0
+        LDIR
+        LD    A,1
+        LD    (TWFRM),A
+        LD    E,0FFh            ; user 0
+        LD    C,32
+        CALL  BDOS
+        LD    (OLDUSR),A
+        LD    E,0
+        LD    C,32
+        CALL  BDOS
+        CALL  RDFILE            ; CONFIG.SYS (none: empty)
+        JP    C,TOOBIG
+        CALL  RDFONT            ; the fonts on A:
+        LD    HL,0DE40h         ; the sounds' names
+        LD    DE,SLNAM
+        LD    A,8
+RDSL:   PUSH  AF
+        LD    C,8
+        LD    B,48
+        CALL  TWSCG
+        POP   AF
+        DEC   A
+        JR    NZ,RDSL
+        CALL  PARSE
+
+        LD    C,0               ; colour mode, no cursor
+        CALL  TWCM
+        LD    (MODEP),HL
+        LD    DE,OLDMD
+        LD    BC,3
+        LDIR
+        LD    HL,(MODEP)
+        LD    (HL),1
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        AND   9Fh
+        OR    20h
+        LD    (HL),A
+        LD    C,1
+        CALL  TWCM
+        LD    HL,(MODEP)
+        INC   HL
+        LD    A,(HL)
+        CALL  TWCOLS
+        LD    A,(TWNC)          ; the box in the middle
+        SUB   40
+        SRL   A
+        LD    (BX),A
+        LD    C,10              ; the mouse, its pointer from its first
+        LD    E,0FFh            ; move on
+        CALL  TWCM
+        LD    (OLDMS),A
+        LD    C,10
+        LD    E,4
+        CALL  TWCM
+        CALL  DRAW
+
+;---------------------------------------------------------------------
+; the event loop
+;---------------------------------------------------------------------
+MAIN:   CALL  TWEVNT
+        CP    EVKEY
+        JR    Z,KEYS
+        CP    EVDOWN
+        JR    NZ,MAIN
+        LD    A,B
+        LD    (BUTN),A
+        LD    A,L
+        OR    A
+        JP    Z,BARCLK
+        SUB   BTOP+1            ; a line of the box?
+        JR    C,MAIN
+        LD    C,A
+        CALL  NROWS
+        DEC   A
+        CP    C
+        JR    C,MAIN
+        LD    A,(BX)
+        LD    B,A
+        LD    A,H
+        SUB   B
+        JR    C,MAIN
+        CP    40
+        JR    NC,MAIN
+        LD    B,A               ; B = the column in it
+        LD    A,(ROW)           ; already chosen?
+        CP    C
+        LD    A,C
+        PUSH  AF
+        PUSH  BC
+        CALL  NZ,SETROW
+        POP   BC
+        LD    A,(PAGE)
+        OR    A
+        JR    NZ,MC5
+        LD    A,B               ; the arrows, or the value of the line
+        SUB   20                ; that was chosen already
+        JR    C,MC9
+        CP    2
+        JR    C,MC2
+        LD    A,B
+        CP    37
+        JR    NC,MC1
+        POP   AF
+        JR    NZ,MAIN
+        PUSH  AF
+MC1:    LD    A,(BUTN)          ; (the right button: backwards)
+        AND   2
+        JR    NZ,MC2
+        POP   AF
+        CALL  NEXTV
+        JR    MAIN
+MC2:    POP   AF
+        CALL  PREVV
+        JR    MAIN
+MC5:    POP   AF                ; a file type: again edits it
+        CALL  Z,EDITT
+        JP    MAIN
+MC9:    POP   AF
+        JP    MAIN
+
+BARCLK: LD    A,H               ; the bar's buttons
+        LD    HL,BARTAB
+        LD    B,5
+BC1:    CP    (HL)
+        INC   HL
+        JR    C,BC2
+        INC   HL
+        DJNZ  BC1
+        JP    MAIN
+BC2:    LD    C,(HL)
+KEYS:   LD    A,C
+        CALL  UPPER
+        LD    C,A
+        CP    'Q'
+        JR    NZ,KY0
+        CALL  QUITQ
+        JP    MAIN
+KY0:    XOR   A
+        LD    (QASK),A
+        LD    HL,KEYTAB
+KY1:    LD    A,(HL)
+        INC   HL
+        OR    A
+        JP    Z,MAIN
+        CP    C
+        JR    Z,KY2
+        INC   HL
+        INC   HL
+        JR    KY1
+KY2:    LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        LD    DE,MAIN
+        PUSH  DE
+        JP    (HL)
+KEYTAB: DB    05h               ; the cursor keys
+        DW    KUP
+        DB    0Bh
+        DW    KUP
+        DB    18h
+        DW    KDOWN
+        DB    0Ah
+        DW    KDOWN
+        DB    13h
+        DW    PREVV
+        DB    08h
+        DW    PREVV
+        DB    04h
+        DW    NEXTV
+        DB    0Ch
+        DW    NEXTV
+        DB    ' '
+        DW    NEXTV
+        DB    0Dh
+        DW    KRET
+        DB    09h
+        DW    KTAB
+        DB    'P'
+        DW    PAGE0
+        DB    'F'
+        DW    PAGE1
+        DB    'S'
+        DW    SAVE
+        DB    'U'
+        DW    USE
+        DB    03h
+        DW    QUITQ
+        DB    1Bh
+        DW    QUITQ
+        DB    0
+BARTAB: DB    10,'P', 17,'F', 23,'S', 28,'U', 34,'Q'
+
+KUP:    LD    A,(ROW)
+        OR    A
+        JR    NZ,KUP1
+        CALL  NROWS
+KUP1:   DEC   A
+        JR    SETROW
+KDOWN:  CALL  NROWS
+        LD    B,A
+        LD    A,(ROW)
+        INC   A
+        CP    B
+        JR    C,SETROW
+        XOR   A
+; SETROW - line A chosen: only the two lines redrawn
+SETROW: LD    C,A
+        LD    A,(ROW)
+        LD    B,A
+        LD    A,C
+        LD    (ROW),A
+        CP    B
+        RET   Z
+        CALL  TWBEG
+        LD    A,B
+        CALL  DROW
+        LD    A,(ROW)
+        CALL  DROW
+        JP    TWEND
+KTAB:   LD    A,(PAGE)
+        XOR   1
+        JR    SETPAG
+PAGE0:  XOR   A
+        JR    SETPAG
+PAGE1:  LD    A,1
+SETPAG: LD    HL,PAGE
+        CP    (HL)
+        RET   Z
+        LD    (HL),A
+        XOR   A
+        LD    (ROW),A
+        JP    DRAW
+KRET:   LD    A,(PAGE)
+        OR    A
+        JP    Z,NEXTV
+        JP    EDITT
+; NROWS - A = the lines on this page
+NROWS:  LD    A,(PAGE)
+        OR    A
+        LD    A,NFLD
+        RET   Z
+        LD    A,(NTYP)          ; the types and an empty one
+        CP    MAXTYP
+        RET   NC
+        INC   A
+        RET
+
+;---------------------------------------------------------------------
+; a setting's next / previous value (0 = not set, then 1..)
+;---------------------------------------------------------------------
+NEXTV:  LD    A,(PAGE)
+        OR    A
+        RET   NZ
+        LD    A,(ROW)
+        CALL  FADDR
+        CALL  FMAX              ; B = the last value, C = the first shown
+        CALL  FVADR
+        LD    A,(HL)
+        OR    A
+        JR    NZ,NV1
+        LD    A,B               ; (an empty list)
+        OR    A
+        RET   Z
+        LD    A,C
+        JR    NV3
+NV1:    CP    B
+        JR    C,NV2
+        XOR   A
+        JR    NV3
+NV2:    INC   A
+NV3:    LD    (HL),A
+NVCHG:  LD    A,(IX+0)          ; its group changed
+        CALL  GCADR
+        LD    (HL),1
+        LD    A,1
+        LD    (DIRTY),A
+        CALL  TWBEG
+        LD    A,(ROW)
+        CALL  DROW
+        CALL  TWEND
+        CALL  CLRMSG
+        LD    A,(IX+3)          ; a sound: let it be heard
+        CP    2
+        RET   NZ
+        CALL  FVADR
+        LD    A,(HL)
+        SUB   2
+        RET   C
+        LD    E,A
+        JP    TWSND
+PREVV:  LD    A,(PAGE)
+        OR    A
+        RET   NZ
+        LD    A,(ROW)
+        CALL  FADDR
+        CALL  FMAX
+        CALL  FVADR
+        LD    A,(HL)
+        OR    A
+        JR    NZ,PV1
+        LD    A,B
+        OR    A
+        RET   Z
+        JR    NV3
+PV1:    DEC   A
+        JR    NV3
+
+; FADDR - IX = FTAB's entry of field A; keeps BC, HL
+FADDR:  PUSH  HL
+        PUSH  DE
+        LD    (FNO),A
+        LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,FTAB
+        ADD   HL,DE
+        PUSH  HL
+        POP   IX
+        POP   DE
+        POP   HL
+        RET
+; FVADR - HL = the value of the field FADDR chose; keeps BC, DE
+FVADR:  PUSH  DE
+        LD    A,(FNO)
+        LD    E,A
+        LD    D,0
+        LD    HL,FVAL
+        ADD   HL,DE
+        POP   DE
+        RET
+; GCADR - HL = group A's changed flag
+GCADR:  LD    E,A
+        LD    D,0
+        LD    HL,GCHG
+        ADD   HL,DE
+        RET
+; FPAR - HL = the field's parameter
+FPAR:   LD    L,(IX+4)
+        LD    H,(IX+5)
+        RET
+; FMAX - B = the field's last value, C = the first one offered
+FMAX:   LD    C,1
+        LD    A,(IX+3)
+        CP    2
+        LD    B,49              ; a sound: OFF, 48 slots
+        RET   Z
+        CALL  FPAR
+        OR    A
+        JR    NZ,FM2
+        LD    B,A               ; a list: count it
+FM1:    LD    A,(HL)
+        OR    A
+        RET   Z
+        CALL  SKIPZ
+        CALL  SKIPZ
+        INC   B
+        JR    FM1
+FM2:    LD    A,(HL)            ; a number: min, max, default
+        LD    D,A
+        INC   HL
+        LD    A,(HL)
+        SUB   D
+        INC   A
+        LD    B,A
+        INC   HL
+        LD    A,(HL)
+        SUB   D
+        INC   A
+        LD    C,A
+        RET
+SKIPZ:  LD    A,(HL)            ; HL past the next 0
+        INC   HL
+        OR    A
+        JR    NZ,SKIPZ
+        RET
+
+;---------------------------------------------------------------------
+; drawing
+;---------------------------------------------------------------------
+DRAW:   CALL  TWBEG
+        LD    A,07h
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    DE,0100h
+        LD    A,(TWNC)
+        LD    C,A
+        LD    B,24
+        CALL  VBAR
+        LD    A,A_BAR
+        LD    (TWAT),A
+        LD    DE,0
+        LD    B,1
+        CALL  VBAR
+        LD    HL,MBAR
+        CALL  VTEXT
+        LD    A,(TWNC)
+        CP    80
+        JR    C,DR1
+        LD    E,61
+        LD    HL,MNAME
+        CALL  VTEXT
+DR1:    LD    A,A_HIL           ; the page's button lit
+        LD    (TWAT),A
+        LD    DE,0
+        LD    HL,MB0
+        LD    A,(PAGE)
+        OR    A
+        JR    Z,DR2
+        LD    E,10
+        LD    HL,MB1
+DR2:    CALL  VTEXT
+        LD    A,A_FRM
+        LD    (TWAT),A
+        LD    A,(BX)
+        LD    E,A
+        LD    D,BTOP
+        LD    BC,BROWS*256+40
+        CALL  VBOX
+        CALL  NROWS
+        LD    B,A
+        XOR   A
+DR3:    PUSH  AF
+        PUSH  BC
+        CALL  DROW
+        POP   BC
+        POP   AF
+        INC   A
+        DJNZ  DR3
+        LD    A,A_HELP
+        LD    (TWAT),A
+        LD    HL,MHLP0
+        LD    A,(PAGE)
+        OR    A
+        JR    Z,DR4
+        LD    HL,MHLP1
+DR4:    LD    D,21
+        LD    B,3
+DR5:    LD    A,(BX)
+        LD    E,A
+        CALL  VTEXT
+        INC   D
+        DJNZ  DR5
+        CALL  TWEND
+        JP    DMSG
+
+; DROW - line A of the box (inside the draw lock)
+DROW:   LD    (DRN),A
+        LD    C,A
+        LD    A,(ROW)
+        CP    C
+        LD    A,A_TXT
+        LD    B,A_VAL
+        JR    NZ,DW1
+        LD    A,A_SEL
+        LD    B,A
+DW1:    LD    (TWAT),A
+        LD    A,B
+        LD    (DVAT),A
+        LD    A,C
+        ADD   A,BTOP+1
+        LD    D,A
+        LD    A,(BX)
+        INC   A
+        LD    E,A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    BC,0126h          ; 38 wide
+        CALL  VBAR
+        INC   E
+        LD    A,(PAGE)
+        OR    A
+        JR    NZ,DWT
+        LD    A,(DRN)
+        CALL  FADDR
+        LD    L,(IX+1)
+        LD    H,(IX+2)
+        CALL  VTEXT
+        LD    A,(DRN)           ; the chosen line: arrows
+        LD    C,A
+        LD    A,(ROW)
+        CP    C
+        JR    NZ,DW2
+        LD    A,A_SEL | 80h
+        LD    (TWAT),A
+        LD    A,(BX)
+        ADD   A,20
+        LD    E,A
+        LD    A,G_LEFT
+        CALL  VCELL
+        LD    A,(BX)
+        ADD   A,38
+        LD    E,A
+        LD    A,G_RIGHT
+        CALL  VCELL
+DW2:    LD    A,(DVAT)
+        LD    (TWAT),A
+        PUSH  DE
+        CALL  FTEXT             ; HL = its value as text
+        POP   DE
+        LD    A,(BX)
+        ADD   A,22
+        LD    E,A
+        JP    VTEXT
+DWT:    LD    A,(DRN)           ; a file type
+        LD    C,A
+        LD    A,(NTYP)
+        CP    C
+        LD    HL,MADD
+        JP    Z,VTEXT
+        LD    A,C
+        PUSH  DE
+        CALL  TADDR
+        POP   DE
+        LD    A,'.'
+        CALL  VCELL
+        INC   E
+        PUSH  HL
+        CALL  VTEXT
+        LD    A,(DVAT)
+        LD    (TWAT),A
+        LD    A,(BX)
+        ADD   A,8
+        LD    E,A
+        LD    HL,MWITH
+        CALL  VTEXT
+        POP   HL
+        LD    BC,4
+        ADD   HL,BC
+        JP    VTEXT
+
+; FTEXT - the field's value as text at HL
+FTEXT:  CALL  FVADR
+        LD    A,(HL)
+        LD    HL,MNSET
+        OR    A
+        RET   Z
+        LD    C,A
+        LD    A,(IX+3)
+        OR    A
+        JR    NZ,FX2
+        LD    A,C
+        CALL  LENT              ; a list: past the word, its text
+        JP    SKIPZ
+FX2:    CP    2
+        JR    Z,FX3
+        CALL  FNUM
+        LD    HL,NBUF
+        JP    DEC8
+FX3:    LD    A,C               ; a sound: its number and name
+        LD    HL,MOFF
+        DEC   A
+        RET   Z
+        DEC   A
+        LD    B,A
+        LD    HL,NBUF
+        PUSH  BC
+        CALL  DEC8
+        POP   BC
+FX4:    LD    A,(HL)            ; (HL = NBUF: to its end)
+        OR    A
+        JR    Z,FX5
+        INC   HL
+        JR    FX4
+FX5:    LD    (HL),' '
+        INC   HL
+        PUSH  HL
+        LD    L,B
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,SLNAM
+        ADD   HL,DE
+        POP   DE
+        LD    B,8
+FX6:    LD    A,(HL)
+        CP    20h
+        JR    C,FX7
+        CP    7Fh
+        JR    NC,FX7
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  FX6
+FX7:    XOR   A
+        LD    (DE),A
+        LD    HL,NBUF
+        RET
+; LENT - HL = the word of the field's list, number C (1..)
+LENT:   CALL  FPAR
+LEN1:   DEC   C
+        RET   Z
+        CALL  SKIPZ
+        CALL  SKIPZ
+        JR    LEN1
+; FNUM - A = the number for value C of a number field
+FNUM:   CALL  FPAR
+        LD    A,(HL)
+        ADD   A,C
+        DEC   A
+        RET
+; DEC8 - A in decimal at HL, 0 after it; keeps HL
+DEC8:   PUSH  HL
+        LD    B,0
+        LD    C,100
+        CALL  DC1
+        LD    C,10
+        CALL  DC1
+        ADD   A,'0'
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+        POP   HL
+        RET
+DC1:    LD    D,'0'-1
+DC2:    INC   D
+        SUB   C
+        JR    NC,DC2
+        ADD   A,C
+        LD    E,A
+        LD    A,D
+        CP    '0'
+        JR    NZ,DC3
+        LD    A,B
+        OR    A
+        JR    Z,DC4
+DC3:    LD    B,1
+        LD    (HL),D
+        INC   HL
+DC4:    LD    A,E
+        RET
+
+; SETMSG - the message HL below the box (DMSG draws it)
+CLRMSG: LD    HL,MNONE
+SETMSG: LD    (MSG),HL
+DMSG:   CALL  TWBEG
+        LD    A,0Dh
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        LD    A,(BX)
+        LD    E,A
+        LD    D,19
+        LD    BC,0128h
+        CALL  VBAR
+        LD    HL,(MSG)
+        LD    A,H
+        OR    L
+        CALL  NZ,VTEXT
+        JP    TWEND
+
+;---------------------------------------------------------------------
+; EDITT - edit the file type on line ROW: TYP=PROGRAM below the box
+;---------------------------------------------------------------------
+EDITT:  LD    HL,EBUF           ; as it is now
+        LD    A,(ROW)
+        LD    C,A
+        LD    A,(NTYP)
+        CP    C
+        JR    Z,ED2
+        LD    A,C
+        CALL  TADDR
+        LD    DE,EBUF
+        PUSH  HL
+        CALL  CPYZ
+        LD    A,'='
+        LD    (DE),A
+        INC   DE
+        POP   HL
+        LD    BC,4
+        ADD   HL,BC
+        CALL  CPYZ
+        EX    DE,HL
+ED2:    LD    (HL),0
+ED3:    PUSH  HL                ; HL = its end
+        LD    HL,MEDIT
+        CALL  SETMSG
+        CALL  TWBEG
+        LD    A,A_VAL
+        LD    (TWAT),A
+        LD    D,19
+        LD    A,(BX)
+        ADD   A,14
+        LD    E,A
+        LD    HL,EBUF
+        CALL  VTEXT
+        LD    A,4Fh
+        LD    (TWAT),A
+        LD    A,' '
+        CALL  VCELL
+        CALL  TWEND
+ED4:    CALL  TWEVNT
+        CP    EVKEY
+        JR    NZ,ED4
+        POP   HL
+        LD    A,C
+        CP    0Dh
+        JR    Z,ED7
+        CP    1Bh
+        JP    Z,CLRMSG
+        CP    03h
+        JP    Z,CLRMSG
+        CP    08h
+        JR    Z,ED5
+        CP    7Fh
+        JR    NZ,ED6
+ED5:    LD    DE,EBUF
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    Z,ED3
+        DEC   HL
+        JR    ED2
+ED6:    CP    21h
+        JR    C,ED3
+        CP    ';'
+        JR    Z,ED3
+        CALL  UPPER
+        LD    DE,EBUF+19
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    NC,ED3
+        LD    (HL),A
+        INC   HL
+        JR    ED2
+ED7:    LD    A,1Ah             ; done: TYP and PROGRAM out of it
+        LD    (HL),A
+        LD    HL,EBUF
+        CALL  GETW
+        LD    HL,TNEW
+        LD    B,4
+        CALL  CPYW
+        JR    NZ,EDBAD          ; (a type of more than 3)
+        LD    HL,(WP)
+        CALL  GETW
+        LD    HL,TNEW+4
+        LD    B,16
+        CALL  CPYW
+        LD    A,(TNEW)
+        OR    A
+        JR    Z,EDDEL
+        LD    A,(TNEW+4)
+        OR    A
+        JR    Z,EDDEL
+        LD    A,(ROW)
+        LD    C,A
+        LD    A,(NTYP)
+        CP    C
+        JR    NZ,ED8
+        INC   A
+        LD    (NTYP),A
+ED8:    LD    A,C
+        CALL  TADDR
+        EX    DE,HL
+        LD    HL,TNEW
+        LD    BC,TSIZE
+        LDIR
+        JR    EDCHG
+EDBAD:  LD    HL,MEDBAD
+        JP    SETMSG
+EDDEL:  LD    A,(ROW)           ; empty: that type away
+        LD    C,A
+        LD    A,(NTYP)
+        CP    C
+        JP    Z,CLRMSG
+        DEC   A
+        LD    (NTYP),A
+        SUB   C                 ; the ones after it down
+        JR    Z,EDCHG
+        LD    B,A
+        LD    A,C
+        CALL  TADDR
+ED9:    PUSH  BC
+        LD    D,H
+        LD    E,L
+        LD    BC,TSIZE
+        ADD   HL,BC
+        PUSH  HL
+        LDIR
+        POP   HL
+        POP   BC
+        DJNZ  ED9
+EDCHG:  LD    A,1
+        LD    (GCHG+GOPEN),A
+        LD    (DIRTY),A
+        LD    HL,MNONE
+        LD    (MSG),HL
+        JP    DRAW
+; TADDR - HL = type A's entry
+TADDR:  LD    HL,TYPS
+        LD    DE,TSIZE
+        OR    A
+        RET   Z
+        PUSH  BC
+        LD    B,A
+TAD1:   ADD   HL,DE
+        DJNZ  TAD1
+        POP   BC
+        RET
+; CPYZ - the string HL to DE, both at its 0 then
+CPYZ:   LD    A,(HL)
+        LD    (DE),A
+        OR    A
+        RET   Z
+        INC   HL
+        INC   DE
+        JR    CPYZ
+; CPYW - the word W to HL, at most B bytes with its 0: NZ too long
+CPYW:   LD    DE,W
+CPW1:   LD    A,(DE)
+        LD    (HL),A
+        OR    A
+        RET   Z
+        INC   HL
+        INC   DE
+        DJNZ  CPW1
+        DEC   HL
+        LD    (HL),0
+        OR    A
+        RET
+
+;---------------------------------------------------------------------
+; reading the file's lines
+;---------------------------------------------------------------------
+; PARSE - FBUF's lines to FVAL and TYPS
+PARSE:  LD    A,1
+        LD    (PSET),A
+        LD    HL,FBUF
+PA1:    LD    A,(HL)
+        CP    1Ah
+        RET   Z
+        CALL  PLINE
+        JR    PA1
+
+; PLINE - the line at HL: LGRP = its group (GNONE: not ours), LXTRA =
+; 1 if it has words SETUP doesn't know; its values into FVAL / TYPS if
+; PSET = 1. Out: HL = the next line
+PLINE:  XOR   A
+        LD    (LXTRA),A
+        LD    B,NFLD
+        LD    DE,FHAD
+PL0:    LD    (DE),A
+        INC   DE
+        DJNZ  PL0
+        LD    A,GNONE
+        LD    (LGRP),A
+        CALL  GETW
+        LD    A,(W)
+        OR    A
+        JP    Z,PLEND
+        LD    HL,KWTAB          ; the first word: the group
+PL1:    LD    A,(HL)
+        OR    A
+        JR    Z,PL2
+        CALL  WCMP
+        JR    Z,PL3
+        CALL  SKIPZ
+        INC   HL
+        JR    PL1
+PL2:    XOR   A                 ; none: a bare CO80?
+        CALL  FADDR
+        LD    A,0FFh
+        LD    (LGRP),A
+        CALL  FMATCH
+        JP    C,PLEND
+        CALL  FPUT
+        XOR   A
+        LD    (LGRP),A
+        JR    PL4
+PL3:    CALL  SKIPZ
+        LD    A,(HL)
+        LD    (LGRP),A
+        CP    GOPEN
+        JR    Z,PLOPN
+PL4:    LD    HL,(WP)           ; its other words
+        CALL  GETW
+        LD    A,(W)
+        OR    A
+        JR    Z,PLEND
+        XOR   A                 ; a field of the group that takes it
+PL5:    LD    C,A
+        CALL  FADDR
+        LD    A,(LGRP)
+        CP    (IX+0)
+        JR    NZ,PL7
+        LD    B,0
+        LD    HL,FHAD
+        ADD   HL,BC
+        LD    A,(HL)
+        OR    A
+        JR    NZ,PL7
+        PUSH  BC
+        CALL  FTAKE
+        POP   BC
+        JR    NC,PL4
+PL7:    LD    A,C
+        INC   A
+        CP    NFLD
+        JR    C,PL5
+        LD    A,1
+        LD    (LXTRA),A
+        JR    PL4
+PLOPN:  LD    HL,(WP)           ; OPEN typ=program
+        LD    A,(PSET)
+        OR    A
+        JR    Z,PLEND
+        LD    A,(NTYP)
+        CP    MAXTYP
+        JR    NC,PLEND
+        CALL  TADDR
+        PUSH  HL
+        LD    HL,(WP)
+        CALL  GETW
+        POP   HL
+        PUSH  HL
+        LD    B,4
+        CALL  CPYW
+        LD    HL,(WP)
+        CALL  GETW
+        POP   HL
+        LD    A,(HL)
+        OR    A
+        JR    Z,PLEND
+        LD    DE,4
+        ADD   HL,DE
+        LD    B,16
+        CALL  CPYW
+        LD    A,(W)
+        OR    A
+        JR    Z,PLEND
+        LD    HL,NTYP
+        INC   (HL)
+PLEND:  LD    HL,(WP)           ; past its line end
+PLE1:   LD    A,(HL)
+        CP    1Ah
+        RET   Z
+        INC   HL
+        CP    0Ah
+        JR    NZ,PLE1
+        RET
+
+; FTAKE - field IX takes the word W (its name first, if it has one:
+; the value is the next word): NC, or C = not this field's
+FTAKE:  LD    L,(IX+6)
+        LD    H,(IX+7)
+        LD    A,H
+        OR    L
+        JR    Z,FT3
+        LD    DE,W              ; NAME=
+FT1:    LD    A,(HL)
+        CP    '='
+        JR    Z,FT2
+        LD    B,A
+        LD    A,(DE)
+        CP    B
+        SCF
+        RET   NZ
+        INC   HL
+        INC   DE
+        JR    FT1
+FT2:    LD    A,(DE)
+        OR    A
+        SCF
+        RET   NZ
+        LD    HL,(WP)
+        CALL  GETW
+        CALL  FMATCH
+        JR    NC,FPUT
+        LD    A,1               ; its name, but a value we don't know
+        LD    (LXTRA),A
+        OR    A
+        RET
+FT3:    CALL  FMATCH
+        RET   C
+; FPUT - value A to the field (if PSET)
+FPUT:   LD    B,A
+        LD    A,(FNO)
+        LD    E,A
+        LD    D,0
+        LD    HL,FHAD
+        ADD   HL,DE
+        LD    (HL),1
+        LD    A,(PSET)
+        OR    A
+        RET   Z
+        CALL  FVADR
+        LD    (HL),B
+        OR    A
+        RET
+
+; FMATCH - the word W as field IX's value: A (1..), or C = 1
+FMATCH: LD    A,(IX+3)
+        OR    A
+        JR    NZ,FMN
+        CALL  FPAR              ; a list
+        LD    DE,W
+        CALL  LFIND
+        RET   NC
+        CALL  FPAR              ; a colour: LGREEN is GREEN, or 0-15
+        LD    DE,LCOL
+        OR    A
+        SBC   HL,DE
+        SCF
+        RET   NZ
+        LD    HL,LCOL
+        LD    A,(W)
+        CP    'L'
+        LD    DE,W+1
+        JP    Z,LFIND
+        CALL  WNUM
+        RET   C
+        CP    16
+        CCF
+        RET   C
+        INC   A
+        RET
+FMN:    CP    2
+        JR    NZ,FMN1
+        CALL  WNUM              ; a sound: OFF, 0-47
+        JR    C,FMOFF
+        CP    48
+        CCF
+        RET   C
+        ADD   A,2
+        RET                     ; (NC)
+FMOFF:  LD    HL,LOFF
+        LD    DE,W
+        JP    LFIND
+FMN1:   CALL  WNUM              ; a number: min to max
+        RET   C
+        CALL  FPAR
+        CP    (HL)
+        RET   C
+        LD    C,A
+        INC   HL
+        LD    A,(HL)
+        CP    C
+        RET   C
+        DEC   HL
+        LD    A,C
+        SUB   (HL)
+        INC   A
+        RET                     ; (NC)
+; LFIND - the word DE in the list HL: A = its number (1..), NC; C = 1
+; if it isn't there. A list word may go on with '.' (a font's type).
+LFIND:  LD    C,1
+LF1:    LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        PUSH  DE
+LF2:    LD    A,(DE)
+        OR    A
+        JR    Z,LF4
+        CP    (HL)
+        JR    NZ,LF3
+        INC   HL
+        INC   DE
+        JR    LF2
+LF4:    LD    A,(HL)
+        OR    A
+        JR    Z,LF5
+        CP    '.'
+        JR    Z,LF5
+LF3:    POP   DE
+        CALL  SKIPZ
+        CALL  SKIPZ
+        INC   C
+        JR    LF1
+LF5:    POP   DE
+        LD    A,C
+        OR    A
+        RET
+; WNUM - the word W as a number 0-255: A, or C = 1
+WNUM:   LD    HL,W
+        LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        LD    C,0
+WN1:    LD    A,(HL)
+        OR    A
+        LD    A,C
+        RET   Z
+        LD    A,(HL)
+        SUB   '0'
+        RET   C
+        CP    10
+        CCF
+        RET   C
+        LD    B,A
+        LD    A,C
+        CP    26
+        CCF
+        RET   C
+        ADD   A,A
+        LD    D,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,D
+        ADD   A,B
+        RET   C
+        LD    C,A
+        INC   HL
+        JR    WN1
+; WCMP - Z: the word W is the string HL; keeps HL
+WCMP:   PUSH  HL
+        LD    DE,W
+WC1:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,WC2
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,WC1
+WC2:    POP   HL
+        RET
+; GETW - the next word of the line at HL to W, in capitals, 0 after it
+; (at most 15; as MODE's: spaces, tabs, ',' and '=' between them); WP =
+; after it. None left: W empty.
+GETW:   LD    DE,W
+        LD    B,15
+GW1:    LD    A,(HL)
+        CP    0Dh
+        JR    Z,GW2
+        CALL  WEND
+        JR    Z,GW9
+        CALL  WSEP
+        JR    NZ,GW3
+GW2:    INC   HL
+        JR    GW1
+GW3:    LD    A,(HL)
+        CALL  WEND
+        JR    Z,GW9
+        CALL  WSEP
+        JR    Z,GW9
+        CALL  UPPER
+        INC   HL
+        INC   B                 ; (longer: the rest is skipped)
+        DEC   B
+        JR    Z,GW3
+        LD    (DE),A
+        INC   DE
+        DEC   B
+        JR    GW3
+GW9:    XOR   A
+        LD    (DE),A
+        LD    (WP),HL
+        RET
+WEND:   CP    0Ah
+        RET   Z
+        CP    1Ah
+        RET   Z
+        CP    ';'
+        RET
+WSEP:   CP    '='
+        RET   Z
+        CP    ','
+        RET   Z
+        CP    21h
+        RET   NC
+        CP    A
+        RET
+UPPER:  CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+;---------------------------------------------------------------------
+; SAVE - the file again, with the changed settings
+;---------------------------------------------------------------------
+USE:    CALL  SAVE              ; and CONFIG by the CCP
+        RET   C
+        CALL  LEAVE
+        LD    HL,(0006h)        ; the CCP below the BDOS: its command
+        LD    DE,-0806h         ; buffer, and it is started
+        ADD   HL,DE
+        LD    A,(HL)
+        CP    0C3h
+        JP    NZ,0
+        PUSH  HL
+        LD    DE,6              ; DRI's (its buffer: 127) goes on where it
+        ADD   HL,DE             ; stopped reading: from the start again
+        LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        CP    127
+        JR    NZ,US1
+        INC   HL                ; HL = CCP+8, the text
+        EX    DE,HL
+        LD    HL,128            ; the pointer: after its 128 bytes
+        ADD   HL,DE
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+US1:    POP   DE
+        LD    HL,MCMD
+        LD    BC,MCMDE-MCMD
+        LDIR
+        LD    DE,0080h
+        LD    C,26
+        CALL  BDOS
+        LD    A,(0004h)
+        LD    C,A
+        RET                     ; (to the CCP)
+MCMD:   DB    MCMDE-MCMD-2,"A:CONFIG",0
+MCMDE:
+
+SAVE:   LD    A,(DIRTY)
+        OR    A
+        JR    NZ,SV0
+        LD    HL,MNOCHG
+        CALL  SETMSG
+        OR    A
+        RET
+SV0:    XOR   A
+        LD    (PSET),A
+        LD    (OVF),A
+        LD    HL,GEMIT
+        LD    B,NGRP
+SV1:    LD    (HL),A
+        INC   HL
+        DJNZ  SV1
+        LD    HL,OBUF
+        LD    (OP),HL
+        LD    HL,FBUF
+SV2:    LD    (LSTART),HL
+        LD    A,(HL)
+        CP    1Ah
+        JR    Z,SV6
+        CALL  PLINE
+        LD    (LNEXT),HL
+        LD    A,(LGRP)
+        CP    GNONE
+        JR    Z,SV4
+        CALL  GCADR             ; not changed: as it is
+        LD    A,(HL)
+        OR    A
+        JR    Z,SV4
+        LD    A,(LXTRA)         ; words we don't know: kept, ours after
+        OR    A
+        JR    Z,SV3
+        CALL  CPLINE
+        LD    A,(LGRP)
+        CALL  GEMITG
+        CALL  ENDL
+        JR    SV5
+SV3:    LD    A,(LGRP)          ; else ours in its place, once
+        CP    GOPEN
+        JR    NZ,SV3B
+        CALL  GEADR             ; (OPEN: all at the first; the comments
+        LD    A,(HL)            ; on lines of their own)
+        OR    A
+        LD    A,GOPEN
+        CALL  Z,GEMITG
+        CALL  ENDL
+        CALL  CPCOM
+        CALL  ENDL
+        JR    SV5
+SV3B:   CALL  GEADR
+        LD    A,(HL)
+        OR    A
+        JR    NZ,SV5
+        LD    A,(LGRP)
+        CALL  GEMITG
+        CALL  CPCOM
+        CALL  ENDL
+        JR    SV5
+SV4:    CALL  CPLINE
+SV5:    LD    HL,(LNEXT)
+        JR    SV2
+SV6:    XOR   A                 ; the changed ones that had no line
+SV7:    LD    (LGRP),A
+        CALL  GCADR
+        LD    A,(HL)
+        OR    A
+        JR    Z,SV8
+        LD    A,(LGRP)
+        CALL  GEADR
+        LD    A,(HL)
+        OR    A
+        JR    NZ,SV8
+        LD    A,(LGRP)
+        CALL  GEMITG
+        CALL  ENDL
+SV8:    LD    A,(LGRP)
+        INC   A
+        CP    NGRP
+        JR    C,SV7
+        LD    A,(OVF)
+        OR    A
+        LD    HL,MOVF
+        JR    NZ,SVERR
+        LD    HL,(OP)           ; ^Z to the record's end
+SV9:    LD    (HL),1Ah
+        INC   HL
+        LD    A,L
+        SUB   OBUF & 0FFh
+        AND   7Fh
+        JR    NZ,SV9
+        LD    (OP),HL
+        CALL  WRFILE
+        LD    HL,MWERR
+        JR    C,SVERR
+        LD    HL,OBUF           ; that is the file now
+        LD    DE,FBUF
+        LD    BC,MAXCFG+128
+        LDIR
+        XOR   A
+        LD    (DIRTY),A
+        LD    HL,GCHG
+        LD    B,NGRP
+SV10:   LD    (HL),A
+        INC   HL
+        DJNZ  SV10
+        LD    HL,MSAVED
+        CALL  SETMSG
+        OR    A
+        RET
+SVERR:  CALL  SETMSG
+        SCF
+        RET
+
+; CPLINE - the line LSTART as it is
+CPLINE: LD    HL,(LSTART)
+CPL1:   LD    A,(HL)
+        CP    1Ah
+        JR    Z,ENDL            ; (the last one without an end)
+        INC   HL
+        CALL  PUTO
+        CP    0Ah
+        JR    NZ,CPL1
+        RET
+; CPCOM - only its comment
+CPCOM:  LD    HL,(LSTART)
+CPC1:   LD    A,(HL)
+        CP    1Ah
+        RET   Z
+        CP    0Ah
+        RET   Z
+        INC   HL
+        CP    ';'
+        JR    NZ,CPC1
+        DEC   HL
+        LD    A,' '
+        CALL  PUTO
+CPC2:   LD    A,(HL)
+        CP    1Ah
+        RET   Z
+        CP    0Dh
+        RET   Z
+        CP    0Ah
+        RET   Z
+        CALL  PUTO
+        INC   HL
+        JR    CPC2
+; ENDL - CR LF, if anything is on the line
+ENDL:   LD    HL,(OP)
+        LD    DE,OBUF
+        OR    A
+        SBC   HL,DE
+        RET   Z
+        ADD   HL,DE
+        DEC   HL
+        LD    A,(HL)
+        CP    0Ah
+        RET   Z
+        LD    A,0Dh
+        CALL  PUTO
+        LD    A,0Ah
+; PUTO - A to the new file; keeps A, HL
+PUTO:   PUSH  HL
+        PUSH  DE
+        PUSH  AF
+        LD    HL,(OP)
+        LD    DE,OBUF+MAXCFG
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    NC,PUTO1
+        POP   AF
+        LD    (HL),A
+        INC   HL
+        LD    (OP),HL
+        POP   DE
+        POP   HL
+        RET
+PUTO1:  LD    A,1
+        LD    (OVF),A
+        POP   AF
+        POP   DE
+        POP   HL
+        RET
+PUTS:   LD    A,(HL)            ; the string HL
+        OR    A
+        RET   Z
+        CALL  PUTO
+        INC   HL
+        JR    PUTS
+GEADR:  LD    E,A               ; HL = group A's written flag
+        LD    D,0
+        LD    HL,GEMIT
+        ADD   HL,DE
+        RET
+
+; GEMITG - group A's line, without its end; nothing if nothing is set
+GEMITG: LD    (EGRP),A
+        CALL  GEADR
+        LD    (HL),1
+        LD    A,(EGRP)
+        CP    GOPEN
+        JP    Z,GEOPN
+        CP    1                 ; a background needs a text colour first:
+        JR    NZ,GE0            ; light cyan, the BIOS's
+        LD    A,(FVAL+2)
+        OR    A
+        JR    Z,GE0
+        LD    HL,FVAL+1
+        LD    A,(HL)
+        OR    A
+        JR    NZ,GE0
+        LD    (HL),8
+GE0:    XOR   A
+        LD    (EANY),A
+GE1:    LD    (EFLD),A
+        CALL  FADDR
+        LD    A,(EGRP)
+        CP    (IX+0)
+        JR    NZ,GE5
+        CALL  FVADR
+        LD    A,(HL)
+        OR    A
+        JR    Z,GE5
+        LD    A,(EANY)          ; the first: the line's word
+        OR    A
+        JR    NZ,GE2
+        INC   A
+        LD    (EANY),A
+        LD    A,(EGRP)
+        ADD   A,A
+        LD    E,A
+        LD    D,0
+        LD    HL,GWORDS
+        ADD   HL,DE
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        CALL  PUTS
+GE2:    LD    A,' '
+        CALL  PUTO
+        LD    L,(IX+6)          ; NAME=
+        LD    H,(IX+7)
+        LD    A,H
+        OR    L
+        CALL  NZ,PUTS
+        CALL  FVADR
+        LD    C,(HL)
+        LD    A,(IX+3)
+        OR    A
+        JR    NZ,GE3
+        CALL  LENT
+        JR    GE4X
+GE3:    CP    2
+        JR    Z,GE4
+        CALL  FNUM
+        JR    GE4N
+GE4:    LD    HL,LOFF
+        DEC   C
+        JR    Z,GE4X
+        LD    A,C
+        DEC   A
+GE4N:   LD    HL,NBUF
+        CALL  DEC8
+GE4X:   CALL  PUTS
+GE5:    LD    A,(EFLD)
+        INC   A
+        CP    NFLD
+        JR    C,GE1
+        RET
+GEOPN:  LD    A,(NTYP)          ; all the OPEN lines
+        OR    A
+        RET   Z
+        LD    B,A
+        LD    HL,TYPS
+GO1:    PUSH  BC
+        PUSH  HL
+        CALL  ENDL
+        LD    HL,KOPEN
+        CALL  PUTS
+        LD    A,' '
+        CALL  PUTO
+        POP   HL
+        PUSH  HL
+        CALL  PUTS
+        LD    A,'='
+        CALL  PUTO
+        POP   HL
+        PUSH  HL
+        LD    DE,4
+        ADD   HL,DE
+        CALL  PUTS
+        POP   HL
+        LD    DE,TSIZE
+        ADD   HL,DE
+        POP   BC
+        DJNZ  GO1
+        RET
+
+;---------------------------------------------------------------------
+; files
+;---------------------------------------------------------------------
+; RDFILE - CONFIG.SYS to FBUF, 1Ah after it (none: empty); C = 1 if it
+; is longer than MODE reads
+RDFILE: LD    HL,FBUF
+        LD    (HL),1Ah
+        LD    DE,CFCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        RET   Z
+        LD    HL,FBUF
+        LD    B,MAXCFG/128+1
+RF1:    PUSH  BC
+        PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,CFCB
+        LD    C,20
+        CALL  BDOS
+        POP   HL
+        POP   BC
+        OR    A
+        JR    NZ,RF2
+        LD    DE,128
+        ADD   HL,DE
+        DJNZ  RF1
+        SCF
+        RET
+RF2:    LD    (HL),1Ah
+        OR    A
+        RET
+; RDFONT - A:'s .FNT and .FN1 files to the list LFONT
+RDFONT: LD    DE,DBUF
+        LD    C,26
+        CALL  BDOS
+        LD    HL,LFONT
+        LD    (FP),HL
+        LD    A,MAXFNT
+        LD    (NFNT),A
+        LD    DE,FFCB
+        LD    C,17
+RN1:    CALL  BDOS
+        INC   A
+        RET   Z                 ; (the list's end is a 0 already)
+        DEC   A
+        RRCA
+        RRCA
+        RRCA
+        LD    E,A
+        LD    D,0
+        LD    HL,DBUF+1
+        ADD   HL,DE
+        PUSH  HL
+        LD    DE,10
+        ADD   HL,DE
+        LD    A,(HL)            ; FNT or FN1 only
+        AND   7Fh
+        POP   HL
+        CP    'T'
+        JR    Z,RN2
+        CP    '1'
+        JR    NZ,RN3
+RN2:    LD    DE,(FP)
+        PUSH  HL
+        CALL  RNAME             ; the word, then the same to show
+        POP   HL
+        CALL  RNAME
+        LD    (FP),DE
+        LD    HL,NFNT
+        DEC   (HL)
+        RET   Z
+RN3:    LD    DE,FFCB
+        LD    C,18
+        JR    RN1
+RNAME:  LD    B,11              ; NAME.TYP from the entry HL to DE
+RNM1:   LD    A,B
+        CP    3
+        LD    A,'.'
+        JR    NZ,RNM2
+        LD    (DE),A
+        INC   DE
+RNM2:   LD    A,(HL)
+        AND   7Fh
+        INC   HL
+        CP    ' '
+        JR    Z,RNM3
+        LD    (DE),A
+        INC   DE
+RNM3:   DJNZ  RNM1
+        XOR   A
+        LD    (DE),A
+        INC   DE
+        RET
+; WRFILE - OBUF up to OP to CONFIG.$$$, then that is CONFIG.SYS; C = 1
+; if it failed (the old file is still there)
+WRFILE: LD    DE,NFCB
+        LD    C,19
+        CALL  BDOS
+        LD    HL,NFCB+12
+        LD    B,24
+WF1:    LD    (HL),0
+        INC   HL
+        DJNZ  WF1
+        LD    DE,NFCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        SCF
+        RET   Z
+        LD    HL,OBUF
+WF2:    PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,NFCB
+        LD    C,21
+        CALL  BDOS
+        POP   HL
+        OR    A
+        JR    NZ,WF9
+        LD    DE,128
+        ADD   HL,DE
+        LD    DE,(OP)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    C,WF2
+        LD    DE,NFCB
+        LD    C,16
+        CALL  BDOS
+        INC   A
+        JR    Z,WF9
+        LD    DE,CFCB
+        LD    C,19
+        CALL  BDOS
+        LD    DE,RFCB
+        LD    C,23
+        CALL  BDOS
+        INC   A
+        SCF
+        RET   Z
+        OR    A
+        RET
+WF9:    LD    DE,NFCB
+        LD    C,19
+        CALL  BDOS
+        SCF
+        RET
+
+;---------------------------------------------------------------------
+; the end
+;---------------------------------------------------------------------
+QUITQ:  LD    A,(DIRTY)         ; changes: Q twice
+        OR    A
+        JR    Z,QUIT
+        LD    HL,QASK
+        LD    A,(HL)
+        LD    (HL),1
+        OR    A
+        LD    HL,MNSAV
+        JP    Z,SETMSG
+QUIT:   CALL  LEAVE
+        JP    0
+LEAVE:  LD    A,(OLDUSR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    A,(OLDMS)
+        CP    0FFh
+        JR    NZ,LV1
+        LD    C,10
+        LD    E,0
+        CALL  TWCM
+LV1:    LD    HL,OLDMD
+        LD    DE,(MODEP)
+        LD    BC,3
+        LDIR
+        LD    C,1
+        CALL  TWCM
+        LD    E,1Ah
+        LD    C,2
+        JP    BDOS
+TOOBIG: LD    A,(OLDUSR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    DE,MTOOB
+MSGOUT: LD    C,9
+        CALL  BDOS
+        JP    0
+
+        INCLUDE "twin.z80"
+
+;---------------------------------------------------------------------
+; data
+;---------------------------------------------------------------------
+; the settings: the group, the label, the kind (0 a list, 1 a number, 2
+; a sound slot), the list / min, max, first offered, NAME= or 0
+FTAB:   DB    0
+        DW    TSCR
+        DB    0
+        DW    LSCR,0
+        DB    1
+        DW    TFG
+        DB    0
+        DW    LCOL,0
+        DB    1
+        DW    TBG
+        DB    0
+        DW    LCOL,0
+        DB    2
+        DW    TCUR
+        DB    0
+        DW    LCUR,0
+        DB    2
+        DW    TBLK
+        DB    0
+        DW    LBLK,0
+        DB    3
+        DW    TDLY
+        DB    1
+        DW    PDLY,NDLY
+        DB    3
+        DW    TRAT
+        DB    1
+        DW    PRAT,NRAT
+        DB    4
+        DW    TVOL
+        DB    1
+        DW    PVOL,NVOL
+        DB    5
+        DW    TBEL
+        DB    2
+        DW    0,0
+        DB    6
+        DW    TCLK
+        DB    2
+        DW    0,0
+        DB    7
+        DW    TMOU
+        DB    0
+        DW    LMOU,0
+        DB    7
+        DW    TSHP
+        DB    0
+        DW    LSHP,NSHP
+        DB    7
+        DW    TPCO
+        DB    0
+        DW    LCOL,NCOLR
+        DB    8
+        DW    TFNT
+        DB    0
+        DW    LFONT,0
+        DB    9
+        DW    TSTA
+        DB    0
+        DW    LSTA,0
+PDLY:   DB    1,60,24
+PRAT:   DB    1,60,20
+PVOL:   DB    0,15,8
+NDLY:   DB    "DELAY=",0
+NRAT:   DB    "RATE=",0
+NVOL:   DB    "VOL=",0
+NSHP:   DB    "SHAPE=",0
+NCOLR:  DB    "COLOR=",0
+TSCR:   DB    "Screen",0
+TFG:    DB    "Text colour",0
+TBG:    DB    "Background",0
+TCUR:   DB    "Cursor",0
+TBLK:   DB    "Cursor blink",0
+TDLY:   DB    "Key delay, 1/60 s",0
+TRAT:   DB    "Key repeats / s",0
+TVOL:   DB    "Volume",0
+TBEL:   DB    "Bell",0
+TCLK:   DB    "Key click",0
+TMOU:   DB    "Mouse, port 1",0
+TSHP:   DB    "Pointer",0
+TPCO:   DB    "Pointer colour",0
+TFNT:   DB    "Font",0
+TSTA:   DB    "Start on drive",0
+
+; the lists: the file's word, then what is shown
+LSCR:   DB    "MONO",0,"80, monochrome",0,"CO80",0,"80, colour",0
+        DB    "BW40",0,"40, monochrome",0,"CO40",0,"40, colour",0,0
+LCOL:   DB    "BLACK",0,"black",0,"DGREY",0,"dark grey",0
+        DB    "DBLUE",0,"dark blue",0,"BLUE",0,"light blue",0
+        DB    "DGREEN",0,"dark green",0,"GREEN",0,"light green",0
+        DB    "DCYAN",0,"dark cyan",0,"CYAN",0,"light cyan",0
+        DB    "DRED",0,"dark red",0,"RED",0,"light red",0
+        DB    "DPURPLE",0,"dark purple",0,"PURPLE",0,"light purple",0
+        DB    "BROWN",0,"brown",0,"YELLOW",0,"yellow",0
+        DB    "GREY",0,"light grey",0,"WHITE",0,"white",0,0
+LCUR:   DB    "BLOCK",0,"block",0,"LINE",0,"line",0,0
+LBLK:   DB    "BLINK",0,"slow",0,"FAST",0,"fast",0
+        DB    "NOBLINK",0,"steady",0,"OFF",0,"no cursor",0,0
+LMOU:   DB    "ON",0,"on",0,"OFF",0,"off",0,0
+LSHP:   DB    "ARROW",0,"arrow",0,"BLOCK",0,"block",0,"LINE",0,"line",0
+        DB    "BOX",0,"box",0,"CROSS",0,"cross",0,0
+LSTA:   DB    "A:",0,"A:, the disk",0,"M:",0,"M:, the REU",0,0
+LOFF:   DB    "OFF",0
+MOFF:   DB    "off",0,0
+
+; the file's words and their groups
+KWTAB:
+KSCR:   DB    "SCREEN",0,0
+KCOL:   DB    "COLOR",0,1,"COLOUR",0,1
+KCUR:   DB    "CURSOR",0,2
+KKBD:   DB    "KBD",0,3,"KEYS",0,3
+KSND:   DB    "SOUND",0,4
+KBEL:   DB    "BELL",0,5
+KCLK:   DB    "CLICK",0,6
+KMOU:   DB    "MOUSE",0,7
+KFNT:   DB    "FONT",0,8
+KSTA:   DB    "START",0,9
+KOPEN:  DB    "OPEN",0,GOPEN
+        DB    0
+GWORDS: DW    KSCR,KCOL,KCUR,KKBD,KSND,KBEL,KCLK,KMOU,KFNT,KSTA
+
+MNOTUS: DB    "SETUP needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
+MTOOB:  DB    "A:CONFIG.SYS is longer than 4K: SETUP can't edit it.",0Dh,0Ah,"$"
+MBAR:   DB    " Settings  Files  Save  Use  Quit ",0
+MB0:    DB    " Settings ",0
+MB1:    DB    " Files ",0
+MNAME:  DB    "SETUP A:CONFIG.SYS",0
+MNSET:  DB    "not set",0
+MADD:   DB    "(a new one: RETURN)",0
+MWITH:  DB    "opens with ",0
+MHLP0:  DB    " Cursor keys: choose, change. TAB: page",0
+        DB    " S save, U save and use now, Q quit",0
+        DB    " not set: as the system starts",0
+MHLP1:  DB    " For TWFILES. RETURN: edit; empty: away",0
+        DB    " S save, Q quit, TAB: the other page",0
+        DB    " The program: on A:, in user area 0",0
+MNONE:  DB    0
+MEDIT:  DB    " Type=program:",0
+MEDBAD: DB    " A type has at most 3 letters: TXT=VI",0
+MNOCHG: DB    " Nothing to save.",0
+MSAVED: DB    " Saved for the next boot. U: use it now",0
+MNSAV:  DB    " Not saved! S saves, Q again quits.",0
+MOVF:   DB    " No room: CONFIG.SYS is 4K at most.",0
+MWERR:  DB    " Can't write CONFIG.SYS (disk full?)",0
+
+CFCB:   DB    1,"CONFIG  SYS"
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+NFCB:   DB    1,"CONFIG  $$$"
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+RFCB:   DB    1,"CONFIG  $$$",0,0,0,0
+        DB    0,"CONFIG  SYS",0,0,0,0
+FFCB:   DB    1,"????????FN?"
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+;---------------------------------------------------------------------
+; variables (not in the file; cleared at the start)
+;---------------------------------------------------------------------
+        DS    128
+STACK:
+OLDUSR: DS    1
+OLDMS:  DS    1
+OLDMD:  DS    3
+MODEP:  DS    2
+BX:     DS    1                 ; the box's left column
+PAGE:   DS    1
+ROW:    DS    1
+BUTN:   DS    1
+DIRTY:  DS    1                 ; 1: something changed
+QASK:   DS    1                 ; 1: Q pressed once
+MSG:    DS    2
+DRN:    DS    1
+DVAT:   DS    1
+FNO:    DS    1                 ; FADDR's field
+NBUF:   DS    16
+FVAL:   DS    NFLD              ; the values: 0 not set, 1..
+FHAD:   DS    NFLD              ; PLINE: set on this line
+GCHG:   DS    NGRP              ; the group was changed
+GEMIT:  DS    NGRP              ; SAVE: its line is written
+NTYP:   DS    1
+TYPS:   DS    MAXTYP*TSIZE
+TNEW:   DS    TSIZE
+EBUF:   DS    24
+W:      DS    16                ; GETW's word
+WP:     DS    2                 ; after it
+PSET:   DS    1
+LGRP:   DS    1
+LXTRA:  DS    1
+LSTART: DS    2
+LNEXT:  DS    2
+OVF:    DS    1
+OP:     DS    2                 ; the new file's end
+EGRP:   DS    1
+EFLD:   DS    1
+EANY:   DS    1
+FP:     DS    2
+NFNT:   DS    1
+SLNAM:  DS    384
+LFONT:  DS    MAXFNT*26+1
+DBUF:   DS    128
+FBUF:   DS    MAXCFG+128
+OBUF:   DS    MAXCFG+128+128
+VEND:
+        END

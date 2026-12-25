@@ -52,6 +52,10 @@ refs:
 $(B):
 	mkdir -p $(B)
 
+# a tool that fails must not leave its half-made file: the next make would
+# take it as done (a damaged bios-init.bin: a disk that hangs at "BOOTING")
+.DELETE_ON_ERROR:
+
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
 BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
@@ -132,10 +136,11 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com $(B)/vi.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/twdemo.com $(B)/twfiles.com $(B)/setup.com $(B)/config.com $(B)/vi.com \
 	$(B)/alarms.sfx $(B)/game.sfx
-$(B)/twdemo.cp $(B)/twfiles.cp: src/test/cpm/twin.z80
-$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles vi)): src/test/cpm/c128.inc
+$(B)/twdemo.cp $(B)/twfiles.cp $(B)/setup.cp: src/test/cpm/twin.z80
+$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles setup config vi)): src/test/cpm/c128.inc
+$(B)/config.cp: src/test/cpm/mode.z80
 # tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
 $(B)/z80run: tests/z80run.c | $(B)
 	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
@@ -164,7 +169,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -190,6 +195,8 @@ SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
 $(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
 	sed 's/$$/\r/' $< > $@
+$(B)/config.sys: src/help/config.sys | $(B)
+	$(crlf) $< $@
 # free programs (tools/fetch-refs.sh; all GPL: their source goes beside
 # the image, images/free-src.zip): user 2 TE, KCALC, CAL; user 3 games
 TEDIR = refs/te/te-95d1d33be82513825bd7d455f0f5af06539a6b9f
@@ -217,7 +224,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.sys $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -390,7 +397,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
 SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
-SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
 JIFFY1581 := roms/JiffyDOS_1581.bin
@@ -402,6 +409,14 @@ shots: $(SHOTS) cpmtest-attr
 # the CP/M test on the attribute build too (VDCATTR = 1, in $(B)/attr)
 cpmtest-attr:
 	$(MAKE) B=$(B)/attr VDCATTR=1 $(B)/attr/cpmtest.png
+
+# config: a CONFIG.SYS with an error in it, then MODE shows what it set;
+# (look at the screenshot: line 7's error, 40 columns, yellow on blue)
+$(B)/config/config.sys: src/test/cpm/config.sys | $(B)
+	mkdir -p $(B)/config
+	$(crlf) $< $@
+$(B)/config.d81: $(SYSDEPS) $(B)/config/config.sys
+	$(PYTHON) tools/mkd64.py $@ $(subst CONFIG.SYS=$(B)/config.sys,CONFIG.SYS=$(B)/config/config.sys,$(SYSDISK)) --name "CPM22 CONFIG" --sub MODE
 
 $(B)/%.png: $(B)/%.d81 tools/vicetest.sh
 	X128=$(X128) tools/vicetest.sh $< $@

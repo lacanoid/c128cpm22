@@ -260,6 +260,10 @@ CSAV:   PUSH BC
         CALL BK0PUT
         POP  BC
         DJNZ CSAV
+        LD   HL,CBCMD           ; the CCP's first command (its buffer:
+        LD   DE,CCPORG+7        ; length, text, 0; ZCPR's is there too)
+        LD   BC,CBCMDE-CBCMD    ; CONFIG.SYS's settings (docs/CONFIG.md)
+        LDIR
         CALL REUINIT            ; M:, if there is a REU
         JR   C,CNOM
         PUSH HL                 ; its size in K
@@ -286,6 +290,8 @@ CNOM:   LD   HL,SIGNEND
         JP   GOCPM
 CBAD:   CALL CPUTS              ; no: stop here
         HALT
+CBCMD:  DB   CBCMDE-CBCMD-2,"A:CONFIG BOOT",0
+CBCMDE:
 
 CPUTS:  LD   A,(HL)             ; print HL, 0-terminated
         OR   A

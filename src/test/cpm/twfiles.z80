@@ -506,11 +506,17 @@ OPENF:  LD    HL,(NFILE)
         LD    B,3
 OF1:    LD    A,(DE)
         CP    (HL)
-        JR    NZ,VIEWS
+        JR    NZ,OF2
         INC   HL
         INC   DE
         DJNZ  OF1
+        XOR   A                 ; a program: itself
+        LD    (OPPRG),A
         JP    RUNF
+OF2:    CALL  FINDOP            ; else CONFIG.SYS's OPEN, if it has one
+        LD    A,(OPPRG)
+        OR    A
+        JP    NZ,RUNF
 ; VIEWS - VIEW with an open and a close sound
 VIEWS:  LD    E,S_OPEN
         CALL  TWSND
@@ -2142,6 +2148,136 @@ UPPER:  CP    'a'
 ; drive and user area the current ones. DRI's CCP (ours, patched) reads
 ; $$$.SUB in user 0, ZCPR in the current user area.
 ;---------------------------------------------------------------------
+; FINDOP - the program for the file VREC: OPEN typ=program in A:'s
+; CONFIG.SYS (user 0; docs/CONFIG.md) to OPPRG, 0-terminated; empty if
+; there is none. Reads the file into the viewer's buffer.
+FINDOP: XOR   A
+        LD    (OPPRG),A
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    HL,CFCB+12
+        CALL  FZERO
+        LD    DE,CFCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        JR    Z,FO9
+        LD    HL,VBUF
+        LD    B,32              ; at most 4K, as MODE
+FO1:    PUSH  BC
+        PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,CFCB
+        LD    C,20
+        CALL  BDOS
+        POP   HL
+        POP   BC
+        OR    A
+        JR    NZ,FO2
+        LD    DE,128
+        ADD   HL,DE
+        DJNZ  FO1
+FO2:    LD    (HL),1Ah
+        LD    HL,VBUF
+FO3:    CALL  FOWORD            ; a line: OPEN, the type?
+        LD    DE,MOPEN
+        LD    C,4
+        CALL  FOCMP
+        JR    NZ,FO5
+        CALL  FOWORD
+        EX    DE,HL
+        LD    HL,(VREC)
+        LD    BC,8
+        ADD   HL,BC
+        EX    DE,HL
+        LD    C,3
+        CALL  FOCMP
+        JR    NZ,FO5
+        CALL  FOWORD            ; the program
+        LD    HL,FOW
+        LD    DE,OPPRG
+        LD    BC,16
+        LDIR
+        JR    FO9
+FO5:    LD    HL,(FOP)          ; the next line
+FO6:    LD    A,(HL)
+        CP    1Ah
+        JR    Z,FO9
+        INC   HL
+        CP    0Ah
+        JR    NZ,FO6
+        JR    FO3
+FO9:    LD    DE,DBUF
+        LD    C,26
+        CALL  BDOS
+        LD    A,(USR)
+        LD    E,A
+        LD    C,32
+        JP    BDOS
+; FOCMP - Z: the word FOW is the C characters at DE (spaces at their
+; end left out); HL = FOP again
+FOCMP:  LD    HL,FOW
+FOC1:   LD    A,(DE)
+        AND   7Fh
+        CP    ' '
+        JR    Z,FOC2
+        CP    (HL)
+        JR    NZ,FOC3
+        INC   HL
+        INC   DE
+        DEC   C
+        JR    NZ,FOC1
+FOC2:   LD    A,(HL)
+        OR    A
+FOC3:   LD    HL,(FOP)
+        RET
+; FOWORD - the next word of the line at HL to FOW, in capitals, 0-
+; terminated (at most 15); FOP and HL = after it
+FOWORD: LD    DE,FOW
+        LD    B,15
+FOR1:   LD    A,(HL)            ; between words
+        CP    0Dh
+        JR    Z,FOR2
+        CP    1Ah
+        JR    Z,FOR4
+        CP    0Ah
+        JR    Z,FOR4
+        CP    ';'
+        JR    Z,FOR4
+        CALL  FOSEP
+        JR    NZ,FOR3
+FOR2:   INC   HL
+        JR    FOR1
+FOR3:   LD    A,(HL)
+        CP    ';'
+        JR    Z,FOR4
+        CALL  FOSEP
+        JR    Z,FOR4
+        CP    'a'
+        JR    C,FOR3A
+        CP    'z'+1
+        JR    NC,FOR3A
+        SUB   20h
+FOR3A:  LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  FOR3
+FOR4:   XOR   A
+        LD    (DE),A
+        LD    (FOP),HL
+        RET
+FOSEP:  CP    '='               ; Z: a separator (or a control code)
+        RET   Z
+        CP    ','
+        RET   Z
+        CP    21h
+        RET   NC                ; (NZ: not one)
+        CP    A
+        RET
+
 RUNF:   LD    HL,HFCB+12        ; where TWFILES is: the drive it was
         CALL  FZERO             ; started from, user 0 or the program's,
         LD    A,(OLDDRV)        ; else A:
@@ -2158,14 +2294,42 @@ RUNF:   LD    HL,HFCB+12        ; where TWFILES is: the drive it was
         JR    NZ,RU1
         LD    A,'A'
         LD    (CMD2+1),A
-RU1:    LD    DE,CMD1+1         ; "B:NAME"
+RU1:    LD    DE,CMD1+1         ; "B:NAME", or "A:VI B:NAME.TYP"
+        LD    A,(OPPRG)
+        OR    A
+        JR    Z,RU1B
+        LD    HL,OPPRG
+        LD    A,(OPPRG+1)       ; (a drive of its own?)
+        CP    ':'
+        JR    Z,RU1A
+        LD    A,'A'
+        LD    (DE),A
+        INC   DE
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+RU1A:   LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,RU1A
+        DEC   DE
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
         CALL  RUNAM
+        CALL  RUTYP
+        JR    RU1C
+RU1B:   CALL  RUNAM
+RU1C:
         LD    HL,CMD1
         CALL  CMDEND
         LD    DE,CMD2+11        ; "A:TWFILES B:NAME.COM RA00-"
         CALL  RUNAM
+        CALL  RUTYP
         LD    HL,MRUNC
-        LD    BC,6
+        LD    BC,2
         LDIR
         LD    A,(OLDDRV)
         ADD   A,'A'
@@ -2307,6 +2471,18 @@ RN1:    LD    A,(HL)
         INC   DE
         DJNZ  RN1
         RET
+; RUTYP - ".TYP" of the file to DE
+RUTYP:  LD    HL,(VREC)
+        LD    BC,8
+        ADD   HL,BC
+        LD    A,(HL)
+        CP    ' '
+        RET   Z
+        LD    A,'.'
+        LD    (DE),A
+        INC   DE
+        LD    B,3
+        JR    RN1
 ; CMDEND - the command at HL (its length first) ends before DE
 CMDEND: XOR   A
         LD    (DE),A
@@ -2369,7 +2545,8 @@ MVKEYS: DB    " cursor keys: line, page  SPACE DEL page  T E top, end"
         DB    "  H hex/text  ESC back",0
 MVKEY4: DB    " SPC DEL pg  T E ends  H hex  ESC back",0
 MRETK:  DB    0Dh,0Ah,"- a key: back to TWFILES -$"
-MRUNC:  DB    ".COM R"
+MRUNC:  DB    " R"
+MOPEN:  DB    "OPEN"
 MTEXT:  DB    " text ",0
 MHEX:   DB    " hex ",0
 MOF:    DB    " of ",0
@@ -2444,6 +2621,11 @@ CMD2:   DB    0,"A:TWFILES "
         DS    117
 HFCB:   DB    0,"TWFILES COM"
         DS    24
+CFCB:   DB    1,"CONFIG  SYS"
+        DS    24
+OPPRG:  DS    16                ; the program that opens the file, 0: itself
+FOW:    DS    16                ; FOWORD's word
+FOP:    DS    2
 SFCB:   DB    1,"$$$     SUB"
         DS    24
 TMAP:   DS    80                ; TOPROW: the top line's buttons

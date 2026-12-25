@@ -70,12 +70,16 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
                      MODE ?
+SETUP.COM            the settings for each start, in CONFIG.SYS: screen,
+                     colours, keys, sounds, mouse, font, first drive,
+                     and what TWFILES opens files with: HELP SETUP
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 TWFILES.COM          a file browser with windows and the mouse:
-                     drives, user areas, details, a text and hex viewer
+                     drives, user areas, details, a text and hex viewer;
+                     RETURN runs a program, or opens a file with one
 TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
 CKTERM.COM           shows the screen's features: attributes, colours,

@@ -1,0 +1,11 @@
+;=====================================================================
+; config.z80 - CONFIG.COM: the settings in A:CONFIG.SYS (docs/CONFIG.md)
+;
+;   CONFIG        use them now
+;   CONFIG BOOT   what cold boot runs (bios.z80 CBCMD): START too
+;
+; It is MODE.COM's parser with the file reader (mode.z80), without
+; MODE's help and display: cold boot waits for it to load.
+;=====================================================================
+CFGPGM  EQU   1
+        INCLUDE "mode.z80"

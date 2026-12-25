@@ -397,8 +397,11 @@ Verified:
 - **Never run two makes in one build dir** (2026-12-20): a `rm -rf
   build && make` while a background `make shots` ran gave a CPM22.SYS
   with an empty cold-boot part (the disk hangs at "BOOTING CP/M
-  2.2..."). Wait for a test run before building. Once, `make images`
-  failed (exit 2) and worked when run again: not understood.
+  2.2..."). Wait for a test run before building. A build that
+  failed (exit 2) and worked when run again made a disk that hung at
+  "BOOTING" (2026-12-25): p2bin left bios-init.bin all zeros and make
+  then took it as done. .DELETE_ON_ERROR now deletes such files; why
+  p2bin fails now and then is not known (0 of 800 runs in a loop).
 - **Latent bug, not understood**: with no 8502 call in the tick at all
   the boot or CKSPEED crashes (Z80 halted in bank 0, SP near FF01).
   Some regular B85CALL (even command 0) prevents it; CAPS LOCK every
@@ -606,15 +609,32 @@ keep it updated; each release gets a section (the user).
    program gets them; programs that use the mouse (TWIN) keep the
    buttons. Code in bank 0, written so that a banked CP/M 3 BIOS (the
    user asked if that would help: yes, with the room) can use it too.
-5f. CONFIG.SYS + SETUP.COM (the user, 2026-12-25; the plan below got
-   "excellent!"; not started): a plain text file on the system disk,
-   read by a small program that cold boot runs (no parsing in the BIOS:
-   no room). First: screen mode, colours, cursor, key repeat, sounds,
-   font, start drive, and file extensions with the programs that open
-   them (TWFILES reads those itself). SETUP.COM edits it, with TWIN.
-   Second: the REU disk's size for a new M: (M: is made before a file
-   can be read; never touch an M: with files). Left out for now: the
-   number of disk buffers (nothing else needs that part of bank 0).
+5f. CONFIG.SYS + SETUP.COM (the user, 2026-12-25): **built** the same
+   day (docs/CONFIG.md): COLD puts "A:CONFIG BOOT" in the CCP's buffer
+   (CCP+7), CONFIG.COM (mode.z80 without its texts, for the boot
+   time: small, and back to the CCP by RET) reads the file, TWFILES its OPEN lines, SETUP edits it.
+   Starting a command from a program: DRI's CCP also needs its pointer
+   (CCP+88h) reset, ZCPR not. Not done: the REU disk's size for a new
+   M: (M: is made before a file can be read; never touch an M: with
+   files); the number of disk buffers (left out for now: nothing else
+   needs that part of bank 0).
+5g. CP/M 3 images (the user, 2026-12-25: "for cp/m 3, we shall build
+   another set of images, cpm3 and zpm alongside those we already
+   have"; not started): images/ gets a CP/M 3 and a ZPM3 disk next to
+   cpm22.d81 and zsdos.d81, both on our own banked BIOS (item 4,
+   docs/CPM3.md, docs/ZSYSTEM.md). Before they go in the public repo:
+   check the licences of CP/M 3's and ZPM3's files.
+   Then the speed comparison (the user: "it will be interesting to
+   see"): CKSPEED and CKDISK on our 2.2, our CP/M 3 and ZPM3, and
+   Commodore's CP/M 3, into docs/SPEED.md with its charts.
+5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as
+   a normal c128 program (.prg). it would contain the entire system
+   (bdos) which it would copy to place and start it. this could then
+   boot from drive m:, without a diskette". RUN"CPM" (cpmprg.s) carries
+   only BIOS8502 and loads CPM22.SYS; the new one carries both (~17K).
+   For no diskette at all: the BDOS logs in A: at each warm boot, and
+   CONFIG BOOT / CONFIG.SYS come from A:; both must use M: then (M:
+   filled by REU INSTALL and still intact in the REU).
 6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
    draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a
    file browser, the user asked); their mouse and keys not tested by

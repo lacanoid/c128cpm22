@@ -22,7 +22,16 @@ released yet is under "Unreleased". Dates are when the work was done.
   verified copy takes 14% less, 1571 reads 14-22% less for 30K and
   more; a 200K read from a 1581 takes 4% more (docs/SPEED.md).
 
+### Build
+- A build step that fails no longer leaves its damaged file for the next
+  make to use (once: a system disk that hung at "BOOTING").
+
 ### Programs
+- CONFIG.SYS: settings for each cold boot (screen, colours, cursor,
+  keys, sounds, mouse, font, first drive), in MODE's words, and the
+  programs TWFILES opens files with, by type (docs/CONFIG.md).
+  CONFIG.COM applies it, at boot or by hand; SETUP.COM edits it, with windows and
+  the mouse. In TWFILES, RETURN on a .TXT now starts VI; V views it.
 - VI.COM, a small vi: motions, d c y with counts, p, u, ., J, r, ~,
   / ?, : commands; RUN/STOP is ESC, the cursor keys work (HELP VI). Its
   tests run on the host (tests/z80run.c) against what vim does.
