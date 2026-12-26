@@ -195,6 +195,9 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #   3  games: CWORDLE, CPMTRIS
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
+#  13  TWDESK's trash
+#  14  settings: CONFIG.INI, DESKTOP.INI (the programs try 0 too)
+#  15  kept for programs, as ZPM3's
 DATAFILES = --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
@@ -204,7 +207,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.INI=$(B)/config.ini $(DATAFILES) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -230,7 +233,7 @@ SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
 $(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
 	sed 's/$$/\r/' $< > $@
-$(B)/config.ini: src/help/config.ini | $(B)
+$(B)/config.ini $(B)/desktop.ini: $(B)/%.ini: src/help/%.ini | $(B)
 	$(crlf) $< $@
 # free programs (tools/fetch-refs.sh; all GPL: their source goes beside
 # the image, images/free-src.zip): user 2 TE, KCALC, CAL; user 3 games
@@ -272,7 +275,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -460,6 +463,8 @@ cpmtest-attr:
 
 # config: a CONFIG.INI with an error in it, then MODE shows what it set;
 # (look at the screenshot: line 7's error, 40 columns, yellow on blue)
+$(B)/smooth.d81: $(SYSDEPS) $(B)/smooth.com
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --cpmfile SMOOTH.COM=$(B)/smooth.com --name "CPM22 SMOOTH"
 $(B)/config/config.ini: src/test/cpm/config.ini | $(B)
 	mkdir -p $(B)/config
 	$(crlf) $< $@
@@ -734,10 +739,10 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(C3OURS),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) \
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
-	--cpmfile CONFIG.INI=$(B)/config.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
+	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
 	$(DATAFILES) --cpmfile BASIC.COM=$(B)/basic.com \
 	--cpmfile BBCBASIC.COM=$(BBDIR)/bin/cpm/BBCBASIC.COM
-C3DEPS = $(CPMCOM) $(B)/basic.com $(BBDIR)/bin/cpm/BBCBASIC.COM $(B)/config.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CPMCOM) $(B)/basic.com $(BBDIR)/bin/cpm/BBCBASIC.COM $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@

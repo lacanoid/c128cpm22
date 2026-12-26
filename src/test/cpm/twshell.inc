@@ -1125,17 +1125,16 @@ UPPER:  CP    'a'
 ; $$$.SUB in user 0, ZCPR in the current user area.
 ;---------------------------------------------------------------------
 ; FINDOP - the program for the file VREC: typ=program in [OPEN] of A:'s
-; CONFIG.INI (user 0; docs/CONFIG.md) to OPPRG, 0-terminated; empty if
+; CONFIG.INI (user 14, else 0; docs/CONFIG.md) to OPPRG, 0-terminated; empty if
 ; there is none. Reads the file into the viewer's buffer.
 FINDOP: XOR   A
         LD    (OPPRG),A
-        LD    E,A
-        LD    C,32
-        CALL  BDOS
-        XOR   A
         LD    (FOSEC),A
-        LD    DE,CFCB
-        CALL  RDTXT
+        LD    E,14
+        CALL  FORD
+        JR    NZ,FO3
+        LD    E,0
+        CALL  FORD
         JR    Z,FO9
 FO3:    CALL  FOWORD            ; a line: [a section]?
         LD    A,(FOW)
@@ -1181,6 +1180,10 @@ FO9:    LD    DE,DBUF
         LD    E,A
         LD    C,32
         JP    BDOS
+FORD:   LD    C,32
+        CALL  BDOS
+        LD    DE,CFCB
+        JP    RDTXT
 FOSEC:  DB    0
 MOPENS: DB    "[OPEN]"
 ; FONEXT - HL = the line after FOP; Z: there is none
@@ -1343,10 +1346,16 @@ RU1D:
         LD    A,(OPPRG)
         OR    A
         JR    Z,RU1B
-        LD    HL,OPPRG
-        LD    A,(OPPRG+1)       ; (a drive of its own?)
+        LD    HL,OPPRG          ; a drive of its own ("B:VI", "B0:VI")?
+RU1F:   LD    A,(HL)
+        INC   HL
         CP    ':'
-        JR    Z,RU1A
+        JR    Z,RU1G
+        OR    A
+        JR    NZ,RU1F
+RU1G:   OR    A
+        LD    HL,OPPRG
+        JR    NZ,RU1A
         LD    A,'A'
         LD    (DE),A
         INC   DE

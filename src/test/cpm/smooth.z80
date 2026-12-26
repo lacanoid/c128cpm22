@@ -1,0 +1,230 @@
+;=====================================================================
+; smooth.z80 - an experiment, not on the system disk (make build/smooth.d81):
+; smooth scrolling as a VT220's, by the VDC's vertical scroll (R24 bits 0-2).
+;
+;   SMOOTH n    40 lines, each slid up n pixel rows a frame (1, 2, 4; 0: the
+;               console's own jump)
+;   SMOOTH S    one line, a key for each pixel row
+;
+; Before the line feed that scrolls, the picture slides up 7 rows; at the
+; next blank R24 is 0 again and the console copies the lines up. A row
+; below the screen slides in: it must be blank (ROW26). The console sets
+; R24 itself for its block writes, so its owed attributes go first.
+;=====================================================================
+        CPU Z80
+        ORG 0100h
+BDOS    EQU 5
+VDC     EQU 0D600h
+        LD   A,(0080h)
+        OR   A
+        LD   A,'1'
+        JR   Z,A1
+        LD   A,(0082h)
+A1:     LD   (MODE),A
+        ; fill the screen
+        LD   B,24
+F1:     PUSH BC
+        CALL LINE
+        CALL CRLF
+        POP  BC
+        DJNZ F1
+        CALL LINE
+        CALL ROW26
+        LD   A,(MODE)
+        CP   'S'
+        JR   Z,STEP
+        CALL TOD0
+        LD   B,40
+L1:     PUSH BC
+        LD   A,(MODE)
+        SUB  '0'
+        CALL NZ,SLIDE
+        CALL CRLF
+        CALL LINE
+        POP  BC
+        DJNZ L1
+        CALL CRLF               ; the time it took: s.t
+        LD   BC,0DD0Ah          ; (minutes are not looked at)
+        DEC  C
+        IN   A,(C)
+        PUSH AF
+        DEC  C
+        IN   A,(C)
+        LD   L,A
+        POP  AF
+        PUSH HL
+        CALL HEX2
+        LD   E,'.'
+        LD   C,2
+        CALL BDOS
+        POP  HL
+        LD   A,L
+        CALL HEX
+        LD   DE,MSEC
+        LD   C,9
+        CALL BDOS
+        JP   0
+MSEC:   DB   " s for 40 lines$"
+; TOD0 - CIA2's clock at 0
+TOD0:   LD   BC,0DD0Bh
+        LD   E,4
+        XOR  A
+TD1:    OUT  (C),A
+        DEC  C
+        DEC  E
+        JR   NZ,TD1
+        RET
+HEX2:   PUSH AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL HEX
+        POP  AF
+        JP   HEX
+STEP:   CALL OWED
+        LD   E,1
+ST1:    PUSH DE
+        CALL SETR
+        CALL KEY
+        POP  DE
+        INC  E
+        LD   A,E
+        CP   8
+        JR   NZ,ST1
+        CALL SETR0
+        CALL CRLF
+        CALL LINE
+        CALL KEY
+        JP   0
+KEY:    LD   E,0FFh
+        LD   C,6
+        CALL BDOS
+        OR   A
+        JR   Z,KEY
+        RET
+; OWED - the console's attribute run written (CONST does it)
+OWED:   LD   C,11
+        JP   BDOS
+; ROW26 - the cells below the screen blank. In colour mode the attributes
+; start at 0800h, so its last 32 cells are attributes of the first row: they
+; get the background's colour
+ROW26:  DI
+        LD   A,18
+        CALL RD
+        LD   H,A
+        LD   A,19
+        CALL RD
+        LD   L,A
+        PUSH HL                 ; (the console knows where these are)
+        LD   HL,80*25
+        LD   A,25
+        CALL RD
+        AND  40h
+        LD   E,' '
+        LD   D,80
+        JR   Z,RW1
+        LD   D,48
+        CALL FILL
+        LD   A,26
+        CALL RD
+        AND  0Fh
+        LD   E,A
+        LD   HL,0800h+80*25
+        LD   D,80
+RW1:    CALL FILL
+        POP  HL
+        CALL UA
+        EI
+        RET
+FILL:   PUSH DE
+        CALL UA
+        POP  DE
+FL1:    LD   A,31
+        CALL WR
+        DEC  D
+        JR   NZ,FL1
+        RET
+UA:     LD   A,18
+        LD   E,H
+        CALL WR
+        LD   A,19
+        LD   E,L
+WR:     CALL SEL
+        OUT  (C),E
+        RET
+RD:     CALL SEL
+        IN   A,(C)
+        RET
+SEL:    LD   BC,VDC
+        OUT  (C),A
+SE1:    IN   A,(C)
+        RLA
+        JR   NC,SE1
+        INC  C
+        RET
+; SLIDE - the picture up 8 pixels, A a frame, then R24 = 0 (the caller
+; scrolls at once)
+SLIDE:  LD   (SPD),A
+        CALL OWED
+        LD   A,(SPD)
+        LD   E,A
+SL1:    CALL SETR
+        LD   A,(SPD)
+        ADD  A,E
+        LD   E,A
+        CP   8
+        JR   C,SL1
+SETR0:  LD   E,0
+; SETR - at the next frame's end, R24's scroll = E
+SETR:   LD   BC,VDC
+        DI
+SR1:    IN   A,(C)              ; not in the blank
+        AND  20h
+        JR   NZ,SR1
+SR2:    IN   A,(C)              ; its start
+        AND  20h
+        JR   Z,SR2
+        LD   A,24
+        OUT  (C),A
+SR3:    IN   A,(C)
+        RLA
+        JR   NC,SR3
+        INC  C
+        IN   A,(C)
+        AND  60h
+        OR   E
+        OUT  (C),A
+        EI
+        RET
+CRLF:   LD   E,0Dh
+        LD   C,2
+        CALL BDOS
+        LD   E,0Ah
+        LD   C,2
+        JP   BDOS
+LINE:   LD   HL,NO
+        INC  (HL)
+        LD   A,(HL)
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL HEX
+        LD   A,(NO)
+        CALL HEX
+        LD   DE,MFILL
+        LD   C,9
+        JP   BDOS
+HEX:    AND  0Fh
+        ADD  A,'0'
+        CP   '9'+1
+        JR   C,HX1
+        ADD  A,7
+HX1:    LD   E,A
+        LD   C,2
+        JP   BDOS
+MFILL:  DB   " The quick brown fox jumps over the lazy dog, line by line by line.$"
+NO:     DB   0
+MODE:   DB   0
+SPD:    DB   0

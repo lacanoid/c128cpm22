@@ -81,9 +81,8 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
-     XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP, CONFIG.INI
-     (the settings at boot: HELP CONFIG), README.TXT; the
-     tests CK*.COM are there too,
+     XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP,
+     README.TXT; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  programming: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
@@ -97,6 +96,8 @@ USERS - what is in each user area of the system disk
      CPMTRIS, falling blocks: HELP CPMTRIS.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
+ 13  TWDESK's trash
+ 14  settings: CONFIG.INI (HELP CONFIG), DESKTOP.INI (HELP TWDESK)
 Programs in user 0 run from every user area; the others run only
 from their own (USER 1, then MAC ...). TWFILES shows each area: + and -.
 @VI
@@ -485,10 +486,11 @@ it, and so does text written into its cell; moving the mouse shows
 it again. Programs read it through the BIOS (CONMODE 10).
 See also TWDEMO.
 @CONFIG
-CONFIG.INI - settings for each cold boot (A:, user 0)
+CONFIG.INI - settings for each cold boot (A:, user 14)
 
 A text file: [sections], and a KEY=value a line, in MODE's words (HELP
-MODE); ';' starts a comment. SETUP changes it, or VI CONFIG.INI.
+MODE); ';' starts a comment. SETUP changes it, or an editor
+(USER 14, VI CONFIG.INI). One in user 0 is used if 14 has none.
   [DISPLAY]    SCREEN=CO80 (MONO, BW40, CO40), COLOR=WHITE,DBLUE,
                CURSOR=LINE,BLINK, FONT=LATIN1 (a font file on A:)
   [KEYBOARD]   DELAY=20, RATE=20
@@ -546,23 +548,28 @@ window. A click chooses an icon, another click opens it: a drive or
 folder shows its files, a program runs and comes back, a file opens as in
 TWFILES. Up to 4 windows.
 Drag a file to a drive, a folder or another window to copy it (it asks
-first, then shows how far it is), or to the trash.
-The trash is user area 15 of the file's drive: a deleted file is moved
+first, then shows how far it is), or to the trash. Drop it on a program
+to open it with that program, or on the desktop to have it at hand there
+(8 at most; DEL takes such an icon away, the file stays).
+Several files: click each with the right button, or draw a frame around
+them from an empty place; keys: + one, * all. Then drag them, or DEL.
+Info (I) changes a file's name and attributes, and a folder's name.
+The trash is user area 13 of the file's drive: a deleted file is moved
 there without asking and still takes up room. Open the trash to see
 them; drag one out to put it back. File > Empty trash deletes them for
 good (it asks).
 A window: drag its title bar to move it, its bottom right corner to
 size it; the top corners close it and make it full size and back.
 Keys: A-P open a drive, SPACE the menus, the cursor keys choose a file,
-RETURN opens it, V views it, I its details, DEL deletes it, 0-9 the user
+RETURN opens it, V views it, I details and name, DEL deletes it, 0-9 the user
 area, T icons or text, S system files, R read again, F full size, TAB
 the next window, X close, Q quit. The View menu also sorts by name,
 type or size.
 Options > Preferences: the trash or deleting at once (it asks), sounds,
 the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
 the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
-the View settings and the open windows in DESKTOP.INI on A:, a
-text file.
+the View settings, the open windows, the folders' names and the files
+on the desktop in DESKTOP.INI on A:, user 14, a text file.
 Running a program uses $$$.SUB on A:, as TWFILES. After a program only
 its drive's window is open again.
 See also TWFILES, SETUP.

@@ -30,8 +30,10 @@ What is different from our CP/M 2.2 (cpm22.d81)
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
 the screen modes, and our programs MODE FONT REU SOUND XDIR CBM VI
 TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP. (TWRUN helps TWFILES and
-TWDESK.) M: is shared: files put there by one system are seen by the
-other after a reset.
+TWDESK.) User areas: 4 fonts and sounds, 13 TWDESK's trash, 14 settings
+(CONFIG.INI, DESKTOP.INI).
+M: is shared: files put there by one system are seen by the other after a
+reset.
 
 CPM3.SYS is the system itself and CCP.COM the command line: don't erase
 or replace them. To make another disk, copy this one whole.

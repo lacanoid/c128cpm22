@@ -29,7 +29,7 @@
 ;
 ; CONFIG.COM (config.z80, CFGPGM = 1) is this program too, without its
 ; help and SHOW (so it loads fast): CONFIG uses the settings in
-; A:CONFIG.INI, user 0; cold boot runs CONFIG BOOT: the same, with
+; A:CONFIG.INI, user 14 (else 0); cold boot runs CONFIG BOOT: the same, with
 ; START, and no complaint if there is no such file.
 ;
 ; CONFIG.INI (docs/CONFIG.md): a setting a line, the words above; ';'
@@ -239,13 +239,17 @@ DOBOOT: LD    A,2
 DOCONF: LD    A,1
 CF1:    LD    (CFG),A
         LD    (CFSP),SP
-        LD    E,0FFh            ; in user 0
+        LD    E,0FFh            ; in user 14, else in 0 (up to v0.4)
         LD    C,32
         CALL  BDOS
         LD    (OUSR),A
-        LD    E,0
+        LD    E,14
         LD    C,32
         CALL  BDOS
+        LD    HL,NCFG
+        CALL  FOPEN
+        JR    NZ,CF2
+        CALL  CLUSR0
         LD    HL,NCFG
         CALL  FOPEN
         JR    NZ,CF2
@@ -473,7 +477,8 @@ USRBK:  LD    A,(OUSR)
 
 ; CFLOAD - the font FNAME: 1K or 2K .FNT, 1K .FN1 (codes 80-FF; colour
 ; mode only), as FONT.COM
-CFLOAD: CALL  CLFIND            ; in user 0, else in 4, the fonts' own
+CFLOAD: CALL  CLUSR0
+        CALL  CLFIND            ; in user 0, else in 4, the fonts' own
         JR    NZ,CLO1
         LD    E,4
         LD    C,32
@@ -1893,7 +1898,7 @@ CFNO:   DW    0                 ; the line's number
 CFDRV:  DB    0                 ; START's drive + 1
 LBNUL:  DB    0
 FNAME:  DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-MNOCFG: DB    "CONFIG: no CONFIG.INI on A:, user 0.",0Dh,0Ah,"$"
+MNOCFG: DB    "CONFIG: no CONFIG.INI on A:, user 14 or 0.",0Dh,0Ah,"$"
 MCFERR: DB    "  in A:CONFIG.INI, line $"
 MNODRV: DB    "CONFIG.INI: START names a drive that is not there.",0Dh,0Ah,"$"
 MNOFNT: DB    "CONFIG.INI: no font file $"

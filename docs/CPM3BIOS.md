@@ -40,7 +40,7 @@ images/cpm3.d81 is this disk (`make images`), with its own readme.
 **ZPM3** (`make zpm3`, build/zpm3/zpm3.d81; since 2026-12-26 it works in
 VICE). The same BIOS with ZPM3's BDOS, ZCCP as the CCP and the Z-System
 programs from RomWBW: programs in user 15 (ROOT), help in 10 (HELP),
-settings in 14 (CONFIG). STARTZPM.COM sets the path (this user, A15, A0)
+settings in 14 (CONFIG), with our CONFIG.INI and DESKTOP.INI. STARTZPM.COM sets the path (this user, A15, A0)
 and loads the directory names and our terminal description
 (tools/mktcap.py, for ZFILER and the like). TPA 60.25K before ZCCP's
 environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH

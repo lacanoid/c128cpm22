@@ -101,8 +101,12 @@ hard-disk and REU support.
   - **User 4 = the system's data files** (the user, 2026-12-26: "put
     fonts and similar system files in it's own user"): *.FN1, *.SFX, on
     the CP/M 3 disks too. FONT and SOUND try the current area, 4, 0
-    (sysopen.inc); CONFIG and SETUP 0 and 4. HELP.HLP and CONFIG.INI
+    (sysopen.inc); CONFIG and SETUP 0 and 4 for fonts. HELP.HLP
     stayed in 0.
+  - **13 = TWDESK's trash, 14 = settings, 15 = kept for programs** (the
+    user, 2026-12-26; ZPM3's disk has 10 help, 14 settings, 15 programs).
+    CONFIG.INI and DESKTOP.INI are in 14; every reader tries 14, then 0, and
+    writes where it found it.
 - **WBOOT** reloads CCP+BDOS from the copy cold boot keeps in bank 0
   (E000, under the KERNAL ROM; CKZAP.COM tests it) and enters the CCP
   at CCP+3 (clear the buffer: CCP+0 re-ran the 4th word of the last
@@ -337,12 +341,15 @@ hard-disk and REU support.
   src/test/cpm/twdesk.z80, docs/TWIN.md "TWDESK". TWDEMO's window manager
   is now twaes.inc, TWFILES's directory/viewer/run code twshell.inc
   (sections by TWSEC): change them for all their programs. Greys ("go
-  easy on the color"), the trash = user area 15 (moved there without
+  easy on the color"), the trash = user area 13 (moved there without
   asking, "Empty trash" asks), Preferences only for the obscure options
   (how files are shown: the View menu), Save desktop as GEM's
-  (A:DESKTOP.INI), user areas are folders in the windows only, a
+  (A:DESKTOP.INI, user 14), user areas are folders in the windows only, a
   progress bar when copying, text view (T): the user. A real mouse works,
-  copy and paste too (the user, 2026-12-26). On CP/M 3 programs start
+  copy and paste too (the user, 2026-12-26). 0.2 (same day): names for user
+  areas, several files, rename and attributes in Info, files on the desktop,
+  a file dropped on a program; seen in VICE, mouse faked; a real mouse:
+  the user. On CP/M 3 programs start
   through TWRUN.COM from user areas other than 0 (docs/TWIN.md).
 - **VI.COM** (src/test/cpm/vi.z80; the user, 2026-12-25: "a simple unix
   vi editor clone", RUN/STOP = ESC, cursor keys): gap in insert mode,
@@ -540,8 +547,10 @@ try this to see how well it works": built the same day, 42.2 -> 28.8 s for
 clock faster than the ROM's needs a try on a real cable); drive activity lights; the build
 number at boot (done: Makefile buildno.inc, the number of the commit;
 in the sign-ons and CONFIG's); a few more free programs, such as BBC
-BASIC; TWDESK: selecting several files, rename and file info, programs
-on the desktop, dropping a file on a program. No disk copy or format in
+BASIC (done); TWDESK: selecting several files, rename and file info, programs
+on the desktop, dropping a file on a program (done, 0.2).
+Smooth scrolling as a VT220's (the user's experiment): works in VICE,
+SMOOTH.COM, docs/CONSOLE.md; not in the BIOS (needs resident room). No disk copy or format in
 TWDESK; "New folder" ("huh?") only if the user wants it. ^S/^C jumping
 the key queue on CP/M 3: dropped by the user.
 

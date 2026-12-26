@@ -18,7 +18,8 @@
 ;          it; the scroll bar
 ;   keys:  A-P open a drive (if it is there), SPACE the menus, cursor
 ;          keys choose a file, RETURN opens it, 0-9 the user area, TAB
-;          the next window, T icons / text, S system files, I details,
+;          the next window, T icons / text, S system files, I details
+;          and the name, + chosen with others, * all of them,
 ;          V view, DEL to the trash, R read again, F full size, X close, Q quit
 ; Opening a .COM runs it and comes back; other files open as in TWFILES
 ; (CONFIG.INI's OPEN lines, else the viewer).
@@ -34,7 +35,7 @@ MAXW    EQU   200               ;   and kept for a window
 ESIZE   EQU   16
 WTSIZE  EQU   (MAXW+16)*ESIZE   ; (+ folders)
 LDUSR   EQU   1                 ; twshell.inc: LOAD notes the user areas
-TDVER   EQU   "0.1"
+TDVER   EQU   "0.2"
 
 A_BAR   EQU   4Fh
 A_HIL   EQU   0Fh
@@ -56,7 +57,12 @@ S_SWSH  EQU   46
 S_BOING EQU   47
 WKIND   EQU   7Fh               ; title, close, full, move, info, size,
                                 ; vertical scroll bar
-TRASHU  EQU   15                ; the trash: this user area (the user)
+TRASHU  EQU   13                ; the trash: this user area (the user; 15
+                                ; up to v0.4, but ZPM3's programs are there)
+SETU    EQU   14                ; the settings files' user area
+MARK    EQU   5                 ; bit 5: chosen with others (NMARK of them)
+NLNK    EQU   8                 ; files put on the desktop
+OUTB    EQU   VBUF+1100h        ; DESKTOP.INI written anew (SAVLNK)
 FOLDER  EQU   7                 ; bit 7 of an item's flags: a folder, its
                                 ; user area at +12
 SDESK   EQU   0FEh              ; SELW: an icon on the desktop
@@ -241,7 +247,11 @@ KY2:    LD    A,(HL)
         JR    NZ,KY2
         EX    DE,HL
         JP    (HL)
-KTAB:   DB    ' '
+KTAB:   DB    '+'
+        DW    KMARK
+        DB    '*'
+        DW    KALL
+        DB    ' '
         DW    KMENU
         DB    0Dh
         DW    OPENI
@@ -328,7 +338,7 @@ KMV2:   CP    (IY+3)
         LD    A,(CW)
         LD    B,A
         PUSH  BC
-        CALL  SELSET
+        CALL  KSEL
         POP   BC
         LD    A,C               ; on view? its row: E = GCOLS
         LD    HL,GCOLS
@@ -358,10 +368,365 @@ KWIN:   CALL  GETTOP
 KWN1:   POP   HL
         JP    BOING
 
+; several files: marks (bit MARK of the items of window SELW, NMARK of
+; them); SELI is then only the cursor, underlined
+; KMARK - the chosen file marked, or not any more; on to the next
+KMARK:  CALL  KWIN
+        LD    A,(CW)
+        LD    HL,SELW
+        CP    (HL)
+        JP    NZ,KRIGHT         ; (none chosen: the first one)
+        CALL  SELREC
+        BIT   FOLDER,(HL)
+        CALL  Z,MTOG
+        LD    A,(SELW)
+        LD    B,A
+        LD    A,(SELI)
+        LD    C,A
+        CALL  SELDRW
+        LD    A,(CW)
+        CALL  CWSET
+        LD    A,(SELI)
+        INC   A
+        CP    (IY+3)
+        RET   NC
+        LD    A,1
+        LD    (KEEP),A
+        CALL  KMV
+        XOR   A
+        LD    (KEEP),A
+        RET
+KSEL:   LD    A,(KEEP)
+        OR    A
+        JP    Z,SELSET
+; CURSET - only the cursor to item C (the marks stay)
+CURSET: PUSH  BC
+        LD    HL,(SELI)
+        LD    A,C
+        LD    (SELI),A
+        LD    B,H
+        LD    C,L
+        CALL  SELDRW
+        POP   BC
+        LD    A,(SELW)
+        LD    B,A
+        JP    SELDRW
+; MTOG - the mark of the item whose flags are at HL
+MTOG:   LD    A,(HL)
+        XOR   1<<MARK
+        LD    (HL),A
+        BIT   MARK,(HL)
+        LD    HL,NMARK
+        JR    Z,MTG1
+        INC   (HL)
+        RET
+MTG1:   DEC   (HL)
+        RET
+; MFLAG - HL = the flags of item C of the current window
+MFLAG:  LD    A,C
+        CALL  ITEMA
+        LD    DE,11
+        ADD   HL,DE
+        RET
+; TOGI - the right button on item C of the front window (CW)
+TOGI:   CALL  MFLAG
+        BIT   FOLDER,(HL)
+        JP    NZ,BOING
+        LD    A,(CW)
+        LD    B,A
+        LD    A,(SELW)
+        CP    B
+        JR    Z,TGI1
+        CALL  SELSET            ; the only one so far
+        RET
+TGI1:   LD    A,(NMARK)
+        OR    A
+        JR    NZ,TGI2
+        LD    A,(SELI)
+        CP    C
+        LD    B,SNONE
+        JP    Z,SELSET          ; none again
+        PUSH  BC
+        CALL  SELREC            ; the one chosen before: marked too
+        BIT   FOLDER,(HL)
+        CALL  Z,MTOG
+        POP   BC
+TGI2:   PUSH  BC
+        CALL  MFLAG
+        CALL  MTOG
+        POP   BC
+        CALL  CURSET
+        LD    E,S_TICK
+        JP    TWSND
+; UNMARK - no marks; keeps BC
+UNMARK: LD    A,(NMARK)
+        OR    A
+        RET   Z
+        PUSH  BC
+        XOR   A
+        LD    (NMARK),A
+        LD    A,(SELW)
+        CP    NWIN
+        JR    NC,UMK9
+        CALL  CWSET
+        CALL  TWBEG
+        LD    C,0
+UMK1:   LD    A,C
+        CP    (IY+3)
+        JR    NC,UMK8
+        CALL  MFLAG
+        BIT   MARK,(HL)
+        RES   MARK,(HL)
+        PUSH  BC
+        LD    A,C
+        CALL  NZ,IDRAW
+        POP   BC
+        INC   C
+        JR    UMK1
+UMK8:   CALL  TWEND
+UMK9:   POP   BC
+        RET
+; KALL - all files of the front window; again: none
+KALL:   CALL  KWIN
+        LD    A,(CW)
+        LD    HL,SELW
+        CP    (HL)
+        JR    NZ,KAL1
+        LD    A,(NMARK)
+        CP    (IY+13)
+        JP    Z,SELOFF
+KAL1:   CALL  SELOFF
+        CALL  GETTOP
+        CALL  CWSET
+        LD    C,0
+KAL2:   LD    A,C
+        CP    (IY+3)
+        JR    NC,MSHOW
+        CALL  MFLAG
+        BIT   FOLDER,(HL)
+        CALL  Z,MADD
+        INC   C
+        JR    KAL2
+; MADD - item C marked (HL its flags); the first one is the cursor
+MADD:   SET   MARK,(HL)
+        LD    HL,NMARK
+        LD    A,(HL)
+        INC   (HL)
+        OR    A
+        RET   NZ
+        LD    A,C
+        LD    (SELI),A
+        LD    A,(CW)
+        LD    (SELW),A
+        RET
+MSHOW:  LD    A,(NMARK)
+        OR    A
+        JP    Z,BOING
+        JP    REFRNT
+; MNORM - one mark only: that is the one chosen, no marks
+MNORM:  LD    A,(NMARK)
+        DEC   A
+        RET   NZ
+        LD    HL,(SELI)
+        PUSH  HL
+        CALL  MFST
+        CALL  MNXT
+        CALL  SELREC
+        RES   MARK,(HL)
+        XOR   A
+        LD    (NMARK),A
+        POP   BC                ; the cursor's old place
+        CALL  SELDRW
+        LD    BC,(SELI)
+        JP    SELDRW
+; MFST, MNXT - each file chosen, in turn: it is SELI, FTAB has it
+; (SELCUR); C = 1 no more
+MFST:   LD    A,0FFh
+        LD    (MI),A
+        RET
+MNXT:   LD    A,(NMARK)
+        OR    A
+        JR    NZ,MNX1
+        LD    HL,MI             ; no marks: the one
+        INC   (HL)
+        SCF
+        RET   NZ
+        JR    MNX3
+MNX1:   LD    A,(SELW)
+        CALL  CWSET
+MNX2:   LD    HL,MI
+        INC   (HL)
+        LD    A,(HL)
+        CP    (IY+3)
+        CCF
+        RET   C
+        LD    C,A
+        CALL  MFLAG
+        BIT   MARK,(HL)
+        JR    Z,MNX2
+        LD    A,C
+        LD    (SELI),A
+MNX3:   CALL  SELCUR
+        OR    A
+        RET
+
+; BAND - the button down where no icon is, and moved: a frame; the files
+; it touches are chosen
+BAND:   LD    (BND0),HL
+        XOR   A
+        LD    (BNDF),A
+        LD    B,SNONE
+        CALL  SELSET
+BN1:    CALL  TWEVNT
+        CP    EVUP
+        JR    Z,BN5
+        CP    EVMOVE
+        JR    NZ,BN1
+        PUSH  HL
+        CALL  BNOFF
+        LD    A,(CW)
+        CALL  CWSET
+        POP   HL
+        LD    A,(IX+0)          ; inside the window
+        ADD   A,2
+        LD    D,A
+        LD    A,(IX+0)
+        ADD   A,(IX+2)
+        SUB   2
+        LD    E,A
+        LD    A,L
+        CALL  CLAMP
+        LD    L,A
+        LD    D,(IX+1)
+        INC   D
+        LD    A,(IX+1)
+        ADD   A,(IX+3)
+        SUB   2
+        LD    E,A
+        LD    A,H
+        CALL  CLAMP
+        LD    H,A
+        LD    DE,(BND0)
+        LD    A,L               ; rows, columns: first and how many
+        LD    B,E
+        CALL  SPAN
+        LD    (BNR+1),A
+        LD    A,B
+        LD    (BNR+3),A
+        LD    A,H
+        LD    B,D
+        CALL  SPAN
+        LD    (BNR),A
+        LD    A,B
+        LD    (BNR+2),A
+        LD    A,1
+        LD    (BNDF),A
+        LD    (TWFRM),A
+        CALL  TWBEG
+        LD    DE,(BNR)
+        LD    BC,(BNR+2)
+        CALL  VSAVE
+        LD    A,0Fh
+        LD    (TWAT),A
+        CALL  VFRAME
+        CALL  TWEND
+        JR    BN1
+BN5:    LD    A,(BNDF)
+        OR    A
+        JP    Z,MAIN
+        CALL  BNOFF
+        LD    A,(CW)
+        CALL  CWSET
+        LD    C,0
+BN6:    LD    A,C
+        CP    (IY+3)
+        JR    NC,BN8
+        PUSH  BC
+        CALL  BNIN
+        POP   BC
+        JR    NC,BN7
+        CALL  MFLAG
+        BIT   FOLDER,(HL)
+        CALL  Z,MADD
+BN7:    INC   C
+        JR    BN6
+BN8:    LD    A,(NMARK)
+        OR    A
+        CALL  NZ,REFRNT
+        JP    MAIN
+BNOFF:  LD    A,(BNDF)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (BNDF),A
+        CALL  TWBEG
+        CALL  VREST
+        JP    TWEND
+CLAMP:  CP    D                 ; A in D..E
+        JR    NC,CLM1
+        LD    A,D
+CLM1:   CP    E
+        RET   C
+        LD    A,E
+        RET
+SPAN:   CP    B                 ; from A to B: A = the first, B = how many
+        JR    C,SPN1            ; (2 at least)
+        LD    C,A
+        LD    A,B
+        LD    B,C
+SPN1:   LD    C,A
+        LD    A,B
+        SUB   C
+        INC   A
+        CP    2
+        JR    NC,SPN2
+        LD    A,2
+SPN2:   LD    B,A
+        LD    A,C
+        RET
+BNIN:   CALL  IPOS              ; C = 1: item A is on view, touched by BNR
+        CCF
+        RET   NC
+        LD    HL,3*256+12       ; its size
+        LD    A,(VTEXTM)
+        OR    A
+        JR    Z,BNI1
+        LD    HL,1*256+18
+BNI1:   LD    A,(BNR+1)
+        LD    B,A
+        LD    A,D
+        ADD   A,H
+        DEC   A
+        CP    B
+        CCF
+        RET   NC
+        LD    A,(BNR+3)
+        ADD   A,B
+        LD    B,A
+        LD    A,D
+        CP    B
+        RET   NC
+        LD    A,(BNR)
+        LD    B,A
+        LD    A,E
+        ADD   A,L
+        DEC   A
+        CP    B
+        CCF
+        RET   NC
+        LD    A,(BNR+2)
+        ADD   A,B
+        LD    B,A
+        LD    A,E
+        CP    B
+        RET
+
 ;---------------------------------------------------------------------
 ; a button pressed: H = column, L = row
 ;---------------------------------------------------------------------
-DOWN:   LD    A,L
+DOWN:   LD    A,B
+        LD    (BTN),A
+        LD    A,L
         OR    A
         JR    NZ,DN1
         CALL  BARHIT
@@ -452,20 +817,40 @@ DN6:    CALL  SCROLL
         JP    MAIN
 DN7:    LD    HL,(EVPOS)
         CALL  HITIT
-        LD    B,SNONE
-        JP    C,DN1B
+        LD    HL,(EVPOS)
+        JP    C,BAND
         LD    C,A
-        LD    A,(CW)
+        LD    A,(BTN)           ; the right button: chosen with others
+        BIT   1,A
+        JR    Z,DN8
+        CALL  TOGI
+        JP    MAIN
+DN8:    LD    A,(CW)
         LD    B,A
 
 ; PRESS - on item C of B (a window, SDESK): choose it; let go on it
 ; when it was chosen before: open it; moved off: drag it
-PRESS:  LD    HL,(SELI)         ; (SELI, SELW)
+PRESS:  LD    A,(NMARK)
+        OR    A
+        JR    Z,PR0
+        LD    A,(SELW)          ; one of several: they stay until it is
+        CP    B                 ; let go
+        JR    NZ,PR1
+        PUSH  BC
+        CALL  CWSET
+        POP   BC
+        CALL  MFLAG
+        BIT   MARK,(HL)
+        JR    Z,PR1
+        CALL  CURSET
+        LD    A,2
+        JR    PR1A
+PR0:    LD    HL,(SELI)         ; (SELI, SELW)
         OR    A
         SBC   HL,BC
         LD    A,1
         JR    Z,PR1A
-        CALL  SELSET
+PR1:    CALL  SELSET
         XOR   A
 PR1A:   LD    (WASSEL),A
 PRL:    CALL  TWEVNT
@@ -473,13 +858,19 @@ PRL:    CALL  TWEVNT
         JR    NZ,PRL1
         LD    A,(WASSEL)
         OR    A
-        CALL  NZ,OPENI
+        JP    Z,MAIN
+        DEC   A
+        JR    NZ,PRL3
+        CALL  OPENI
+        JP    MAIN
+PRL3:   LD    BC,(SELI)
+        CALL  SELSET
         JP    MAIN
 PRL1:   CP    EVMOVE
         JR    NZ,PRL
-        LD    A,(SELW)          ; a file of a window only
-        CP    NWIN
-        JR    NC,PRL
+        LD    A,(SELW)          ; a file of a window, or one on the
+        CP    NWIN              ; desktop
+        JR    NC,PRL4
         CALL  HITIT
         JR    C,PRL2
         LD    B,A
@@ -488,6 +879,14 @@ PRL1:   CP    EVMOVE
         JR    Z,PRL
 PRL2:   CALL  SELREC
         BIT   FOLDER,(HL)
+        JR    NZ,PRL
+        JR    FDRAG
+PRL4:   CALL  ICHIT
+        JR    C,PRL5
+        LD    HL,SELI
+        CP    (HL)
+        JR    Z,PRL
+PRL5:   CALL  SELLNK
         JR    NZ,PRL
         ; falls into FDRAG
 
@@ -499,8 +898,23 @@ FDRAG:  LD    DE,DLAB           ; (not NBUF: the clock's)
         LD    A,' '
         LD    (DE),A
         INC   DE
-        CALL  LABEL1
-        LD    A,' '
+        PUSH  DE
+        LD    A,(NMARK)
+        CP    2
+        JR    C,FDG0
+        LD    L,A               ; "5 files"
+        LD    H,0
+        CALL  DEC5T
+        POP   DE
+        CALL  BMSTR
+        LD    HL,MFIL
+        CALL  BMSTR
+        JR    FDG0B
+FDG0:   CALL  SELREC
+        EX    DE,HL
+        POP   DE
+        CALL  LABELN
+FDG0B:  LD    A,' '
         LD    (DE),A
         INC   DE
         XOR   A
@@ -541,36 +955,52 @@ FGN1:   CALL  TWBEG
         CALL  VTEXT
         JP    TWEND
 
-; DROP - the chosen file let go at H, L
+; DROP - what is chosen let go at H, L: on a folder, a drive, a window's
+; free space: copied there; on a program: opened with it; on the desktop:
+; put there
 DROP:   CALL  WHIT
-        JR    C,DRP2
-        LD    B,A
-        CALL  GETTOP
-        CP    B
-        LD    A,B
-        JR    NZ,DRP1
-        CALL  CWSET             ; its own window: on a folder?
+        JR    C,DRP5
+        PUSH  AF
+        CALL  CWSET
         LD    HL,(EVPOS)
         CALL  HITIT
-        RET   C
-        LD    HL,SELI
-        CP    (HL)
+        POP   BC                ; B = the window
+        JR    C,DRP3
+        LD    C,A
+        LD    A,(SELW)
+        CP    B
+        JR    NZ,DRP1
+        LD    A,(SELI)          ; onto itself
+        CP    C
         RET   Z
-        CALL  ITEMA
-        LD    DE,11
-        ADD   HL,DE
+DRP1:   PUSH  BC
+        CALL  MFLAG
+        POP   BC
+        BIT   MARK,(HL)
+        RET   NZ
         BIT   FOLDER,(HL)
-        RET   Z
+        JR    Z,DRP2
         INC   HL
         LD    C,(HL)
         LD    B,(IY+0)
         JR    COPYF
-DRP1:   CALL  WXADR             ; another window: its drive, user area
+DRP2:   LD    DE,-11            ; a program?
+        ADD   HL,DE
+        CALL  ISCOM
+        JR    NZ,DRP3
+        LD    B,(IY+0)
+        LD    C,(IY+1)
+        LD    A,1
+        JP    RUNWTH
+DRP3:   LD    A,(SELW)          ; its own window: nothing
+        CP    B
+        RET   Z
         LD    B,(IY+0)
         LD    C,(IY+1)
         JR    COPYF
-DRP2:   CALL  ICHIT
-        RET   C
+DRP5:   CALL  ICHIT
+        JP    C,LKPUT
+        LD    C,A
         CALL  ICADR
         INC   HL
         INC   HL
@@ -578,15 +1008,66 @@ DRP2:   CALL  ICHIT
         LD    A,(HL)
         CP    0FFh              ; the trash
         JP    Z,DELI
+        CP    0F0h
+        JR    NC,DRP6
         LD    B,A               ; a drive: its user 0
         LD    C,0
+        JR    COPYF
+DRP6:   LD    B,A               ; a file on the desktop: a program?
+        LD    A,(SELW)
+        CP    SDESK
+        JR    NZ,DRP7
+        LD    A,(SELI)
+        CP    C
+        RET   Z
+DRP7:   LD    A,B
+        AND   7
+        CALL  LKADR
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    B,(HL)
+        INC   HL
+        LD    C,(HL)
+        INC   HL
+        CALL  ISCOM
+        JP    NZ,BOING
+        XOR   A
+        JP    RUNWTH
+; ISCOM - Z: the name at HL is a .COM; keeps BC, HL
+ISCOM:  PUSH  HL
+        LD    DE,8
+        ADD   HL,DE
+        LD    A,(HL)
+        CP    'C'
+        JR    NZ,ISC1
+        INC   HL
+        LD    A,(HL)
+        CP    'O'
+        JR    NZ,ISC1
+        INC   HL
+        LD    A,(HL)
+        CP    'M'
+ISC1:   POP   HL
+        RET
+; INTRSH - Z: USR is the trash; keeps HL
+INTRSH:
+        LD    A,(USR)
+        CP    TRASHU
+        RET
 
 ;---------------------------------------------------------------------
-; COPYF - the chosen file to drive B, user area C, after asking
+; COPYF - the chosen files to drive B, user area C, after asking
 ;---------------------------------------------------------------------
 COPYF:  LD    (DUSR),BC         ; (DUSR, DDRV: C, B)
+        CALL  MNORM
         CALL  SELCUR            ; FTAB, DRV, USR: the file
-        LD    HL,(DUSR)
+        CALL  SELLNK
+        JR    NZ,CP0
+        CALL  LKSIZ
+        LD    HL,MNOTH
+        JP    NZ,ASAY
+CP0:    LD    HL,(DUSR)
         LD    A,(USR)
         CP    L
         JR    NZ,CP1
@@ -594,15 +1075,14 @@ COPYF:  LD    (DUSR),BC         ; (DUSR, DDRV: C, B)
         CP    H
         JP    Z,BOING           ; onto itself
 CP1:    LD    HL,MCOPY          ; "Copy NAME.TYP" "to B0:?"
-        LD    A,(USR)
-        CP    TRASHU
+        CALL  INTRSH
         JR    NZ,CP1B
         LD    A,(DRV)           ; (from the trash of that drive: moved)
         LD    DE,(DUSR)
         CP    D
         JR    NZ,CP1B
         LD    HL,MBACK
-CP1B:   CALL  ABEG
+CP1B:   CALL  ABEGN
         LD    HL,MTO
         CALL  AADD
         CALL  ADEST
@@ -612,7 +1092,39 @@ CP1B:   CALL  ABEG
         LD    A,2
         CALL  ALERTA
         RET   NZ
-        LD    HL,MCOPYG         ; "Copying NAME.TYP..."
+        XOR   A
+        LD    (CHGD),A
+        LD    (MVDF),A
+        CALL  MFST
+CPN1:   CALL  MNXT
+        JR    C,CPN2
+        CALL  SELLNK
+        CALL  Z,LKSIZ
+        CALL  COPY1
+        JR    Z,CPN1
+        JR    CP2C              ; HL = why not
+CPN2:   LD    A,(CHGD)
+        OR    A
+        RET   Z
+        XOR   A
+CP2C:   PUSH  AF
+        PUSH  HL
+        CALL  UNBSY1
+        LD    A,(DDRV)
+        CALL  RELDRV
+        POP   HL
+        POP   AF
+        JP    NZ,ASAY
+        RET
+; COPY1 - FTAB's file: Z done (or left out), NZ: HL = why not
+COPY1:  LD    A,(MVDF)          ; (MVDIR changed the directory)
+        OR    A
+        JR    Z,CPY1
+        XOR   A
+        LD    (MVDF),A
+        CALL  RELOG
+        CALL  BDSEL
+CPY1:   LD    HL,MCOPYG         ; "Copying NAME.TYP..."
         CALL  BUSYF1
         CALL  CPFCB             ; there already?
         CALL  TODST
@@ -625,8 +1137,11 @@ CP1B:   CALL  ABEG
         LD    A,(DFCB+9)        ; read-only: no
         RLA
         LD    HL,MISRO
-        JP    C,ASAY
-        LD    HL,MREPL          ; "Replace NAME.TYP" "on B0:?"
+        JR    NC,CPY2
+        CALL  ASAY
+        XOR   A
+        RET
+CPY2:   LD    HL,MREPL          ; "Replace NAME.TYP" "on B0:?"
         CALL  ABEG
         LD    HL,MON
         CALL  AADD
@@ -636,33 +1151,27 @@ CP1B:   CALL  ABEG
         CALL  AEND
         LD    A,2
         CALL  ALERTA
-        RET   NZ
-        LD    HL,MCOPYG
+        LD    A,0
+        JR    Z,CPY3
+        OR    A                 ; (Z: the next one)
+        RET
+CPY3:   LD    HL,MCOPYG
         CALL  BUSYF1
         CALL  CPFCB
         CALL  TODST
         LD    DE,DFCB
         LD    C,19
         CALL  BDOS
-CP2:    LD    A,(USR)           ; from the trash on the same drive: moved
-        CP    TRASHU
+CP2:    LD    A,1
+        LD    (CHGD),A
+        CALL  INTRSH            ; from the trash on the same drive: moved
         JR    NZ,CP2B
         LD    A,(DRV)
         LD    HL,DDRV
         CP    (HL)
-        JR    NZ,CP2B
-        CALL  MOVEF
-        JR    CP2C
+        JP    Z,MOVEF
 CP2B:   CALL  CPCORE
         LD    HL,MFULL
-CP2C:   PUSH  AF
-        PUSH  HL
-        CALL  UNBSY1
-        LD    A,(DDRV)
-        CALL  RELDRV
-        POP   HL
-        POP   AF
-        JP    NZ,ASAY           ; why not
         RET
 ; CPCORE - FTAB's file copied from DRV, USR to DDRV, DUSR; NZ: no room (what
 ; there was is deleted again)
@@ -756,11 +1265,7 @@ CPNO:   CALL  DMADEF
 ; that name there is deleted): Z, else NZ and HL = why not. CP/M 2.2:
 ; only its directory entries change (MVDIR). CP/M 3, whose BDOS keeps
 ; the directory in its own buffers: a copy, then the old one deleted.
-MOVEF:  CALL  CPFCB
-        CALL  TODST
-        LD    DE,DFCB
-        LD    C,19
-        CALL  BDOS
+MOVEF:  CALL  MVDST
         LD    A,(CMV3)
         OR    A
         JR    Z,MVDIR
@@ -774,10 +1279,17 @@ MOVEF:  CALL  CPFCB
         CALL  BDOS
         XOR   A
         RET
+MVDST:  CALL  CPFCB
+        CALL  TODST
+        LD    DE,DFCB
+        LD    C,19
+        JP    BDOS
 ; MVDIR - each directory entry of the file gets user area DUSR, through the
 ; BIOS; LOADW then logs the drive in anew (RELOG), as the BDOS's checksums
 ; are of the old directory
-MVDIR:  LD    A,(DRV)
+MVDIR:  LD    A,1
+        LD    (MVDF),A
+        LD    A,(DRV)
         LD    C,A
         LD    E,1
         LD    A,24              ; SELDSK
@@ -1013,38 +1525,73 @@ DMADEF: LD    DE,DBUF
         JP    BDOS
 
 ;---------------------------------------------------------------------
-; DELI - the chosen file to the trash (user area 15 of its drive); from
-; there deleted, after asking
+; DELI - the chosen files to the trash (user area TRASHU of their drive);
+; from there deleted, after asking. A file on the desktop: only its icon
+; goes. Read-only files stay.
 ;---------------------------------------------------------------------
-DELI:   CALL  SELFIL
+DELI:   CALL  SELLNK
+        JP    Z,LKDEL
+        CALL  MNORM
+        LD    A,(NMARK)
+        OR    A
+        JR    NZ,DEL0
+        CALL  SELFIL
         JP    NZ,BOING
-        CALL  SELCUR
+DEL0:   CALL  SELCUR
+        XOR   A
+        LD    (ROSEEN),A
+        LD    A,(NMARK)
+        OR    A
+        JR    NZ,DEL0B
         LD    A,(FTAB+11)
         RRCA
         LD    HL,MISRO
         JP    C,ASAY
-        LD    A,(TRASHF)        ; (no trash: Preferences)
+DEL0B:  LD    A,(TRASHF)        ; (no trash: Preferences)
         OR    A
         JR    Z,DEL1
-        LD    A,(USR)
-        CP    TRASHU
+        CALL  INTRSH
         JR    Z,DEL1
         LD    A,TRASHU
         LD    (DUSR),A
         LD    A,(DRV)
         LD    (DDRV),A
+        CALL  MFST              ; those of that name there deleted (CP/M
+DLT1:   CALL  DLNXT             ; 3: all of it), then, as the directory
+        JR    C,DLT2            ; changes behind the BDOS's back, moved
         LD    HL,MMOVG
         CALL  BUSYF1
-        CALL  MOVEF
-        JP    CP2C
+        LD    A,(CMV3)
+        OR    A
+        JR    NZ,DLT1B
+        CALL  MVDST
+        JR    DLT1
+DLT1B:  CALL  MOVEF
+        JR    Z,DLT1
+        JR    DLT9
+DLT2:   LD    A,(CMV3)
+        OR    A
+        JR    NZ,DLT8
+        CALL  MFST
+DLT3:   CALL  DLNXT
+        JR    C,DLT8
+        CALL  MVDIR
+        JR    Z,DLT3
+        JR    DLT9
+DLT8:   XOR   A
+DLT9:   CALL  CP2C
+        JR    DELRO
 DEL1:   LD    HL,MDEL           ; "Delete NAME.TYP" "for good?"
-        CALL  ABEG
+        CALL  ABEGN
         LD    HL,MGOOD
         CALL  AADD
         CALL  AEND
         LD    A,2
         CALL  ALERTA
         RET   NZ
+        CALL  MFST
+DEL2:   CALL  DLNXT
+        JR    C,DEL3
         LD    HL,MDELG
         CALL  BUSYF1
         CALL  CPFCB
@@ -1052,11 +1599,26 @@ DEL1:   LD    HL,MDEL           ; "Delete NAME.TYP" "for good?"
         LD    DE,FCB
         LD    C,19
         CALL  BDOS
-        CALL  UNBSY1
+        JR    DEL2
+DEL3:   CALL  UNBSY1
         LD    B,SNONE
         CALL  SELSTO
         LD    A,(DRV)
-        JP    RELDRV
+        CALL  RELDRV
+DELRO:  LD    A,(ROSEEN)
+        OR    A
+        LD    HL,MROST
+        JP    NZ,ASAY
+        RET
+; DLNXT - as MNXT, without the read-only ones
+DLNXT:  CALL  MNXT
+        RET   C
+        LD    A,(FTAB+11)
+        RRCA
+        RET   NC
+        LD    A,1
+        LD    (ROSEEN),A
+        JR    DLNXT
 
 ; TRDRV - A = the drive whose trash is meant: the front window's, else the
 ; first known to have some, else the one we came from
@@ -1175,11 +1737,22 @@ OPENI:  LD    A,(SELW)
         LD    A,(HL)
         CP    0FFh
         JR    Z,OPI1
+        CP    0F0h
+        JR    NC,OPI1B
         LD    C,0
         JP    OPDRV
 OPI1:   CALL  TRDRV             ; the trash: a window of it
         LD    C,TRASHU
         JP    OPDRV
+OPI1B:  CALL  SELCUR            ; a file: is it still there?
+        CALL  HGON
+        CALL  LKSIZ
+        PUSH  AF
+        CALL  HGOFF
+        POP   AF
+        LD    HL,MNOTH
+        JP    NZ,ASAY
+        JR    OPI3
 OPI2:   CALL  SELREC            ; HL -> its flags
         BIT   FOLDER,(HL)
         JR    Z,OPI3
@@ -1241,10 +1814,47 @@ SELFIL: LD    A,(SELW)
         CALL  SELREC
         BIT   FOLDER,(HL)
         RET
-SFL1:   OR    0FFh
+SFL1:   JP    SELLNK
+; SELLNK - Z: a file on the desktop is chosen, A = LKN = which
+SELLNK: LD    A,(SELW)
+        CP    SDESK
+        RET   NZ
+        LD    A,(SELI)
+        CALL  ICADR
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        CP    0FFh
+        JR    Z,SLK1
+        CP    0F0h
+        JR    C,SLK1
+        AND   7
+        LD    (LKN),A
+        CP    A
+        RET
+SLK1:   OR    0FFh
         RET
 ; SELREC - the chosen item: HL = its flags, DE = its record
-SELREC: LD    A,(SELW)
+SELREC: CALL  SELLNK
+        JR    NZ,SRC1
+        CALL  LKADR             ; on the desktop: a record of its name
+        LD    DE,5
+        ADD   HL,DE
+        LD    DE,LREC
+        LD    BC,11
+        LDIR
+        EX    DE,HL             ; (HL = its flags)
+        PUSH  HL
+        XOR   A
+        LD    B,5
+SRC0:   LD    (HL),A
+        INC   HL
+        DJNZ  SRC0
+        POP   HL
+        LD    DE,LREC
+        RET
+SRC1:   LD    A,(SELW)
         CALL  CWSET
         LD    A,(SELI)
         CALL  ITEMA
@@ -1268,7 +1878,19 @@ SELCUR: CALL  SELREC
         LD    (VREC),HL
         XOR   A
         LD    (OPPRG),A
-        CALL  WXDRV
+        CALL  SELLNK
+        JR    NZ,SLC1
+        CALL  LKADR
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        LD    (DRV),A
+        INC   HL
+        LD    A,(HL)
+        LD    (USR),A
+        JR    BDSEL
+SLC1:   CALL  WXDRV
 ; BDSEL - the BDOS on DRV, USR
 BDSEL:  LD    A,(DRV)
         LD    E,A
@@ -1283,40 +1905,758 @@ WXDRV:  LD    A,(IY+0)
         RET
 
 ;---------------------------------------------------------------------
-; INFO - details of what is chosen, else of the front window's drive
+; INFO - details of what is chosen: a file (its name and attributes can
+; be changed), several, a folder (its name: DESKTOP.INI); else of the front
+; window's drive
 ;---------------------------------------------------------------------
-INFO:   CALL  SELFIL
-        JR    NZ,INF2
-        CALL  SELCUR
-        LD    HL,MNUL           ; the name; "n records, kK"; attributes
-        CALL  ABEG
-        LD    HL,(FTAB+14)
+INFO:   CALL  MNORM
+        LD    A,(NMARK)
+        OR    A
+        JR    Z,INF0
+        LD    HL,(SELI)         ; "5 files"; "n records, kK"
+        PUSH  HL
+        LD    HL,0
+        LD    (CPTOT),HL
+        LD    (CPACC),HL
+        CALL  MFST
+INFM1:  CALL  MNXT
+        JR    C,INFM2
+        LD    HL,(CPTOT)
+        LD    DE,(FTAB+14)
+        ADD   HL,DE
+        LD    (CPTOT),HL
+        LD    HL,(CPACC)
+        LD    DE,(FTAB+12)
+        ADD   HL,DE
+        LD    (CPACC),HL
+        JR    INFM1
+INFM2:  POP   HL
+        LD    (SELI),HL
+        LD    HL,(CPTOT)
+        LD    (FTAB+14),HL
+        LD    HL,(CPACC)
+        LD    (FTAB+12),HL
+        LD    HL,MNUL
+        CALL  ABEGN
+        CALL  INRECS
+        CALL  AEND
+        LD    A,1
+        JP    ALERTA
+; INRECS - "n records, kK"
+INRECS: LD    HL,(FTAB+14)
         CALL  ANUM
         LD    HL,MREC1
         CALL  AADD
         LD    HL,(FTAB+12)
         CALL  ANUM
         LD    A,'K'
-        CALL  ACHR
-        CALL  ANL
+        JP    ACHR
+INF0:   CALL  SELFIL
+        JR    Z,INFF
+        LD    A,(SELW)
+        CP    NWIN
+        JP    NC,INF2
+        CALL  SELREC            ; a folder, not ".."
+        INC   HL
+        LD    A,(HL)
+        OR    A
+        JP    Z,INF2
+        LD    (INUM),A
+        CALL  UNADR
+        LD    DE,INAM
+        CALL  BMSTR
+        LD    A,1
+        LD    (INLN),A
+        LD    DE,ABUF           ; "User area 1"
+        LD    HL,MUAREA
+        CALL  BMSTR
+        LD    (AP),DE
+        LD    A,(INUM)
+        LD    L,A
+        LD    H,0
+        CALL  ANUM
+        CALL  AEND
+        CALL  INDLG
+        RET   NZ
+        LD    HL,INAM           ; no spaces at its end
+        CALL  STRLEN
+        LD    HL,INAM
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        INC   E
+INFN1:  DEC   E
+        JR    Z,INFN2
+        DEC   HL
+        LD    A,(HL)
+        CP    ' '
+        JR    NZ,INFN2
+        LD    (HL),0
+        JR    INFN1
+INFN2:  LD    A,(INUM)
+        CALL  UNADR
+        EX    DE,HL
+        LD    HL,INAM
+        CALL  BMSTR
+        JP    SAVLNK
+INFF:   CALL  SELCUR
+        CALL  SELLNK
+        JR    NZ,INFF1
+        CALL  LKSIZ
+        LD    HL,MNOTH
+        JP    NZ,ASAY
+INFF1:  LD    HL,FTAB
+        LD    DE,INAM
+        CALL  LBN0
         LD    A,(FTAB+11)
         LD    C,A
+        AND   1
+        LD    (INRO),A
+        LD    A,C
+        RRCA
+        AND   1
+        LD    (INSY),A
+        LD    A,3
+        LD    (INLN),A
+        LD    HL,ABUF           ; "61 records, 8K, on A0:"
+        LD    (AP),HL
+        CALL  INRECS
+        LD    HL,MCMON
+        CALL  AADD
+        LD    A,(USR)
+        LD    C,A
+        LD    A,(DRV)
+        LD    B,A
+        CALL  ADRV
+        CALL  AEND
+        CALL  INDLG
+        RET   NZ
+        LD    HL,INAM
+        LD    DE,NEWN
+        CALL  FNPARS
+        LD    HL,MBADN
+        JP    C,ASAY
+        CALL  BDSEL
+        XOR   A
+        LD    (LKCH),A
+        LD    A,(FTAB+11)       ; the new flags
+        AND   4
+        LD    HL,INRO
+        OR    (HL)
+        LD    B,A
+        LD    A,(INSY)
+        ADD   A,A
+        OR    B
+        LD    (NFLG),A
+        LD    HL,NEWN
+        CALL  CMPNAM
+        JR    NZ,INA1
+        LD    A,(FTAB+11)       ; the same name: other attributes?
         AND   7
-        LD    HL,MPLAIN
-        JR    Z,INF1
-        LD    HL,MRO
-        BIT   0,C
-        CALL  NZ,AADD
-        LD    HL,MSYS
-        BIT   1,C
-        CALL  NZ,AADD
-        LD    HL,MARC
-        BIT   2,C
-        JR    Z,INF1B
-INF1:   CALL  AADD
-INF1B:  CALL  AEND
+        LD    HL,NFLG
+        CP    (HL)
+        RET   Z
+        JR    INA3
+INA1:   LD    HL,NEWN           ; another name: is it free?
+        LD    C,0
+        CALL  ATFCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        LD    HL,MEXIST
+        JP    NZ,ASAY
+        LD    A,(FTAB+11)       ; (the BDOS stops us at a read-only one)
+        BIT   0,A
+        JR    Z,INA2
+        AND   6
+        LD    C,A
+        LD    HL,FTAB
+        CALL  ATFCB
+        LD    C,30
+        CALL  BDOS
+INA2:   LD    HL,FTAB
+        LD    C,0
+        CALL  ATFCB
+        LD    HL,NEWN
+        LD    DE,FCB+17
+        LD    BC,11
+        LDIR
+        LD    DE,FCB
+        LD    C,23
+        CALL  BDOS
+        INC   A
+        LD    HL,MNOTW
+        JP    Z,ASAY
+        CALL  LKREN
+INA3:   LD    HL,NEWN
+        LD    A,(NFLG)
+        LD    C,A
+        CALL  ATFCB
+        LD    C,30
+        CALL  BDOS
+        LD    A,(DRV)
+        CALL  RELDRV
+        LD    A,(LKCH)
+        OR    A
+        JP    NZ,LKSAVE
+        RET
+; CMPNAM - Z: the name at HL is FTAB's; keeps BC
+CMPNAM: PUSH  BC
+        LD    DE,FTAB
+        LD    B,11
+CMN1:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,CMN2
+        INC   HL
+        INC   DE
+        DJNZ  CMN1
+CMN2:   POP   BC
+        RET
+; ATFCB - DE = FCB: drive DRV, the name at HL, attributes C (bits 0-2)
+ATFCB:  LD    DE,FCB
+        LD    A,(DRV)
+        INC   A
+        LD    (DE),A
+        INC   DE
+        PUSH  BC
+        LD    BC,11
+        LDIR
+        EX    DE,HL
+        CALL  FZERO
+        POP   BC
+        LD    HL,FCB+9
+        LD    B,3
+ATF1:   SRL   C
+        JR    NC,ATF2
+        SET   7,(HL)
+ATF2:   INC   HL
+        DJNZ  ATF1
+        LD    DE,FCB
+        RET
+; FNPARS - the string HL a file name, 11 characters at DE; C = 1: it is not
+FNPARS: PUSH  DE
+        LD    B,11
+        LD    A,' '
+FNP0:   LD    (DE),A
+        INC   DE
+        DJNZ  FNP0
+        POP   DE
+        PUSH  DE
+        LD    B,8
+FNP1:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,FNP9
+        CP    '.'
+        JR    Z,FNP3
+        LD    (DE),A
+        INC   DE
+        DJNZ  FNP1
+        LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,FNP9
+        CP    '.'
+        JR    NZ,FNPB
+FNP3:   POP   DE
+        PUSH  DE
+        EX    DE,HL
+        LD    BC,8
+        ADD   HL,BC
+        EX    DE,HL
+        LD    B,3
+FNP4:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,FNP9
+        CP    '.'
+        JR    Z,FNPB
+        LD    (DE),A
+        INC   DE
+        DJNZ  FNP4
+        LD    A,(HL)
+        OR    A
+        JR    NZ,FNPB
+FNP9:   POP   DE
+        LD    A,(DE)
+        CP    ' '
+        SCF
+        RET   Z
+        OR    A
+        RET
+FNPB:   POP   DE
+        SCF
+        RET
+
+; INDLG - the box: ABUF's line, INAM, INRO, INSY to change (INLN lines);
+; Z = OK. Keys: letters, DEL the name; up, down; SPACE, left, right yes/no
+IBR     EQU   6
+IBC     EQU   19
+IBH     EQU   11
+IBW     EQU   42
+IBT     EQU   IBR+9             ; the buttons' row
+INDLG:  XOR   A
+        LD    (PCUR),A
+        CALL  TWBEG
+        LD    DE,IBR*256+IBC
+        LD    BC,IBH*256+IBW
+        CALL  VSAVE
         LD    A,1
-        JP    ALERTA
+        LD    (TWFRM),A
+        LD    A,A_ALRT
+        LD    (TWAT),A
+        CALL  VBOX
+        LD    DE,(IBR+1)*256+IBC+3
+        LD    HL,ABUF
+        CALL  VTEXT
+        LD    A,A_HIL
+        LD    (TWAT),A
+        LD    DE,IBT*256+IBC+9
+        LD    HL,MPBUT
+        CALL  VTEXT
+        LD    DE,IBT*256+IBC+23
+        LD    HL,BCANC
+        CALL  VTEXT
+        LD    A,(INLN)
+        LD    B,A
+        XOR   A
+IND1:   PUSH  AF
+        PUSH  BC
+        CALL  INLINE
+        POP   BC
+        POP   AF
+        INC   A
+        DJNZ  IND1
+        CALL  TWEND
+        LD    E,S_OPEN
+        CALL  TWSND
+INDL:   CALL  TWEVNT
+        CP    EVDOWN
+        JP    Z,INDM
+        CP    EVKEY
+        JR    NZ,INDL
+        LD    A,C
+        CP    0Dh
+        JP    Z,INDOK
+        CP    1Bh
+        JP    Z,INDCAN
+        CP    03h
+        JP    Z,INDCAN
+        LD    HL,INLN
+        CP    05h
+        JR    Z,INDUP
+        CP    18h
+        JR    Z,INDDN
+        LD    A,(PCUR)
+        OR    A
+        LD    A,C
+        JR    Z,INDK
+        CP    ' '
+        JR    Z,INDV
+        CP    04h
+        JR    Z,INDV
+        CP    13h
+        JR    NZ,INDL
+INDV:   LD    A,(PCUR)          ; yes <-> no
+        CALL  INVAR
+        LD    A,(HL)
+        XOR   1
+        LD    (HL),A
+        LD    A,(PCUR)
+        JR    INDS
+INDUP:  LD    A,(PCUR)
+        SUB   1
+        JR    NC,INDS
+        LD    A,(HL)
+        DEC   A
+        JR    INDS
+INDDN:  LD    A,(PCUR)
+        INC   A
+        CP    (HL)
+        JR    C,INDS
+        XOR   A
+INDS:   LD    HL,PCUR           ; line A the current one
+        LD    B,(HL)
+        LD    (HL),A
+        CALL  TWBEG
+        PUSH  AF
+        LD    A,B
+        CALL  INLINE
+        POP   AF
+        CALL  INLINE
+        CALL  TWEND
+        LD    E,S_TICK
+        CALL  TWSND
+        JR    INDL
+INDK:   LD    HL,INAM           ; the name: B = how long
+        LD    B,0
+INK1:   LD    A,(HL)
+        OR    A
+        JR    Z,INK2
+        INC   HL
+        INC   B
+        JR    INK1
+INK2:   LD    A,C
+        CP    7Fh
+        JR    Z,INKD
+        CP    08h
+        JR    Z,INKD
+        CP    ' '
+        JP    C,INDL
+        CP    7Fh
+        JP    NC,INDL
+        LD    A,B
+        CP    12
+        JR    NC,INKB
+        PUSH  HL
+        LD    HL,MBADC          ; not in a name (a file's: also ' ')
+        LD    A,(INLN)
+        CP    3
+        JR    Z,INK3
+        LD    HL,MBADU
+INK3:   LD    A,(HL)
+        OR    A
+        JR    Z,INK4
+        INC   HL
+        CP    C
+        JR    NZ,INK3
+        POP   HL
+INKB:   CALL  BOING
+        JP    INDL
+INK4:   POP   HL
+        LD    A,(INLN)
+        CP    3
+        LD    A,C
+        CALL  Z,UPPER
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+        JR    INK9
+INKD:   LD    A,B
+        OR    A
+        JR    Z,INKB
+        DEC   HL
+        LD    (HL),0
+INK9:   CALL  TWBEG
+        XOR   A
+        CALL  INLINE
+        CALL  TWEND
+        JP    INDL
+INDM:   LD    A,L               ; the mouse: a button, a line
+        CP    IBT
+        JR    NZ,INM1
+        LD    A,H
+        SUB   IBC+9
+        JP    C,INDL
+        CP    8
+        JR    C,INDOK
+        SUB   14
+        JP    C,INDL
+        CP    8
+        JR    C,INDCAN
+        JP    INDL
+INM1:   SUB   IBR+3
+        JP    C,INDL
+        LD    HL,INLN
+        CP    (HL)
+        JP    NC,INDL
+        LD    B,A
+        LD    A,(EVPOS+1)
+        SUB   IBC+1
+        CP    IBW-2
+        JP    NC,INDL
+        LD    A,B
+        OR    A
+        JP    Z,INDS
+        PUSH  AF
+        CALL  INVAR
+        LD    A,(HL)
+        XOR   1
+        LD    (HL),A
+        POP   AF
+        JP    INDS
+INDCAN: LD    E,S_CLOSE
+        LD    A,1
+        JR    IND9
+INDOK:  LD    E,S_CLICK
+        XOR   A
+IND9:   PUSH  AF
+        CALL  TWSND
+        CALL  TWBEG
+        CALL  VREST
+        CALL  TWEND
+        POP   AF
+        OR    A
+        RET
+INVAR:  LD    HL,INRO           ; line 1, 2: its variable
+        DEC   A
+        RET   Z
+        LD    HL,INSY
+        RET
+; INLINE - line A: its text, its value
+INLINE: LD    C,A
+        ADD   A,IBR+3
+        LD    D,A
+        LD    E,IBC+1
+        LD    A,(PCUR)
+        CP    C
+        LD    A,A_ALRT
+        JR    NZ,INL1
+        LD    A,A_HIL
+INL1:   LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        PUSH  BC
+        LD    BC,1*256+IBW-2
+        CALL  VBAR
+        POP   BC
+        LD    HL,MINL
+        LD    B,C
+        INC   B
+        JR    INL3
+INL2:   CALL  SKIPS
+INL3:   DJNZ  INL2
+        PUSH  BC
+        PUSH  DE
+        LD    E,IBC+3
+        CALL  VTEXT
+        POP   DE
+        POP   BC
+        LD    E,IBC+18
+        LD    A,C
+        OR    A
+        JR    NZ,INL5
+        LD    HL,INAM           ; the name, and where typing goes on
+        PUSH  DE
+        LD    DE,IBUFN
+        CALL  BMSTR
+        LD    A,(PCUR)
+        OR    A
+        JR    NZ,INL4
+        LD    A,'_'
+        LD    (DE),A
+        INC   DE
+        XOR   A
+        LD    (DE),A
+INL4:   POP   DE
+        LD    HL,IBUFN
+        JP    VTEXT
+INL5:   CALL  INVAR
+        LD    A,(HL)
+        OR    A
+        LD    HL,MPNY
+        CALL  NZ,SKIPS
+        JP    VTEXT
+
+;---------------------------------------------------------------------
+; files on the desktop (LKT, NLNK of 16 bytes: +0 used, +1 row, +2
+; column, +3 drive, +4 user area, +5 name): only a way to them, kept in
+; DESKTOP.INI at once
+;---------------------------------------------------------------------
+; LKADR - HL = entry A
+LKADR:  LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,LKT
+        ADD   HL,DE
+        RET
+; LKSIZ - FTAB's attributes and size from the disk; NZ: it is not there
+LKSIZ:  LD    HL,FTAB
+        LD    C,0
+        CALL  ATFCB
+        CALL  TOSRC
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        JR    Z,LKS9
+        LD    HL,FCB+11
+        LD    BC,0300h
+LKS1:   LD    A,(HL)
+        RLA
+        RL    C
+        DEC   HL
+        DJNZ  LKS1
+        LD    A,C
+        LD    (FTAB+11),A
+        LD    DE,FCB
+        LD    C,35
+        CALL  BDOS
+        LD    HL,(FCB+33)
+        LD    (FTAB+14),HL
+        LD    DE,7
+        ADD   HL,DE
+        LD    B,3
+LKS2:   SRL   H
+        RR    L
+        DJNZ  LKS2
+        LD    (FTAB+12),HL
+        XOR   A
+        RET
+LKS9:   OR    0FFh
+        RET
+; LKFIND - HL = the entry of FTAB's file (DRV, USR): Z; else NZ
+LKFIND: LD    B,NLNK
+        LD    HL,LKT
+LKF1:   PUSH  HL
+        LD    A,(HL)
+        OR    A
+        JR    Z,LKF2
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    A,(DRV)
+        CP    (HL)
+        JR    NZ,LKF3
+        INC   HL
+        LD    A,(USR)
+        CP    (HL)
+        JR    NZ,LKF3
+        INC   HL
+        CALL  CMPNAM
+        JR    NZ,LKF3
+        POP   HL
+        RET
+LKF2:   OR    0FFh
+LKF3:   POP   HL
+        LD    DE,16
+        ADD   HL,DE
+        DJNZ  LKF1
+        OR    0FFh
+        RET
+; LKREN - its name is NEWN now
+LKREN:  CALL  LKFIND
+        RET   NZ
+        LD    DE,5
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,NEWN
+        LD    BC,11
+        LDIR
+        LD    A,1
+        LD    (LKCH),A
+        RET
+; LKPUT - the chosen file let go on the desktop: there it is
+LKPUT:  CALL  MNORM
+        LD    A,(NMARK)
+        OR    A
+        JP    NZ,BOING
+        CALL  SELCUR
+        CALL  INTRSH
+        JP    Z,BOING
+        CALL  LKFIND
+        JR    Z,LKP2
+        LD    B,NLNK            ; a free entry
+        LD    HL,LKT
+        LD    DE,16
+LKP1:   LD    A,(HL)
+        OR    A
+        JR    Z,LKP2
+        ADD   HL,DE
+        DJNZ  LKP1
+        LD    HL,MLKFUL
+        JP    ASAY
+LKP2:   LD    (HL),1
+        INC   HL
+        LD    BC,(EVPOS)        ; C = the row, B = the column
+        LD    A,C
+        LD    DE,1*256+20       ; (its three rows, 12 columns of name on
+        CALL  CLAMP             ; the screen)
+        LD    (HL),A
+        INC   HL
+        LD    A,B
+        LD    DE,4*256+71
+        CALL  CLAMP
+        LD    (HL),A
+        INC   HL
+        LD    A,(DRV)
+        LD    (HL),A
+        INC   HL
+        LD    A,(USR)
+        LD    (HL),A
+        INC   HL
+        EX    DE,HL
+        LD    HL,FTAB
+        LD    BC,11
+        LDIR
+        JR    LKSAVE
+; LKDEL - the chosen one off the desktop (the file stays)
+LKDEL:  LD    A,(LKN)
+        CALL  LKADR
+        LD    (HL),0
+        LD    E,S_SWSH
+        CALL  TWSND
+LKSAVE: LD    B,SNONE
+        CALL  SELSTO
+        CALL  MKICON
+        CALL  REDESK
+        JP    SAVLNK
+
+; RUNWTH - the chosen file opened with the program at HL (11 characters) of
+; drive B, user area C; A = 1: asked first
+RUNWTH: LD    (PDRV),A
+        PUSH  BC
+        LD    DE,PNAM
+        LD    BC,11
+        LDIR
+        CALL  MNORM
+        POP   BC
+        LD    A,(NMARK)
+        OR    A
+        JP    NZ,BOING
+        PUSH  BC
+        CALL  SELCUR
+        LD    A,(PDRV)
+        OR    A
+        JR    Z,RWT1
+        LD    HL,MOPNW          ; "Open NAME.TYP" "with VI.COM?"
+        CALL  ABEG
+        LD    HL,MWITH
+        CALL  AADD
+        LD    DE,(AP)
+        LD    HL,PNAM
+        CALL  LBN0
+        LD    (AP),DE
+        LD    A,'?'
+        CALL  ACHR
+        CALL  AEND
+        LD    A,2
+        CALL  ALERTA
+        JR    Z,RWT1
+        POP   BC
+        RET
+RWT1:   POP   BC
+        LD    A,C               ; the CCP looks in the file's user area and
+        OR    A                 ; in user 0
+        JR    Z,RWT2
+        LD    A,(USR)
+        CP    C
+        LD    HL,MUSRS
+        JP    NZ,ASAY
+RWT2:   LD    HL,OPPRG
+        LD    A,B
+        ADD   A,'A'
+        LD    (HL),A
+        INC   HL
+        CALL  RUZC
+        LD    A,C
+        CALL  Z,DECU            ; (ZCCP: "B0:")
+        LD    (HL),':'
+        INC   HL
+        EX    DE,HL
+        LD    HL,PNAM
+        LD    B,8
+        CALL  RN1
+        XOR   A
+        LD    (DE),A
+        JP    RUNIT
+
+;---------------------------------------------------------------------
+; INF2 - the front window's drive
+;---------------------------------------------------------------------
 INF2:   CALL  GETTOP
         CP    0FFh
         JP    Z,BOING
@@ -1345,6 +2685,20 @@ ABEG:   LD    DE,ABUF
         LD    HL,FTAB
         CALL  LABELN
         LD    (AP),DE
+        JR    ANL
+; ABEGN - the same; several files: "5 files"
+ABEGN:  LD    A,(NMARK)
+        CP    2
+        JR    C,ABEG
+        LD    DE,ABUF
+        CALL  BMSTR
+        LD    (AP),DE
+        LD    A,(NMARK)
+        LD    L,A
+        LD    H,0
+        CALL  ANUM
+        LD    HL,MFIL
+        CALL  AADD
 ANL:    LD    DE,(AP)           ; the end of a line
         XOR   A
         LD    (DE),A
@@ -1639,7 +2993,7 @@ WDR5:   LD    A,(DITEM)
         JR    NZ,WDR5
         RET
 
-; WTITL - the title, " A:" or " A: user 3 "
+; WTITL - the title, " A:", " A: user 3 " or, named, " A3: Games "
 WTITL:  LD    L,(IX+6)
         LD    H,(IX+7)
         LD    (HL),' '
@@ -1648,18 +3002,56 @@ WTITL:  LD    L,(IX+6)
         ADD   A,'A'
         LD    (HL),A
         INC   HL
+        LD    A,(IY+1)          ; named?
+        PUSH  HL
+        CALL  UNADR
+        LD    A,(HL)
+        EX    DE,HL
+        POP   HL
+        OR    A
+        JR    Z,WTL2
+        LD    A,TRASHU
+        CP    (IY+1)
+        JR    Z,WTL2
+        LD    A,(IY+1)
+        OR    A
+        CALL  NZ,DECU
         LD    (HL),':'
+        INC   HL
+        LD    (HL),' '
+        INC   HL
+        EX    DE,HL
+        CALL  BMSTR
+        EX    DE,HL
+        LD    (HL),' '
+        INC   HL
+        JR    WTL1
+WTL2:   LD    (HL),':'
         INC   HL
         LD    (HL),' '
         INC   HL
         LD    A,(IY+1)
         OR    A
         JR    Z,WTL1
-        CP    TRASHU
+        LD    A,TRASHU
+        CP    (IY+1)
+        LD    A,(IY+1)
         JR    NZ,WTL0
         EX    DE,HL
         LD    HL,MTRSH
         JP    BMSTR
+; UNADR - HL = user area A's name (16 bytes each, 0 after it); keeps DE
+UNADR:  PUSH  DE
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    E,A
+        LD    D,0
+        LD    HL,UNAM
+        ADD   HL,DE
+        POP   DE
+        RET
 WTL0:   PUSH  AF
         EX    DE,HL
         LD    HL,MUSER
@@ -1811,23 +3203,36 @@ IDRAW:  LD    (IDN),A
         CALL  ITEMA
         PUSH  HL
         POP   IX                ; IX = the item
-        LD    A,(SELW)          ; chosen: reverse
-        LD    HL,CW
+        LD    B,0               ; marked: reverse
+        BIT   MARK,(IX+11)
+        JR    Z,IDR0
+        LD    B,40h
+IDR0:   LD    A,(SELW)          ; chosen: reverse; the cursor among the
+        LD    HL,CW             ; marked: underlined
         CP    (HL)
-        LD    A,0
         JR    NZ,IDR1
         LD    A,(IDN)
         LD    HL,SELI
         CP    (HL)
-        LD    A,0
         JR    NZ,IDR1
+        LD    A,(NMARK)
+        OR    A
+        LD    A,20h
+        JR    NZ,IDR0B
         LD    A,40h
-IDR1:   LD    (IREV),A
+IDR0B:  OR    B
+        LD    B,A
+IDR1:   LD    A,B
+        LD    (IREV),A
         CALL  IKIND             ; A = the icon, C = the colour
         POP   DE
         LD    B,A
+        LD    A,(VTEXTM)        ; (no line under an icon)
+        OR    A
         LD    A,(IREV)
-        OR    C
+        JR    NZ,IDR1B
+        AND   40h
+IDR1B:  OR    C
         LD    C,A
         LD    A,(VTEXTM)
         OR    A
@@ -1866,6 +3271,8 @@ IDR5:   LD    A,C               ; as text: "NAME     TYP  123K"
         LD    DE,NBUF
         PUSH  IX
         POP   HL
+        BIT   FOLDER,(IX+11)
+        JR    NZ,IDR6
         LD    BC,8
         LDIR
         LD    A,' '
@@ -1873,8 +3280,6 @@ IDR5:   LD    A,C               ; as text: "NAME     TYP  123K"
         INC   DE
         LD    BC,3
         LDIR
-        BIT   FOLDER,(IX+11)
-        JR    NZ,IDR6
         PUSH  DE
         LD    L,(IX+12)
         LD    H,(IX+13)
@@ -1888,7 +3293,16 @@ IDR5:   LD    A,C               ; as text: "NAME     TYP  123K"
         XOR   A
         LD    (DE),A
         JR    IDR7
-IDR6:   LD    HL,MFOLD
+IDR6:   CALL  LABELN            ; a folder: "Programming  <DIR>"
+IDR6A:  LD    HL,NBUF+12
+        OR    A
+        SBC   HL,DE
+        JR    Z,IDR6B
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        JR    IDR6A
+IDR6B:  LD    HL,MFOLD
         CALL  BMSTR
 IDR7:   POP   DE
         LD    HL,NBUF
@@ -1989,13 +3403,27 @@ PTX1:   LD    A,(HL)
         INC   E
         JR    PTX1
 
-; LABELN - the name of the record HL to DE, 0 after it: "NAME.TYP";
-; LABEL1 - of the one chosen
-LABEL1: PUSH  DE
-        LD    A,(SELI)
-        CALL  ITEMA
-        POP   DE
-LABELN: LD    B,8
+; LABELN - the name of the record HL to DE, 0 after it (DE there): "NAME.
+; TYP", or a folder's; LBN0 - always the file name
+LABELN: PUSH  HL
+        LD    BC,11
+        ADD   HL,BC
+        BIT   FOLDER,(HL)
+        INC   HL
+        LD    A,(HL)
+        POP   HL
+        JR    Z,LBN0
+        OR    A
+        JR    Z,LBN0            ; ".."
+        PUSH  HL
+        CALL  UNADR
+        LD    A,(HL)
+        OR    A
+        JR    Z,LBNF
+        POP   AF
+        JP    BMSTR
+LBNF:   POP   HL
+LBN0:   LD    B,8
         PUSH  HL
 LBN1:   LD    A,(HL)
         CP    ' '
@@ -2031,7 +3459,8 @@ LBN9:   XOR   A
 ; SELSET - item C of B chosen: the old one and it drawn again (the old
 ; one is in the front window, or on the desktop); SELOFF - none
 SELOFF: LD    B,SNONE
-SELSET: LD    HL,(SELI)
+SELSET: CALL  UNMARK
+        LD    HL,(SELI)
         PUSH  HL
         CALL  SELSTO
         POP   HL
@@ -2060,7 +3489,9 @@ SELDRW: LD    A,B               ; item C of B as it is now
 SDW1:   LD    A,C
         CALL  DICON
         JP    TWEND
-SELSTO: LD    A,B
+SELSTO: XOR   A
+        LD    (NMARK),A
+        LD    A,B
         LD    (SELW),A
         LD    A,C
         LD    (SELI),A
@@ -2116,6 +3547,35 @@ MKI7:   LD    DE,20*256+1       ; the trash
         LD    A,2
         LD    (ICKND),A
         LD    A,0FFh
+        CALL  MKIPUT
+        LD    C,0               ; the files (LKT)
+MKI8:   LD    A,C
+        CALL  LKADR
+        LD    A,(HL)
+        OR    A
+        JR    Z,MKI9
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        INC   HL
+        INC   HL
+        PUSH  DE
+        CALL  ISCOM
+        POP   DE
+        LD    A,4               ; a program, or as a text
+        JR    Z,MKI8B
+        INC   A
+MKI8B:  LD    (ICKND),A
+        LD    A,C
+        OR    0F0h
+        CALL  MKIPUT
+MKI9:   INC   C
+        LD    A,C
+        CP    NLNK
+        JR    NZ,MKI8
+        RET
 ; MKIPUT - an icon at D, E for A, in ICTAB (IX)
 MKIPUT: LD    (IX+3),A
         LD    (IX+0),D
@@ -2226,7 +3686,29 @@ DIC1:   LD    (IREV),A
         LD    HL,MTRASH
         CP    0FFh
         JR    Z,DIC2
-        LD    B,A               ; " A: "
+        CP    0F0h
+        JR    C,DIC1B
+        AND   7                 ; a file: its name, centred below
+        PUSH  DE
+        CALL  LKADR
+        LD    DE,5
+        ADD   HL,DE
+        LD    DE,DLAB
+        CALL  LBN0
+        LD    HL,DLAB
+        CALL  STRLEN
+        POP   DE
+        SUB   4
+        JR    NC,DIC1A
+        XOR   A
+DIC1A:  SRL   A
+        LD    B,A
+        LD    A,E
+        SUB   B
+        LD    E,A
+        LD    HL,DLAB
+        JR    DIC2
+DIC1B:  LD    B,A               ; " A: "
         PUSH  DE
         LD    HL,DLAB
         LD    DE,'  '
@@ -2451,7 +3933,10 @@ MKT1:   LD    (IY+13),A
         CALL  MKFOLD
         JR    MKT4
 MKT2:   LD    B,1               ; the user areas with files
-MKT3:   LD    HL,UUSED
+MKT3:   LD    A,TRASHU
+        CP    B
+        JR    Z,MKT3B
+        LD    HL,UUSED
         LD    A,B
         CALL  TBYTE
         OR    A
@@ -2460,9 +3945,9 @@ MKT3:   LD    HL,UUSED
         LD    HL,MUSRN
         CALL  NZ,MKFOLD
         POP   BC
-        INC   B
+MKT3B:  INC   B
         LD    A,B
-        CP    TRASHU
+        CP    16
         JR    NZ,MKT3
 MKT4:   LD    A,(IY+13)         ; the files
         OR    A
@@ -2789,7 +4274,7 @@ DOACT:  LD    B,A
         JP    (HL)
 MACTS:  DW    MACT0,MACT1,MACT2,MACT3
 MACT0:  DW    ABOUT,NOACT,ASETUP,ATWF,NOACT,QUITQ
-MACT1:  DW    OPENI,INFO,VIEWI,DELI,EMPTYT,NOACT,REREAD,FULLT,NEXTWN,CLOSET
+MACT1:  DW    OPENI,INFO,VIEWI,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT,NEXTWN,CLOSET
 MACT2:  DW    SETVW,SETVW,NOACT,ASORT,ASORT,ASORT,NOACT,TOGSYS
 MACT3:  DW    PREFS,SAVDSK
 NOACT:  RET
@@ -3074,7 +4559,7 @@ PU1:    PUSH  AF
         RET
 ;---------------------------------------------------------------------
 ; SAVDSK - the desktop kept, as GEM does (the user), in A:DESKTOP.INI, user
-; area 0, read at the start (docs/TWIN.md): [DESKTOP], a line for each of
+; area 14, read at the start (docs/TWIN.md): [DESKTOP], a line for each of
 ; PTAB's values (DTAB's words); [WINDOWS], one for each open window, back to
 ; front: WINDOW=drive, user area, row, column, height, width, full size, and
 ; the place kept for that (4)
@@ -3162,13 +4647,27 @@ PS4:    POP   HL
         POP   BC
         INC   HL
         DJNZ  PS3
+        CALL  PUTUI
+        LD    HL,VBUF
+        CALL  WRINI
+        JR    NZ,PS9
+        CALL  UNBSY1
+        XOR   A                 ; (its windows show the file)
+        JP    RELDRV
+PS9:    CALL  UNBUSY
+        LD    HL,MNSAV
+        JP    ASAY
+; WRINI - from HL up to DE is DESKTOP.INI: written; NZ: no room
+WRINI:  LD    (WBEG),HL
         LD    B,128             ; ^Z after it, to the record's end
         LD    A,1Ah
 PS5:    LD    (DE),A
         INC   DE
         DJNZ  PS5
-        LD    HL,10000h-VBUF          ; its records
-        ADD   HL,DE
+        LD    HL,(WBEG)         ; its records
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
         ADD   HL,HL
         LD    A,H
         LD    (PREC),A
@@ -3180,8 +4679,8 @@ PS5:    LD    (DE),A
         LD    C,22
         CALL  BDOS
         INC   A
-        JR    Z,PS9
-        LD    DE,VBUF
+        JR    Z,PS8
+        LD    DE,(WBEG)
 PS6:    PUSH  DE
         LD    C,26
         CALL  BDOS
@@ -3205,13 +4704,158 @@ PS7:    PUSH  AF
         CALL  BDOS
         POP   AF
         OR    A
-        JR    NZ,PS9
-        CALL  UNBSY1
-        XOR   A                 ; (its windows show the file)
-        JP    RELDRV
-PS9:    CALL  UNBUSY
+        RET
+PS8:    OR    0FFh
+        RET
+; PUTUI - [USERS], [ICONS] to DE
+PUTUI:  LD    HL,MINI3
+        CALL  BMSTR
+        LD    C,0
+PUI1:   LD    A,C
+        CALL  UNADR
+        LD    A,(HL)
+        OR    A
+        JR    Z,PUI2
+        EX    DE,HL             ; 1=Programming
+        LD    A,C
+        CALL  DECU
+        LD    (HL),'='
+        INC   HL
+        EX    DE,HL
+        CALL  BMSTR
+        CALL  PCRLF
+PUI2:   INC   C
+        LD    A,C
+        CP    16
+        JR    NZ,PUI1
+        LD    HL,MINI4
+        CALL  BMSTR
+        LD    C,0
+PUI3:   PUSH  BC
+        PUSH  DE
+        LD    A,C
+        CALL  LKADR
+        POP   DE
+        LD    A,(HL)
+        OR    A
+        JR    Z,PUI4
+        PUSH  HL                ; ICON=A,0,20,30,VI.COM
+        LD    HL,MICON
+        CALL  BMSTR
+        LD    A,'='
+        LD    (DE),A
+        INC   DE
+        POP   HL
+        PUSH  HL
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        ADD   A,'A'
+        LD    (DE),A
+        INC   DE
+        INC   HL
+        LD    B,1
+        CALL  PENC
+        POP   HL
+        PUSH  HL
+        INC   HL
+        LD    B,2
+        CALL  PENC
+        LD    A,','
+        LD    (DE),A
+        INC   DE
+        POP   HL
+        LD    BC,5
+        ADD   HL,BC
+        CALL  LBN0
+        CALL  PCRLF
+PUI4:   POP   BC
+        INC   C
+        LD    A,C
+        CP    NLNK
+        JR    NZ,PUI3
+        RET
+; SAVLNK - only those two sections written: the rest of the file stays as
+; it is
+SAVLNK: CALL  SELOFF
+        LD    HL,PFCB+1
+        LD    (VREC),HL
+        XOR   A
+        LD    (OPPRG),A
+        LD    (SKPF),A
+        LD    HL,MSAVG
+        CALL  BUSYF1
+        LD    HL,OUTB
+        LD    (OUTE),HL
+        CALL  PFCB0
+        CALL  RDTXT
+        JR    NZ,SVL1
+        LD    HL,MINI1          ; none yet
+        LD    DE,OUTB
+        CALL  BMSTR
+        JR    SVL8
+SVL1:   LD    A,(HL)
+        CP    1Ah
+        JR    Z,SVL7
+SVL2:   LD    (LNB),HL
+        CALL  FOWORD
+        LD    A,(FOW)
+        CP    '['
+        JR    NZ,SVL3
+        LD    HL,MSUSR
+        CALL  FOWCMP
+        JR    Z,SVL2B
+        LD    HL,MSICO
+        CALL  FOWCMP
+SVL2B:  LD    A,1
+        JR    Z,SVL2C
+        XOR   A
+SVL2C:  LD    (SKPF),A
+SVL3:   SUB   '0'               ; (a name or an icon elsewhere)
+        CP    10
+        JR    C,SVL6
+        LD    HL,MICON
+        CALL  FOWCMP
+        JR    Z,SVL6
+        LD    A,(SKPF)
+        OR    A
+        JR    NZ,SVL6
+        LD    HL,(LNB)
+        LD    DE,(OUTE)
+SVL4:   LD    A,(HL)
+        CP    1Ah
+        JR    Z,SVL5
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        CP    0Ah
+        JR    NZ,SVL4
+SVL5:   LD    (OUTE),DE
+SVL6:   CALL  FONEXT
+        JR    NZ,SVL2
+SVL7:   LD    HL,(OUTE)         ; no empty lines at its end
+        LD    DE,OUTB
+SVL7A:  OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    Z,SVL7B
+        DEC   HL
+        LD    A,(HL)
+        CP    21h
+        JR    C,SVL7A
+        INC   HL
+SVL7B:  EX    DE,HL
+        CALL  PCRLF
+SVL8:   CALL  PUTUI
+        LD    HL,OUTB
+        CALL  WRINI
+        PUSH  AF
+        CALL  UNBUSY
+        POP   AF
         LD    HL,MNSAV
-        JP    ASAY
+        JP    NZ,ASAY
+        JP    REDESK
 ; PENC - B bytes from HL to DE, each "," and its number
 PENC:   LD    A,','
         LD    (DE),A
@@ -3267,8 +4911,8 @@ PCRLF:  LD    A,0Dh
         LD    (DE),A
         INC   DE
         RET
-; PFCB0 - user area 0, DE = PFCB as new
-PFCB0:  XOR   A
+; PFCB0 - its user area, DE = PFCB as new
+PFCB0:  LD    A,(PFU)
         CALL  TOUSR
         LD    HL,PFCB+12
         CALL  FZERO
@@ -3276,10 +4920,23 @@ PFCB0:  XOR   A
         RET
 ; PRLOAD - the values from A:DESKTOP.INI, if it is there; its windows too,
 ; not opened yet (NSAVE; SAVOPN). What it does not know is left out
-PRLOAD: CALL  PVGET
+PRLOAD: LD    HL,UNAM           ; (UNAM, LKT)
+        LD    DE,UNAM+1
+        LD    BC,16*16+16*NLNK-1
+        LD    (HL),0
+        LDIR
+        CALL  PVGET
+        CALL  PFCB0             ; in user 14, else in 0 (up to v0.4)
+        CALL  RDTXT
+        JR    NZ,PRD0
+        LD    (PFU),A
         CALL  PFCB0
         CALL  RDTXT
-        PUSH  AF
+        JR    NZ,PRD0
+        LD    A,SETU            ; (none: a new one goes there)
+        LD    (PFU),A
+        XOR   A
+PRD0:   PUSH  AF
         CALL  DMADEF
         POP   AF
         JP    Z,PRL9
@@ -3318,7 +4975,15 @@ PRD6:   LD    A,C
         JR    PRD8
 PRD7:   LD    HL,MWINW
         CALL  FOWCMP
-        CALL  Z,PRWIN
+        JR    NZ,PRD7B
+        CALL  PRWIN
+        JR    PRD8
+PRD7B:  LD    HL,MICON
+        CALL  FOWCMP
+        JR    NZ,PRD7C
+        CALL  PRICO
+        JR    PRD8
+PRD7C:  CALL  PRUSR
 PRD8:   CALL  FONEXT
         JR    NZ,PRD1
         LD    A,(SHSYS)         ; (back from a program: as it was)
@@ -3343,6 +5008,129 @@ FWC1:   LD    A,(DE)
         OR    A
         JR    NZ,FWC1
 FWC2:   POP   HL
+        RET
+; PRUSR - FOW a user area's number: the rest of the line is its name (12
+; characters at most)
+PRUSR:  LD    HL,FOW
+        LD    C,0
+PRU1:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,PRU2
+        SUB   '0'
+        CP    10
+        RET   NC
+        LD    B,A
+        LD    A,C
+        CP    2
+        RET   NC
+        ADD   A,A
+        LD    C,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,C
+        ADD   A,B
+        LD    C,A
+        JR    PRU1
+PRU2:   LD    A,C
+        CP    16
+        RET   NC
+        CALL  UNADR
+        EX    DE,HL
+        LD    HL,(FOP)
+PRU3:   LD    A,(HL)
+        CP    '='
+        JR    Z,PRU4
+        CP    ' '
+        JR    NZ,PRU5
+PRU4:   INC   HL
+        JR    PRU3
+PRU5:   LD    B,12
+        LD    C,B               ; C: the spaces at its end counted
+PRU6:   LD    A,(HL)
+        CP    ' '
+        JR    C,PRU7
+        CP    ';'
+        JR    Z,PRU7
+        CP    7Fh
+        JR    NC,PRU7
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        CP    ' '
+        JR    Z,PRU6B
+        LD    C,B
+        DEC   C
+PRU6B:  DJNZ  PRU6
+PRU7:   LD    A,C               ; back over them
+        SUB   B
+        JR    Z,PRU9
+PRU8:   DEC   DE
+        DEC   A
+        JR    NZ,PRU8
+PRU9:   LD    (DE),A
+        RET
+; PRICO - a file on the desktop, if it is good
+PRICO:  LD    HL,LKT
+        LD    DE,16
+        LD    B,NLNK
+PRI1:   LD    A,(HL)
+        OR    A
+        JR    Z,PRI2
+        ADD   HL,DE
+        DJNZ  PRI1
+        RET
+PRI2:   PUSH  HL
+        LD    HL,(FOP)
+        CALL  FOWORD
+        POP   HL
+        PUSH  HL
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    A,(FOW)
+        SUB   'A'
+        LD    (HL),A
+        LD    C,A
+        INC   HL
+        PUSH  BC
+        LD    B,1
+        CALL  PDEC
+        POP   BC
+        DEC   HL
+        LD    A,(HL)
+        OR    C
+        AND   0F0h
+        POP   HL
+        RET   NZ
+        PUSH  HL
+        INC   HL
+        LD    B,2
+        CALL  PDEC
+        POP   HL
+        PUSH  HL
+        INC   HL
+        LD    A,(HL)
+        LD    DE,1*256+20
+        CALL  CLAMP
+        LD    (HL),A
+        INC   HL
+        LD    A,(HL)
+        LD    DE,4*256+71
+        CALL  CLAMP
+        LD    (HL),A
+        LD    HL,(FOP)
+        CALL  FOWORD
+        POP   HL
+        PUSH  HL
+        LD    DE,5
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,FOW
+        CALL  FNPARS
+        POP   HL
+        RET   C
+        LD    (HL),1
         RET
 ; PRWIN - a window, if it is good
 PRWIN:  LD    A,(NSAVE)
@@ -3563,16 +5351,16 @@ MSTAT:  DB    " A-P drive  SPACE menu  RETURN open  0-9 user  TAB next"
 WINS:   DB    2,21,18,55,0,0Fh
         DW    WTT
         DB    3,22,18,55,0,0Fh
-        DW    WTT+16
+        DW    WTT+24
         DB    4,23,18,55,0,0Fh
-        DW    WTT+32
-        DB    5,24,18,55,0,0Fh
         DW    WTT+48
+        DB    5,24,18,55,0,0Fh
+        DW    WTT+72
 ZORD:   DB    0,1,2,3
 
 MTAB:   DB    1,6,16
         DW    MITM0
-        DB    7,10,19
+        DB    7,11,19
         DW    MITM1
         DB    13,8,19
         DW    MITM2
@@ -3582,8 +5370,9 @@ MTLEN:  DB    6,6,6,9
 MTITS:  DB    " Desk ",0," File ",0," View ",0," Options ",0
 MITM0:  DB    "About TWDESK",0,"-",0,"Settings...",0,"TWFILES...",0
         DB    "-",0,"Quit...     Q",0
-MITM1:  DB    "Open      RETURN",0,"Info...        I",0
+MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
         DB    "View           V",0,"Delete       DEL",0
+        DB    "Choose all     *",0
         DB    "Empty trash...",0,"-",0
         DB    "Read again     R",0,"Full size      F",0
         DB    "Next window  TAB",0,"Close          X",0
@@ -3647,6 +5436,13 @@ MINI1:  DB    "; DESKTOP.INI - TWDESK's desktop (Options > Save desktop)",0Dh,0A
         DB    "[DESKTOP]",0Dh,0Ah,0
 MINI2:  DB    0Dh,0Ah,"[WINDOWS]",0Dh,0Ah
         DB    "; drive,user,row,column,height,width; full size",0Dh,0Ah,0
+MINI3:  DB    0Dh,0Ah,"[USERS]",0Dh,0Ah
+        DB    "; names for user areas, as 1=Programming",0Dh,0Ah,0
+MINI4:  DB    0Dh,0Ah,"[ICONS]",0Dh,0Ah
+        DB    "; drive,user,row,column,file",0Dh,0Ah,0
+MSUSR:  DB    "[USERS]",0
+MSICO:  DB    "[ICONS]",0
+MICON:  DB    "ICON",0
 MWINW:  DB    "WINDOW",0
 PREC:   DB    0
 MSAVG:  DB    "Saving ",0
@@ -3662,6 +5458,19 @@ AQUIT:  DB    "Leave the desktop?",0
 BOK:    DB    "[  OK  ]",0
 BCANC:  DB    "[Cancel]",0
 MCOPY:  DB    "Copy ",0
+MOPNW:  DB    "Open ",0
+MWITH:  DB    "with ",0
+MUSRS:  DB    "It must be in user 0, or where the file is.",0
+MNOTH:  DB    "That file is not there now.",0
+MROST:  DB    "The read-only files stayed.",0
+MLKFUL: DB    "No more: 8 files on the desktop.",0
+MBADN:  DB    "Not a file name: NAME.TYP, 8 and 3.",0
+MEXIST: DB    "There is a file of that name.",0
+MUAREA: DB    "User area ",0
+MCMON:  DB    " on ",0
+MINL:   DB    "Name",0,"Read-only",0,"System file",0
+MBADC:  DB    " <>,;:=?*[]",0
+MBADU:  DB    ";=",0
 MTO:    DB    "to ",0
 MREPL:  DB    "Replace ",0
 MON:    DB    "on ",0
@@ -3686,7 +5495,7 @@ MDRV:   DB    "Drive ",0
 MUSER:  DB    "user ",0
 MUP:    DB    "..         "
 MUSRN:  DB    "USER       "
-MFOLD:  DB    "folder",0
+MFOLD:  DB    " <DIR>",0
 MNUL:   DB    0
 MFIL:   DB    " files",0
 MCOMMA: DB    ", ",0
@@ -3798,6 +5607,29 @@ VTEXTM: DB    0                 ; 0 icons, 1 text
 SORT:   DB    0
 TRASHF: DB    1                 ; 0: DEL deletes at once
 PCUR:   DB    0
+PFU:    DB    SETU              ; where DESKTOP.INI is
+NMARK:  DB    0
+MI:     DB    0
+KEEP:   DB    0
+BTN:    DB    0
+BND0:   DW    0
+BNDF:   DB    0
+BNR:    DB    0,0,0,0           ; column, row, width, height
+CHGD:   DB    0
+MVDF:   DB    0
+ROSEEN: DB    0
+LKN:    DB    0
+LKCH:   DB    0
+INUM:   DB    0
+INLN:   DB    0
+INRO:   DB    0
+INSY:   DB    0
+NFLG:   DB    0
+PDRV:   DB    0
+WBEG:   DW    0
+OUTE:   DW    0
+LNB:    DW    0
+SKPF:   DB    0
 NSAVE:  DB    0                 ; windows read from DESKTOP.INI
 PV:     DB    0,0,0,0,0,0,0,0
 SELI:   DB    0                 ; (SELI, SELW together)
@@ -3923,12 +5755,19 @@ INBSZ   EQU   48
 ; from here on not in the file
 CMD1:   DS    256               ; (CP/M 3: both commands)
 WXT:    DS    16*NWIN
-WTT:    DS    16*NWIN
+WTT:    DS    24*NWIN
 INBUF:  DS    INBSZ
 ABUF:   DS    128
 IBUF:   DS    5
 DLAB:   DS    16
-ICTAB:  DS    17*4
+ICTAB:  DS    (17+NLNK)*4
+UNAM:   DS    16*16             ; the user areas' names
+LKT:    DS    16*NLNK
+LREC:   DS    16
+INAM:   DS    16
+IBUFN:  DS    16
+NEWN:   DS    12
+PNAM:   DS    12
 DRVS:   DS    16
 UUSED:  DS    16
 NREC:   DS    16

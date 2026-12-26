@@ -1,8 +1,11 @@
 # CONFIG.INI
 
-`CONFIG.INI` is a text file on A:, user 0, with settings for each cold
+`CONFIG.INI` is a text file on A:, user 14, with settings for each cold
 boot. `SETUP.COM` edits it with windows and the mouse; any editor will
-do too (`VI CONFIG.INI`).
+do too (`USER 14`, `VI CONFIG.INI`; on CP/M 3 from TWDESK's Settings
+folder). Up to v0.4 it was in user 0: one there is still used, and kept
+there by SETUP, if user 14 has none. TWDESK's `DESKTOP.INI` is in 14 too,
+in the same way (docs/TWIN.md).
 
 ## The file
 

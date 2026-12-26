@@ -214,7 +214,9 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **Copying** reads as much as fits below the BDOS (about 18K), then
   writes; the bar counts records read and written. It gives the copy no
   attributes. A copy that runs out of room is deleted again.
-- **The trash** (the user) is user area 15 of the file's drive. CP/M 2.2:
+- **The trash** (the user) is user area 13 of the file's drive (15 up to
+  v0.4: ZPM3's disk has its programs there; the user: programs stay in 15,
+  settings go to 14). CP/M 2.2:
   MVDIR changes the user byte of the file's directory entries through the
   BIOS (no data is copied), then the drive is logged in anew, as the
   BDOS's checksums are of the old directory. CP/M 3's BDOS keeps the
@@ -228,8 +230,9 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **The clock** (TWDEMO's too) is CIA1's time of day, started at 00:00:00
   only if it was stopped: until 2026-12-26 TWTOD set it to 1:00 each time,
   which also set CP/M 3's system time.
-- **Save desktop** (the user, after GEM's): A:DESKTOP.INI, user area 0
-  (an .ini file, the user): `[DESKTOP]` with a `KEY=word` for each setting,
+- **Save desktop** (the user, after GEM's): A:DESKTOP.INI, user area 14
+  (0 is tried after it, and one found there stays there; an .ini file,
+  the user): `[DESKTOP]` with a `KEY=word` for each setting,
   `[WINDOWS]` with a `WINDOW=drive,user,row,column,height,width,0` for each
   open window. What it does not know is left out; saving writes all of it. Read at the start; `TWDESK d:` leaves the saved windows
   closed (the way out when a saved window's drive has no disk).
@@ -242,7 +245,25 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   and takes `A0:VI`.
 - **Coming back from a program** opens only that drive's window, at its
   usual place; the settings are the saved ones.
-- Not there: choosing several files, renaming, disk copy and format,
+- **Names for user areas** (the user): `[USERS]` in DESKTOP.INI,
+  `1=Programming`, 12 characters; under the folder, and in the title after
+  the number (`A1: Programming`). Info on a folder changes its name.
+- **Several files** (the user): a bit in the item's flags (MARK), NMARK of
+  them, always of one window. The right button, a frame drawn with the left
+  button from an empty place, `+` and `*`. MFST / MNXT give them one by one
+  to copying, deleting and Info. On CP/M 2.2 moving to the trash first
+  deletes all those of the same names there, then changes the directory
+  entries, as the BDOS must not write its directory in between.
+- **Info** is also rename and the attributes (BDOS 23 and 30).
+- **Files on the desktop** (the user): up to 8 (LKT), only a way to the
+  file; `[ICONS]` in DESKTOP.INI, `ICON=drive,user,row,column,file`. Changes of
+  names and icons write only these two sections, at once; the rest of
+  the file stays.
+- **A file dropped on a program** opens with it: RUNF with the program
+  as OPPRG. In a window it asks first (a drop beside a folder must not start
+  something). The program must be in user 0 or the file's user area, where
+  the CCP looks.
+- Not there: disk copy and format,
   a mouse-dragged scroll thumb, 40 columns.
 - BDOS errors (no disk, write-protected) are the BDOS's own text over the
   desktop, as in TWFILES.

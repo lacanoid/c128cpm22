@@ -64,7 +64,7 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
                      MODE ?
-SETUP.COM            the settings for each start, in CONFIG.INI: screen,
+SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,
                      colours, keys, sounds, mouse, font, first drive,
                      and what TWFILES opens files with: HELP SETUP
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
@@ -117,6 +117,10 @@ GREEK.FN1 CYRILLIC.FN1 ARABIC.FN1 APL.FN1
                      code page 437, ISO 8859-7, 8859-5, 8859-6 in isolated
                      forms)
 ALARMS.SFX, GAME.SFX sounds for SOUND
+
+User 13 is TWDESK's trash. User 14 (settings):
+CONFIG.INI           for each start: SETUP changes it
+DESKTOP.INI          TWDESK's: names for the user areas, windows, icons
 
 Keys and screen
 ---------------

@@ -1,7 +1,7 @@
 ;=====================================================================
 ; setup.z80 - SETUP.COM: edit A:CONFIG.INI with TWIN (twin.z80)
 ;
-; CONFIG.INI (user 0) is what CONFIG.COM applies at a cold boot, and where
+; CONFIG.INI (user 14, else 0) is what CONFIG.COM applies at a cold boot, and where
 ; TWFILES finds the programs that open files (docs/CONFIG.md). SETUP
 ; shows its settings on two pages:
 ;   Settings  a line each: the cursor keys (or the mouse) choose a line
@@ -54,15 +54,31 @@ START:  LD    SP,STACK
         LD    DE,MRDING         ; (say so before the slow part)
         LD    C,9
         CALL  BDOS
-        LD    E,0FFh            ; user 0
+        LD    E,0FFh            ; user 14, else 0
         LD    C,32
         CALL  BDOS
         LD    (OLDUSR),A
-        LD    E,0
-        LD    C,32
-        CALL  BDOS
+        LD    E,14
+        CALL  CFUSR
         CALL  RDFILE            ; CONFIG.INI (none: empty)
         JP    C,TOOBIG
+        LD    A,(FBUF)
+        CP    1Ah
+        JR    NZ,GOTCFG
+        LD    E,0
+        CALL  CFUSR
+        LD    HL,CFCB+12
+        LD    B,24
+CLRCFC: LD    (HL),0
+        INC   HL
+        DJNZ  CLRCFC
+        CALL  RDFILE
+        JP    C,TOOBIG
+        LD    A,(FBUF)
+        CP    1Ah
+        LD    E,14              ; (none there either: a new one in 14)
+        CALL  Z,CFUSR
+GOTCFG:
         CALL  RDFONT            ; the fonts on A:
         LD    HL,0DE40h         ; the sounds' names
         LD    DE,SLNAM
@@ -1787,11 +1803,18 @@ RDFONT: LD    DE,DBUF
         LD    (FP),HL
         LD    A,MAXFNT
         LD    (NFNT),A
+        LD    E,0
+        CALL  RNUSR
         CALL  RN0
         LD    E,4
         CALL  RNUSR
         CALL  RN0
-        LD    E,0
+        LD    A,(CFUSER)
+        LD    E,A
+        JR    RNUSR
+; CFUSR - CONFIG.INI's user area is E
+CFUSR:  LD    A,E
+        LD    (CFUSER),A
 RNUSR:  LD    C,32
         JP    BDOS
 RN0:    LD    A,(NFNT)          ; the list is full?
@@ -2116,6 +2139,7 @@ MNSAV:  DB    " Not saved! S saves, Q again quits.",0
 MOVF:   DB    " No room: CONFIG.INI is 4K at most.",0
 MWERR:  DB    " Can't write CONFIG.INI (disk full?)",0
 
+CFUSER: DB    0
 CFCB:   DB    1,"CONFIG  INI"
         DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NFCB:   DB    1,"CONFIG  $$$"

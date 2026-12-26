@@ -19,6 +19,21 @@ released yet is under "Unreleased". Dates are when the work was done.
   sector in one go and reads the next track ahead. JiffyDOS drives too.
   If a sector's checksum is wrong, the drive's own burst reads it
   (docs/SPEED.md "Our own code in the 1581").
+- TWDESK 0.2:
+  - User areas can have names: `[USERS]` in DESKTOP.INI (`1=Programming`),
+    or Info on a folder.
+  - Several files at once: the right button, a frame drawn around them, `+`
+    and `*`; then copy, delete or put them back together.
+  - Info changes a file's name and its read-only and system attributes.
+  - Files and programs on the desktop: drag them there (8 at most).
+  - A file dropped on a program opens with it.
+- **The trash is user area 13 now** (was 15, where the ZPM3 disk has its
+  programs: "Empty trash" would have deleted them). Files deleted with v0.4's
+  TWDESK are in the folder of user 15.
+- **CONFIG.INI and DESKTOP.INI moved to user area 14.** One in user 0 still
+  works if there is none in 14.
+- An experiment, not on the disks: smooth scrolling (`make
+  build/smooth.d81`, docs/CONSOLE.md).
 - The sign-on ends with a build number: the number of the commit.
 - BIOS8502 is a file on the system disk now, no longer in the boot
   sectors and in `CPM` as well. A disk needs `CPM`, `BIOS8502` and
