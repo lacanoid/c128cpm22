@@ -33,9 +33,6 @@ What works, checked in VICE:
 Not there yet, or not tried:
 
 - LIST and AUX devices (output is dropped).
-- Commands typed ahead while a program runs can get lost (SHOW, then
-  CKHELLO: only its RETURN arrived). Probably the BDOS's own key check;
-  not looked into.
 - Starting from a 1571 (the disk is a .d81). The mouse. A real C128.
 
 images/cpm3.d81 is this disk (`make images`), with its own readme.
@@ -54,6 +51,16 @@ VI. Not tried: the other Z-System programs, SETUP's "Use".
   the copy without setting the byte count (BA28 in the BDOS; the write at
   BA47 sets it). So ALTBNKS = Y in GENCPM's answers, and the BIOS is a page
   higher (ZPM3_ORG F800, its own loader.bin).
+
+**Type-ahead** (fixed 2026-12-26, tools/bdos3patch.py). A command typed
+while a program printed lost all but its RETURN: before each character the
+BDOS looks for a key, for ^S, and keeps it in one byte (@KBCHAR); DRI's
+looks again while a key is waiting there, and the new one replaces it. The
+status check for ^C only (DIR) does the same, and so does ZPM3. A few bytes
+changed in place leave a waiting key alone; the next ones stay in the
+BIOS's 16-byte buffer. As on 2.2, ^S and ^C are then seen only when no
+other key is waiting. Checked in VICE with SHOW, DIR, DATE, MODE and a
+program, on both systems.
 
 **MMU registers from the Z80.** An OUT to D5xxh counts only with I/O mapped
 (CR bit 0 = 0), in VICE at least. Before 2026-12-26 CCPMV's change of the

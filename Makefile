@@ -103,8 +103,13 @@ $(B)/readme.txt: src/help/readme.txt | $(B)
 
 # make images: the system disk and its readme into images/ (committed,
 # so the repository has a disk to try without building)
-images: $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81 src/help/readme.txt src/help/readme3.txt
+# (the disks are built anew: one that was run in VICE has been written to;
+# it is kept as NAME-used.d81)
+images: src/help/readme.txt src/help/readme3.txt
 	mkdir -p images
+	for d in cpm22 cpm3/cpm3 zsys/cpm22; do \
+	  if [ -f $(B)/$$d.d81 ]; then mv -f $(B)/$$d.d81 $(B)/$$d-used.d81; fi; done
+	$(MAKE) $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
 	cp $(B)/cpm22.d81 images/cpm22.d81
 	cp src/help/readme.txt images/readme.txt
 	cp $(B)/cpm3/cpm3.d81 images/cpm3.d81
@@ -118,13 +123,13 @@ images: $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81 src/help/readme.txt src/help/readme3.t
 	cd $(B)/free-src && zip -qrX ../../images/free-src.zip . -x '*.png' '*.jpg'
 	rm -f images/fonts-src.zip
 	cd refs/fonts && zip -qrX ../../images/fonts-src.zip kbd font8x8 && \
-	  cd ../../tools && zip -qX ../images/fonts-src.zip mkfn1.py
+	  cd ../../tools && zip -qX ../images/fonts-src.zip mkfn1.py aplfont.py
 
 # the language sets for font 1 (codes 80-FF, colour mode; FONT LATIN2):
 # tools/mkfn1.py from refs/fonts (font8x8, public domain; kbd's console
 # fonts, GPL: their source in images/fonts-src.zip)
-FN1SETS = LATIN1 LATIN2 LATIN9 CP437 CYRILLIC ARABIC
-$(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))): tools/mkfn1.py | $(B)
+FN1SETS = LATIN1 LATIN2 LATIN9 CP437 GREEK CYRILLIC ARABIC APL
+$(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))): tools/mkfn1.py tools/aplfont.py | $(B)
 	$(PYTHON) tools/mkfn1.py $(B)
 
 # DRI's CP/M 2.2 programs for the system disk (make refs: refs/cpm22bin)
@@ -664,15 +669,16 @@ $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
 	$(PYTHON) tools/mkspr.py $@ $(B3)/bios0.bin $(B3)/bios100.bin --listing $(B3)/bios0.lst
-# GENCPM joins it with a BDOS: DRI's, or ZPM3's (same sizes)
+# GENCPM joins it with a BDOS: DRI's, or ZPM3's (same sizes),
+# with our type-ahead fix
 define gencpm3
 	cp $(C3DRI)/gencpm.com $(@D)/GENCPM.COM
-	cp $(1)/bnkbdos3.spr $(@D)/BNKBDOS3.SPR
+	$(PYTHON) tools/bdos3patch.py $(1)/bnkbdos3.spr $(@D)/BNKBDOS3.SPR
 	cp $(1)/resbdos3.spr $(@D)/RESBDOS3.SPR
 	$(PYTHON) tools/cpm3sys.py --dat $(2) $(@D)/GENCPM.DAT
 	$(B)/z80run -t $(@D)/GENCPM.COM $(@D) AUTO
 endef
-$(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR src/bios/gencpm3.dat $(B)/z80run
+$(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)/z80run
 	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 9000
@@ -725,7 +731,7 @@ export ZPMSIGN
 $(B)/zpm3/config.com: $(B)/config.com
 	mkdir -p $(@D)
 	$(PYTHON) -c "$$ZPMSIGN" $< $@
-$(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR refs/zpm3/bnkbdos3.spr refs/zpm3/resbdos3.spr src/bios/gencpm3.dat $(B)/z80run
+$(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py refs/zpm3/bnkbdos3.spr refs/zpm3/resbdos3.spr src/bios/gencpm3.dat $(B)/z80run
 	mkdir -p $(@D)
 	$(PYTHON) -c "$$ZPMSIGN" $< $(@D)/BNKBIOS3.SPR
 	sed 's/^ALTBNKS\([AB]\) = N/ALTBNKS\1 = Y/' src/bios/gencpm3.dat > $(@D)/gencpm.txt

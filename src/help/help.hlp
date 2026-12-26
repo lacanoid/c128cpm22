@@ -373,9 +373,10 @@ FONT - load or save the screen's character set
   FONT LATIN2        a language set for codes 80-FF, colour mode
                      only: LATIN1 (ISO 8859-1), LATIN2 (8859-2:
                      Central Europe), LATIN9 (8859-15: with the euro),
-                     CP437 (the IBM PC), CYRILLIC (8859-5),
-                     ARABIC (8859-6, the letters' isolated forms;
-                     no right to left)
+                     CP437 (the IBM PC), GREEK (8859-7),
+                     CYRILLIC (8859-5), ARABIC (8859-6, the letters'
+                     isolated forms; no right to left), APL (after
+                     IBM's code page 907)
   FONT SAVE name     save the font on the screen (2K)
   FONT DEFAULT       the built-in font back
   FONT CHARS         all characters, as tables: font 0 (00-7F), 1

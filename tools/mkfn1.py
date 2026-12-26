@@ -3,14 +3,15 @@
 
 Each set is a .FN1 file: 128 glyphs of 8 bytes, top row first, bit 7
 the left pixel, for codes 80-FF; FONT.COM loads it (docs/CONSOLE.md).
-A code's character comes from Python's codec for the set; its glyph
+A code's character comes from Python's codec for the set (APL: the map
+in aplfont.py, IBM 907's); its glyph
 from the set's sources, the first that has it:
 
   font8x8   Daniel Hepper's font8x8 (public domain; from IBM's VGA
             font): refs/fonts/font8x8/*/font8x8_*.h, least significant
             bit the left pixel
   own       ours, drawn in font8x8's manner (OWN, below): what neither
-            source has
+            source has; the APL set's are in aplfont.py ("apl")
   kbd:NAME  a Linux console font of kbd 2.9.0 (GPL): refs/fonts/kbd/NAME,
             PSF 1 or 2, by its Unicode table, or by position (ISO) if
             it has none
@@ -25,6 +26,8 @@ import re
 import struct
 import sys
 
+import aplfont
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 FONTS = os.path.join(ROOT, "refs", "fonts")
 
@@ -35,6 +38,8 @@ SETS = {
     "latin9": ("LATIN9.FN1", "iso8859_15", ["iso:lat9-08.psf"]),
     "cp437":  ("CP437.FN1", "cp437", ["font8x8", "own"]),
     "cyrillic": ("CYRILLIC.FN1", "iso8859_5", ["kbd:LatArCyrHeb-08.psfu"]),
+    "greek": ("GREEK.FN1", "iso8859_7", ["own", "font8x8", "kbd:LatArCyrHeb-08.psfu"]),
+    "apl": ("APL.FN1", aplfont.MAP, ["apl", "font8x8", "own"]),
     "arabic": ("ARABIC.FN1", "iso8859_6", ["kbd:LatArCyrHeb-08.psfu"]),
 }
 
@@ -54,6 +59,26 @@ OWN = {
     0x2219: [0x00, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00],  # bullet operator
     0x221A: [0x0F, 0x0C, 0x0C, 0x0C, 0xEC, 0x6C, 0x3C, 0x1C],  # square root
     0x207F: [0x78, 0x6C, 0x6C, 0x6C, 0x00, 0x00, 0x00, 0x00],  # superscript n
+    # Greek: the accented capitals and what else font8x8 lacks
+    0x0384: [0x0C, 0x0C, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00],  # tonos
+    0x0385: [0x0C, 0xDB, 0xDB, 0x00, 0x00, 0x00, 0x00, 0x00],  # with dialytika
+    0x037A: [0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x18],  # iota below
+    0x20AC: [0x3C, 0x60, 0xF8, 0x60, 0xF8, 0x60, 0x3C, 0x00],  # euro
+    0x20AF: [0xC0, 0xA0, 0xAC, 0xAA, 0xCC, 0x08, 0x15, 0x0A],  # drachma
+    0x0386: [0x4C, 0x9E, 0x33, 0x33, 0x3F, 0x33, 0x33, 0x00],  # Alpha
+    0x0388: [0x7F, 0xB0, 0x30, 0x3C, 0x30, 0x30, 0x3F, 0x00],  # Epsilon
+    0x0389: [0x73, 0xB3, 0x33, 0x3F, 0x33, 0x33, 0x33, 0x00],  # Eta
+    0x038A: [0x5E, 0x8C, 0x0C, 0x0C, 0x0C, 0x0C, 0x1E, 0x00],  # Iota
+    0x038C: [0x5E, 0xB3, 0x33, 0x33, 0x33, 0x33, 0x1E, 0x00],  # Omicron
+    0x038E: [0x73, 0xB3, 0x33, 0x1E, 0x0C, 0x0C, 0x1E, 0x00],  # Upsilon
+    0x038F: [0x5E, 0xB3, 0x33, 0x33, 0x33, 0x12, 0x33, 0x00],  # Omega
+    0x03AA: [0xCC, 0x00, 0x78, 0x30, 0x30, 0x30, 0x78, 0x00],  # Iota, dialytika
+    0x03AB: [0xCC, 0x00, 0xCC, 0xCC, 0x78, 0x30, 0x78, 0x00],  # Upsilon, same
+    0x03CA: [0xCC, 0x00, 0x30, 0x30, 0x30, 0x34, 0x18, 0x00],  # iota, same
+    0x03CB: [0xCC, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0x78, 0x00],  # upsilon, same
+    0x03CC: [0x1C, 0x00, 0x78, 0xCC, 0xCC, 0xCC, 0x78, 0x00],  # omicron, tonos
+    0x03CD: [0x1C, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0x78, 0x00],  # upsilon, tonos
+    0x03CE: [0x1C, 0x00, 0x6C, 0xC6, 0xD6, 0xFE, 0x6C, 0x00],  # omega, tonos
     0x25A0: [0x00, 0x00, 0x3C, 0x3C, 0x3C, 0x3C, 0x00, 0x00],  # black square
 }
 
@@ -117,17 +142,30 @@ def build(key, log=None):
     f8 = None
     out = []
     for code in range(0x80, 0x100):
-        try:
-            ch = bytes([code]).decode(codec)
-        except UnicodeDecodeError:
-            ch = None
+        under = False
+        if isinstance(codec, list):
+            ch = codec[code - 0x80]
+            if isinstance(ch, tuple):   # an underscored letter
+                ch, under = ch[0], True
+        else:
+            try:
+                ch = bytes([code]).decode(codec)
+            except UnicodeDecodeError:
+                ch = None
         if ch is None or ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0xA0:
             out.append([0] * 8)
             continue
         u = ord(ch)
         rows = None
         for src in sources:
-            if src == "own":
+            if src == "apl":
+                f8 = f8 or font8x8()
+                rows = aplfont.GLYPHS.get(u)
+                if ch in aplfont.AS:
+                    rows = f8[ord(aplfont.AS[ch])]
+                elif ch in "⍷⍸":        # epsilon, iota underbar
+                    rows = f8[0x3B5 if ch == "⍷" else 0x3B9][1:7] + [0, 0xFE]
+            elif src == "own":
                 rows = OWN.get(u)
             elif src == "font8x8":
                 f8 = f8 or font8x8()
@@ -145,6 +183,10 @@ def build(key, log=None):
                 break
         if rows is None:
             sys.exit("mkfn1: %s %02X U+%04X: in none of %s" % (key, code, u, sources))
+        if under:
+            # 6 rows high (one of two equal rows goes), to clear the line
+            i = next((i for i in range(1, 6) if rows[i] == rows[i + 1]), 3)
+            rows = rows[:i] + rows[i + 1:7] + [0, 0xFE]
         out.append(rows)
     return fname, bytes(b for rows in out for b in rows)
 

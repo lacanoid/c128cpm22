@@ -253,11 +253,10 @@ hard-disk and REU support.
   planned unless the user asks). Made by tools/mkfn1.py from
   refs/fonts: font8x8 (public domain) for LATIN1 and CP437, kbd 2.9.0's
   console fonts (GPL) for the rest (the user said "look for fonts on
-  the internet"; downloads OK'd 2026-12-20). Later (the user): Greek
-  (ISO 8859-7; font8x8_greek.h, public domain, is already in
-  refs/fonts) and APL in font 1 (it fits in 80-FF; no common 8-bit
-  standard: Unicode's APL symbols in a documented order, after IBM's
-  APL2 PC layout if it fits; glyphs still to be found or drawn).
+  the internet"; downloads OK'd 2026-12-20). Greek
+  (ISO 8859-7, font8x8 + our accented capitals) and APL (IBM 907's upper
+  half, our own glyphs: tools/aplfont.py, docs/APL.md) done 2026-12-26
+  (the user: "do add greek and APL fonts").
   FILES's startup screen, "Reading A0:..." and the top-line drive/
   user buttons done 2026-12-20 (no hourglass: the BIOS has no such
   shape yet; the clicks not tested, only drawn). Was: the user, 2026-12-20, after the CONOUT profiling): draw the
@@ -286,8 +285,6 @@ hard-disk and REU support.
   Mouse ideas (the user, 2026-12-20, later): a pointer two cells
   wide (an option, for finer shapes); a busy pointer from MouseText's
   hourglass (second set 43h).
-  Delayed (the user); researched in docs/APL.md: IBM 907's upper half
-  suggested, no free 8x8 APL font, no CP/M APL interpreter found.
 - **Ideas the user raised, queued**: a Z80 build (the user: "build the
   z80 build as well", then CKSPEED on it into docs/SPEED.md): researched
   in docs/ZSYSTEM.md (ZSDOS GPL + ZCPR 1.0 fit our slots; ZPM3 needs a
@@ -522,7 +519,8 @@ Verified:
 
 ## Next steps
 
-**v0.3 released 2026-12-20** (TWIN keys, sounds, less flicker, the CONOUT fast path, c128.inc, speed charts). **v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
+**v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,
+CONFIG.INI, M: and the EBR, sector cache). **v0.3 released 2026-12-20** (TWIN keys, sounds, less flicker, the CONOUT fast path, c128.inc, speed charts). **v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
 language sets, MODE CHARS); the rest of this list is what was planned
 for it. **Release 0.2 (the user, 2026-12-19):** console speed (colour mode:
 attributes written in runs, ATRFL), MouseText and line drawing moved to
@@ -639,6 +637,13 @@ keep it updated; each release gets a section (the user).
    M: (M: is made before a file can be read; never touch an M: with
    files); the number of disk buffers (left out for now: nothing else
    needs that part of bank 0).
+   Next (the user, 2026-12-26, "see conf.com"): [DRIVES] as far as CP/M
+   3's CONF: DRVC=, DRVD= and the second drive of a dual unit (8-1). Now
+   only A= and B= (8-30) and START=: C: and D: need BIOS drives (room).
+   Of CONF's others only PRT, BAUD and PARITY, once there are printer and
+   serial drivers (the user).
+   No new programs if it can be avoided, "patches can perhaps go in
+   config.com" (the user).
 5g. CP/M 3 images (the user, 2026-12-25: "for cp/m 3, we shall build
    another set of images, cpm3 and zpm alongside those we already
    have"): images/ gets a CP/M 3 and a ZPM3 disk next to
@@ -661,7 +666,9 @@ keep it updated; each release gets a section (the user).
    CCP, the user, + RomWBW's Z-System programs, 2026-12-26) works in VICE:
    docs/CPM3BIOS.md "ZPM3". The Z80's OUT to the MMU (D5xx) needs I/O
    mapped. The speed comparison of all five systems is done (2026-12-26,
-   docs/SPEED.md "At a glance"). Next: lost type-ahead, LIST/AUX.
+   docs/SPEED.md "At a glance"). Type-ahead fixed 2026-12-26: DRI's BDOS
+   and ZPM3's overwrote a waiting key (tools/bdos3patch.py changes a few
+   bytes; docs/CPM3BIOS.md). Next: LIST/AUX.
    1581 reads sped up 2026-12-26 (48.7 -> 45.2 s for 200K, 2.2 42.2:
    docs/SPEED.md "Why CP/M 3 reads a 1581 slower"). The banked BIOS is
    within ~16 bytes of its limit: the banked part must start at 9000, above

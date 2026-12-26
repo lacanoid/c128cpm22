@@ -24,18 +24,23 @@ What is different from our CP/M 2.2 (cpm22.d81)
 - A clock: DATE, DATE 12/25/95 20:15:00. A reset sets it to 1978.
 - Disks can be changed at the A> prompt without ^C.
 - Text on the screen comes more slowly than with 2.2 (about 740
-  characters a second; 2.2 about 1230), but faster than with Commodore's
+  characters a second; 2.2 about 1350), but faster than with Commodore's
   CP/M 3 (about 260).
 
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
 the screen modes, and our programs MODE FONT REU SOUND XDIR CBM VI
-TWFILES TWDEMO TWRUN SETUP CONFIG HELP DUMP. M: is shared: files put there by
-one system are seen by the other after a reset.
+TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP. (TWRUN helps TWFILES and
+TWDESK.) M: is shared: files put there by one system are seen by the
+other after a reset.
 
 CPM3.SYS is the system itself and CCP.COM the command line: don't erase
 or replace them. To make another disk, copy this one whole.
 
-Not there yet: a printer. Keys typed while a program runs can get lost.
+Not there yet: a printer.
+
+Keys typed while a program runs are kept, up to 15, as with CP/M 2.2
+(CP/M 3's own BDOS keeps only the last; ours is patched). ^S stops the
+output only when no other key is waiting.
 
 Digital Research's programs are used under DRDOS, Inc.'s permission of
 2022 to use, change and pass on CP/M. The rest: see the repository.

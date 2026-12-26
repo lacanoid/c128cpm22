@@ -3,7 +3,11 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## v0.4 (2026-12-26): CP/M 3, a desktop, mouse copy and paste, vi
+
+CP/M 3 on our own BIOS, TWDESK (a desktop prototype), copy and paste with
+the mouse, VI, settings in CONFIG.INI, a larger RAM disk that shares the
+REU, faster disks.
 
 ### Disks
 - M: honours the REU's EBR: it is the CPM partition, wherever that is.
@@ -24,29 +28,29 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Console
 - Copy and paste with the mouse, in any program: drag with the left
-  button to copy, the right button types it. On with MODE MOUSE ON
+  button to copy, or double-click a word; the right button types it. On with MODE MOUSE ON
   (colour mode); COPY=OFF leaves it out. CP/M 2.2 and 3.
 - CKTERM also shows the four fonts, as FONT CHARS does.
 
 ### CP/M 3
-- `make cpm3`: a first banked CP/M 3 with our own BIOS (docs/CPM3BIOS.md).
+- `make cpm3`: a banked CP/M 3 with our own BIOS (docs/CPM3BIOS.md).
   It boots to A> from a 1581 in VICE and runs DRI's utilities; 60 KB TPA,
   743 characters a second (Commodore's CP/M 3: 263). images/cpm3.d81.
 - Its drives: 1581 and 1571, M: on the REU (REU INSTALL and starting on M:
   too); disks can be changed at the prompt without ^C. The clock (DATE).
 - Our programs run on both systems and are on the CP/M 3 disk: MODE FONT
-  REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP; CONFIG.INI
-  is used at cold boot as on 2.2.
+  REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP;
+  CONFIG.INI is used at cold boot as on 2.2.
 - `make zpm3` builds a disk with ZPM3, ZCCP and Z-System programs, for local
   use only (their terms).
-- Reads from a 1581 are faster: a 200K file in 45.2 s, was 48.7 (CP/M 2.2:
-  42.2, was 43.4). ZPM3 gains on a 1571 too: 61.4 s, was 65.8.
+- It reads a 200K file from a 1581 in 45.2 s (CP/M 2.2: 42.2, Commodore's
+  CP/M 3: 58.0).
 - The boot message, the sign-on and the note on the 40-column screen name
   the system on the disk: CP/M 2.2, ZSDOS, CP/M 3 or ZPM3.
 - docs/SPEED.md compares five systems, screen and disk: CP/M 2.2, ZSDOS,
   our CP/M 3, ZPM3 and Commodore's CP/M 3.
-- Fixed: a program that used the top 4K of CP/M 3's program area hung the
-  system when it ended (CKTOP.COM tests it).
+- Keys typed while a program runs are kept, as on CP/M 2.2 (DRI's BDOS
+  and ZPM3's keep only the last one; tools/bdos3patch.py).
 
 ### Build
 - A build step that fails no longer leaves its damaged file for the next
@@ -58,9 +62,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   text), copying (with a progress bar) and deleting by dragging, menus,
   running programs; a trash can (user area 15) that can be emptied,
   preferences, and "Save desktop" (in DESKTOP.INI, a text file). HELP TWDESK.
-- TWDESK and TWFILES start programs from every user area on CP/M 3 and on
-  ZPM3 (VI said "Bad file name" there), and come back to the same one.
-- TWDEMO no longer sets CP/M 3's system time to 1:00.
+- TWDESK and TWFILES start programs from every user area and come back to
+  it, on CP/M 3 and ZPM3 too.
 - TWFILES and SETUP say at once what they are doing: "Starting ...",
   "Opening ...", "Reading ..." in a box with the hourglass, "Saving...".
   Before, nothing changed on the screen for over 5 s when a program was
@@ -82,6 +85,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   goes a page back in the viewer, as in less.
 - FONT CHARS shows all characters as tables; MODE CHARS is gone.
 - FONT CYRILLIC: ISO 8859-5 in codes 80-FF (from kbd's console fonts).
+- FONT GREEK: ISO 8859-7. FONT APL: APL's symbols, mapped as IBM's code
+  page 907, our own drawings (docs/APL.md).
 - TWDEMO: choosing a menu item with the mouse works again (the item
   test read the pointer's column after MGEO had overwritten HL). A
   menu opened from the keyboard lights the item that was lit when it

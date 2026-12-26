@@ -58,10 +58,10 @@ FONT.COM             loads or saves the screen font: FONT name,
                      FONT SAVE name, FONT DEFAULT, FONT CHARS (shows
                      them all); 8 bytes a character, 1K or 2K
 LATIN1.FN1 LATIN2.FN1 LATIN9.FN1 CP437.FN1
-CYRILLIC.FN1 ARABIC.FN1
+GREEK.FN1 CYRILLIC.FN1 ARABIC.FN1 APL.FN1
                      language sets for codes 80-FF in colour mode:
                      FONT LATIN2 (ISO 8859-1, -2, -15, the IBM PC's
-                     code page 437, ISO 8859-5, 8859-6 in isolated
+                     code page 437, ISO 8859-7, 8859-5, 8859-6 in isolated
                      forms)
 REU.COM              the REU's partitions and M:'s size; REU INSTALL
                      copies A: to M: and starts CP/M there from then on
@@ -133,8 +133,8 @@ Licences
 - KCALC, CAL, CWORDLE: Kevin Boone, GPL v3 (GPL3.TXT in user 2;
   https://github.com/kevinboone: KCalc-CPM, cpm-cal, cwordle).
   The source of these four: free-src.zip beside the disk images.
-- The language sets: LATIN1 and CP437 from Daniel Hepper's font8x8
-  (public domain), LATIN2, LATIN9, CYRILLIC and ARABIC from the Linux
+- The language sets: LATIN1, CP437 and most of GREEK from Daniel
+  Hepper's font8x8 (public domain), the APL signs our own, LATIN2, LATIN9, CYRILLIC and ARABIC from the Linux
   console fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
   tools/mkfn1.py; their source: fonts-src.zip beside the disk images.
 

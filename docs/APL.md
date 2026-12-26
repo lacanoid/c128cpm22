@@ -1,8 +1,33 @@
-# An APL language set (later)
+# The APL set
 
-The user, 2026-12-20: an APL set for font 1 (codes 80-FF, colour mode,
-loaded by FONT like the other .FN1 sets), delayed until later; this is
-the research for it. Nothing has been downloaded for it.
+`FONT APL` (colour mode) loads APL symbols at codes 80-FF, font 1, as the
+language sets; for reading and writing APL text (no APL interpreter for
+CP/M is known). Asked for by the user 2026-12-20 and 2026-12-26, built
+2026-12-26: the map and the glyphs are in
+[tools/aplfont.py](../tools/aplfont.py), made into APL.FN1 by
+tools/mkfn1.py.
+
+The map is the upper half of IBM's code page 907, "APL ASCII". The codes
+907 leaves free hold later symbols (bold below; ours, so other systems
+don't have them there). 00-7F stay ASCII: `*`, `^`, `|` and `~` are APL's
+star, and, stile and tilde.
+
+| | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | A | B | C | D | E | F |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8x | A̲ | B̲ | C̲ | D̲ | E̲ | F̲ | G̲ | H̲ | I̲ | J̲ | K̲ | L̲ | M̲ | N̲ | O̲ | P̲ |
+| 9x | ⎕ | ⍞ | ⌹ | Q̲ | R̲ | S̲ | T̲ | U̲ | ⊤ | V̲ | W̲ | ¢ | X̲ | ⊥ | ← | ⌶ |
+| Ax | Y̲ | Z̲ | **⍬** | **⍣** | **⍤** | **⍥** | **⍨** | **≢** | **⊆** | ⌈ | ¬ | → | ∪ | **⍪** | ⍕ | ⍎ |
+| Bx | ░ | ▒ | ▓ | │ | ┤ | ⍷ | ⍸ | ≡ | ∵ | ╣ | ║ | ╗ | ╝ | ⍂ | ⌻ | ┐ |
+| Cx | └ | ┴ | ┬ | ├ | ─ | ┼ | ⌷ | **⌸** | ╚ | ╔ | ╩ | ╦ | ╠ | ═ | ╬ | **⊇** |
+| Dx | ↑ | ↓ | ⍟ | ∆ | ∇ | ⌊ | **⊢** | **⊣** | **⋄** | ┘ | ┌ | █ | ▄ | ▌ | ▐ | ▀ |
+| Ex | ⍺ | ß | ⊂ | ⊃ | ⍝ | ⍲ | ⍴ | ⍱ | ⌽ | ⊖ | ○ | ∨ | ⍳ | ⍉ | ∊ | ∩ |
+| Fx | ⌿ | ⍀ | ≥ | ≤ | ≠ | × | ÷ | ⍙ | ∘ | ⍵ | ⍫ | ⍋ | ⍒ | ‾ | ¨ | nbsp |
+
+FD is the high minus. The glyphs are drawn for this project, except the
+Greek letters, box drawing, ß ¢ × ÷ ¬ and the letters under the
+underscores (font8x8, public domain).
+
+What follows is the research it was built on.
 
 ## Which layout
 
@@ -24,7 +49,7 @@ which has their full tables):
 (The counts are the research agent's, from the tables; not checked by
 hand.)
 
-**Suggestion**: IBM 907's upper half as the map. It has the most APL
+**Suggestion** (followed): IBM 907's upper half as the map. It has the most APL
 symbols, it is the one meant for ASCII machines, and its table is
 public. Our 00-7F stay plain ASCII (907's overstrike glyphs there are
 left out), and the ~35 cells 907 spends on box drawing could keep it
@@ -37,7 +62,7 @@ is Unicode.
 No free 8x8 APL font was found. GNU Unifont has an APL build,
 Unifont-APL8x16 (8x16, 512 glyphs, GPL v2+ with the font embedding
 exception, or SIL OFL 1.1: unifoundry.com/unifont), which would need
-redrawing to 8 rows, not only cutting. Not checked yet: the GNU APL
+redrawing to 8 rows, not only cutting. Not checked: the GNU APL
 font, APL385 (TrueType), FreeBSD's and kbd's console fonts. Drawing
 the ~60-80 symbols ourselves is likely: they are simple shapes, many
 made of others (⍋ = ∆ + |, ⌽ = ○ + |).
