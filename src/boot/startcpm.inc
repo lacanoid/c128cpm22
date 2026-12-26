@@ -3,6 +3,7 @@
 ;
 ; Shared by the boot sector (loader.s) and the CPM program (cpmprg.s).
 ; ldcpm:
+;   0. loads BIOS8502 (bios8502.s) to bank 0.
 ;   1. loads CPM22.SYS from the current drive into RAM bank 1 with the
 ;      KERNAL's LOAD (secondary address 1: at the file's own address,
 ;      INITORG). It holds the BIOS's cold-boot part, CCP, BDOS and the
@@ -35,27 +36,20 @@ RCR     = $D506
 
 ; ldcpm: load CPM22.SYS from device FA (8 if 0) into bank 1 and start
 ; CP/M; returns (with a message printed) only if the load fails.
+ldcpm:  lda     #0              ; BIOS8502: to bank 0
+        ldx     #<b85nam
+        ldy     #b85nln
+        jsr     ldfile
+        bcs     fail
 .ifdef CPM3
-ldcpm:  lda     #0              ; CPM3.SYS: to bank 0 (the common area is)
+        lda     #0              ; CPM3.SYS: to bank 0 (the common area is)
 .else
-ldcpm:  lda     #1              ; data to bank 1, file name in bank 0
+        lda     #1              ; data to bank 1
 .endif
-        ldx     #0
-        jsr     SETBNK
-        ldx     FA
-        bne     @dev
-        ldx     #8
-@dev:   lda     #1
-        ldy     #1              ; secondary address 1: the file's address
-        jsr     SETLFS
-        lda     #namelen
         ldx     #<name
-        ldy     #>name
-        jsr     SETNAM
-        lda     #0              ; load, not verify
-        jsr     LOAD
-        bcc     @ok
-        jmp     fail
+        ldy     #namelen
+        jsr     ldfile
+        bcs     fail
 @ok:    lda     $D7             ; booted on the 40-column screen?
         bmi     @blank          ; (KERNAL: bit 7 set = 80 columns)
         jsr     B85ORG+3        ; yes: BIOS8502's vicmsg, the note there
@@ -87,6 +81,25 @@ ldcpm:  lda     #1              ; data to bank 1, file name in bank 0
         bpl     @cp
         jmp     $FFD0           ; enable_z80
 
+; ldfile: load the file named at (page of name) X, Y bytes, to bank A at
+; its own address. C = 1: an error
+ldfile: stx     @n+1
+        sty     @l+1
+        ldx     #0              ; the name is in bank 0
+        jsr     SETBNK
+        ldx     FA
+        bne     @dev
+        ldx     #8
+@dev:   lda     #1
+        ldy     #1              ; secondary address 1: the file's address
+        jsr     SETLFS
+@l:     lda     #0
+@n:     ldx     #0
+        ldy     #>name
+        jsr     SETNAM
+        lda     #0              ; load, not verify
+        jmp     LOAD
+
 fail:   ldy     #0
 @f:     lda     failmsg,y
         beq     @fd
@@ -104,8 +117,11 @@ pcrs:   .byte   $3F, $7F, $3E, $7E
 .endif
 name:   .byte   SYSFILE
 namelen = * - name
+b85nam: .byte   "BIOS8502"
+b85nln  = * - b85nam
+        .assert >b85nam = >name, error, "the names are in two pages"
 
-failmsg: .byte  13, SYSFILE, " NOT LOADED", 13, 0
+failmsg: .byte  13, "CP/M NOT LOADED", 13, 0
 
 ; FFD0-FFFF, as CP/M 3's (cxequ.lib: enable$z80 FFD0, return$z80 FFDC,
 ; enable$6502 FFE0, return$6502 FFEE). The Z80 bytes are hand-assembled.

@@ -124,6 +124,41 @@ What is left, 3 s:
   reason: its start was in the cache from the directory's track the
   first time, and 30K does not fit in 20K.
 
+## Our own code in the 1581
+
+2026-12-26, `src/boot/drv1581.s`; measured in VICE with CKDISK, the 1581
+in drive 9 with CP/M 3's format, the 200K file:
+
+| | ROM's burst | our code | |
+| --- | ---: | ---: | ---: |
+| CP/M 2.2, 30K | 6.2 | **4.1** | -34% |
+| CP/M 2.2, 200K | 42.2 | **28.8** | -32% |
+| our CP/M 3, 200K | 45.2 | **31.8** | -30% |
+| ZPM3, 200K | 45.9 | **32.0** | -30% |
+
+(The tables under "At a glance" are from before this.) The JiffyDOS ROM
+gives the same times as Commodore's (checked without the read ahead).
+
+- **No handshake per byte.** The ROM waits for CLK before each byte, ~170
+  us a byte; its serial port needs 56. Our code sends a status byte, 256
+  bytes and a checksum back to back, one CLK change a sector: 34.2 s.
+- **Reading ahead.** When a read went to the end of a track, the drive
+  reads the next track's first side while CP/M works on this one: 28.8 s.
+- The disk itself is read by the ROM's job $AA (a side into the drive's
+  5K track cache), so the ROM knows what is there and writes still work.
+- The code (237 bytes) goes to the drive's buffer 6 with M-W: again after
+  each login and each change of drive. BIOS8502 starts it with M-E.
+- If it fails (a checksum, a time-out, a disk error), the ROM's burst
+  reads the sector and handles the error as before. BIOS8502 lets the drive
+  finish the sector, then pulses ATN to end our code. Checked with a
+  build that spoils every eighth checksum: 200K copied without an error,
+  52.8 s instead of 29.7 (29.7: the first read after a start).
+- `FD81CLK` in config.mk makes the drive's serial port faster than the
+  ROM's: 4 gives 25.6 s, 3 gives 23.9 s. VICE has no cable, so this says
+  nothing about a real one: the default is the ROM's, 6.
+  `FD81CODE = 0`: the ROM's burst only.
+- Writes, and the 1571, are as before.
+
 ## Console output
 
 Characters per second (8502 cycles a character in brackets), measured

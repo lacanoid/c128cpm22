@@ -7,7 +7,7 @@ are the same. CP/M 2.2 programs run unchanged: ZSDOS answers the same
 BDOS calls the same way. This page is what is different, for someone
 who knows DRI's CP/M 2.2. How it is built: docs/ZSYSTEM.md.
 
-The sign-on says `ZSDOS 1.1 + ZCPR 1.0 for the Commodore 128`.
+The sign-on says `ZSDOS 1.1 + ZCPR 1.0, Commodore 128`.
 
 ## The command line (ZCPR 1.0)
 

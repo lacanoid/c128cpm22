@@ -24,7 +24,7 @@ DELAY=20
 | `[DISPLAY]` | `SCREEN=CO80` | `MONO`, `CO80`, `BW40` or `CO40` |
 | | `COLOR=WHITE,DBLUE` | text and background |
 | | `CURSOR=LINE,BLINK` | `BLOCK` `LINE`; `BLINK` `FAST` `NOBLINK` `OFF` |
-| | `FONT=LATIN1` | a `.FNT` or `.FN1` file on A:, user 0; `.FN1` needs colour mode |
+| | `FONT=LATIN1` | a `.FNT` or `.FN1` file on A:, user 0 or 4 (the disk's own are in 4); `.FN1` needs colour mode |
 | `[KEYBOARD]` | `DELAY=20`, `RATE=20` | repeat after 20/60 s, 20 a second |
 | `[SOUND]` | `VOL=8`, `BELL=0`, `CLICK=OFF` | as MODE's |
 | `[MOUSE]` | `MOUSE=ON`, `SHAPE=ARROW`, `COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |

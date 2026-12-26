@@ -4,7 +4,8 @@ HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
 MODE FONT REU SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
-DDT MAC RMAC LINK XREF ZSID; user area 2: SX TE KCALC CAL; 3: CWORDLE.
+DDT MAC RMAC LINK XREF ZSID; BASIC; user area 2: SX TE KCALC CAL; 3: CWORDLE
+CPMTRIS.
 Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKBELL CKHELLO CKWRITE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
@@ -81,17 +82,21 @@ USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
      XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP, CONFIG.INI
-     (the settings at boot: HELP CONFIG), README.TXT, the
-     sounds ALARMS.SFX and GAME.SFX; the tests CK*.COM are there too,
+     (the settings at boot: HELP CONFIG), README.TXT; the
+     tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  programming: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
-     XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
+     XREF, ZSID (Z80), and SAMPLE.ASM to try them on; BASIC, which
+     is BBC BASIC: HELP BASIC.
   2  applications: SamaruX, a Unix-like shell (SX.COM, its commands
      as .X files, SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX;
      TE, a text editor (TE.TXT), KCALC, a calculator (KCALC.TXT), CAL,
      a calendar (CAL.TXT): HELP TE, HELP KCALC, HELP CAL.
-  3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE.
+  3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
+     CPMTRIS, falling blocks: HELP CPMTRIS.
+  4  data files of the system: the language sets *.FN1 for FONT and the
+     sounds *.SFX for SOUND, which find them there from every user area.
 Programs in user 0 run from every user area; the others run only
 from their own (USER 1, then MAC ...). TWFILES shows each area: + and -.
 @VI
@@ -130,6 +135,21 @@ KCALC - a scientific calculator (user area 2, by Kevin Boone)
 CAL - a month's calendar (user area 2, by Kevin Boone)
 
   CAL 12 2026        /S: weeks from Sunday. It needs month and year
+@BASIC
+BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell (user area 1)
+
+  USER 1, then BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it
+SAVE "NAME", LOAD "NAME", RUN, LIST, NEW; ESC stops a program. *DIR,
+*TYPE and *ERA work as in CP/M. CLS, TAB(x,y), POS, VPOS, TIME and
+INKEY work; graphics, sound and COLOUR do not. In a line: the cursor
+keys, DEL, ^A and ^F its ends, ^V insert or overwrite; EDIT 10 changes
+line 10. While it prints it keeps only one key, so text pasted with the
+mouse loses characters. The language: www.bbcbasic.co.uk
+@CPMTRIS
+CPMTRIS - falling blocks (user area 3, by Russell Marks)
+
+  USER 3, then CPMTRIS   cursor left, right: move; up: turn; down: drop.
+                         RUN/STOP or ESC ends the game
 @CWORDLE
 CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
 
@@ -422,7 +442,7 @@ SOUND - the console's sounds
                      none: 0 is the bell, 1 the key click)
   SOUND PLAY n|name  play a slot
 Sound tables are sonido64's .SN64 files (type SFX if none is given):
-ALARMS.SFX and GAME.SFX are on this disk. ^G plays the bell's slot,
+ALARMS.SFX and GAME.SFX are in user area 4. ^G plays the bell's slot,
 each key the click's, and a program plays slot n with ESC S and the
 character 20h+n. MODE SOUND VOL=n sets the volume (0: silent), MODE
 BELL n / MODE CLICK n pick other slots (OFF: none).

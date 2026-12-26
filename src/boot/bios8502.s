@@ -1,8 +1,8 @@
 ; ===========================================================================
 ; bios8502.s - the 8502 half of the BIOS (ca65), in RAM bank 0 at B85ORG
 ;
-; Loaded by the KERNAL with the boot sector (src/boot/loader.s, as its
-; extra sectors). Runs each time the Z80 calls B85CALL (src/bios/b85.z80):
+; Loaded as the CBM file BIOS8502 by the boot sector or the CPM program
+; (startcpm.inc; bios8502.cfg has the memory map). Runs each time the Z80 calls B85CALL (src/bios/b85.z80):
 ; return_z80 (FFDC) jumps here with CR = $3E (bank 0 + I/O), interrupts
 ; off, and the MMU's page 0 and 1 in bank 0. It does the command in
 ; the mailbox and hands the bus back through enable_z80 (FFD0).
@@ -55,6 +55,8 @@
 ; (DD00 bit 4). A drive that is not fast is marked slow and gets U1/U2
 ; from then on. A failed burst sector is retried once after an INQUIRE
 ; (needed after a disk change).
+; A 1581 is read through our own code in the drive (drv1581.s, dfill): one
+; handshake a sector and a checksum. If that fails, the ROM's burst does it.
 ; Sector cache: 160 sectors of 256 bytes in bank 0 (3000-CFFF), each
 ; with its own device, track and age (cdev, ctrk, cage). A sector has 4
 ; places, by its position in the track (0-39: page $30 + position + 0,
@@ -149,6 +151,8 @@ VM1     = $0A2C
 ZPS     = $FB                   ; FB-FE: free zero page
 ZPD     = $FD
 
+        jmp     vicmsg
+        .segment "VICMSG"       ; at wbuf: gone after the first write
 vicmsg: lda     #$16            ; screen 0400, lower/upper case set
         sta     VM1
         sta     $D018
@@ -231,6 +235,7 @@ vlines: vline   9, .concat(SYSNAME, " for the Commodore 128")
         vline   15, "(the RGBI output)."
         .word   0
 
+        .segment "CODE"
 
 entry:  ldx     #$FF            ; a fresh stack each call
         txs
@@ -783,6 +788,18 @@ cfill:  lda     atp
         lda     fpos
         sta     atp
 .endif
+.if DRVCODE
+        lda     atn             ; a 1581 track: our code in the drive
+        cmp     #40
+        bne     @rom
+        jsr     dfill
+        bcc     @dend
+        lda     fpos
+        cmp     atp
+        beq     @rom
+@dend:  jmp     @end            ; the wanted one is there: enough
+@rom:
+.endif
         jsr     bcmd0
         lda     fcnt
         sta     fbuf+5
@@ -853,6 +870,120 @@ cfill:  lda     atp
         sta     atp
         jmp     rderr2
 
+.if DRVCODE
+; dfill: fcnt sectors from atp through our code in the 1581 (drv1581.s).
+; C = 1: atp = the first one missing; the ROM's burst then has to try it
+DRVORG  = $0900                 ; the drive's buffer 6
+dfill:  lda     drvon           ; is the code there?
+        bne     @up
+        jsr     dload
+        bcc     @up
+        rts
+@up:    lda     abtr
+        sta     mecmd+5
+        lda     asec
+        sta     mecmd+6
+        lda     fcnt
+        sta     mecmd+7
+        lda     #<mecmd
+        ldy     #8
+        jsr     bsendx
+        bcs     @x
+@sec:   jsr     cpage
+        sta     @d+2
+        bit     D1ICR
+        jsr     toggle          ; the next one, please
+        jsr     wbyte           ; its status
+        bcs     @e
+        cmp     #2
+        bcs     @e
+        ldy     #0
+        sty     dsum
+@b:     jsr     dbyte
+        bcs     @e
+@d:     sta     $FF00,y
+        eor     dsum
+        sta     dsum
+        iny
+        bne     @b
+        jsr     dbyte
+        bcs     @e
+        cmp     dsum
+        bne     @e
+        ldx     tx
+        jsr     ctag
+        inc     atp
+        dec     fcnt
+        bne     @sec
+        jsr     clkhi
+        clc
+        rts
+@e:     jsr     dbyte           ; let it finish the sector
+        bcc     @e
+        lda     D2PRA           ; then ATN for 1 ms, no command: the
+        ora     #$08            ; drive's code ends
+        sta     D2PRA
+        jsr     dbyte
+        lda     D2PRA
+        and     #$E7            ; (CLK too)
+        sta     D2PRA
+        jsr     dbyte
+        lda     #0
+        sta     drvon
+        sec
+@x:     rts
+; dbyte: A = the next byte (C = 1: none within 1 ms)
+dbyte:  ldx     #0
+        lda     #8
+@w:     bit     D1ICR
+        bne     @ok
+        dex
+        bne     @w
+        sec
+        rts
+@ok:    lda     D1SDR
+        clc
+        rts
+; dload: the code to the drive: "M-W", address, 32, 32 bytes
+; (both start a page)
+dload:  lda     #<DRVORG
+        sta     mwcmd+3
+@c:     sta     @s+1
+        ldx     #15
+        jsr     CHKOUT
+        bcs     @x
+        ldy     #0
+@h:     lda     mwcmd,y
+        jsr     CHROUT
+        iny
+        cpy     #6
+        bne     @h
+        ldy     #0
+@s:     lda     drvcod,y
+        jsr     CHROUT
+        iny
+        cpy     #32
+        bne     @s
+        jsr     CLRCHN
+        lda     mwcmd+3
+        clc
+        adc     #32
+        sta     mwcmd+3
+        cmp     #<(drvlen+31) & $E0
+        bne     @c
+        inc     drvon
+        clc
+@x:     rts
+        .segment "DRVCODE"
+drvcod: .incbin "drv1581.bin"
+drvlen  = * - drvcod
+        .assert <drvcod = 0 .and drvlen <= 256, error, "the drive code's page"
+        .segment "CODE"
+        .assert drvlen <= 254, error, "drvon, dsum"
+drvon   = $24FF                 ; the code is in the drive (curdev's); 0
+dsum    = $24FE                 ;   at first: bios8502.cfg's fill
+.endif
+
 ; cpage: tx = the line for sector atp (cvict), A = its page
 cpage:  jsr     cvict
         stx     tx
@@ -880,7 +1011,10 @@ canbst: lda     adev
 
 ; bsend: "U0" + Y-2 bytes of fcmd to channel 15. C = 1, V = 1 if the
 ; drive is not fast (then marked slow); C = 1, V = 0 if the channel failed.
-bsend:  lda     SERIAL
+; bsendx: Y bytes at A (page of fbuf) instead.
+bsend:  lda     #<fbuf
+bsendx: sta     @s+1
+        lda     SERIAL
         and     #$BF
         sta     SERIAL
         sty     blen
@@ -1002,6 +1136,10 @@ bwrite: lda     #$02
 binq:   jsr     tforget         ; a new disk, maybe
         lda     #$FF
         sta     bstat
+.if DRVCODE
+        lda     #0              ; (it may use our buffer)
+        sta     drvon
+.endif
         lda     #$04
         sta     fbuf+2
         ldy     #3
@@ -1160,6 +1298,9 @@ dclose: lda     #2
         jsr     CLOSE
         lda     #0
         sta     curdev
+.if DRVCODE
+        sta     drvon
+.endif
         rts
 
 ; --- read the error channel (X = its logical file, dstat: 15):
@@ -1426,6 +1567,11 @@ hash:   .byte   "#"
 fbuf:   .byte   "U0",0,0,0,0
 m1cmd:  .byte   "U0>M1"
 m1len   = * - m1cmd
+.if DRVCODE
+mwcmd:  .byte   "M-W", <DRVORG, >DRVORG, 32
+mecmd:  .byte   "M-E", <DRVORG, >DRVORG, 0, 0, 0
+        .assert >mecmd = >fbuf, error, "bsendx: not the page of fbuf"
+.endif
 blen:   .byte   0
 bits:   .byte   1,2,4,8,16,32,64,128
 slow:   .byte   0               ; devices (bit = device AND 7) without burst
@@ -1452,12 +1598,12 @@ fmax:   .byte   0
 fcnt:   .byte   0               ;   sectors to come
 cini:   .byte   0               ; cdev cleared
 ktrk:   .res    8               ; per device (AND 7): its key sector
-kpos:   .res    8               ;   (tverify): track (0: none), position,
-ksec:   .res    8               ;   sector and burst bits
-kfl:    .res    8
+                                ;   (tverify): track (0: none)
 tx:     .byte   0
+.if FD81PHYS
 tpps:   .byte   0               ; cfill: pages a sector (1, 2)
 tpc:    .byte   0
+.endif
 tcr:    .byte   0
 curdev: .byte   0               ; device the channels are open on, 0: none
 fdev:   .byte   0               ; the CBM file's device (commands 6-9)
@@ -1465,9 +1611,14 @@ fsa:    .byte   0               ; from the mailbox
 flen:   .byte   0
 err1:   .byte   0
 err2:   .byte   0
-qstat:  .res    8               ; per device (AND 7): its last INQUIRE status
 ; bank 0's free 1C00-25FF
 cdev    = $2200                 ; per line of the sector cache: device,
-ctrk    = $2300                 ;   burst track,
-cage    = $2400                 ;   uses of its position since its own
-wbuf    = $2500                 ; 256 bytes
+ctrk    = $22A0                 ;   burst track,
+cage    = $2340                 ;   uses of its position since its own
+                                ;   last one (2400: the drive code)
+; (nothing here needs a value at the start)
+kpos    = $23E0                 ; the key sectors' position,
+ksec    = $23E8                 ;   sector
+kfl     = $23F0                 ;   and burst bits
+qstat   = $23F8                 ; per device (AND 7): its last INQUIRE status
+wbuf    = $2500                 ; 256 bytes (vicmsg is there at the boot)

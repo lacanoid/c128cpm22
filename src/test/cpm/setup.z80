@@ -1779,7 +1779,7 @@ RF1:    PUSH  BC
 RF2:    LD    (HL),1Ah
         OR    A
         RET
-; RDFONT - A:'s .FNT and .FN1 files to the list LFONT
+; RDFONT - A:'s .FNT and .FN1 files, users 0 and 4, to the list LFONT
 RDFONT: LD    DE,DBUF
         LD    C,26
         CALL  BDOS
@@ -1787,6 +1787,16 @@ RDFONT: LD    DE,DBUF
         LD    (FP),HL
         LD    A,MAXFNT
         LD    (NFNT),A
+        CALL  RN0
+        LD    E,4
+        CALL  RNUSR
+        CALL  RN0
+        LD    E,0
+RNUSR:  LD    C,32
+        JP    BDOS
+RN0:    LD    A,(NFNT)          ; the list is full?
+        OR    A
+        RET   Z
         LD    DE,FFCB
         LD    C,17
 RN1:    CALL  BDOS

@@ -24,6 +24,7 @@
 #                  github.com/dhepper/font8x8) and three Linux console
 #                  fonts of kbd 2.9.0 (GPL; sources.debian.org)
 #   refs/te        TE 1.73, Miguel Garcia's text editor (GPL-2, copying.txt)
+#   refs/bbcbasic  BBC BASIC (Z80); refs/cpmtris: cpmtris
 #   refs/kcalc     KCalc-CPM, refs/cpmcal cal, refs/cwordle cwordle:
 #                  Kevin Boone (GPL-3)
 set -euo pipefail
@@ -309,3 +310,16 @@ fetchzip cpmcal https://codeload.github.com/kevinboone/cpm-cal/zip/62615a6b1fc05
     5aba008575e0d70082d64ab1f66249a0efc186196ff2983b2d907c33906e16c2
 fetchzip cwordle https://codeload.github.com/kevinboone/cwordle/zip/6a2a404fadc4337473f33d56021a00cf9657e543 \
     9209796c455ddb5d35e144b0ea0a00bd5f531549d24f61726a10ad100a89db44
+# BBC BASIC (Z80), R. T. Russell, zlib licence (user area 1)
+fetchzip bbcbasic https://codeload.github.com/rtrussell/BBCZ80/zip/1e932b5ad88e13edda54c785d0ce26ff6fa42089 \
+    c7afb44310ec1177adc1d04c3a1dac182696bf1715e2eb92d75feae320e03421
+# cpmtris, Russell Marks, GPL v2+ (user area 3; tools/mktris.py), without
+# the assembler that lies beside it there
+fetchraw cpmtris https://git.imzadi.de/acn/vt100-games/raw/commit/12e2e2c263/cpmtris <<'END'
+README.md 53d9e71edaa79e4e1e8fda156ec4d467fb705b133d3ee04a56172f7230f62537
+README.org 5a6c2f1059333b3565c9ce2f88a1a20572d6b43eb34073829075b4b9759b0c04
+cpmtris.z 2624c884a1a39dc632610a7ac644a20864e991a38a922d1877c31689f12ff2e3
+conio.z 0b3d846ebd045af2bae27ef18ba7b3fa7b71f69b02d4b9dd6486f50818a0b331
+rand.z a974d679d28ffc6ffb4e409bc15f9c59d99d1100326245cfd02c406f6f4160b4
+cpmtris.com 1eab1dd79958fbbae2ba6bf55f170df6d1f9ebc0b337ffd00b10f8542e1f445f
+END

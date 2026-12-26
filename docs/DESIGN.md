@@ -93,12 +93,13 @@ techniques carry over:
 Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
-warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.4 KB with the CBM file
-commands; bios8502.cfg allows 2.5 KB), the sector cache 3000-CFFF, the
+warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, nearly
+full; bios8502.cfg), the sector cache 3000-CFFF, the
 font copies D000-DBFF, the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part F600-FBFF** (src/bios/bank0.z80,
-its stack the top 64 bytes). The cache's tables are at 2200-24FF and
-BIOS8502's write buffer at 2500. 1C00-21FF (the
+its stack the top 64 bytes). The cache's tables are at 2200-23DF,
+some of BIOS8502's variables at 23E0, its code for the 1581 at 2400 and its
+write buffer at 2500 (at boot: the 40-column note). 1C00-21FF (the
 KERNAL does not use it once CP/M runs) has the mouse's copy and paste
 (docs/CONSOLE.md, loaded by MODE).
 
@@ -180,9 +181,11 @@ uses exactly this path.
 
 The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
 
-- **Boot sector**: the loader. Its extra sectors are BIOS8502
-  (src/boot/bios8502.s), which the KERNAL loads to 2600 in bank 0
-  (`B85_ORG`).
+- **Boot sector**: the loader, without extra sectors.
+- **`BIOS8502`**: a PRG file (src/boot/bios8502.s), loaded to 2400 in bank
+  0 (`B85_LOAD`): the 1581's drive code, the 40-column note, and from 2600
+  (`B85_ORG`) BIOS8502. Until v0.4 it was in the boot sector's extra
+  sectors and in `CPM` too.
 - **`CPM22.SYS`**: a PRG file, INIT_ORG (C300) to the end of the
   resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
   It is one range because the cold-boot part sits just below the CCP.
@@ -193,11 +196,10 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
 - **`CPM`**: the same loader as a program (src/boot/cpmprg.s), the
   first file in the directory: `RUN"CPM"` (or `LOAD"CPM",8` and `RUN`,
   or shift+RUN/STOP) starts CP/M from BASIC, also from a disk or drive
-  that can't boot. A `10 SYS7181` line at 1C01; it carries BIOS8502
-  and copies it to 2600 itself, then does what the boot sector does
+  that can't boot. A `10 SYS7181` line at 1C01, then the same code as the boot sector's
   (src/boot/startcpm.inc, shared by both). It sets 1 MHz first, in case
-  BASIC's FAST was on. If `CPM22.SYS` isn't there it prints
-  `CPM22.SYS NOT LOADED` and returns to BASIC. Tested by `make shots`
+  BASIC's FAST was on. If a file isn't there it prints
+  `CP/M NOT LOADED` and returns to BASIC. Tested by `make shots`
   (build/cpmrun.d81 has no boot sector; VICE types `run"cpm"`), and by
   hand after FAST, on a JiffyDOS 1581.
 

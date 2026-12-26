@@ -83,10 +83,7 @@ DEFLT:  LD    A,(VER)           ; CONMODE 5: version 4
 ;---------------------------------------------------------------------
 LOADF:  LD    HL,FCB1
         CALL  SETFCB
-        LD    DE,FCB
-        LD    C,15              ; open
-        CALL  BDOS
-        INC   A
+        CALL  SYSOPN            ; open: here, user 4, user 0
         JR    NZ,LDOPEN
         LD    A,(TYPED)         ; no type given: try .FN1
         OR    A
@@ -95,10 +92,7 @@ LOADF:  LD    HL,FCB1
         LD    DE,FCB+9
         LD    BC,3
         LDIR
-        LD    DE,FCB
-        LD    C,15
-        CALL  BDOS
-        INC   A
+        CALL  SYSOPN
         JP    Z,NOFILE
 LDOPEN: LD    HL,FCB+9          ; a .FN1: a language set
         LD    DE,TFN1
@@ -264,6 +258,7 @@ PUTC:   LD    C,2
         JP    BDOS
 
         INCLUDE "c128.inc"
+        INCLUDE "sysopen.inc"
 
 NOTOUR: LD    DE,MNOT
         JR    DONE

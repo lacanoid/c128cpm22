@@ -1,10 +1,10 @@
--ERA REN USERS TE KCALC CAL CWORDLE SX STAT ASM LOAD DDT MAC RMAC LINK XREF ZSID XSUB COPY ZXD ZSCONFIG FILEATTR RELOG GO JUMP LIST DFU CKBELL
+-ERA REN USERS TE KCALC CAL CWORDLE CPMTRIS SX STAT ASM LOAD DDT MAC RMAC LINK XREF ZSID XSUB COPY ZXD ZSCONFIG FILEATTR RELOG GO JUMP LIST DFU CKBELL
 CP/M 3 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
 DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE FONT REU SOUND XDIR CBM TWFILES
-TWDEMO SETUP CONFIG.
+TWDEMO SETUP CONFIG. BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKHELLO CKWRITE.
 Long topics stop after a screen: press a key for more, ^C to stop.
@@ -103,3 +103,13 @@ Disks
 Commodore's CP/M 3's double-sided format (340K). Which one it is is
 found when the disk is first used.
 Disks can be changed at the A> prompt; no ^C is needed.
+@BASIC
+BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
+
+  BASIC [NAME]     NAME.BBC is loaded and run. *BYE ends it
+SAVE "NAME", LOAD "NAME", RUN, LIST, NEW; ESC stops a program. *DIR,
+*TYPE and *ERA work as in CP/M. CLS, TAB(x,y), POS, VPOS, TIME and
+INKEY work; graphics, sound and COLOUR do not. In a line: the cursor
+keys, DEL, ^A and ^F its ends, ^V insert or overwrite; EDIT 10 changes
+line 10. While it prints it keeps only one key, so text pasted with the
+mouse loses characters. The language: www.bbcbasic.co.uk

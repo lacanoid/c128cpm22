@@ -356,11 +356,12 @@ SIGNM3: DB   " (CP/M 3 format)",0
 ZSYS    EQU  0
         ENDIF
         IF   ZSYS               ; the Z80 build (make zsys)
-SIGNON: DB   "ZSDOS 1.1 + ZCPR 1.0 for the Commodore 128, ",0
+SIGNON: DB   "ZSDOS 1.1 + ZCPR 1.0, Commodore 128, ",0
         ELSE
 SIGNON: DB   "CP/M 2.2 for the Commodore 128, ",0
         ENDIF
-SIGNK:  DB   "K TPA",0Dh,0Ah,0
+        include "buildno.inc"
+SIGNK:  DB   "K TPA, ",BUILDT,0Dh,0Ah,0
 SIGNEND: DB  0Dh,0Ah,0
 SYSBAD: DB   "No CCP/BDOS: stopped.",0Dh,0Ah,0
 

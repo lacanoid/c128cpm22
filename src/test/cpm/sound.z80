@@ -56,6 +56,7 @@ START:  CALL  CMFIND            ; our BIOS (c128.inc)
 
 JPHL:   JP    (HL)
         INCLUDE "c128.inc"
+        INCLUDE "sysopen.inc"
 
 ;---------------------------------------------------------------------
 ; SOUND PLAY n|name
@@ -135,29 +136,7 @@ LD1:    LD    A,(FCB+9)         ; no type: .SFX
         LD    DE,FCB+9
         LD    BC,3
         LDIR
-LD2:    XOR   A
-        LD    (FCB+12),A
-        LD    (FCB+32),A
-        LD    DE,FCB
-        LD    C,15              ; open
-        CALL  BDOS
-        INC   A
-        JR    NZ,LD2A
-        LD    E,0FFh            ; not here: in user 0 (where the
-        LD    C,32              ; system disk keeps ALARMS.SFX, GAME.SFX;
-        CALL  BDOS              ; the warm boot at the end sets the user
-        OR    A                 ; area back)
-        JP    Z,NOFILE
-        LD    E,0
-        LD    C,32
-        CALL  BDOS
-        XOR   A
-        LD    (FCB+12),A
-        LD    (FCB+32),A
-        LD    DE,FCB
-        LD    C,15
-        CALL  BDOS
-        INC   A
+LD2:    CALL  SYSOPN            ; open: here, user 4, user 0
         JP    Z,NOFILE
 LD2A:   LD    HL,BUF
 LD3:    PUSH  HL                ; read it all (at most 48 records)

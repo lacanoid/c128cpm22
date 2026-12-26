@@ -25,12 +25,12 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 ## 1581 (A:, B:)
 
 The system disk is a 1581 disk that is both a CBM-DOS disk and a CP/M
-disk: the C128 boots it (boot sector, BIOS8502, `CPM22.SYS` as CBM
+disk: the C128 boots it (boot sector; BIOS8502, `CPM22.SYS` as CBM
 files), and CP/M has the rest. Made by `tools/mkd64.py --cpm1581`.
 
 | DOS tracks | What |
 | --- | --- |
-| 1-2 | CP/M's system tracks (OFF 4): boot sector + BIOS8502 on track 1, then `CPM22.SYS` (and later a CCP+BDOS image for warm boot) |
+| 1-2 | CP/M's system tracks (OFF 4): boot sector, then the files `CPM`, `BIOS8502`, `CPM22.SYS` (and later a CCP+BDOS image for warm boot) |
 | 3-39, 41-80 | the CP/M data area: 154 CP/M tracks |
 | 40 | CBM-DOS header, BAM, directory: skipped by CP/M |
 

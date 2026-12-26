@@ -1,0 +1,277 @@
+;=====================================================================
+; basic.z80 - BASIC.COM: start R. T. Russell's BBC BASIC (Z80) on this
+; system
+;
+;   BASIC [NAME]    NAME.BBC is loaded and run
+;
+; BBCBASIC.COM (the author's own file, not changed: refs/bbcbasic) keeps
+; all it needs from the machine in its first 256 bytes, "which allows the
+; user to adapt" it (its src/DIST.Z80). BASIC.COM loads it, puts our 256
+; bytes there in memory, and starts it:
+;
+;   CLS, TAB(x,y)   our console's codes (docs/CONSOLE.md)
+;   POS, VPOS       ESC ?, whose answer comes as keys: a key typed just
+;                   before is lost
+;   TIME, INKEY(n)  CIA2's timers A (1/100 s) and B (counts them): no
+;                   other program here uses them. 16 bits: if nobody asks
+;                   for the time for 11 minutes, those are not counted
+;   the line editor the cursor keys, DEL, and (^A, ^F) the line's ends
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+HIGH    EQU   8000h             ; our loader, out of BBCBASIC's way
+COLD    EQU   0200h             ; BBCBASIC's start, after its first page
+CIA2    EQU   0DD00h
+
+        CALL  CMFIND
+        LD    DE,MNOT
+        JR    NZ,QUIT
+; PAL or NTSC: does the VIC count past line 256 + 16 (PAL: to 311, NTSC:
+; 262)? Twice through the picture
+        LD    BC,0D011h
+        LD    D,2
+V1:     IN    A,(C)             ; the upper half
+        RLA
+        JR    C,V1
+V2:     IN    A,(C)             ; the lower
+        RLA
+        JR    NC,V2
+V3:     INC   C                 ; now 256 up
+        IN    A,(C)
+        DEC   C
+        CP    16
+        JR    C,V4
+        CP    64
+        JR    C,PAL
+V4:     IN    A,(C)
+        RLA
+        JR    C,V3
+        DEC   D
+        JR    NZ,V1
+        LD    HL,10227-1        ; NTSC: 1022727 Hz
+        JR    TIMER
+PAL:    LD    HL,9852-1         ; 985248 Hz
+TIMER:  LD    BC,CIA2+14        ; stop both
+        XOR   A
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,4               ; A: a 1/100 s, B: from FFFFh
+        OUT   (C),L
+        INC   C
+        OUT   (C),H
+        INC   C
+        LD    A,0FFh
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,15              ; B: load, count A's, on
+        LD    A,51h
+        OUT   (C),A
+        DEC   C                 ; A: load, on
+        LD    A,11h
+        OUT   (C),A
+
+        LD    HL,LOADER
+        LD    DE,HIGH
+        LD    BC,LOADLN
+        LDIR
+        LD    DE,FCB            ; (in the copy)
+        LD    C,15              ; open
+        CALL  BDOS
+        INC   A
+        LD    DE,MNOF
+        JR    Z,QUIT
+        JP    HIGH
+QUIT:   LD    C,9
+        CALL  BDOS
+        JP    0
+
+MNOT:   DB    "BASIC: not this CP/M's console.",0Dh,0Ah,"$"
+MNOF:   DB    "BASIC: BBCBASIC.COM is not here.",0Dh,0Ah,"$"
+
+        INCLUDE "c128.inc"
+
+LOADER:
+        PHASE HIGH
+        LD    DE,0100h
+L1:     LD    (DMA),DE
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        OR    A
+        LD    HL,(DMA)
+        LD    DE,128
+        ADD   HL,DE
+        EX    DE,HL
+        JR    Z,L1
+        LD    DE,0080h
+        LD    C,26
+        CALL  BDOS
+        LD    HL,PAGE
+        LD    DE,0100h
+        LD    BC,256
+        LDIR
+        JP    0100h
+DMA:    DW    0
+FCB:    DB    0,"BBCBASICCOM",0,0,0,0
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB    0
+PAGE:
+        DEPHASE
+        PHASE 0100h
+; --- BBCBASIC's first page, as its DIST.Z80 describes it ---------------
+        JP    COLD
+        JP    CLS               ; clear screen
+        JP    PCSR              ; cursor to DE = column, HL = row
+        JP    GCSR              ; DE, HL = the cursor's column, row
+        JP    PTIME             ; TIME = DEHL
+        JP    GTIME             ; DEHL = TIME
+        JP    INKEY             ; a key within HL/100 s: C, A = it
+        JP    0                 ; back to CP/M
+
+; BASIC's own calls to the BDOS come here (0118h: keep the place)
+XBDOS:  PUSH  IX
+        PUSH  IY
+        CALL  BDOS
+        POP   IY
+        POP   IX
+        RET
+
+GTIME:  PUSH  BC
+        CALL  TICKS
+        POP   BC
+        RET
+PTIME:  PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        CALL  TICKS             ; (LAST = now)
+        POP   HL
+        POP   DE
+        LD    (TOTAL),HL
+        LD    (TOTAL+2),DE
+        POP   BC
+        RET
+
+; TICKS - DEHL = TIME, brought up to date; uses A, BC
+TICKS:  LD    BC,CIA2+7
+T1:     IN    H,(C)             ; timer B counts down
+        DEC   C
+        IN    L,(C)
+        INC   C
+        IN    A,(C)
+        CP    H
+        JR    NZ,T1
+        LD    DE,(LAST)
+        LD    (LAST),HL
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE             ; since the last time
+        LD    DE,(TOTAL)
+        ADD   HL,DE
+        LD    (TOTAL),HL
+        LD    DE,(TOTAL+2)
+        RET   NC
+        INC   DE
+        LD    (TOTAL+2),DE
+        RET
+
+INKEY:  PUSH  BC
+        PUSH  HL
+        CALL  TICKS
+        POP   DE
+        ADD   HL,DE             ; until then
+WAIT:   PUSH  HL
+        CALL  KEY
+        POP   HL
+        SCF
+        JR    NZ,INKEY1
+        PUSH  HL
+        CALL  TICKS
+        POP   DE
+        OR    A
+        SBC   HL,DE
+        EX    DE,HL
+        JR    C,WAIT
+INKEY1: POP   BC
+        RET
+KEY:    LD    E,0FFh            ; a key? A = it (NZ), or 0
+        LD    C,6
+        CALL  XBDOS
+        OR    A
+        RET
+
+CLS:    LD    A,1Ah
+        JR    COUT
+PCSR:   LD    H,E
+        LD    A,1Bh
+        CALL  COUT
+        LD    A,'='
+        CALL  COUT
+        LD    A,L
+        CALL  COUT20
+        LD    A,H
+COUT20: ADD   A,20h
+COUT:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    E,A
+        LD    C,6
+        CALL  XBDOS
+        POP   HL
+        POP   DE
+        POP   BC
+        RET
+GCSR:   LD    A,1Bh
+        CALL  COUT
+        LD    A,'?'
+        CALL  COUT
+        PUSH  BC
+        LD    HL,0              ; the last two keys before the CR
+G1:     PUSH  HL
+G2:     CALL  KEY
+        JR    Z,G2
+        POP   HL
+        CP    0Dh
+        JR    Z,G3
+        LD    H,L
+        LD    L,A
+        JR    G1
+G3:     LD    A,L
+        SUB   20h
+        LD    E,A
+        LD    A,H
+        SUB   20h
+        LD    L,A
+        XOR   A
+        LD    D,A
+        LD    H,A
+        POP   BC
+        RET
+
+LAST:   DW    0FFFFh
+PGEND:
+        IF    PGEND > 01F0h
+        ERROR "the first page is too long"
+        ENDIF
+        DB    (01F0h-PGEND) DUP (0)
+TOTAL:  DW    0,0               ; TIME (the original: its offset)
+        DB    80                ; WIDTH
+        DB    05h               ; cursor up: ^E, as the cursor keys send
+        DB    18h               ; down: ^X
+        DB    01h               ; start of the line: ^A
+        DB    06h               ; its end: ^F
+        DB    19h               ; delete to the end of the line: ^Y
+        DB    08h               ; backspace: INST/DEL
+        DB    15h               ; delete to the start of the line: ^U
+        DB    13h               ; left: ^S
+        DB    04h               ; right: ^D
+        DB    07h               ; delete the character: ^G
+        DB    16h               ; insert or overwrite: ^V
+        DEPHASE
+LOADLN  EQU   $-LOADER
+        END

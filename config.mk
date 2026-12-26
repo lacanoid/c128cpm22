@@ -32,6 +32,8 @@ INIT_ORG  = C300
 INIT_END  = D1FF
 # BIOS8502 (src/boot/bios8502.s) in RAM bank 0, as CP/M 3's
 B85_ORG   = 2600
+# where its file is loaded: the drive code and the 40-column note first
+B85_LOAD  = 2400
 # CP/M 3 (make cpm3, docs/CPM3BIOS.md): where GENCPM puts the resident
 # BIOS; tools/cpm3sys.py says so if it changes
 BIOS3_ORG = F700
@@ -56,3 +58,11 @@ VDCATTR   = 0
 # the whole track: 20 512-byte sectors, both sides, in one command. In
 # VICE 1 reads a long file 1% faster, a 2K one takes twice as long.
 FD81PHYS  = 0
+
+# 1581 reads through our own code in the drive (src/boot/drv1581.s,
+# docs/SPEED.md "Our own code in the 1581"): 1 = yes, 0 = the ROM's burst
+# only (also with FD81PHYS = 1). FD81CLK: the drive's serial port takes
+# FD81CLK + 1 us a bit: 6 is the ROM's own; 4 and 3 are faster in VICE,
+# not tried on a real cable.
+FD81CODE  = 1
+FD81CLK   = 6

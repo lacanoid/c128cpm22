@@ -533,7 +533,8 @@ CPUTS:  LD   A,(HL)
 SIGNON: DB   "CP/M 3 for the Commodore 128",0
 SIGNM:  DB   ", M: ",0
 SIGNMK: DB   "K",0
-SIGNE:  DB   0Dh,0Ah,0
+        include "buildno.inc"
+SIGNE:  DB   ", ",BUILDT,0Dh,0Ah,0
 
 ; CDEC16 - HL (< 10000) in decimal
 CDEC16: LD   B,0                ; no digit yet

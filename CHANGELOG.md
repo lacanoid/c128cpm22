@@ -3,6 +3,27 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+- BBC BASIC (Z80) 5.00 by R. T. Russell (zlib licence): `BASIC` in user
+  area 1, on the CP/M 3 disk in user 0. His BBCBASIC.COM is unchanged; our
+  BASIC.COM starts it with this system's clear screen, cursor, clock
+  (`TIME`, `INKEY`) and cursor keys.
+- CPMTRIS by Russell Marks (GPL): falling blocks, in user area 3, changed
+  for our screen and the cursor keys.
+- The language sets (`.FN1`) and sounds (`.SFX`) moved to their own user
+  area, 4. FONT, SOUND, CONFIG.INI's `FONT=` and SETUP find them there
+  from any user area.
+- **1581 disks read about a third faster** (in VICE: 200K in 28.8 s, was
+  42.2; CP/M 3 31.8 s, was 45.2): our own code in the drive sends a
+  sector in one go and reads the next track ahead. JiffyDOS drives too.
+  If a sector's checksum is wrong, the drive's own burst reads it
+  (docs/SPEED.md "Our own code in the 1581").
+- The sign-on ends with a build number: the number of the commit.
+- BIOS8502 is a file on the system disk now, no longer in the boot
+  sectors and in `CPM` as well. A disk needs `CPM`, `BIOS8502` and
+  `CPM22.SYS` to start CP/M from BASIC.
+
 ## v0.4 (2026-12-26): CP/M 3, a desktop, mouse copy and paste, vi
 
 CP/M 3 on our own BIOS, TWDESK (a desktop prototype), copy and paste with

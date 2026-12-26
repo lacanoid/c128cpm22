@@ -56,12 +56,22 @@ $(B):
 # take it as done (a damaged bios-init.bin: a disk that hangs at "BOOTING")
 .DELETE_ON_ERROR:
 
+# the build number in the sign-on: the number of the commit these sources
+# are in, or will be (one more if something here is not committed yet);
+# the file changes only when the number does
+.PHONY: FORCE
+$(B)/buildno.inc: FORCE | $(B)
+	@n=$${BUILDNO:-$$(git rev-list --count HEAD 2>/dev/null || echo 0)}; \
+	if [ -z "$$BUILDNO" ] && [ -n "$$(git status --porcelain -- src tools Makefile config.mk 2>/dev/null)" ]; then n=$$((n+1)); fi; \
+	l="BUILDT  EQU \"build $$n\""; \
+	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
+
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
 BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
-$(B)/bios.p: $(BIOSSRC) config.mk | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+$(B)/bios.p: $(BIOSSRC) config.mk $(B)/buildno.inc | $(B)
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -82,8 +92,8 @@ $(B)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B)
 	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/loader.lst -o $@ $<
 
 # CPM: the same as a program, LOAD"CPM",8 and RUN (src/boot/cpmprg.s)
-$(B)/cpmprg.o: src/boot/cpmprg.s src/boot/startcpm.inc $(B)/bios8502.bin config.mk | $(B)
-	$(CA65) -t none -I src/boot --bin-include-dir $(B) -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -l $(B)/cpmprg.lst -o $@ $<
+$(B)/cpmprg.o: src/boot/cpmprg.s src/boot/startcpm.inc config.mk | $(B)
+	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -l $(B)/cpmprg.lst -o $@ $<
 
 $(B)/cpmprg.bin: $(B)/cpmprg.o src/boot/cpmprg.cfg
 	$(LD65) -C src/boot/cpmprg.cfg -o $@ $<
@@ -91,8 +101,14 @@ $(B)/cpmprg.bin: $(B)/cpmprg.o src/boot/cpmprg.cfg
 $(B)/loader.bin: $(B)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 
-$(B)/bios8502.o: src/boot/bios8502.s config.mk | $(B)
-	$(CA65) -t none -D FD81PHYS=$(FD81PHYS) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
+# our code for the 1581 (src/boot/drv1581.s), carried by BIOS8502
+DRVCODE = $(if $(filter 1,$(FD81PHYS)),0,$(FD81CODE))
+$(B)/drv1581.bin: src/boot/drv1581.s src/boot/drv1581.cfg config.mk | $(B)
+	$(CA65) -t none -D LATCH=$(FD81CLK) -l $(B)/drv1581.lst -o $(B)/drv1581.o $<
+	$(LD65) -C src/boot/drv1581.cfg -o $@ $(B)/drv1581.o
+
+$(B)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin config.mk | $(B)
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
 
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
@@ -119,7 +135,8 @@ images: src/help/readme.txt src/help/readme3.txt
 	rm -f images/samarux-3.01.zip
 	cd refs/samarux && zip -qrX ../../images/samarux-3.01.zip $(SXVER)
 	rm -rf images/free-src.zip $(B)/free-src && mkdir -p $(B)/free-src
-	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(B)/free-src/
+	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(BBDIR) refs/cpmtris $(B)/free-src/
+	cp tools/mktris.py $(B)/free-src/cpmtris/ && cp src/test/cpm/basic.z80 src/test/cpm/c128.inc $(B)/free-src/$(notdir $(BBDIR))/
 	cd $(B)/free-src && zip -qrX ../../images/free-src.zip . -x '*.png' '*.jpg'
 	rm -f images/fonts-src.zip
 	cd refs/fonts && zip -qrX ../../images/fonts-src.zip kbd font8x8 && \
@@ -150,6 +167,7 @@ $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
+$(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
 $(B)/config.cp: src/test/cpm/mode.z80
 $(B)/font.cp $(B)/ckterm.cp: src/test/cpm/chars.inc
 $(B)/mode.cp $(B)/config.cp: src/test/cpm/clip.z80
@@ -157,7 +175,7 @@ $(B)/mode.cp $(B)/config.cp: src/test/cpm/clip.z80
 $(B)/z80run: tests/z80run.c | $(B)
 	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
-	$(ASL) -q -L -OLIST $(B)/$*.lst -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i $(B) -o $@ $<
 
 $(B)/%.com: $(B)/%.cp
 	$(P2BIN) -l '$$00' -r '$$0100-$$' $< $@
@@ -171,17 +189,22 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 # files there too):
 #   0  everyday programs, HELP, README; the CK* tests with the SYS
 #      attribute (DIR leaves them out, XDIR [S] shows them)
-#   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM
+#   1  programming: DRI's assemblers, linker, debuggers, SAMPLE.ASM,
+#      BBC BASIC
 #   2  applications: SamaruX, TE, KCALC, CAL
-#   3  games: CWORDLE
+#   3  games: CWORDLE, CPMTRIS
+#   4  data files of the system: language sets, sounds (FONT, SOUND,
+#      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
+DATAFILES = --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
+	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
-SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
+SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.INI=$(B)/config.ini --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.INI=$(B)/config.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -192,7 +215,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt \
 	--cpmfile 2:COPYING.TXT=$(B)/sxcopy.txt
 SYSFILES += $(FREEFILES)
-SYSDISK = --boot $(B)/loader.bin --extra $(B)/bios8502.bin $(SYSFILES)
+SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
 # DRI's development tools (tools/fetch-refs.sh): MAC with its Z80 macros, ZSID
@@ -215,6 +238,16 @@ TEDIR = refs/te/te-95d1d33be82513825bd7d455f0f5af06539a6b9f
 KCDIR = refs/kcalc/KCalc-CPM-dd486707b43e14a4a7ded2f2c3b62a4c2b6bbe6c
 CALDIR = refs/cpmcal/cpm-cal-62615a6b1fc05aeb181ba7001ff7bd441dba2333
 CWDIR = refs/cwordle/cwordle-6a2a404fadc4337473f33d56021a00cf9657e543
+# BBC BASIC (zlib licence): the author's program unchanged, started by our
+# BASIC.COM (src/test/cpm/basic.z80); cpmtris (GPL v2+): changed for our
+# screen and keys by tools/mktris.py
+BBDIR = refs/bbcbasic/BBCZ80-1e932b5ad88e13edda54c785d0ce26ff6fa42089
+$(B)/cpmtris.z80: tools/mktris.py $(wildcard refs/cpmtris/*.z) | $(B)
+	$(PYTHON) tools/mktris.py $@
+$(B)/cpmtris.p: $(B)/cpmtris.z80
+	$(ASL) -q -L -OLIST $(B)/cpmtris.lst -o $@ $<
+$(B)/cpmtris.com: $(B)/cpmtris.p
+	$(P2BIN) -q -r '$$0100-$$' $< $@
 crlf = $(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\r',b'').replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')"
 $(B)/te.txt: $(TEDIR)/README.MD | $(B)
 	$(crlf) $< $@
@@ -227,11 +260,14 @@ $(B)/cwordle.txt: $(CWDIR)/CWORDLE.TXT | $(B)
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
+	$(B)/basic.com $(BBDIR)/bin/cpm/BBCBASIC.COM $(B)/cpmtris.com \
 	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt \
 	--cpmfile 2:CAL.COM=$(CALDIR)/cal.com --cpmfile 2:CAL.TXT=$(B)/cal.txt \
 	--cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
+	--cpmfile 1:BASIC.COM=$(B)/basic.com --cpmfile 1:BBCBASIC.COM=$(BBDIR)/bin/cpm/BBCBASIC.COM \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
 	--cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
@@ -530,7 +566,7 @@ $(B)/reuinst.d81: $(SYSDEPS)
 	  --sub "REU INSTALL" --sub "REU INSTALL"
 $(B)/reuinst2.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 INST" \
-	  --sub "REU" --sub "ERA *.FN1" --sub "PIP HERE.TXT=README.TXT"
+	  --sub "REU" --sub "ERA CK*.COM" --sub "PIP HERE.TXT=README.TXT"
 $(B)/reuinst.png: $(B)/reuinst.d81 $(B)/reuinst2.d81 $(B)/cpmimg tools/vicetest.sh
 	cp $< $(B)/reuinst-run.d81
 	cp $(B)/reuinst2.d81 $(B)/reuinst2-run.d81
@@ -663,8 +699,8 @@ cpm3: $(B3)/cpm3.d81
 
 $(B3):
 	mkdir -p $@
-$(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) | $(B3)
-	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -D ORG0=0$*h,VDCATTR=$(VDCATTR) -o $@ src/bios/bios3.z80
+$(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) $(B)/buildno.inc | $(B3)
+	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR) -o $@ src/bios/bios3.z80
 $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
@@ -682,8 +718,8 @@ $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)
 	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 9000
-$(B3)/bios8502.o: src/boot/bios8502.s config.mk | $(B3)
-	$(CA65) -t none -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
+$(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin config.mk | $(B3)
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B3)
@@ -692,16 +728,16 @@ $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
 C3NAME = CPM3
-C3DISK = --boot $(@D)/loader.bin --extra $(@D)/bios8502.bin --name "$(C3NAME)" --cpm1581 \
+C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(C3OURS),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) \
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
 	--cpmfile CONFIG.INI=$(B)/config.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
-	--cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
-	$(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1)
-C3DEPS = $(CPMCOM) $(B)/config.ini $(B3)/help.hlp $(B3)/readme.txt \
+	$(DATAFILES) --cpmfile BASIC.COM=$(B)/basic.com \
+	--cpmfile BBCBASIC.COM=$(BBDIR)/bin/cpm/BBCBASIC.COM
+C3DEPS = $(CPMCOM) $(B)/basic.com $(BBDIR)/bin/cpm/BBCBASIC.COM $(B)/config.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -721,11 +757,13 @@ zpm3: $(B)/zpm3/zpm3.d81
 # its sign-on: the same BIOS and CONFIG.COM (which prints it again after a
 # new screen mode), with ZPM3's name in the text (same length)
 define ZPMSIGN
-import sys
+import re, sys
 d = open(sys.argv[1], 'rb').read()
 o = b'CP/M 3 for the Commodore 128'
+n = b'ZPM3 for the Commodore 128'
 assert d.count(o) == 1, 'the sign-on'
-open(sys.argv[2], 'wb').write(d.replace(o, b'ZPM3 for the Commodore 128'.ljust(len(o))))
+d = re.sub(re.escape(o) + rb'([^\0$$]*[\0$$])', lambda m: n + m[1] + bytes(len(o) - len(n)), d)
+open(sys.argv[2], 'wb').write(d)
 endef
 export ZPMSIGN
 $(B)/zpm3/config.com: $(B)/config.com
@@ -739,9 +777,9 @@ $(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py refs/zpm3/bnkbdos3.sp
 $(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk
 	mkdir -p $(@D)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
-$(B)/zpm3/bios8502.o: src/boot/bios8502.s config.mk
+$(B)/zpm3/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin config.mk
 	mkdir -p $(@D)
-	$(CA65) -t none -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
 $(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg

@@ -34,7 +34,7 @@
 ;
 ; CONFIG.INI (docs/CONFIG.md): a setting a line, the words above; ';'
 ; starts a comment. Also: SCREEN before the mode's word, FONT=name (a
-; .FNT or .FN1 file on A:), START=d (the first drive; cold boot only),
+; .FNT or .FN1 file on A:, user 0 or 4), START=d (the first drive; cold boot only),
 ; OPEN typ=program (TWFILES's, skipped here). A bad line is reported,
 ; the others are used.
 ;
@@ -473,18 +473,14 @@ USRBK:  LD    A,(OUSR)
 
 ; CFLOAD - the font FNAME: 1K or 2K .FNT, 1K .FN1 (codes 80-FF; colour
 ; mode only), as FONT.COM
-CFLOAD: LD    HL,FNAME
-        CALL  FOPEN
+CFLOAD: CALL  CLFIND            ; in user 0, else in 4, the fonts' own
         JR    NZ,CLO1
-        LD    A,(FCB+9)         ; no type: .FNT, then .FN1
-        CP    ' '
-        JR    NZ,CLNO
-        LD    HL,TFNT
-        CALL  CLTRY
+        LD    E,4
+        LD    C,32
+        CALL  BDOS
+        CALL  CLFIND
         JR    NZ,CLO1
-        LD    HL,TFN1
-        CALL  CLTRY
-        JR    NZ,CLO1
+        CALL  CLUSR0
 CLNO:   LD    DE,MNOFNT
         CALL  PSTR
         LD    HL,FNAME
@@ -494,6 +490,9 @@ CLNO:   LD    DE,MNOFNT
 CLO1:   LD    HL,FBUF
         LD    B,17
         CALL  FREAD
+        PUSH  BC
+        CALL  CLUSR0
+        POP   BC
         LD    A,C               ; C = records read
         CP    8
         JR    Z,CLO2
@@ -517,6 +516,21 @@ CLO4:   LD    B,0
 CLO5:   LD    HL,FBUF
         LD    C,3
         JP    CMCALL
+CLUSR0: LD    E,0
+        LD    C,32
+        JP    BDOS
+CLFIND: LD    HL,FNAME          ; NZ: open
+        CALL  FOPEN
+        RET   NZ
+        LD    A,(FCB+9)         ; no type: .FNT, then .FN1
+        CP    ' '
+        JR    Z,CLF1
+        XOR   A
+        RET
+CLF1:   LD    HL,TFNT
+        CALL  CLTRY
+        RET   NZ
+        LD    HL,TFN1
 CLTRY:  LD    DE,FCB+9
         LD    BC,3
         LDIR
@@ -1871,9 +1885,10 @@ NCFG:   DB    "CONFIG.INI",0
 TFNT:   DB    "FNT"
 TFN1:   DB    "FN1"
 OLDSM:  DW    0                 ; the screen's mode and columns before
-MSIGN3: DB    "CP/M 3 for the Commodore 128",0Dh,0Ah,"$"
-MSIGN:  DB    "CP/M 2.2 for the Commodore 128",0Dh,0Ah,0Ah,"$"
-MSIGNZ: DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128",0Dh,0Ah,0Ah,"$"
+        include "buildno.inc"
+MSIGN3: DB    "CP/M 3 for the Commodore 128, ",BUILDT,0Dh,0Ah,"$"
+MSIGN:  DB    "CP/M 2.2 for the Commodore 128, ",BUILDT,0Dh,0Ah,0Ah,"$"
+MSIGNZ: DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128, ",BUILDT,0Dh,0Ah,0Ah,"$"
 CFNO:   DW    0                 ; the line's number
 CFDRV:  DB    0                 ; START's drive + 1
 LBNUL:  DB    0

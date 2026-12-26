@@ -97,7 +97,12 @@ hard-disk and REU support.
   - **ZSDOS bug found** (2026-12-19): PIP X=X[G1] fails under ZSDOS
     ("CANNOT CLOSE DESTINATION FILE"). Not looked into yet; the ZSDOS
     utiltest puts its own ASM/LOAD/SAMPLE.ASM in user 0 instead.
-  - HELP and SOUND look for HELP.HLP / .SFX files in user 0 too.
+  - HELP looks for HELP.HLP in user 0 too.
+  - **User 4 = the system's data files** (the user, 2026-12-26: "put
+    fonts and similar system files in it's own user"): *.FN1, *.SFX, on
+    the CP/M 3 disks too. FONT and SOUND try the current area, 4, 0
+    (sysopen.inc); CONFIG and SETUP 0 and 4. HELP.HLP and CONFIG.INI
+    stayed in 0.
 - **WBOOT** reloads CCP+BDOS from the copy cold boot keeps in bank 0
   (E000, under the KERNAL ROM; CKZAP.COM tests it) and enters the CCP
   at CCP+3 (clear the buffer: CCP+0 re-ran the 4th word of the last
@@ -125,8 +130,8 @@ hard-disk and REU support.
   runs once, then programs overwrite it. New cold-boot-only code goes
   in the cold-boot part.
 - **Loader** (src/boot/loader.s, docs/DESIGN.md "The CP/M loader"): the
-  system disk is a CBM-DOS disk. The boot sector's extra sectors are
-  BIOS8502 (bank 0, 2600). `CPM22.SYS` (C800 up to the end of the BIOS)
+  system disk is a CBM-DOS disk. BIOS8502
+  is a file too (since v0.5; bank 0, loaded at 2400, runs at 2600). `CPM22.SYS` (C800 up to the end of the BIOS)
   is loaded by KERNAL LOAD into bank 1.
   - MMU: PCRs 3F/7F/3E/7E, RCR 08h (top 1 KB common).
   - CR is 7Fh while CP/M runs, 3Eh while BIOS8502 runs.
@@ -144,8 +149,8 @@ hard-disk and REU support.
   tracks: 160 sectors, 3000-CFFF, 4 places a position, LRU; tables
   2200-24FF; 8 sectors a miss, the rest of the track when sequential;
   writes go in too; docs/SPEED.md "The disk cache"). BIOS8502 may be
-  2551 bytes at most (the CPM program on the disk carries it; 2522
-  now; CP/M 3's 2560, 2547 now). A login (each warm boot) re-reads the key sector (the first
+  2560 bytes at most (2600-2FFF; 2530 now, CP/M 3's 2557). 7-8 CBM blocks
+  are free on the system tracks (INIT_ORG can go lower). A login (each warm boot) re-reads the key sector (the first
   cached after the last full login: the directory's first): the same as
   the cache = the same disk, the
   cache, type and DPB stay (no INQUIRE, no CBM-directory read); else
@@ -204,7 +209,7 @@ hard-disk and REU support.
     FE00) before switching the KERNAL in. That was the first bug: SETLFS
     got device FFh.
 - **Starting CP/M from BASIC**: `CPM`, the first file on the system
-  disk (src/boot/cpmprg.s, at 1C01, carries BIOS8502), shares
+  disk (src/boot/cpmprg.s, at 1C01), shares
   src/boot/startcpm.inc with the boot sector. `mkd64.py` without
   `--boot` makes a disk that can't boot (build/cpmrun.d81, for the
   `run"cpm"` test).
@@ -351,6 +356,16 @@ hard-disk and REU support.
   Doom dropped (the user): ANSI codes, and it writes D000-F75D (our
   CCP, BDOS, BIOS). All files now need ~600K: REU INSTALL copies user
   0 and 1 first and leaves out what does not fit of 2 and up.
+- **BBC BASIC and cpmtris** (the user, 2026-12-26: "Download both";
+  refs/bbcbasic, refs/cpmtris): BBCBASIC.COM is the author's file
+  unchanged (the name "BBC BASIC" is not for forks); our BASIC.COM
+  (src/test/cpm/basic.z80) loads it and puts our first page over its
+  DIST page in memory (CIA2 timers A and B for TIME). Seen in VICE on 2.2
+  and CP/M 3; its own tests pass but FILETEST stops at line 550 (EOF#
+  while writing backwards), with the untouched original as well. It
+  polls the keyboard as it prints and keeps one key: a pasted text loses
+  characters. cpmtris: tools/mktris.py changes the source; without the
+  changes it assembles to the author's .COM (tests/test_mktris.py).
 - **Mouse hidden until it moves**: CONMODE 10 E = 4 (TWFILES, the
   user; TWDEMO stays with E = 1: "twdemo is fine").
 - **images/**: a built system disk (`make images`) and readme.txt are
@@ -519,6 +534,17 @@ Verified:
 
 ## Next steps
 
+**v0.5 scope (the user, 2026-12-26):** our own 1581 drive code ("let's
+try this to see how well it works": built the same day, 42.2 -> 28.8 s for
+200K, docs/SPEED.md; src/boot/drv1581.s, config.mk FD81CODE, FD81CLK; the
+clock faster than the ROM's needs a try on a real cable); drive activity lights; the build
+number at boot (done: Makefile buildno.inc, the number of the commit;
+in the sign-ons and CONFIG's); a few more free programs, such as BBC
+BASIC; TWDESK: selecting several files, rename and file info, programs
+on the desktop, dropping a file on a program. No disk copy or format in
+TWDESK; "New folder" ("huh?") only if the user wants it. ^S/^C jumping
+the key queue on CP/M 3: dropped by the user.
+
 **v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,
 CONFIG.INI, M: and the EBR, sector cache). **v0.3 released 2026-12-20** (TWIN keys, sounds, less flicker, the CONOUT fast path, c128.inc, speed charts). **v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
 language sets, MODE CHARS); the rest of this list is what was planned
@@ -594,6 +620,12 @@ keep it updated; each release gets a section (the user).
    free again, and only ~70 bytes more can move to bank 0: the cold-boot
    part (which carries it) is near D1FF and the system tracks have 0
    CBM blocks free. A colour-mode fast path needs room first.
+   Checked 2026-12-26: a 26th row works in VICE (R6 = 26, mono and
+   colour). Its cells 48-79 are at 0800, the attributes of row 0: only
+   0-47 can be used; in colour the rest is hidden by attributes 0 at
+   1000-101F (TWIN's TWOFF starts there: move it up 32 bytes), in mono
+   0800-081F must be blank. BIOS8502 runs with interrupts off, so the light
+   is switched on before a disk command and off by the tick.
 5a. Drive activity lights (the user, 2026-12-20): a status line, row 25
    (console down to 24 rows, as CP/M 3) or a 26th VDC row (check it
    in VICE). A light goes on at once when a drive is busy and off only
