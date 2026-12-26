@@ -602,9 +602,10 @@ CKTERM - shows what the screen can do
 
 The console's features, slowly enough to watch: attributes (reverse,
 underline, blink, half intensity), the 16 colours, cursor addressing,
-insert and delete of characters and lines, then each console mode
-for about 3 s (a key skips), then ESC G 8 line drawing, MouseText and
-the sounds (ESC S). A test program: the SYS attribute hides it from
+insert and delete of characters and lines, ESC G 8 line drawing,
+MouseText and the sounds (ESC S). Then smooth scrolling (MODE SMOOTH):
+the same lines at each speed, and each console mode for about 3 s; a
+key skips. A test program: the SYS attribute hides it from
 DIR.
 @CKSPEED
 CKSPEED - console speed

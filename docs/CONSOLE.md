@@ -523,6 +523,9 @@ line: CKSPEED 1342 characters a second, 1346 before.
   TWIN program scrolls by a line feed while it draws.
 - **Only a line feed in the last row** is smooth. Delete line (ESC R) and
   insert line jump, so VI, TWDESK and the like are as fast as before.
+- **To see it**: CKTERM scrolls 30 lines at each speed (off, 1, 2, 4) in
+  the mode it was started in and, from monochrome, in colour too; a key
+  skips it and the speed is as before afterwards.
 - **Programs**: CONMODE 10 with E = 30h+n sets the rows a frame (1-7, 0
   off), E = 3Fh asks: A = n.
 

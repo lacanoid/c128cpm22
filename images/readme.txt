@@ -79,7 +79,7 @@ TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
 CKTERM.COM           shows the screen's features: attributes, colours,
                      cursor addressing, insert/delete character and
-                     line, then each console mode
+                     line, smooth scrolling, then each console mode
 CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKCUR.COM, CKBELL.COM
                      test programs (SYS: DIR leaves them out, XDIR S
                      shows them); CKSPEED times console output,

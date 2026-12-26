@@ -14,6 +14,8 @@
 ; the sound slots (ESC S n).
 ; The tour's colour 80 also shows the four fonts, as FONT CHARS does
 ; (chars.inc), until a key.
+; Smooth scrolling (SMOOTH below) comes before the tour, in the mode it
+; started in, and once more in the tour's colour 80: lines at each speed.
 ; Ends with the screen cleared and attributes off.
 ; docs/CONSOLE.md lists the codes.
 ;=====================================================================
@@ -96,6 +98,8 @@ RAW1:   PUSH  AF
         CALL  SCRIPT
         LD    C,1               ; wait for a key
         CALL  5
+        CALL  CMFIND            ; smooth scrolling, on our BIOS
+        CALL  Z,SMTEST
         CALL  TOUR              ; the console modes, on our BIOS
         LD    HL,SCREND
         CALL  SCRIPT
@@ -173,7 +177,7 @@ TO2:    LD    E,(HL)            ; the name, 0: the end
         LD    A,(HL)            ; (colour 80: all four)
         LD    (HL),0
         OR    A
-        CALL  NZ,FONTS
+        CALL  NZ,FONTSM
         POP   HL
         JR    TO2
 TO3:    LD    HL,SAVED          ; back as it was
@@ -182,6 +186,127 @@ TO3:    LD    HL,SAVED          ; back as it was
         LDIR
         LD    C,1
         JP    CMCALL
+
+; FONTSM - in the tour's colour 80: the fonts, and smooth scrolling in
+; colour unless it was seen in colour before the tour
+FONTSM: CALL  FONTS
+        LD    A,(SAVED)
+        OR    A
+        RET   NZ
+                                ; (falls into SMTEST)
+
+; SMTEST - SMLINS lines at each scrolling speed (CONMODE version 11), in
+; the mode that is on; a key skips the rest. The speed is as before after.
+SMLINS  EQU   30
+SMTEST: LD    C,0
+        CALL  CMCALL
+        CP    11
+        RET   C
+        INC   HL
+        LD    A,(HL)            ; NCOLS
+        LD    (NC),A
+        LD    E,3Fh             ; the speed now
+        CALL  SMSET
+        LD    (SMSAVE),A
+        LD    HL,SMSCR
+        CALL  SCRIPT
+        CALL  WAIT3
+        LD    BC,24*256         ; from the last row on every line scrolls
+        CALL  GOTO
+        LD    HL,SMTAB
+SMT1:   LD    A,(HL)            ; 30h + the speed, 0: the end
+        OR    A
+        JR    Z,SMT4
+        INC   HL
+        LD    (SMNAME),HL
+        PUSH  HL
+        LD    E,A
+        CALL  SMSET
+        POP   HL
+SMT2:   LD    A,(HL)            ; past the name
+        INC   HL
+        OR    A
+        JR    NZ,SMT2
+        PUSH  HL
+        LD    B,SMLINS
+SMT3:   PUSH  BC
+        CALL  SMLINE
+        LD    C,11              ; a key?
+        CALL  BDOS
+        POP   BC
+        OR    A
+        JR    NZ,SMT5
+        DJNZ  SMT3
+        POP   HL
+        JR    SMT1
+SMT5:   POP   HL
+        CALL  WT2               ; the key
+        JR    SMT6
+SMT4:   CALL  WAIT3
+SMT6:   LD    A,(SMSAVE)
+        OR    30h
+        LD    E,A
+SMSET:  LD    C,10
+        JP    CMCALL
+
+; SMLINE - a new line: the speed, then characters to the right edge (one
+; further each line, so that a jump shows), each line in another colour
+SMLINE: LD    HL,SMCNT
+        INC   (HL)
+        LD    A,(HL)
+        AND   7                 ; the bright colours: 3, 5, ... 15
+        JR    NZ,SML0
+        LD    A,7               ; (not 1, dark grey)
+SML0:   ADD   A,A
+        ADD   A,21h
+        LD    (SMCOL+3),A
+        LD    HL,SMCRLF
+        CALL  SCRIPT
+        LD    HL,(SMNAME)       ; (15 characters)
+        CALL  SCRIPT
+        LD    A,(NC)
+        SUB   16                ; (not the last column: no wrap)
+        LD    B,A
+        LD    A,(SMCNT)
+SML1:   AND   3Fh
+        ADD   A,'!'
+        PUSH  BC
+        PUSH  AF
+        CALL  PUTC
+        POP   AF
+        POP   BC
+        SUB   '!'-1
+        DJNZ  SML1
+        RET
+SMSAVE: DB    0
+SMCNT:  DB    0
+SMNAME: DW    0
+SMTAB:  DB    30h,"SMOOTH OFF     ",0
+        DB    31h,"SMOOTH 1       ",0
+        DB    32h,"SMOOTH 2 (ON)  ",0
+        DB    34h,"SMOOTH 4       ",0,0
+SMCRLF: DB    0Dh,0Ah
+SMCOL:  COLR  7
+        DB    0
+SMSCR:  DB    ESC,"G0"
+        COLR  7
+        DB    1Ah
+        AT    0,2
+        ATON  0
+        DB    " CKTERM: smooth scrolling "
+        ATOFF 0
+        AT    2,2
+        DB    "The same lines at each speed:"
+        AT    4,4
+        DB    "OFF  a line at once"
+        AT    5,4
+        DB    "1    1 pixel row a frame"
+        AT    6,4
+        DB    "2    2 rows a frame (ON)"
+        AT    7,4
+        DB    "4    4 rows a frame"
+        AT    9,2
+        DB    "A key: skip it.",0
 
 ; FONTS - all characters as tables, and wait for a key
 FONTS:  LD    A,(CMVER)         ; the draw lock: version 9
