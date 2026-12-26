@@ -845,16 +845,28 @@ TWSND:  LD    A,(TWSNDF)
         RET
 
 ;---------------------------------------------------------------------
-; TWTOD - start CIA1's time-of-day clock at 1:00:00.0 (it may be
-; stopped); TWDLY - wait A tenths (C = 1: a key or a button)
+; TWTOD - CIA1's time-of-day clock runs: started at midnight if it is
+; stopped (CP/M 2.2: it counts from then on), else left alone (CP/M 3's
+; system time is in it); TWDLY - wait A tenths (C = 1: a key or a button)
 ;---------------------------------------------------------------------
-TWTOD:  LD    BC,CIA1+15        ; CRB bit 7 = 0: writes set the clock
+TWTOD:  LD    BC,TOD10          ; do the tenths move within 0.3 s?
+        IN    A,(C)
+        LD    L,A
+        LD    DE,3000h
+TWTD1:  IN    A,(C)
+        CP    L
+        RET   NZ
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,TWTD1
+        LD    BC,CIA1+15        ; CRB bit 7 = 0: writes set the clock
         IN    A,(C)
         AND   7Fh
         OUT   (C),A
         LD    BC,TOD10+3        ; hours (stops it), minutes, seconds,
-        LD    A,01h             ; tenths (starts it)
-        OUT   (C),A
+        LD    A,92h             ; tenths (starts it); 12 AM: the 6526
+        OUT   (C),A             ; turns the PM bit over
         XOR   A
         DEC   C
         OUT   (C),A

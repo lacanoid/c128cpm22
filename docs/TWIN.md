@@ -190,3 +190,52 @@ virtual consoles, the loadable extension.
 Next: fewer register accesses per cell (VCELL sets the address twice),
 a .REL for RMAC/LINK, dialogs with
 fields.
+
+## TWDESK, a desktop (a prototype, 2026-12-26)
+
+The user: "a GEM desktop-like environment (shell). use good stuff from
+twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
+
+- **Shared code**: TWDEMO's window manager, menus, frames and alerts are
+  now `twaes.inc`, TWFILES's directory reader, viewer and program start
+  `twshell.inc`. A program INCLUDEs a file once for each section (TWSEC),
+  so TWFILES stayed the same byte for byte.
+- **Windows**: twaes.inc's records plus 16 bytes each (WXT: drive, user
+  area, first row, full size, totals). Each window keeps its files (200 at
+  most) as 16-byte records in WTAB, so redrawing never reads the disk.
+- **Icons**: 4 x 2 cells, 7 kinds, in the applications' glyphs (font 2's
+  60-7F, font 3's E0-F7). Greys only (the user: "go easy on the color").
+- **User areas**: the BDOS search with '?' as the drive byte gives the
+  entries of all user areas in the one pass LOAD makes; those with files
+  become folders in user 0's window and icons beside the drive (the user).
+  They appear when the drive is first read, so the start reads only
+  TWDESK.CFG.
+- **Clicks**: a click on what is chosen already opens it (no double-click
+  timing), so a drag can start on the first click.
+- **Copying** reads as much as fits below the BDOS (about 18K), then
+  writes; the bar counts records read and written. It gives the copy no
+  attributes. A copy that runs out of room is deleted again.
+- **The trash** (the user) is user area 15 of the file's drive. CP/M 2.2:
+  MVDIR changes the user byte of the file's directory entries through the
+  BIOS (no data is copied), then the drive is logged in anew, as the
+  BDOS's checksums are of the old directory. CP/M 3's BDOS keeps the
+  directory in its own buffers, so there the file is copied and the old
+  one deleted (it needs the room for both meanwhile). A file of the same
+  name already in the trash is replaced. Moving does not ask, "Empty
+  trash..." does; it takes the front window's drive.
+- **Preferences** (the user: only the more obscure options; how files are
+  shown is in the View menu): trash or not, sounds, pattern, colour,
+  the clock.
+- **The clock** (TWDEMO's too) is CIA1's time of day, started at 00:00:00
+  only if it was stopped: until 2026-12-26 TWTOD set it to 1:00 each time,
+  which also set CP/M 3's system time.
+- **Save desktop** (the user, after GEM's): A:TWDESK.CFG, user area 0, one
+  record of text: `TWDESK2:` and a digit for each setting, then a line for
+  each open window. Read at the start; `TWDESK d:` leaves the saved windows
+  closed (the way out when a saved window's drive has no disk).
+- **Coming back from a program** opens only that drive's window, at its
+  usual place; the settings are the saved ones.
+- Not there: choosing several files, renaming, disk copy and format,
+  a mouse-dragged scroll thumb, 40 columns.
+- BDOS errors (no disk, write-protected) are the BDOS's own text over the
+  desktop, as in TWFILES.

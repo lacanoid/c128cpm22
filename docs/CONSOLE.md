@@ -409,6 +409,29 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   hidden, the tick off the VDC until the end; no CONOUT in between; at
   the end the pointer is drawn again at once from the cell's new
   contents, unless a key hid it).
+- **Copy and paste** (the user's idea, 2026-12-26; src/test/cpm/
+  clip.z80): the left button marks text from the cell where it goes down
+  to the one where it is let go, line by line as on Unix, and copies it;
+  the right button types the copy through the type-ahead buffer, so any
+  program gets it. `MODE MOUSE ON` turns it on, `COPY=OFF` leaves it out.
+  - It is not in the BIOS (2.2 has no room): MODE.COM and CONFIG.COM load
+    it to bank 0, 1C00 (564 bytes, then the text up to 21FF: 971
+    characters), and put a JP to it at MXHOOK, the end of the mouse's
+    tick. CONMODE 10 with E = 5 (version 10) gives the driver's variables
+    and routines. The byte into the type-ahead buffer goes through a stub
+    at FFA0 in common memory. CP/M 3's directory buffers gave up 1 KB
+    for it (MEMSEG00 1300-1BFF).
+  - **While text is marked everything waits**: the code stays in the
+    interrupt until the button is up, so no output moves the text away
+    (a sound that is playing holds its note).
+  - Spaces at a row's end are left out, rows end with CR; a row whose
+    last column is not a space goes on in the next without one. MouseText,
+    line drawing and control codes become spaces.
+  - A program that reads the mouse (CONMODE 10, E = FFh) keeps the buttons
+    for 2 s after each read: TWIN programs are not disturbed.
+  - A key stops a paste. A click on one cell copies nothing. Marking
+    needs colour mode (the pointer does).
+  - PIP X=CON: does not add line feeds: the file gets the CRs alone.
 - **Common area**: MSFLG FD01 (bit 0 on, 1 shown, 2 hide), MSADR
   FD02-FD03 (the pointer's cell), so CONOUT and the keyboard test them
   without a bank switch; the rest of the state is in bank 0.

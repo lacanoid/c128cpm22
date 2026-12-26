@@ -17,7 +17,7 @@ are the same. CONFIG and SETUP take at most 4K.
 | `CURSOR LINE BLINK` | `BLOCK` `LINE`; `BLINK` `FAST` `NOBLINK` `OFF` |
 | `KBD DELAY=20 RATE=20` | repeat after 20/60 s, 20 a second |
 | `SOUND VOL=8`, `BELL 0`, `CLICK OFF` | as MODE's |
-| `MOUSE ON SHAPE=ARROW COLOR=RED` | the pointer appears when it first moves |
+| `MOUSE ON SHAPE=ARROW COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
 | `DRIVE A=8 B=10` | the devices of A: and B: |
 | `FONT LATIN1` | a `.FNT` or `.FN1` file on A:, user 0; `.FN1` needs colour mode |
 | `START M:` | the first drive; without it, as `REU BOOT` says |

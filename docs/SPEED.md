@@ -77,9 +77,10 @@ xychart-beta
 - The banked systems lose screen speed to 2.2. Called directly, their
   CONOUT is 21% slower (14% in colour); the rest is in the BDOS, where
   ZPM3's costs much less than DRI's (39% more characters a second).
-- On a 1581 the banked systems take about 12% longer for 200K, yet on
-  a 1571 our CP/M 3 is the fastest of the five. Why has not been looked
-  into, nor why their second read of the 30K file is slower than the first.
+- On a 1581 the banked systems take about 12% longer for 200K: "Why
+  CP/M 3 reads a 1581 slower", below. Why our CP/M 3 is the fastest of the
+  five on a 1571 has not been looked into, nor why the banked systems'
+  second read of the 30K file is slower than the first.
 - Commodore's CP/M 3 has one colour mode, so its figure is in both rows.
 - Same data disks for all: CP/M 3's formats, random data, the 1581's made
   with `cpmimg format -3`, in drive 9. Commodore's system booted from a
@@ -88,6 +89,34 @@ xychart-beta
 
 The sections below are older and tell how CP/M 2.2 got there; their
 figures are from the dates given, some from other disks.
+
+## Why CP/M 3 reads a 1581 slower
+
+2026-12-26, the 200K file: 48.6 s on our CP/M 3, 43.4 s on 2.2. Every
+request to BIOS8502 was logged with its cycle count (VICE's `trace exec`,
+which does fire for the 8502):
+
+| | CP/M 2.2 | our CP/M 3 |
+| --- | ---: | ---: |
+| waiting for the drive | 34.9 s | 36.2 s |
+| burst reads, sectors | 26, 872 | 27, 912 |
+| a sector that is in the cache, cycles from one read to the next | 12317 | 16515 |
+
+- **An extra copy, about 2.6 s.** BIOS8502 puts the sector at FE00, FDREAD
+  (bios3.z80) copies its 256 bytes to the BDOS's buffer, and the BDOS copies
+  each record to the program; 2.2 deblocks straight from FE00. With the
+  copy done twice the read took 51.2 s.
+- **Half the cache, about 1.7 s.** 80 sectors, 2 places a position, against
+  160 and 4 (the BDOS and BIOS need the rest of bank 0). The directory's
+  sector falls out after track 15; as it is position 0 and the last read
+  ended a track, it counts as sequential and brings all of track 1. 2.2
+  with an 80-sector cache takes 55.6 s: without CP/M 3's directory buffers
+  it suffers more.
+- **The rest, about 0.9 s,** is the BDOS's own work.
+
+A way out, not built: BIOS8502 writes the sector straight to the BDOS's
+buffer when that is in bank 0 or common memory (no copy by the Z80), and
+a track's start counts as sequential only on the next track.
 
 ## Console output
 

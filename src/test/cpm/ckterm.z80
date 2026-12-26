@@ -12,6 +12,8 @@
 ; to the mode it started in.
 ; Then line drawing (ESC G 8), MouseText (ESC M 1, colour mode) and
 ; the sound slots (ESC S n).
+; The tour's colour 80 also shows the four fonts, as FONT CHARS does
+; (chars.inc), until a key.
 ; Ends with the screen cleared and attributes off.
 ; docs/CONSOLE.md lists the codes.
 ;=====================================================================
@@ -19,6 +21,7 @@
         ORG   0100h
 
 ESC     EQU   1Bh
+BDOS    EQU   5
 AT      MACRO row,col           ; ESC = row col
         DB    ESC,'=',20h+row,20h+col
         ENDM
@@ -138,6 +141,7 @@ TOUR:   CALL  CMFIND            ; our BIOS (c128.inc)?
         RET   NZ
         LD    C,0
         CALL  CMCALL
+        LD    (CMVER),A
         LD    (MBLK),HL
         LD    DE,SAVED          ; the mode now: VATTR, NCOLS, ...
         LD    BC,7
@@ -165,6 +169,11 @@ TO2:    LD    E,(HL)            ; the name, 0: the end
         CALL  CMCALL
         CALL  MSCR
         CALL  WAIT3
+        LD    HL,FNTS           ; the fonts once, in the first mode
+        LD    A,(HL)            ; (colour 80: all four)
+        LD    (HL),0
+        OR    A
+        CALL  NZ,FONTS
         POP   HL
         JR    TO2
 TO3:    LD    HL,SAVED          ; back as it was
@@ -174,7 +183,29 @@ TO3:    LD    HL,SAVED          ; back as it was
         LD    C,1
         JP    CMCALL
 
+; FONTS - all characters as tables, and wait for a key
+FONTS:  LD    A,(CMVER)         ; the draw lock: version 9
+        CP    9
+        RET   C
+        CALL  CHRS
+        LD    HL,MSKEY
+        CALL  SCRIPT
+FON1:   LD    C,6
+        LD    E,0FFh
+        CALL  BDOS
+        OR    A
+        JR    Z,FON1
+        RET
+MSKEY:  AT    23,2
+        ATON  0
+        DB    " Press a key "
+        ATOFF 0
+        DB    0
+FNTS:   DB    1                 ; 1: not shown yet
+CMVER:  DB    0
+
         INCLUDE "c128.inc"
+        INCLUDE "chars.inc"
 
 ; MSCR - a mode's screen: a border at the edges, its name, the colours
 MSCR:   LD    HL,MS1

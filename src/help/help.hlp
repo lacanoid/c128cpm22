@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE FONT REU SOUND XDIR CBM TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
+MODE FONT REU SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
 DDT MAC RMAC LINK XREF ZSID; user area 2: SX TE KCALC CAL; 3: CWORDLE.
 Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
@@ -80,7 +80,7 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
-     XDIR CBM TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP, CONFIG.SYS
+     XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP, CONFIG.SYS
      (the settings at boot: HELP CONFIG), README.TXT, the
      sounds ALARMS.SFX and GAME.SFX; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
@@ -449,7 +449,15 @@ MOUSE - a 1351 mouse in port 1
   MODE MOUSE SHAPE=s   the pointer: ARROW, BLOCK (the cell's own
                        character reversed, as on a PC), LINE, BOX,
                        CROSS or HOURGLASS
+  MODE MOUSE COPY=OFF  no copy and paste (below)
   CKMOUSE              shows where it points and its buttons
+
+Copy and paste: hold the left button and drag over the text; letting
+go copies it (up to 971 characters). The right button types the copy,
+as if from the keyboard, into whatever program reads it; a key stops
+it. While you drag, the computer waits. Programs with a mouse of their
+own (TWFILES, TWDEMO) keep the buttons.
+
 The pointer takes the place of the character it points at (BLOCK
 keeps it, reversed); the character comes back when it moves. Typing hides
 it, and so does text written into its cell; moving the mouse shows
@@ -505,7 +513,36 @@ The viewer (files up to about 47K; longer ones: the start): text, or
 hex with the characters (H switches). Cursor keys a line or a page,
 SPACE a page on, DEL or B a page back, T and E the top and the end, ESC back; a click:
 lower half a page on, upper half back, the right button back.
-See also XDIR, TWDEMO.
+See also TWDESK, XDIR, TWDEMO.
+@TWDESK
+TWDESK - a desktop with windows and icons (a prototype)
+
+  TWDESK               start, with the desktop saved, if any
+  TWDESK d:            start, with only drive d:'s window open
+The drives are icons; when a drive has been read, its other user areas
+with files get one too (A1:). A click chooses an icon, another click
+opens it: a drive or folder shows its files, a program runs and comes
+back, a file opens as in TWFILES. Up to 4 windows.
+Drag a file to a drive, a folder or another window to copy it (it asks
+first, then shows how far it is), or to the trash.
+The trash is user area 15 of the file's drive: a deleted file is moved
+there without asking and still takes up room. Open the trash to see
+them; drag one out to put it back. File > Empty trash deletes them for
+good (it asks).
+A window: drag its title bar to move it, its bottom right corner to
+size it; the top corners close it and make it full size and back.
+Keys: A-P open a drive, SPACE the menus, the cursor keys choose a file,
+RETURN opens it, V views it, I its details, DEL deletes it, 0-9 the user
+area, T icons or text, S system files, R read again, F full size, TAB
+the next window, X close, Q quit. The View menu also sorts by name,
+type or size.
+Options > Preferences: the trash or deleting at once (it asks), sounds,
+the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
+the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
+the View settings and the open windows in TWDESK.CFG on A:.
+Running a program uses $$$.SUB on A:, as TWFILES. After a program only
+its drive's window is open again.
+See also TWFILES, SETUP.
 @TWDEMO
 TWDEMO - TWIN, text-mode windows: a demo
 

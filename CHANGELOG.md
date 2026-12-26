@@ -22,6 +22,12 @@ released yet is under "Unreleased". Dates are when the work was done.
   verified copy takes 14% less, 1571 reads 14-22% less for 30K and
   more; a 200K read from a 1581 takes 4% more (docs/SPEED.md).
 
+### Console
+- Copy and paste with the mouse, in any program: drag with the left
+  button to copy, the right button types it. On with MODE MOUSE ON
+  (colour mode); COPY=OFF leaves it out. CP/M 2.2 and 3.
+- CKTERM also shows the four fonts, as FONT CHARS does.
+
 ### CP/M 3
 - `make cpm3`: a first banked CP/M 3 with our own BIOS (docs/CPM3BIOS.md).
   It boots to A> from a 1581 in VICE and runs DRI's utilities; 60 KB TPA,
@@ -43,6 +49,12 @@ released yet is under "Unreleased". Dates are when the work was done.
   make to use (once: a system disk that hung at "BOOTING").
 
 ### Programs
+- TWDESK.COM, a prototype: a desktop in GEM's manner with drives, user
+  areas and a trash can as icons, up to 4 windows of files (icons or
+  text), copying (with a progress bar) and deleting by dragging, menus,
+  running programs; a trash can (user area 15) that can be emptied,
+  preferences, and "Save desktop". HELP TWDESK.
+- TWDEMO no longer sets CP/M 3's system time to 1:00.
 - TWFILES and SETUP say at once what they are doing: "Starting ...",
   "Opening ...", "Reading ..." in a box with the hourglass, "Saving...".
   Before, nothing changed on the screen for over 5 s when a program was

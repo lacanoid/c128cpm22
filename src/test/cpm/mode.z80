@@ -14,7 +14,9 @@
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
 ;   MODE VIC [n | OFF]   the VIC shows bank 0 (the track cache) as a
 ;                     bitmap, view n = 0-5 (1 if none); OFF blanks it
-;   MODE MOUSE [ON | OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1
+;   MODE MOUSE [ON | OFF] [COLOR=c] [SHAPE=s] [COPY=ON|OFF]  a 1351
+;                     mouse in port 1; COPY: marking text with the left
+;                     button and pasting it with the right (clip.z80)
 ;                     (colour mode only; CONMODE 10, version 8); c: the
 ;                     pointer's colour, as COLOR; s: ARROW BLOCK LINE BOX
 ;                     CROSS HOURGLASS
@@ -204,7 +206,9 @@ NX9:
         JR    Z,NX5
         LD    DE,MMMONO         ; not in monochrome
         CALL  PSTR
-NX5:
+NX5:    LD    A,(MCHG)
+        OR    A
+        CALL  NZ,CLIPON
         LD    A,(VCHG)          ; MODE VIC
         OR    A
         JR    Z,NX2
@@ -1053,7 +1057,119 @@ SHPTAB: DB    "ARROW",0
         DB    "HOURGLASS",0
         DW    5
         DB    0
-MOUTAB: DB    "SHAPE",0
+; DMCPY - COPY=ON|OFF
+DMCPY:  CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,OOTAB
+        CALL  LOOKUP
+        JP    C,BADTOK
+        LD    A,L               ; (the "routine": 1 on, 0 off)
+        LD    (NCOPY),A
+        RET
+OOTAB:  DB    "ON",0
+        DW    1
+        DB    "OFF",0
+        DW    0
+        DB    0
+
+; CLIPON - copy and paste (clip.z80) into the mouse driver, or out of it
+; (COPY=OFF). Not with a BIOS before CONMODE's version 10.
+CLIPON: LD    A,(VER)
+        CP    10
+        RET   C
+        LD    A,(NMOUS)         ; MOUSE OFF: leave it
+        OR    A
+        RET   Z
+        LD    C,10              ; HL = the driver's variables, bank 0
+        LD    E,5
+        CALL  CMCALL
+        LD    (CLIX-CLORG+CLIMG+2),HL
+        LD    DE,CLTAB
+        LD    BC,MXLEN*256+8
+        CALL  CMCALL
+        LD    A,0C9h            ; first the hook off (RET)
+        CALL  CLHOOK
+        LD    A,(NCOPY)
+        OR    A
+        RET   Z
+        LD    HL,(CLTAB+MXTAB)  ; the driver's routines
+        LD    (XTICK-CLORG+CLIMG+1),HL
+        LD    HL,(CLTAB+MXTAB+2)
+        LD    (XUND-CLORG+CLIMG+1),HL
+        LD    HL,(CLTAB+MXTAB+4)
+        LD    (XCELL-CLORG+CLIMG+1),HL
+        LD    HL,(CLTAB+MXTAB+6)
+        LD    (XUA-CLORG+CLIMG+1),HL
+        LD    HL,(0001h)        ; the type-ahead buffer: from the BIOS's
+        LD    DE,4              ; CONST, LD A,(KHEAD)
+        ADD   HL,DE             ; BIOS + 3 + 4: the JP's address
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,CLP1
+        INC   HL                ; CP/M 3: LD HL,CONST, in bank 0
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        LD    DE,CLTAB
+        LD    BC,3*256+8
+        CALL  CMCALL
+        LD    HL,CLTAB
+        LD    A,1
+        LD    (STBNK+STOFF+1),A
+CLP1:   LD    A,(HL)
+        CP    3Ah
+        RET   NZ                ; (not the BIOS we know)
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        LD    (STHD1+STOFF+1),HL
+        LD    (STHD2+STOFF+1),HL
+        INC   HL
+        LD    (STTL+STOFF+1),HL
+        LD    DE,-17
+        ADD   HL,DE
+        LD    (STBUF+STOFF+1),HL
+        LD    HL,STIMG
+        LD    DE,CLSTUB
+        LD    BC,STIMGL
+        LDIR
+        LD    HL,CLIMG          ; the extension, 128 bytes at a time
+        LD    DE,CLORG
+        LD    B,(CLIMGL+127)/128
+CLP2:   PUSH  BC
+        PUSH  HL
+        PUSH  DE
+        LD    BC,128*256+7
+        CALL  CMCALL
+        POP   DE
+        POP   HL
+        LD    BC,128
+        ADD   HL,BC
+        EX    DE,HL
+        ADD   HL,BC
+        EX    DE,HL
+        POP   BC
+        DJNZ  CLP2
+        LD    A,0C3h
+; CLHOOK - the driver's hook: A, then CLORG
+CLHOOK: LD    HL,CLHK
+        LD    (HL),A
+        LD    DE,(CLTAB+MXTAB+8)
+        LD    BC,3*256+7
+        JP    CMCALL
+CLHK:   DB    0
+        DW    1C00h             ; (CLORG)
+
+MOUTAB: DB    "COPY",0
+        DW    DMCPY
+        DB    "SHAPE",0
         DW    DMSHP
         DB    "ON",0
         DW    DMON
@@ -1901,6 +2017,8 @@ MCHG:   DB    0                 ; 1: MODE MOUSE
 NMOUS:  DB    1                 ; 1 on, 0 off
 NMCOL:  DB    0                 ; 10h+c: COLOR=c
 NMSHP:  DB    0                 ; 20h+n: SHAPE=s
+NCOPY:  DB    1                 ; COPY=: 1 on, 0 off
+        INCLUDE "clip.z80"
         IF    CFGPGM = 0
 MMON:   DB    "Mouse:    on, a 1351 in port 1",0Dh,0Ah,"$"
 MMOFF:  DB    "Mouse:    off (MODE MOUSE ON: a 1351 in port 1)",0Dh,0Ah,"$"
@@ -1990,6 +2108,7 @@ MHELP:  DB    "MODE - console settings (C128 CP/M)",0Dh,0Ah
         DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
         DB    "  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1",0Dh,0Ah
         DB    "                     (colour mode); s: ARROW BLOCK LINE BOX CROSS HOURGLASS",0Dh,0Ah
+        DB    "                     COPY=OFF: no copy (left) and paste (right)",0Dh,0Ah
         DB    "  MODE SOUND w ...   OFF ON VOL=0-15: the volume of all sounds",0Dh,0Ah
         DB    "  MODE BELL w ...    the ^G sound; MODE CLICK w ...: key click",0Dh,0Ah
         DB    "                     w: a slot 0-47 (SOUND lists them), OFF,",0Dh,0Ah
@@ -2020,6 +2139,7 @@ SLTP:   DS    2                 ; NEWS+1 or +2
 SWTAB:  DS    2
 NEWS:   DS    3                 ; MODEBLK+7: SNDVOL, BELSLT, CLKSLT
 SHB:    DS    12
+CLTAB:  DS    MXLEN             ; the mouse driver's variables and table
 TOK:    DS    16
         IF    CFGPGM
 CFSP:   DS    2

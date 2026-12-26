@@ -98,8 +98,9 @@ commands; bios8502.cfg allows 2.5 KB), the sector cache 3000-CFFF, the
 font copies D000-DBFF, the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part F600-FBFF** (src/bios/bank0.z80,
 its stack the top 64 bytes). The cache's tables are at 2200-24FF and
-BIOS8502's write buffer at 2500. Free: 1C00-21FF (the KERNAL does not
-use it once CP/M runs).
+BIOS8502's write buffer at 2500. 1C00-21FF (the
+KERNAL does not use it once CP/M runs) has the mouse's copy and paste
+(docs/CONSOLE.md, loaded by MODE).
 
 ### The BIOS's bank 0 part
 

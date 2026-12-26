@@ -138,12 +138,16 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/setup.com $(B)/config.com $(B)/vi.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com \
 	$(B)/alarms.sfx $(B)/game.sfx
-$(B)/twdemo.cp $(B)/twfiles.cp $(B)/setup.cp: src/test/cpm/twin.z80
-$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles setup config vi)): src/test/cpm/c128.inc
-$(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles xdir)): src/test/cpm/cpm3.inc
+$(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
+$(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
+$(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/config.cp: src/test/cpm/mode.z80
+$(B)/font.cp $(B)/ckterm.cp: src/test/cpm/chars.inc
+$(B)/mode.cp $(B)/config.cp: src/test/cpm/clip.z80
 # tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
 $(B)/z80run: tests/z80run.c | $(B)
 	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
@@ -172,7 +176,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -648,7 +652,7 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = MODE FONT REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP
+C3OURS = MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP
 cpm3: $(B3)/cpm3.d81
 
 $(B3):

@@ -1,0 +1,355 @@
+;=====================================================================
+; clip.z80 - copy and paste with the mouse on the console (docs/
+; CONSOLE.md "Copy and paste"): an extension of the mouse driver
+; (src/bios/bank0.z80) that MODE MOUSE ON loads (mode.z80 CLIPON).
+;
+; Left button: marks text from the cell where it goes down to the cell
+; where it is let go, line by line as on Unix, and copies it. Right
+; button: types the copy into the keyboard's type-ahead buffer.
+;
+; It runs in bank 0 at CLORG, called at the end of the mouse's tick
+; (MXHOOK; interrupts off, on B0CALL's stack). While text is being
+; marked it stays in there, so everything waits: the screen can't
+; scroll away under the mark. A program that reads the mouse itself
+; (CONMODE 10, E = FFh) keeps the buttons: MRD sets MOWN each time.
+;
+; INCLUDEd by mode.z80, which fills in the first lines (CLVEC) from the
+; driver's table (MXTAB) and copies it to bank 0. CLSTUB goes to the
+; common area. The text is after the code, to CLBEND.
+;=====================================================================
+CLORG   EQU   1C00h             ; bank 0: free in CP/M 2.2 and 3
+CLBEND  EQU   2200h             ; (the disk cache's tables)
+CLSTUB  EQU   0FFA0h            ; common, 48 bytes free
+CLVDC   EQU   0D600h
+CLATR   EQU   0800h             ; attribute RAM (vdc.z80 VDCATRB)
+CLKFLG  EQU   0FD01h            ; MSFLG: bit 2, a key was pressed
+
+; the driver's variables, from IX = MBUT (bank0.z80, in this order)
+OBUT    EQU   0                 ; bit 0 left, 1 right
+OMOV    EQU   1                 ; draw the pointer again
+OKEYH   EQU   2                 ; a key hid it
+OCOLS   EQU   7
+OVAT    EQU   9                 ; 0: monochrome
+OBUSY   EQU   11                ; CONOUT has the VDC
+OOWN    EQU   12                ; ticks the buttons are a program's
+MXTAB   EQU   13                ; MTICK0, MUND, MCELL, B0UA, MXHOOK
+MXLEN   EQU   MXTAB+10
+
+CLIMG:
+        PHASE CLORG
+        JP    CLMAIN
+XTICK:  JP    0                 ; CLVEC: patched by mode.z80
+XUND:   JP    0
+XCELL:  JP    0
+XUA:    JP    0
+CLIX:   LD    IX,0
+        JR    CLM1
+
+CLMAIN: LD    (CLA),A           ; A = 1 if the tick used the VDC
+        LD    A,(CLIN)          ; our own tick, in MARK?
+        OR    A
+        LD    A,(CLA)
+        RET   NZ
+        PUSH  IX
+        JR    CLIX
+CLM1:   CALL  CLTICK
+        POP   IX
+        LD    A,(CLA)
+        RET
+
+CLTICK: CALL  FEED
+        LD    A,(CLBUT)         ; the buttons that went down
+        CPL
+        LD    B,A
+        LD    A,(IX+OBUT)
+        LD    (CLBUT),A
+        AND   B
+        LD    B,A
+        LD    A,(IX+OOWN)       ; a program's
+        OR    A
+        JR    Z,CLT1
+        DEC   (IX+OOWN)
+        RET
+CLT1:   BIT   1,B
+        JR    Z,CLT2
+        LD    HL,CLTEXT         ; right: paste
+        LD    (PPTR),HL
+        LD    (IX+OKEYH),0      ; (a key from now on stops it)
+        LD    A,1
+        LD    (PSTG),A
+        RET
+CLT2:   BIT   0,B               ; left: mark (colour mode)
+        RET   Z
+        LD    A,(IX+OVAT)
+        OR    A
+        RET   Z
+        LD    A,(IX+OBUSY)      ; not in the middle of CONOUT: at the
+        OR    A                 ; next tick
+        JR    Z,MARK
+        LD    HL,CLBUT
+        RES   0,(HL)
+        RET
+
+; FEED - paste: as much as the type-ahead buffer takes. A key stops it
+FEED:   LD    A,(PSTG)
+        OR    A
+        RET   Z
+        LD    A,(CLKFLG)
+        AND   4
+        OR    (IX+OKEYH)
+        JR    NZ,FEEDX
+FEED1:  LD    HL,(PPTR)
+        LD    DE,(CLEND)
+        OR    A
+        SBC   HL,DE
+        JR    Z,FEEDX
+        ADD   HL,DE
+        LD    C,(HL)
+        CALL  CLSTUB
+        RET   Z                 ; full
+        LD    HL,(PPTR)
+        INC   HL
+        LD    (PPTR),HL
+        JR    FEED1
+FEEDX:  XOR   A
+        LD    (PSTG),A
+        RET
+
+; MARK - from the button's press to its release
+MARK:   LD    A,1
+        LD    (CLIN),A
+        LD    (CLA),A           ; the VDC's address is not CONOUT's now
+        CALL  XCELL
+        LD    (ANCH),HL
+        LD    (CUR),HL
+        CALL  XUND              ; the pointer off
+        LD    DE,(ANCH)
+        CALL  FLIP
+MK1:    LD    (IX+OMOV),1       ; it comes back at the next tick
+MK2:    LD    BC,0DC0Dh         ; timer B again: the mouse's tick
+        IN    A,(C)
+        AND   2
+        JR    Z,MK2
+        LD    B,(IX+OCOLS)
+        LD    D,(IX+OVAT)
+        LD    C,0
+        CALL  XTICK
+        BIT   0,(IX+OBUT)
+        JR    Z,MK3
+        CALL  XCELL
+        LD    DE,(CUR)
+        OR    A
+        SBC   HL,DE
+        JR    Z,MK2
+        CALL  XUND
+        CALL  XCELL
+        CALL  WALK
+        JR    MK1
+MK3:    CALL  XUND
+        LD    HL,(ANCH)
+        LD    DE,(CUR)
+        OR    A
+        SBC   HL,DE             ; (one cell: only a click)
+        CALL  NZ,GRAB
+        LD    HL,(ANCH)
+        CALL  WALK
+        LD    DE,(ANCH)
+        CALL  FLIP
+        LD    (IX+OMOV),1
+        XOR   A
+        LD    (CLIN),A
+        LD    (CLBUT),A
+        RET
+
+; WALK - the mark's end from CUR to HL, cell by cell: each cell that
+; joins or leaves the mark is flipped
+WALK:   LD    DE,(CUR)
+WK1:    OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    Z,WK9
+        PUSH  HL
+        LD    HL,(ANCH)
+        JR    C,WK4
+        OR    A                 ; forward: past ANCH the next cell
+        SBC   HL,DE             ; joins, before it this one leaves
+        JR    Z,WK2
+        JR    C,WK2
+        CALL  FLIP
+        INC   DE
+        JR    WK6
+WK2:    INC   DE
+        JR    WK5
+WK4:    OR    A                 ; back: the same, mirrored
+        SBC   HL,DE
+        JR    NC,WK7
+        CALL  FLIP
+        DEC   DE
+        JR    WK6
+WK7:    DEC   DE
+WK5:    CALL  FLIP
+WK6:    POP   HL
+        JR    WK1
+WK9:    LD    (CUR),DE
+        RET
+
+; FLIP - cell DE's reverse attribute; keeps DE
+FLIP:   PUSH  DE
+        LD    HL,CLATR
+        ADD   HL,DE
+        PUSH  HL
+        CALL  RDVDC
+        XOR   40h
+        POP   HL
+        PUSH  AF
+        CALL  XUA
+        POP   AF
+        LD    E,A
+        CALL  SEL31
+        OUT   (C),E
+        POP   DE
+        RET
+
+; RDVDC - A = the VDC's byte at HL. SEL31 - its data register
+RDVDC:  CALL  XUA
+        CALL  SEL31
+        IN    A,(C)
+        RET
+SEL31:  LD    BC,CLVDC
+        LD    A,31
+        OUT   (C),A
+SEL1:   IN    A,(C)
+        RLA
+        JR    NC,SEL1
+        INC   C
+        RET
+
+; GRAB - the marked text to CLTEXT: rows without the spaces at their
+; ends, a CR between them; a row full to the edge goes on in the next
+GRAB:   LD    HL,(ANCH)
+        LD    DE,(CUR)
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    C,GR1
+        EX    DE,HL
+GR1:    LD    (GLAST),DE        ; HL = the first cell, DE = the last
+        LD    (GCELL),HL
+        LD    C,(IX+OCOLS)
+        LD    B,0
+        OR    A
+GR2:    SBC   HL,BC
+        JR    NC,GR2
+        ADD   HL,BC             ; L = the column
+        LD    A,C
+        SUB   L
+        LD    (GLEFT),A         ; cells left in the row
+        LD    DE,CLTEXT
+        LD    (GROW),DE
+GR3:    PUSH  DE
+        LD    HL,(GCELL)
+        PUSH  HL
+        LD    BC,CLATR
+        ADD   HL,BC
+        CALL  RDVDC
+        POP   HL
+        PUSH  AF
+        CALL  RDVDC
+        LD    E,A
+        POP   AF
+        RLA                     ; MouseText and the like: a space
+        JR    C,GR4
+        LD    A,E
+        CP    7Fh
+        JR    Z,GR4
+        CP    20h               ; line drawing too
+        JR    NC,GR5
+GR4:    LD    A,20h
+GR5:    POP   DE
+        LD    (DE),A
+        INC   DE
+        LD    HL,(GCELL)
+        LD    BC,(GLAST)
+        OR    A
+        SBC   HL,BC
+        JR    Z,GR8
+        LD    A,D               ; no room left (a byte for the CR)
+        CP    (CLBEND-1)>>8
+        JR    C,GR6
+        LD    A,E
+        CP    0FFh
+        JR    Z,GR8
+GR6:    LD    HL,(GCELL)
+        INC   HL
+        LD    (GCELL),HL
+        LD    HL,GLEFT
+        DEC   (HL)
+        JR    NZ,GR3
+        LD    A,(IX+OCOLS)
+        LD    (HL),A
+        DEC   DE
+        LD    A,(DE)
+        INC   DE
+        CP    20h
+        JR    NZ,GR7
+        CALL  STRIP
+        LD    A,0Dh
+        LD    (DE),A
+        INC   DE
+GR7:    LD    (GROW),DE
+        JR    GR3
+GR8:    CALL  STRIP
+        LD    (CLEND),DE
+        RET
+
+; STRIP - the spaces before DE off, back to the row's start
+STRIP:  LD    HL,(GROW)
+        OR    A
+        SBC   HL,DE
+        RET   Z
+        DEC   DE
+        LD    A,(DE)
+        CP    20h
+        JR    Z,STRIP
+        INC   DE
+        RET
+
+CLA:    DB    0
+CLIN:   DB    0                 ; 1: in MARK
+CLBUT:  DB    0                 ; the buttons at the last tick
+PSTG:   DB    0                 ; 1: pasting, from
+PPTR:   DW    CLTEXT
+CLEND:  DW    CLTEXT            ; the text's end
+ANCH:   DW    0                 ; the mark: where it began, and its
+CUR:    DW    0                 ; other end (cells)
+GCELL:  DW    0
+GLAST:  DW    0
+GROW:   DW    0
+GLEFT:  DB    0
+CLTEXT:                         ; the text (not in the file)
+        DEPHASE
+CLIMGL  EQU   $-CLIMG
+
+; CLSTUB - C into the type-ahead buffer (kbd.z80 KEPUT's), which is in
+; bank 1 on CP/M 2.2; Z if it is full. From bank 0, interrupts off
+STIMG:
+        PHASE CLSTUB
+STBNK:  LD    (0FF02h),A        ; its bank (FF01 on CP/M 3)
+STHD1:  LD    A,(0)             ; KHEAD
+        LD    E,A
+        INC   A
+        AND   15
+STTL:   LD    HL,0              ; KTAIL
+        CP    (HL)
+        JR    Z,STX
+STHD2:  LD    (0),A             ; KHEAD
+        LD    D,0
+STBUF:  LD    HL,0              ; KBUF
+        ADD   HL,DE
+        LD    (HL),C
+        OR    1                 ; NZ
+STX:    LD    (0FF01h),A        ; bank 0
+        RET
+        DEPHASE
+STIMGL  EQU   $-STIMG
+STOFF   EQU   STIMG-CLSTUB      ; where a label of it is in the program

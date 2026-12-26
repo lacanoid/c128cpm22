@@ -811,7 +811,7 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (8)
+;      devices of A: and B:, fd1581.z80); A = version (10)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
@@ -835,6 +835,8 @@ CHRN:   LD   A,(CURCOL)
 ;      2 begin drawing (docs/TWIN.md "draw lock": CONOUT's attributes
 ;      written, the pointer hidden, the tick off the VDC), 3 end it
 ;      (the VDC's update address forgotten). No CONOUT in between.
+;      5: HL = the mouse's variables in bank 0, A = 5 (version 10:
+;      clip.z80's hook)
 ; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
 ;   +0 VATTR   0 monochrome, 1 colour (attributes)
 ;   +1 NCOLS   80 or 40
@@ -865,7 +867,7 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,9                ; version 9: the draw lock
+        LD   A,10               ; version 10: 10's E = 5 (clip.z80)
         RET
 CMD1:   DEC  A
         JP   Z,SETMOD

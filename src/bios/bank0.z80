@@ -31,7 +31,8 @@
 ;      (0 arrow, 1 block, 2 line, 3 box, 4 cross, 5 hourglass; A = 1
 ;      if no such; 2Fh reads it: A = the shape);
 ;      3: the draw lock's end (vdc.z80): the pointer drawn again at
-;      once, unless a key hid it
+;      once, unless a key hid it;
+;      5: HL = MBUT, the variables and MXTAB (clip.z80), A = 5
 ;   7  FNTPT0 (vdc.z80 FNTPUT, CONMODE 3): glyph E from BKBUF to the
 ;      font; B bit 0: its reverse at E + 80h too (BKBUF inverted)
 ;   8  FNTGT0 (FNTGET, CONMODE 4): glyph E to BKBUF
@@ -192,6 +193,7 @@ MT1:    LD   (MBUT),A
         LD   (MY),A
 MT2:    POP  BC
         LD   A,C                ; the VDC busy (CONOUT interrupted)?
+        LD   (MBUSY),A
         OR   A
         JR   NZ,MTEND
         LD   A,(MVAT)           ; monochrome: no pointer
@@ -211,7 +213,8 @@ MT3:    LD   A,(MMOV)           ; moved (now or while the VDC was busy)
         LD   (MMOV),A
         CALL MDRAW
 MTEND:  LD   A,(MTCH)
-        RET
+MXHOOK: RET                     ; or JP: the extension MODE MOUSE ON loads
+        DB   0,0                ; (copy and paste, src/test/cpm/clip.z80)
 
 ; MDELTA - A = the new pot value, HL = the old one (updated): A = the
 ; move, signed (Commodore's 1351 algorithm: 7 bits, the noise bit out)
@@ -376,8 +379,11 @@ MPUT:   PUSH DE
         JP   B0W
 
 ; MCTL0 - CONMODE 10: E = 0 off, 1 on, 4 on but hidden until it moves,
-; FFh read, 3 the lock's end
+; FFh read, 3 the lock's end, 5 where the variables are (clip.z80)
 MCTL0:  LD   A,E
+        LD   HL,MBUT            ; 5: HL = the variables and MXTAB, A = 5
+        CP   5
+        RET  Z
         CP   3
         JP   Z,MLKEND
         INC  A
@@ -496,6 +502,8 @@ MRD:    LD   A,(MSFLG)
         RRCA
         LD   A,0FFh
         RET  NC                 ; off
+        LD   A,120              ; the buttons are this program's, not
+        LD   (MOWN),A           ; copy and paste's, for 2 s
         CALL MCELL
         LD   H,C
         LD   L,A
@@ -536,6 +544,10 @@ MCOLS:  DB   80
 MCOLR:  DB   09h                ; the pointer's colour: bright red (the user)
 MVAT:   DB   0
 MTCH:   DB   0                  ; 1: the VDC was used
+MBUSY:  DB   0                  ; 1: CONOUT had the VDC at this tick
+MOWN:   DB   0                  ; ticks the buttons are a program's
+        DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
+                                ; offsets from MBUT, all of these)
         DB   0
 
 ;---------------------------------------------------------------------

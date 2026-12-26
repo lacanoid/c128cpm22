@@ -318,7 +318,8 @@ hard-disk and REU support.
   (passed in VICE, 2026-12-19). ^G rings CP/M 3's SID tone; ESC D/L
   skip their 4 bytes (CKBELL.COM; the skip seen in VICE).
   CKTERM.COM (src/test/cpm/ckterm.z80, `make
-  build/term.png`) shows the features; no automatic check.
+  build/term.png`) shows the features and the four fonts (chars.inc,
+  shared with FONT CHARS); no automatic check.
 - **TWFILES runs programs** (the user, 2026-12-25): RUNF appends two
   records to $$$.SUB on A: (user 0; ZCPR: the current user area) and
   sets 0004h; the second, `A:TWFILES d:NAME.COM Rduus`, comes back.
@@ -329,6 +330,18 @@ hard-disk and REU support.
   access (twfiles.z80 BUSYF1, HGON; setup.z80 SETMSG), and a line on
   the cleared screen while the CCP loads a program. Check it in real
   time (warp off), not in warp.
+- **TWDESK.COM**, a prototype (the user, 2026-12-26: "a GEM desktop-like
+  environment (shell). use good stuff from twdemo and twfiles"):
+  src/test/cpm/twdesk.z80, docs/TWIN.md "TWDESK". TWDEMO's window manager
+  is now twaes.inc, TWFILES's directory/viewer/run code twshell.inc
+  (sections by TWSEC): change them for all their programs. Greys ("go
+  easy on the color"), the trash = user area 15 (moved there without
+  asking, "Empty trash" asks), Preferences only for the obscure options
+  (how files are shown: the View menu), Save desktop as GEM's
+  (A:TWDESK.CFG), an icon for each user area with files once the
+  drive was read, a progress bar when copying, text view (T): the user.
+  Checked in VICE with a faked mouse on 2.2, ZSDOS and CP/M 3; a real
+  mouse: the user.
 - **VI.COM** (src/test/cpm/vi.z80; the user, 2026-12-25: "a simple unix
   vi editor clone", RUN/STOP = ESC, cursor keys): gap in insert mode,
   one undo record, lines not wrapped. `make test` runs it on
@@ -442,7 +455,7 @@ Verified:
   blank and free, the user's idea, 2026-12-19), colour-mode reverse from the
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
-- BIOS size (2026-12-19, after the mouse; 2026-12-20: 1 byte free again after the CONOUT fast path; bank 0 part 4A5h after the hourglass and the mouse's half steps, cold-boot part to D1E6: 25 bytes left below D1FF): resident E800-FB79,
+- BIOS size (2026-12-19, after the mouse; 2026-12-20: 1 byte free again after the CONOUT fast path; bank 0 part 4D3h with the copy/paste hook (2026-12-26), cold-boot part to D1EA: 22 bytes left below D1FF): resident E800-FB79,
   **133 bytes free** (`NHDPART` 0); the cold-boot part C300-D128
   (limit D1FF), the bank 0 part 1000 bytes at F600 in bank 0 (limit
   FBC0; it travels in the cold-boot part, so it grows INIT_ORG down).
@@ -609,12 +622,12 @@ keep it updated; each release gets a section (the user).
    Later (the user, 2026-12-20): switchable by control codes too (an
    escape sequence, so programs can switch), and each console keeps
    its own settings: columns (80/40), colours, mono or colour mode.
-5e. Mouse copy/paste in the console driver, as on Unix (the user,
-   2026-12-25; not started): drag marks cells on the VDC screen, a
-   button pastes them through the type-ahead buffer (KBPUT), so any
-   program gets them; programs that use the mouse (TWIN) keep the
-   buttons. Code in bank 0, written so that a banked CP/M 3 BIOS (the
-   user asked if that would help: yes, with the room) can use it too.
+5e. Mouse copy/paste (the user, 2026-12-25): **built 2026-12-26**
+   (docs/CONSOLE.md "Copy and paste", src/test/cpm/clip.z80): an
+   extension MODE MOUSE ON loads to bank 0 1C00, hooked at MXHOOK; both
+   systems. Its offsets from MBUT must match bank0.z80's variables. Checked
+   in VICE with the buttons faked through the monitor; a real mouse: the
+   user. Not there: a double click for a word, marking in monochrome.
 5f. CONFIG.SYS + SETUP.COM (the user, 2026-12-25): **built** the same
    day (docs/CONFIG.md): COLD puts "A:CONFIG BOOT" in the CCP's buffer
    (CCP+7), CONFIG.COM (mode.z80 without its texts, for the boot
@@ -646,8 +659,9 @@ keep it updated; each release gets a section (the user).
    CCP, the user, + RomWBW's Z-System programs, 2026-12-26) works in VICE:
    docs/CPM3BIOS.md "ZPM3". The Z80's OUT to the MMU (D5xx) needs I/O
    mapped. The speed comparison of all five systems is done (2026-12-26,
-   docs/SPEED.md "At a glance"). Next: lost type-ahead, LIST/AUX; why the
-   banked systems read a 1581 slower than 2.2.
+   docs/SPEED.md "At a glance"). Next: lost type-ahead, LIST/AUX; the
+   1581 reads (why they are slower than 2.2's, and the way out:
+   docs/SPEED.md "Why CP/M 3 reads a 1581 slower").
    CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as

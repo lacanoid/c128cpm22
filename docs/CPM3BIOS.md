@@ -21,7 +21,7 @@ What works, checked in VICE:
 - **The clock:** CIA1's time of day, 50 Hz on PAL and 60 on NTSC
   machines. A reset sets it to 1 January 1978, 00:00. The tick notices
   midnight. DATE shows and sets it.
-- **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP
+- **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP
   CONFIG HELP DUMP, on the disk with CONFIG.SYS, the fonts and sounds.
   The same .COM files run on both systems (c128.inc's CMV3, cpm3.inc).
   Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
@@ -130,7 +130,8 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | Common, F700-FAF5 | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
 | Common, FC00-FFFF | our common area, as in 2.2 (RCR 0Ah: E000 up is common) |
 | Bank 0, 9000-DFFF | the banked BDOS and the banked BIOS |
-| Bank 0, 1300-1FFF | the BDOS's directory buffers (GENCPM's MEMSEG00) |
+| Bank 0, 1300-1BFF | the BDOS's directory buffers (GENCPM's MEMSEG00) |
+| Bank 0, 1C00-21FF | the mouse's copy and paste (docs/CONSOLE.md) |
 | Bank 0, 4000-8FFF | the sector cache, 80 sectors (160 in 2.2) |
 | Bank 0, 2200-3FFF | the cache's tables, BIOS8502, font copies, sounds |
 | Bank 1, E000-EFFF | hidden: the CCP copy for warm boots (RCR 09h while it is copied) |
