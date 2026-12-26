@@ -41,6 +41,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   use only (their terms).
 - Reads from a 1581 are faster: a 200K file in 45.2 s, was 48.7 (CP/M 2.2:
   42.2, was 43.4). ZPM3 gains on a 1571 too: 61.4 s, was 65.8.
+- The boot message, the sign-on and the note on the 40-column screen name
+  the system on the disk: CP/M 2.2, ZSDOS, CP/M 3 or ZPM3.
 - docs/SPEED.md compares five systems, screen and disk: CP/M 2.2, ZSDOS,
   our CP/M 3, ZPM3 and Commodore's CP/M 3.
 - Fixed: a program that used the top 4K of CP/M 3's program area hung the

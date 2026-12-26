@@ -18,7 +18,11 @@ hdr:    .byte   "CBM"
         .byte   0               ; bank 0
         .byte   0               ; extra-sector count (patched by mkd64.py)
 .ifdef CPM3
+.if ZPM3
+        .byte   "ZPM3", 0       ; "BOOTING ZPM3..."
+.else
         .byte   "CP/M 3", 0     ; "BOOTING CP/M 3..."
+.endif
 .elseif ZSYS                    ; (the Makefile: the Z80 build)
         .byte   "ZSDOS 1.1", 0  ; "BOOTING ZSDOS 1.1..."
 .else

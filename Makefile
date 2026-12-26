@@ -92,7 +92,7 @@ $(B)/loader.bin: $(B)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 
 $(B)/bios8502.o: src/boot/bios8502.s config.mk | $(B)
-	$(CA65) -t none -D FD81PHYS=$(FD81PHYS) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -l $(B)/bios8502.lst -o $@ $<
+	$(CA65) -t none -D FD81PHYS=$(FD81PHYS) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
 
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
@@ -235,7 +235,7 @@ SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/S
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22"
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "$(if $(filter 1,$(ZSYS)),ZSDOS,CPM22)"
 
 # cpmtest.d81: the system disk plus test files and a $$$.SUB that the
 # CCP runs at boot; `make shots` boots a copy (cpmtest-run.d81, which
@@ -680,11 +680,12 @@ $(B3)/bios8502.o: src/boot/bios8502.s config.mk | $(B3)
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B3)
-	$(CA65) -t none -I src/boot -D CPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
+	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=0 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
 $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
-C3DISK = --boot $(@D)/loader.bin --extra $(B3)/bios8502.bin --name "CPM3" --cpm1581 \
+C3NAME = CPM3
+C3DISK = --boot $(@D)/loader.bin --extra $(@D)/bios8502.bin --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
@@ -693,13 +694,13 @@ C3DISK = --boot $(@D)/loader.bin --extra $(B3)/bios8502.bin --name "CPM3" --cpm1
 	--cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile HELP.HLP=$(B3)/help.hlp \
 	--cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1)
-C3DEPS = $(B3)/loader.bin $(B3)/bios8502.bin $(CPMCOM) $(B)/config.sys $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CPMCOM) $(B)/config.sys $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py | $(B3)
 	$(PYTHON) tools/mkhelp3.py src/help/help.hlp src/help/help3.hlp $@
-$(B3)/cpm3.d81: $(B3)/cpm3.prg $(C3DEPS)
+$(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 
 # make zpm3: the same disk with ZPM3 (Simeon Cran's Z80 BDOS) for DRI's
@@ -710,18 +711,33 @@ $(B3)/cpm3.d81: $(B3)/cpm3.prg $(C3DEPS)
 ZPM3_ORG = F800
 .PHONY: zpm3
 zpm3: $(B)/zpm3/zpm3.d81
+# its sign-on: the same BIOS, with ZPM3's name in the text (same length)
+define ZPMSIGN
+import sys
+d = open(sys.argv[1], 'rb').read()
+o = b'CP/M 3 for the Commodore 128'
+assert d.count(o) == 1, 'bios3.z80 SIGNON'
+open(sys.argv[2], 'wb').write(d.replace(o, b'ZPM3 for the Commodore 128'.ljust(len(o), b'\0')))
+endef
+export ZPMSIGN
 $(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR refs/zpm3/bnkbdos3.spr refs/zpm3/resbdos3.spr src/bios/gencpm3.dat $(B)/z80run
 	mkdir -p $(@D)
-	cp $(B3)/BNKBIOS3.SPR $(@D)/
+	$(PYTHON) -c "$$ZPMSIGN" $< $(@D)/BNKBIOS3.SPR
 	sed 's/^ALTBNKS\([AB]\) = N/ALTBNKS\1 = Y/' src/bios/gencpm3.dat > $(@D)/gencpm.txt
 	$(call gencpm3,refs/zpm3,$(@D)/gencpm.txt)
 $(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk
 	mkdir -p $(@D)
-	$(CA65) -t none -I src/boot -D CPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
+	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
+$(B)/zpm3/bios8502.o: src/boot/bios8502.s config.mk
+	mkdir -p $(@D)
+	$(CA65) -t none -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
+$(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
+	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 9000
+$(B)/zpm3/zpm3.d81: C3NAME = ZPM3
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
 	--cpmfile STARTZPM.COM=refs/zccp/startzpm.com \
@@ -741,7 +757,7 @@ $(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS))): $(B)/zpm3/%.com: refs/zutil
 $(B)/zpm3/tcap.z3t: tools/mktcap.py
 	mkdir -p $(@D)
 	$(PYTHON) tools/mktcap.py $@
-$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(C3DEPS) refs/zccp/ccp.com \
+$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.bin $(C3DEPS) refs/zccp/ccp.com \
 	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 

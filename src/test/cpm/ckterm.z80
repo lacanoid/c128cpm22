@@ -357,7 +357,7 @@ SCR1:   DB    ESC,"G0"
         DB    1Ah               ; clear screen
         AT    0,24
         ATON  0
-        DB    "  CKTERM: the C128 CP/M 2.2 console  "
+        DB    "    CKTERM: the C128 CP/M console    "
         ATOFF 0
         AT    2,2
         DB    "Attributes: normal "

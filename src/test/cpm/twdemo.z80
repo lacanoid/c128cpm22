@@ -1028,7 +1028,7 @@ T1:     DB    " Colours ",0
 T2:     DB    " Symbols ",0
 T4:     DB    " Soundboard ",0
 T3:     DB    " Mouse ",0
-W0TXT:  DB    "TWIN: Textmode WINdows for CP/M 2.2 on the C128",0
+W0TXT:  DB    "TWIN: Textmode WINdows for CP/M on the C128",0
         DB    "VDI: bars, boxes, frames, text, saved areas",0
         DB    "AES: events, windows, menus, alerts, sounds",0
         DB    "Only the mouse driver is in the BIOS: TWIN is a",0
@@ -1110,7 +1110,7 @@ SBLBL:  DB    "  Open  ",0," Close  ",0,"  Tick  ",0," Click  ",0," Alert  ",0
 
 AABOUT: DB    "TWDEMO ",TDVER,0
         DB    0Bh," TWIN: Textmode WINdows ",0Ah,0
-        DB    "for CP/M 2.2 on the Commodore 128",0
+        DB    "for CP/M on the Commodore 128",0
         DB    "github.com/lacanoid/c128cpm22",0
         DB    0
 AQUIT:  DB    "Quit the TWIN demo?",0

@@ -1802,7 +1802,7 @@ TFNT:   DB    "FNT"
 TFN1:   DB    "FN1"
 OLDSM:  DW    0                 ; the screen's mode and columns before
 MSIGN3: DB    "CP/M 3 for the Commodore 128",0Dh,0Ah,"$"
-MSIGN:  DB    "CP/M 2.2 for the Commodore 128",0Dh,0Ah,0Ah,"$"
+MSIGN:  DB    "CP/M for the Commodore 128",0Dh,0Ah,0Ah,"$"
 MSIGNZ: DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128",0Dh,0Ah,0Ah,"$"
 CFNO:   DW    0                 ; the line's number
 CFDRV:  DB    0                 ; START's drive + 1

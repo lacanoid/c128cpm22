@@ -210,8 +210,18 @@ vicmsg: lda     #$16            ; screen 0400, lower/upper case set
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
         .byte   str, 0
 .endmacro
-.ifdef CPM3
+.ifndef ZSYS
+ZSYS    = 0                     ; -D ZSYS=1: ZSDOS; -D ZPM3=1 (with CPM3)
+.endif
+.ifndef ZPM3
+ZPM3    = 0
+.endif
+.if ZPM3
+.define SYSNAME "ZPM3"
+.elseif .defined(CPM3)
 .define SYSNAME "CP/M 3"
+.elseif ZSYS
+.define SYSNAME "ZSDOS 1.1"
 .else
 .define SYSNAME "CP/M 2.2"
 .endif
