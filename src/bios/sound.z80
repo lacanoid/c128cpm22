@@ -334,12 +334,14 @@ SPT2:   LD   A,L
 SNDCPL: LD   A,E
         JP   SNDESC
 
+        IFNDEF BANKED           ; (kbd.z80 KVARS)
 SVSTAT:  DS  3*16               ; the voices' state
 SFXV:    DS  1                  ; the voice being worked on
 SFXLFT:  DS  1                  ; rows still allowed to start at once
+SNDIDC:  DS  1                  ; voices found idle this frame
+        ENDIF
 SFXDIV:  DS  1                  ; ticks to the skipped one
 SNTSC:   DS  1                  ; 1: NTSC
-SNDIDC:  DS  1                  ; voices found idle this frame
         ENDIF                   ; ---- end of part ----
 
         IF   BIOSPART<>1        ; ---- cold boot only ----

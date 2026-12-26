@@ -5,6 +5,10 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+- **Smooth scrolling**, as a VT220's: `MODE SMOOTH ON` (or 1, 2, 4 pixel
+  rows a frame; `OFF`), `SMOOTH=ON` in CONFIG.INI, a line in SETUP. Off by
+  default; on all the systems, in monochrome and colour. Seen in VICE, not
+  on a real C128 (docs/CONSOLE.md "Smooth scrolling").
 - BBC BASIC (Z80) 5.00 by R. T. Russell (zlib licence): `BASIC` in user
   area 1, on the CP/M 3 disk in user 0. His BBCBASIC.COM is unchanged; our
   BASIC.COM starts it with this system's clear screen, cursor, clock

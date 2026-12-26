@@ -28,7 +28,7 @@ COMMON    = FC00
 # which cold boot copies to B0_ORG in bank 0. Lower it in 256-byte
 # steps as the cold-boot part grows: each costs a block of CPM22.SYS
 # on the system disk's CBM side, which has little room left.
-INIT_ORG  = C300
+INIT_ORG  = C200
 INIT_END  = D1FF
 # BIOS8502 (src/boot/bios8502.s) in RAM bank 0, as CP/M 3's
 B85_ORG   = 2600

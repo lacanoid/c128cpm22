@@ -443,38 +443,51 @@ A Commodore 1351 in **control port 1**, in its proportional mode
 - **VICE**: `-controlport1device 3` (the 1351) and `-mouse` (grab the
   host's mouse; the menu toggles it too).
 
-## Smooth scrolling (an experiment)
+## Smooth scrolling
 
 The user, 2026-12-26: "can we do the smooth scrolling on the terminal
-(like on VT-220)". Yes, it works in VICE, in monochrome and in colour:
-SMOOTH.COM (src/test/cpm/smooth.z80; `make build/smooth.d81`; not on the
-system disk, not part of the BIOS). Not tried on a real C128.
+(like on VT-220)", then "put smooth into the terminal driver and add it
+to mode". Off at cold boot. CONMODE version 11.
 
-Before the line feed that scrolls, the VDC's vertical scroll (R24 bits
-0-2) slides the picture up a pixel row at a time, changed in the vertical
-blank; then it goes back to 0 as the console copies the lines up. 40 lines
-of 70 characters in VICE (PAL, 50 frames a second), monochrome:
+    MODE SMOOTH ON        2 pixel rows a frame
+    MODE SMOOTH 1 | 2 | 4
+    MODE SMOOTH OFF       a line at once
+    MODE                  shows it
 
-| | time | lines a second |
-|---|---|---|
-| `SMOOTH 0`: the jump, as now | 1.4 s | 28 |
-| `SMOOTH 1`: 1 row a frame | 7.2 s | 5.6 |
-| `SMOOTH 2`: 2 rows | 4.0 s | 10 |
-| `SMOOTH 4`: 4 rows | 2.4 s | 17 |
+`SMOOTH=ON` under `[DISPLAY]` in CONFIG.INI (docs/CONFIG.md), or SETUP's
+last line. It works in monochrome and colour, 80 and 40 columns, on CP/M
+2.2, ZSDOS, CP/M 3 and ZPM3. Seen in VICE; not tried on a real C128.
 
-(SMOOTH prints CIA2's clock, which counts 60ths: its times are 5/6 of
-these on a PAL machine.)
+40 lines of 70 characters through the BDOS (VICE, PAL: 50 frames a second),
+with the lines a second:
 
-In the BIOS it would need:
+| | 2.2, monochrome | 2.2, colour | CP/M 3, monochrome | CP/M 3, colour |
+|---|---|---|---|---|
+| `SMOOTH 1` | 7.3 s (5.5) | 8.3 s (4.8) | 9.7 s (4.1) | 10.6 s (3.8) |
+| `SMOOTH ON` | 4.1 s (9.8) | 4.9 s (8.2) | 6.4 s (6.3) | 7.2 s (5.6) |
+| `SMOOTH 4` | 2.4 s (17) | 3.2 s (12) | 4.8 s (8.3) | 5.5 s (7.2) |
+| `SMOOTH OFF` | 1.4 s (28) | | | |
 
-- the 80 cells after the screen blank, as they slide in. In colour the last
-  32 of them are the first row's attributes: they must have the background's
-  colour as attribute, at 1000-101F, where TWIN draws off the screen (as for
-  a 26th row).
-- VDR24 with the scroll in it: the console's block writes set R24.
-- room in the resident BIOS, which has none: a hook at SCROLL, the rest in
-  bank 0.
-- off by default (MODE SMOOTH), and off inside TWIN's programs.
+(Timed by `SMOOTH 0`, src/test/cpm/smooth.z80, `make build/smooth.d81`: the
+experiment before this. It prints CIA2's clock, which counts 60ths: its
+times are 5/6 of these on a PAL machine.) Switched off it costs a call a
+line: CKSPEED 1342 characters a second, 1346 before.
+
+- **How**: when a line feed scrolls, vdc.z80's SCROLL calls bank 0's SMTH0
+  until it says "done". At each new vertical blank SMTH0 raises the VDC's
+  vertical scroll (R24 bits 0-2) by the speed; after row 7 it is 0 again
+  and the console copies the lines up, in that blank.
+- **It does not wait** in bank 0, where interrupts are off: the timer tick
+  goes on between the calls, so keys and sounds are not lost.
+- **The row below the screen** slides in, so SMTH0 makes it blank first
+  (a block fill). In colour its cells from 48 on are the first row's
+  attributes: attributes of the background's colour, at 1000-101F, hide
+  them. TWIN's off-screen drawing (TWOFF) uses that memory too, but no
+  TWIN program scrolls by a line feed while it draws.
+- **Only a line feed in the last row** is smooth. Delete line (ESC R) and
+  insert line jump, so VI, TWDESK and the like are as fast as before.
+- **Programs**: CONMODE 10 with E = 30h+n sets the rows a frame (1-7, 0
+  off), E = 3Fh asks: A = n.
 
 ## History
 

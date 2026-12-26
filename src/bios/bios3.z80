@@ -686,10 +686,7 @@ CLKD:   LD   A,(HL)             ; HL = the drive's DACT, DE = its flag
         DEC  HL
         DEC  HL
         RET
-DACT:   DB   0,0                ; per drive: seconds until it counts as idle
-RECHK:  DB   0,0                ; per drive: check for a disk change
 OLDHR:  DB   0
-CLKDIV: DB   0
 
 CONMD3: LD   HL,(UHL)
         JP   CONMODE

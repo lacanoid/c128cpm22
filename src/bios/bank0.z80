@@ -37,6 +37,9 @@
 ;      font; B bit 0: its reverse at E + 80h too (BKBUF inverted)
 ;   8  FNTGT0 (FNTGET, CONMODE 4): glyph E to BKBUF
 ;   Both keep BC, DE, HL; the caller forgets VDUA.
+;   9  SMTH0 (vdc.z80 SCROLL): a step of the smooth scroll; A = 0: now
+;      copy the lines up (or it is off), else call again; B = NCOLS, D =
+;      VATTR. CONMODE 10 with E = 30h+n sets its speed (MCTL0)
 ;=====================================================================
 
 B0ENT:  OR   A
@@ -57,6 +60,8 @@ B0ENT:  OR   A
         JR   Z,FNTPT0
         DEC  A
         JR   Z,FNTGT0
+        DEC  A
+        JP   Z,SMTH0
         RET
 
 ; FNTPT0, FNTGT0 - functions 7 and 8 (see above)
@@ -405,7 +410,19 @@ MCTL0:  LD   A,E
         JR   MCT2
 MCT3:   LD   A,(MSHAPE)
         RET
-MCT0:   CP   10h
+MCT0:   CP   30h                ; 30h+n: smooth scrolling, 3Fh: A = n
+        JR   NZ,MCT0A
+        LD   A,E
+        AND  0Fh
+        LD   HL,SMSPD
+        CP   8
+        LD   E,A
+        LD   A,(HL)
+        RET  NC
+        LD   (HL),E
+        XOR  A
+        RET
+MCT0A:  CP   10h
         JR   NZ,MCT1
         LD   A,E                ; 10h+n: the colour
         AND  0Fh
@@ -549,6 +566,101 @@ MOWN:   DB   0                  ; ticks the buttons are a program's
         DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
                                 ; offsets from MBUT, all of these)
         DB   0
+
+;---------------------------------------------------------------------
+; SMTH0 - smooth scrolling as a VT220's (the user; docs/CONSOLE.md): at
+; each new vertical blank the VDC's vertical scroll (R24 bits 0-2) goes up
+; SMSPD pixel rows; after 7 it is 0 again and the caller copies the
+; lines up at once, in the same blank. It never waits (interrupts are off
+; here): the caller calls until A = 0. The row below the screen slides
+; in, so it is made blank first. In colour its cells from 48 on are the
+; first row's attributes: hidden by the background's colour.
+;---------------------------------------------------------------------
+SMTH0:  LD   A,(SMSPD)
+        OR   A
+        RET  Z
+        LD   HL,SMPOS
+        LD   A,(HL)
+        INC  A                  ; FFh: a new line
+        JR   NZ,SMT1
+        LD   (HL),A             ; (the last one ended in a blank: SMVB
+        PUSH BC                 ; is still set)
+        PUSH DE
+        LD   D,0                ; block write, for SMFIL
+        CALL SMR24
+        POP  DE
+        POP  BC
+        CALL SMROW
+SMT1:   LD   BC,VDCADR
+        IN   A,(C)
+        LD   HL,SMVB
+        LD   E,(HL)
+        AND  20h                ; in the blank?
+        LD   (HL),A
+        JR   Z,SMT8
+        CP   E
+        JR   Z,SMT8             ; not a new one
+        LD   HL,SMPOS
+        LD   A,(SMSPD)
+        ADD  A,(HL)
+        LD   (HL),A
+        CP   8
+        JR   C,SMT2
+        LD   (HL),0FFh
+        XOR  A
+SMT2:   LD   D,A
+SMR24:  LD   A,24               ; the scroll D, no block copy; A = D
+        CALL B0R
+        AND  60h
+        OR   D
+        LD   E,A
+        LD   A,24
+        CALL B0W
+        LD   A,D
+        RET
+SMT8:   LD   A,1
+        RET
+; SMROW - the row below the screen blank (B = NCOLS, D = VATTR)
+SMROW:  PUSH BC
+        LD   HL,25*40
+        LD   A,B
+        CP   80
+        JR   NZ,SMR1
+        ADD  HL,HL
+SMR1:   LD   A,D
+        LD   D,B
+        LD   E,' '
+        OR   A
+        JR   Z,SMR3
+        LD   A,B
+        CP   49
+        JR   C,SMR2
+        LD   D,48
+SMR2:   PUSH HL
+        CALL SMFIL
+        POP  HL
+        LD   DE,VDCATRB
+        ADD  HL,DE
+        LD   A,26
+        CALL B0R
+        AND  0Fh
+        LD   E,A
+        POP  BC
+        LD   D,B
+        JR   SMFIL
+SMR3:   POP  BC
+SMFIL:  PUSH DE                 ; D bytes of E from HL
+        CALL B0UA
+        POP  DE
+        LD   A,31               ; the first, R30 repeats it
+        CALL B0W
+        DEC  D
+        LD   E,D
+        LD   A,30
+        JP   B0W
+SMSPD:  DB   0                  ; pixel rows a frame, 0: off
+SMPOS:  DB   0FFh               ; the scroll now, FFh: none
+SMVB:   DB   20h                ; 20h: this blank was seen already
 
 ;---------------------------------------------------------------------
 ; FDSCN0 - a 1581 disk is ours when its CBM directory (DOS 40/3) has

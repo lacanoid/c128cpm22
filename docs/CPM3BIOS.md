@@ -74,6 +74,10 @@ cpm3.prg do.
 Room left: 10 bytes of common memory (the resident BIOS may end at FB00 at
 most: the data buffer follows it, and FC00 is ours), and in bank 0 what is
 left of the BIOS's last page; the next page down is the sector cache's.
+To make room (2026-12-26, smooth scrolling) the keyboard's and sounds'
+variables and KINT's stack lie over VDCINIT and the font builder, which run
+once (kbd.z80 KVARS; KBINIT clears them, so nothing may use them earlier).
+About 190 bytes of that code are still free for such variables.
 
 ## Building it on the host
 

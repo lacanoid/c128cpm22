@@ -243,21 +243,21 @@ ESC3A:  LD   (CURCOL),A
 ESC3B:  LD   (CURROW),A
         CALL SETADR
         JR   VDCCUR
-ESC4:   DJNZ ESC5
-        JR   ATRON              ; ESC B n
-ESC5:   DJNZ ESC6
-        JR   ATROFF             ; ESC C n
-ESC6:   DJNZ ESC7
-        JR   GATTR              ; ESC G n
-ESC7:   DJNZ ESC8
+ESC4:   DEC  B
+        JR   Z,ATRON            ; ESC B n
+        DEC  B
+        JR   Z,ATROFF           ; ESC C n
+        DEC  B
+        JR   Z,GATTR            ; ESC G n
+        DJNZ ESC8
         CP   1Bh                ; ESC ESC ESC?
         RET  NZ
         LD   A,8
         LD   (ESCST),A
         RET
-ESC8:   DJNZ ESC9
-        JP   SETCOL
-ESC9:   DJNZ ESC10
+ESC8:   DEC  B
+        JP   Z,SETCOL
+        DJNZ ESC10
         LD   HL,ESCSKN          ; ESC D / ESC L: skip one more byte
         DEC  (HL)
         RET  Z
@@ -589,26 +589,26 @@ UP:     LD   HL,CURROW
         DEC  (HL)
         JR   SETADR
 
-CRLF1F: XOR  A
-        LD   (CURCOL),A
-        JP   LF
-
+HOME:   XOR  A
+        LD   (CURROW),A
 CR:     XOR  A
         LD   (CURCOL),A
         JR   SETADR
 
-HOME:   XOR  A
+CRLF1F: XOR  A                  ; ^_: CR and LF
         LD   (CURCOL),A
-        LD   (CURROW),A
-        JR   SETADR
-
+        ; fall into LF
 LF:     LD   HL,CURROW
         LD   A,(HL)
         CP   VDCROWS-1
         JR   NC,SCROLL
         INC  (HL)
         JR   SETADR
-SCROLL: CALL GETNC              ; lines 1-24 up one
+SCROLL: CALL ATRFL              ; smooth scrolling (MODE SMOOTH): bank 0
+        LD   A,9                ; slides the picture up, a step a call
+        CALL MSB0               ; (SMTH0), so the ticks go on; A = 0:
+        JR   NZ,SCROLL          ; done, or it is off
+        CALL GETNC              ; lines 1-24 up one
         LD   HL,(SCRSZ)
         OR   A
         SBC  HL,DE
@@ -811,7 +811,7 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (10)
+;      devices of A: and B:, fd1581.z80); A = version (11)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
@@ -837,6 +837,8 @@ CHRN:   LD   A,(CURCOL)
 ;      (the VDC's update address forgotten). No CONOUT in between.
 ;      5: HL = the mouse's variables in bank 0, A = 5 (version 10:
 ;      clip.z80's hook)
+;      30h+n: smooth scrolling, n pixel rows a frame (1-7; 0 off:
+;      the lines jump); 3Fh: A = n now (version 11)
 ; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
 ;   +0 VATTR   0 monochrome, 1 colour (attributes)
 ;   +1 NCOLS   80 or 40
@@ -867,7 +869,7 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,10               ; version 10: 10's E = 5 (clip.z80)
+        LD   A,11               ; version 11: 10's E = 30h+n (smooth)
         RET
 CMD1:   DEC  A
         JP   Z,SETMOD
@@ -1516,6 +1518,11 @@ OWNGLY: DB   00h,60h,30h,18h,0Ch,06h,03h,00h    ; backslash
         DB   70h,18h,18h,0Eh,18h,18h,70h,00h    ; }
         DB   00h,76h,0DCh,00h,00h,00h,00h,00h   ; ~
 
+        IFDEF BANKED
+MKFN     EQU VDCINIT            ; (over code that has run)
+OWNPTR   EQU VDCINIT+1
+        ELSE
 MKFN:    DS  1                  ; MKFONT: the code being built
 OWNPTR:  DS  2
+        ENDIF
         ENDIF                   ; ---- end of part ----

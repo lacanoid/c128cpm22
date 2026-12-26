@@ -134,6 +134,8 @@ resident BIOS for drivers (the mouse next):
   bytes, and the cold-boot part ends at D1B5 (D1FF the limit): the
   system tracks are full (0 CBM blocks free), so INIT_ORG can't go
   lower and only about 70 more bytes can move to bank 0.
+  Smooth scrolling (SMTH0, 2026-12-26; 7 CBM blocks are free by now): the bank 0 part is 578h bytes, up to FB77,
+  INIT_ORG C200, 102 bytes left in the cold-boot part, 18 in the resident.
 - **Cost:** INIT_ORG went down 1.25 KB (C800 to C300), 5 blocks more
   of CPM22.SYS. No TPA: programs overwrite the cold-boot part anyway.
 
@@ -186,7 +188,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   0 (`B85_LOAD`): the 1581's drive code, the 40-column note, and from 2600
   (`B85_ORG`) BIOS8502. Until v0.4 it was in the boot sector's extra
   sectors and in `CPM` too.
-- **`CPM22.SYS`**: a PRG file, INIT_ORG (C300) to the end of the
+- **`CPM22.SYS`**: a PRG file, INIT_ORG (C200) to the end of the
   resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
   It is one range because the cold-boot part sits just below the CCP.
   The loader loads it with the KERNAL's LOAD straight into bank 1
@@ -258,7 +260,7 @@ The BIOS comes in two parts (`BIOSPART` in each module, assembled
 together by src/bios/bios.z80):
 
 - **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
-- **Cold-boot code** at INIT_ORG (C300, in the TPA below the CCP):
+- **Cold-boot code** at INIT_ORG (C200, in the TPA below the CCP):
   B85INIT, VDCINIT and the font
   builder with its tables, KBINIT, REUINIT with the REU detection, EBR
   handling, geometry and directory format, and their buffers (EBRBUF,
