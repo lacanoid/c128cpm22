@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cpm3sys.py CPM3.SYS OUT.PRG [ENTRY] | --dat TEXT GENCPM.DAT - GENCPM's system as a loadable file.
+"""cpm3sys.py CPM3.SYS OUT.PRG [ENTRY [LOWEST]] | --dat TEXT GENCPM.DAT - GENCPM's system as a loadable file.
 
 CPM3.SYS: two header records (top page + 1 and pages of the resident
 part, then of the banked part, the cold boot address), then the resident
@@ -8,6 +8,8 @@ OUT.PRG is one range for the KERNAL's LOAD into bank 0, whose RAM is the
 common memory too: from the banked part's first page to the resident
 part's last, with its load address in front. ENTRY (hex): fail if the
 BIOS is not there (the loader, src/boot/startcpm.inc, jumps to it).
+LOWEST (hex): fail if the banked part starts below it: the sector
+cache (src/boot/bios8502.s CPAGE, NLINE) is there.
 """
 import sys
 
@@ -44,6 +46,9 @@ def main():
         sys.exit("no BIOS jump table at %04X" % entry)
     if len(sys.argv) > 3 and int(sys.argv[3], 16) != entry:
         sys.exit("the BIOS is at %04X, not %s (config.mk BIOS3_ORG)" % (entry, sys.argv[3]))
+    if len(sys.argv) > 4 and start < int(sys.argv[4], 16):
+        sys.exit("the banked part starts at %04X, in the sector cache (below %s): "
+                 "make bios3.z80's banked part smaller" % (start, sys.argv[4]))
     with open(sys.argv[2], "wb") as f:
         f.write(start.to_bytes(2, "little") + mem)
     r0 = (data[0] - data[1]) << 8

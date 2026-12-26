@@ -738,20 +738,17 @@ SELDSK: LD   HL,0
         CP   2
         RET  NC
         LD   (CURDRV),A
-        LD   HL,DPHFD0
-        OR   A
-        JR   Z,SELD1
-        LD   HL,DPHFD1
-SELD1:  BIT  0,E
-        RET  NZ
-        PUSH HL
-        CALL RECHKA
-        LD   (HL),0
-        DEC  HL
-        DEC  HL
-        LD   (HL),2             ; DACT
-        POP  HL
+        BIT  0,E
+        JR   NZ,DPHA
+        CALL DUSE
+SELD1:  CALL DPHA
         JP   FDLOGIN
+DPHA:   LD   HL,DPHFD0          ; HL = drive C's DPH
+        LD   A,C
+        OR   A
+        RET  Z
+        LD   HL,DPHFD1
+        RET
 SELDM:  LD   A,(MREADY)
         OR   A
         RET  Z
@@ -759,11 +756,16 @@ SELDM:  LD   A,(MREADY)
         LD   (CURDRV),A
         LD   HL,DPHREU
         RET
-RECHKA: LD   HL,RECHK           ; HL = drive C's flag (C = 0, 1)
-        LD   A,C
+DUSE:   LD   HL,RECHK           ; drive C (0, 1) is in use: A = its RECHK,
+        LD   A,C                ; now 0
         OR   A
-        RET  Z
+        JR   Z,DUSE1
         INC  HL
+DUSE1:  LD   A,(HL)
+        LD   (HL),0
+        DEC  HL
+        DEC  HL
+        LD   (HL),2             ; DACT
         RET
 
 DREAD:  LD   A,(CURDRV)
@@ -780,11 +782,26 @@ DWRITE: LD   A,(CURDRV)
         JP   REUWR
 
 ; FDREAD, FDWRITE - a 256-byte sector: CURTRK, CURSEC, DMAADR in DBNK
+; BIOS8502 puts it straight into the BDOS's buffer if it can: DMAADR in
+; bank 0 (the BDOS's directory buffers) or in common memory (its data
+; buffer), and the sector comes through the cache. B85DAT+9: bios8502.s.
 FDREAD: CALL FDSET
+        LD   DE,(DMAADR)
+        LD   A,(DBNK)
+        OR   A
+        JR   Z,FDRD1
+        LD   A,D
+        CP   0E0h
+        JR   NC,FDRD1
+        LD   D,1                ; bank 1: through FE00
+FDRD1:  LD   (B85DAT+8),DE
         CALL RDHST
         LD   A,(ERFLAG)
         OR   A
         RET  NZ
+        LD   HL,B85DAT+9
+        OR   (HL)
+        RET  Z                  ; there already
         LD   HL,HSTBUF
         LD   DE,(DMAADR)
         LD   BC,256
@@ -808,23 +825,9 @@ FDWRITE: CALL FDSET
 FDSET:  LD   A,(CURDRV)
         LD   (HSTDSK),A
         LD   C,A
-        CALL RECHKA
-        DEC  HL
-        DEC  HL
-        LD   (HL),2             ; DACT: in use
-        INC  HL
-        INC  HL
-        LD   A,(HL)
+        CALL DUSE
         OR   A
-        JR   Z,FDSET1
-        LD   (HL),0
-        LD   HL,DPHFD0          ; (C = the drive)
-        INC  C
-        DEC  C
-        JR   Z,FDSET0
-        LD   HL,DPHFD1
-FDSET0: CALL FDLOGIN
-FDSET1:
+        CALL NZ,SELD1
         LD   HL,(CURTRK)
         LD   (HSTTRK),HL
         LD   A,(CURSEC)

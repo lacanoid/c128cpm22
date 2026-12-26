@@ -38,7 +38,7 @@ xychart-beta
     title "Reading a 200K file from a 1581, seconds (less is better)"
     x-axis ["CP/M 2.2", "ZSDOS", "our CP/M 3", "ZPM3", "Commodore CP/M 3"]
     y-axis "seconds" 0 --> 60
-    bar [43.4, 42.6, 48.7, 48.5, 58.0]
+    bar [42.2, 41.4, 45.2, 45.9, 58.0]
 ```
 
 ```mermaid
@@ -46,7 +46,7 @@ xychart-beta
     title "Reading a 200K file from a 1571, seconds (less is better)"
     x-axis ["CP/M 2.2", "ZSDOS", "our CP/M 3", "ZPM3", "Commodore CP/M 3"]
     y-axis "seconds" 0 --> 90
-    bar [66.3, 66.0, 61.4, 65.8, 89.5]
+    bar [66.3, 66.0, 61.4, 61.4, 89.5]
 ```
 
 **Screen**, characters a second:
@@ -64,23 +64,22 @@ xychart-beta
 
 | | CP/M 2.2 | ZSDOS | our CP/M 3 | ZPM3 | Commodore CP/M 3 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1581, 30K | 6.1 | **6.1** | 6.7 | 7.0 | 8.7 |
-| 1581, 30K, again | 6.1 | **6.1** | 7.5 | 7.9 | 8.7 |
-| 1581, 200K | 43.4 | **42.6** | 48.7 | 48.5 | 58.0 |
-| 1571, 30K | 8.7 | **8.7** | 8.7 | 9.7 | 13.0 |
-| 1571, 30K, again | 8.7 | **8.7** | 9.1 | 10.2 | 13.0 |
-| 1571, 200K | 66.3 | 66.0 | **61.4** | 65.8 | 89.5 |
-| 200K, 1581 / 1571, KB a second | 4.6 / 3.0 | 4.7 / 3.0 | 4.1 / 3.3 | 4.1 / 3.0 | 3.4 / 2.2 |
+| 1581, 30K | 6.1 | **6.1** | 6.3 | 6.7 | 8.7 |
+| 1581, 30K, again | 6.2 | **6.0** | 7.2 | 7.5 | 8.7 |
+| 1581, 200K | 42.2 | **41.4** | 45.2 | 45.9 | 58.0 |
+| 1571, 30K | 8.7 | **8.7** | 8.7 | 8.7 | 13.0 |
+| 1571, 30K, again | 8.7 | **8.7** | 9.1 | 9.1 | 13.0 |
+| 1571, 200K | 66.3 | 66.0 | **61.4** | 61.4 | 89.5 |
+| 200K, 1581 / 1571, KB a second | 4.7 / 3.0 | 4.8 / 3.0 | 4.4 / 3.3 | 4.4 / 3.3 | 3.4 / 2.2 |
 
 - All four of ours beat Commodore's in every row: 2.3 to 5.1 times as
-  fast on the screen through the BDOS, 1.2 to 1.5 times on long reads.
+  fast on the screen through the BDOS, 1.3 to 1.5 times on long reads.
 - The banked systems lose screen speed to 2.2. Called directly, their
   CONOUT is 21% slower (14% in colour); the rest is in the BDOS, where
   ZPM3's costs much less than DRI's (39% more characters a second).
-- On a 1581 the banked systems take about 12% longer for 200K: "Why
-  CP/M 3 reads a 1581 slower", below. Why our CP/M 3 is the fastest of the
-  five on a 1571 has not been looked into, nor why the banked systems'
-  second read of the 30K file is slower than the first.
+- On a 1581 the banked systems take 7 to 9% longer than 2.2 for 200K (12%
+  until later that day): "Why CP/M 3 reads a 1581 slower", below. Why they
+  are the fastest of the five on a 1571 has not been looked into.
 - Commodore's CP/M 3 has one colour mode, so its figure is in both rows.
 - Same data disks for all: CP/M 3's formats, random data, the 1581's made
   with `cpmimg format -3`, in drive 9. Commodore's system booted from a
@@ -92,31 +91,38 @@ figures are from the dates given, some from other disks.
 
 ## Why CP/M 3 reads a 1581 slower
 
-2026-12-26, the 200K file: 48.6 s on our CP/M 3, 43.4 s on 2.2. Every
-request to BIOS8502 was logged with its cycle count (VICE's `trace exec`,
-which does fire for the 8502):
+2026-12-26, the 200K file: 48.7 s on our CP/M 3 and 43.4 s on 2.2, now
+**45.2 s** and 42.2 s. Every request to BIOS8502 was logged with its cycle
+count (VICE's `trace exec`, which does fire for the 8502). A sector that
+is in the cache, cycles from one read to the next: 12317 on 2.2, 16515 on
+CP/M 3, now 13810.
 
-| | CP/M 2.2 | our CP/M 3 |
-| --- | ---: | ---: |
-| waiting for the drive | 34.9 s | 36.2 s |
-| burst reads, sectors | 26, 872 | 27, 912 |
-| a sector that is in the cache, cycles from one read to the next | 12317 | 16515 |
+What was changed:
 
-- **An extra copy, about 2.6 s.** BIOS8502 puts the sector at FE00, FDREAD
-  (bios3.z80) copies its 256 bytes to the BDOS's buffer, and the BDOS copies
-  each record to the program; 2.2 deblocks straight from FE00. With the
-  copy done twice the read took 51.2 s.
-- **Half the cache, about 1.7 s.** 80 sectors, 2 places a position, against
-  160 and 4 (the BDOS and BIOS need the rest of bank 0). The directory's
-  sector falls out after track 15; as it is position 0 and the last read
-  ended a track, it counts as sequential and brings all of track 1. 2.2
-  with an 80-sector cache takes 55.6 s: without CP/M 3's directory buffers
-  it suffers more.
-- **The rest, about 0.9 s,** is the BDOS's own work.
+- **No extra copy** (about 2.2 s). BIOS8502 put the sector at FE00, FDREAD
+  (bios3.z80) copied its 256 bytes to the BDOS's buffer, and the BDOS
+  copies each record to the program. Now BIOS8502 writes it straight to
+  the BDOS's buffer when that is in bank 0 or common memory (mailbox +8,
+  +9: bios8502.s). Only reads; a program's own buffer in bank 1, and a
+  drive without burst, still go through FE00.
+- **The directory's sector no longer brings all of track 1** (about 1.2 s;
+  2.2 gains it too). Read again in the middle of a file, it is position 0
+  and the last read ended a track, so it counted as sequential. Now a
+  track's start does so only after the end of the track before it.
 
-A way out, not built: BIOS8502 writes the sector straight to the BDOS's
-buffer when that is in bank 0 or common memory (no copy by the Z80), and
-a track's start counts as sequential only on the next track.
+What is left, 3 s:
+
+- **Half the cache, about 1.6 s.** 80 sectors, 2 places a position, against
+  160 and 4 (the BDOS and BIOS need the rest of bank 0). In the 200K file
+  the directory falls out of it twice; each time 8 sectors are read, and
+  the next track takes two commands instead of one. A third directory
+  buffer for the BDOS changed nothing. Directory sectors that never leave
+  the cache would, but then a program that reads and writes at once would
+  overwrite what was read ahead.
+- **The BDOS's own work**, 1500 cycles a sector, about 1.2 s.
+- The second read of the 30K file is slower than the first for the same
+  reason: its start was in the cache from the directory's track the
+  first time, and 30K does not fit in 20K.
 
 ## Console output
 

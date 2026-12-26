@@ -39,6 +39,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   is used at cold boot as on 2.2.
 - `make zpm3` builds a disk with ZPM3, ZCCP and Z-System programs, for local
   use only (their terms).
+- Reads from a 1581 are faster: a 200K file in 45.2 s, was 48.7 (CP/M 2.2:
+  42.2, was 43.4). ZPM3 gains on a 1571 too: 61.4 s, was 65.8.
 - docs/SPEED.md compares five systems, screen and disk: CP/M 2.2, ZSDOS,
   our CP/M 3, ZPM3 and Commodore's CP/M 3.
 - Fixed: a program that used the top 4K of CP/M 3's program area hung the

@@ -144,8 +144,8 @@ hard-disk and REU support.
   tracks: 160 sectors, 3000-CFFF, 4 places a position, LRU; tables
   2200-24FF; 8 sectors a miss, the rest of the track when sequential;
   writes go in too; docs/SPEED.md "The disk cache"). BIOS8502 may be
-  2551 bytes at most (the CPM program on the disk carries it; 2511
-  now). A login (each warm boot) re-reads the key sector (the first
+  2551 bytes at most (the CPM program on the disk carries it; 2522
+  now; CP/M 3's 2560, 2547 now). A login (each warm boot) re-reads the key sector (the first
   cached after the last full login: the directory's first): the same as
   the cache = the same disk, the
   cache, type and DPB stay (no INQUIRE, no CBM-directory read); else
@@ -659,9 +659,11 @@ keep it updated; each release gets a section (the user).
    CCP, the user, + RomWBW's Z-System programs, 2026-12-26) works in VICE:
    docs/CPM3BIOS.md "ZPM3". The Z80's OUT to the MMU (D5xx) needs I/O
    mapped. The speed comparison of all five systems is done (2026-12-26,
-   docs/SPEED.md "At a glance"). Next: lost type-ahead, LIST/AUX; the
-   1581 reads (why they are slower than 2.2's, and the way out:
-   docs/SPEED.md "Why CP/M 3 reads a 1581 slower").
+   docs/SPEED.md "At a glance"). Next: lost type-ahead, LIST/AUX.
+   1581 reads sped up 2026-12-26 (48.7 -> 45.2 s for 200K, 2.2 42.2:
+   docs/SPEED.md "Why CP/M 3 reads a 1581 slower"). The banked BIOS is
+   within ~16 bytes of its limit: the banked part must start at 9000, above
+   the sector cache (cpm3sys.py now fails the build below that).
    CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
 5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as

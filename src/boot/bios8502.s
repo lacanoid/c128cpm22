@@ -22,6 +22,10 @@
 ;           the order the drive sends them
 ;           (the 1571 sends a track in skew 5 order: its position)
 ;      out: B85DAT+3 = 0 OK, 1 error
+;      CP/M 3, read: +8, +9 = the address it should go to, in bank 0 or
+;      common memory, not D000-DFFF (I/O); +9 = 1: to $FE00. +9 comes
+;      back 0 if it went to that address, else it is at $FE00 (also when
+;      the drive has no burst: no cache)
 ;   5  log the disk in (burst INQUIRE DISK)
 ;      in:  B85DAT+0 device   out: B85DAT+3 = burst status, FFh: no
 ;           burst (a slow drive, or none)
@@ -89,6 +93,7 @@ B85BFL  = $FD0D                 ; burst command bits
 B85BTR  = $FD0E                 ; burst track
 B85TN   = $FD0F                 ; sectors on the burst track
 B85TP   = $FD10                 ; the sector's position on the track
+B85ADR  = $FD11                 ; CP/M 3: the read's address
 .ifdef CPM3                     ; (banked CP/M 3: BDOS and BIOS from 9000)
 CPAGE   = $40
 NLINE   = 80
@@ -665,7 +670,7 @@ tforget:
         sta     ktrk,y
         rts
 
-; tget: line X to HSTBUF; tput: wbuf into the cache, for sector atp.
+; tget: line X to HSTBUF (CP/M 3: or to B85ADR); tput: wbuf into the cache, for sector atp.
 ; RAM all through (CR = $3E) while reading a line: they are under the
 ; ROMs.
 tget:   jsr     cuse
@@ -674,9 +679,22 @@ tget:   jsr     cuse
         adc     #CPAGE
         sta     @s+2
         jsr     ram
+.ifdef CPM3
+        ldy     B85ADR
+        lda     B85ADR+1
+        cmp     #2
+        bcs     @a
+        ldy     #0
+        lda     #>HSTBUF
+        bne     @b
+@a:     ldx     #0
+        stx     B85ADR+1        ; it goes there
+@b:     sty     @d+1
+        sta     @d+2
+.endif
         ldy     #0
 @s:     lda     $FF00,y
-        sta     HSTBUF,y
+@d:     sta     HSTBUF,y
         iny
         bne     @s
         jmp     rom
@@ -724,9 +742,14 @@ cfill:  lda     atp
         cmp     ltrk
         beq     @go
         bne     @new
-@t0:    lda     lend            ; a track's start after a track's end
-        cmp     ltn
-        beq     @go
+@t0:    lda     lend            ; a track's start after the end of the one
+        cmp     ltn             ; before (or a track more: 40 is left out),
+        bne     @new            ; not the directory's between two of a file
+        lda     abtr
+        clc
+        sbc     ltrk            ; (- 1)
+        cmp     #2
+        bcc     @go
 @new:   cpy     #RAHEAD
         bcc     @go
         ldy     #RAHEAD

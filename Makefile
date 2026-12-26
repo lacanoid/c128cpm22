@@ -674,7 +674,7 @@ endef
 $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR src/bios/gencpm3.dat $(B)/z80run
 	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
-	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG)
+	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 9000
 $(B3)/bios8502.o: src/boot/bios8502.s config.mk | $(B3)
 	$(CA65) -t none -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
@@ -721,7 +721,7 @@ $(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
-	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG)
+	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 9000
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
 	--cpmfile STARTZPM.COM=refs/zccp/startzpm.com \

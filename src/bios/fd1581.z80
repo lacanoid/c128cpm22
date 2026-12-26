@@ -94,9 +94,11 @@ DPHDPB   EQU 10                 ; the DPB pointer's place in a DPH
 ;---------------------------------------------------------------------
 FDLOGIN:
         PUSH HL
+        IFNDEF BANKED           ; (CP/M 3 holds nothing back)
         PUSH BC                 ; the host buffer written and forgotten:
         CALL FDFLUSH            ; the login reads into it (BIOS8502's
         POP  BC                 ; same-disk check)
+        ENDIF
         LD   A,C
         CALL FDDEVA
         LD   (B85DAT),A
@@ -148,11 +150,14 @@ FDLX:   POP  HL
 ; 0, docs/STORAGE.md): then B = 2, DE = DPB3581. C = the drive; keeps
 ; C. A disk that can't be read stays ours (the error comes later).
 ; The read and the scan are in bank 0 (bank0.z80 FDSCN0).
-FDL3:   PUSH BC
+FDL3:
+        IFNDEF BANKED
+        PUSH BC
         PUSH DE
         CALL FDFLUSH            ; the host buffer is needed
         POP  DE
         POP  BC
+        ENDIF
         LD   A,C
         CALL FDDEVA
         PUSH BC
@@ -185,9 +190,14 @@ FDDEVA: PUSH HL
 FDD1:   LD   A,(HL)
         POP  HL
         RET
-FDSETD: PUSH DE
+FDSETD:
+        IFDEF BANKED
+        EX   DE,HL
+        ELSE
+        PUSH DE
         CALL FDFLUSH            ; (also forgets the host buffer)
         POP  HL
+        ENDIF
         LD   DE,FDDEV
         LD   BC,2
         IFDEF BANKED
