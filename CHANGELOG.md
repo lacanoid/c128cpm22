@@ -5,6 +5,13 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+- **`make config`**: a menu of the build's options (screen at boot, a light
+  for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md.
+- **Drive lights**: ` Drive 8 ` on a row below the screen while a drive
+  works, green reading, red writing (monochrome: ` Read 8 `, ` Write 8 `),
+  off about half a second after; for M: too. On all the systems; `MODE LIGHTS OFF`,
+  `LIGHTS=OFF` in CONFIG.INI or SETUP turn them off (docs/CONSOLE.md "Drive
+  lights").
 - **Smooth scrolling**, as a VT220's: `MODE SMOOTH ON` (or 1, 2, 4 pixel
   rows a frame; `OFF`), `SMOOTH=ON` in CONFIG.INI, a line in SETUP. Off by
   default; on all the systems, in monochrome and colour. Seen in VICE, not

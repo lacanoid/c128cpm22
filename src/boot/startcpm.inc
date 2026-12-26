@@ -74,6 +74,8 @@ ldcpm:  lda     #0              ; BIOS8502: to bank 0
         lda     #$08            ; top 1 KB common, VIC in bank 0
 .endif
         sta     RCR
+        lda     #0              ; VDCBSY (vdc.z80)
+        sta     $FD04
         ldx     #common_len-1
 @cp:    lda     common,x
         sta     $FFD0,x

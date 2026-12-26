@@ -41,6 +41,7 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | `make run-system` | boot `build/cpm22.d81` in x128 |
 | `make smoke` | `build/smoke.d81`: boot sector (ca65) + Z80 test (asl) |
 | `make run` | `x128 -80col -drive8type 1581 -8 build/smoke.d81` |
+| `make config` | a menu of the build's options (below) |
 | `make vdctest` | `build/vdctest.d81` (console driver test, config.mk's `VDCATTR`), `build/vdctest-attr.d81` (colour mode at boot), `build/kbdtest.d81` (keyboard) |
 | `make build/term.png`, `make build/modetest.png` | CKTERM.COM / a few MODE commands at boot, a screenshot to look at (no check) |
 | `make run-vdctest` | boot `build/vdctest.d81` in x128 |
@@ -85,3 +86,31 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
   missing or drive 8 has no image; check `make check-image`.
 - **"BOOTING..." then a hang**: the Z80 did not come back. Check that
   $FFEE holds `C3 00 30` while the Z80 runs, and that `$FF00 = $3E` was set.
+
+## Build options (make config)
+
+`make config` (tools/config.py: Python's curses, nothing to install) shows
+the options in a menu: up and down choose, left and right change, D takes the
+default, S saves, Q quits.
+
+| Option | Variables | Choices (the first is the default) |
+|---|---|---|
+| Screen at boot | `VDCATTR` | monochrome, colour |
+| Light for drive M: | `LIGHTM` | yes, no (docs/CONSOLE.md "Drive lights") |
+| 1581 reads | `FD81CODE`, `FD81PHYS` | our drive code, the ROM's burst, the ROM's with whole tracks (docs/SPEED.md) |
+| 1581 serial clock | `FD81CLK` | 7, 5 or 4 us a bit; only for our drive code |
+| VICE's x128 | `X128` | the emulator for `make run`, `make shots` |
+
+- **The defaults are in config.mk.** Only what differs is written, to
+  `local.mk`, which git ignores and the Makefile reads after config.mk.
+  Lines of your own in local.mk stay. Without it everything is as in
+  config.mk.
+- **What depends on an option is built anew** when it changes
+  (`build/options.txt` has those of the last build), also by the command
+  line: `make system LIGHTM=0`.
+- **`make images` leaves local.mk out** (`STOCK=1`), so the disks in
+  images/ always have the defaults.
+- **Without the menu**: `tools/config.py --set LIGHTM=0 VDCATTR=1`,
+  `--show`, `--defaults`.
+- The memory map and `NHDPART` (no hard-disk driver yet) are not in the
+  menu: change them in config.mk.

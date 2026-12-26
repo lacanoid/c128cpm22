@@ -1,5 +1,6 @@
 # CP/M 2.2 for the Commodore 128 - build
 #
+#   make config    choose the build's options in a menu (tools/config.py)
 #   make tools     build/install the toolchain (tools/bootstrap.sh)
 #   make refs      fetch the reference sources into refs/ (pinned commits)
 #   make           BIOS, system disk, smoke and console/keyboard test images
@@ -16,6 +17,11 @@
 # Tools can be overridden: make ASL=/opt/asl/bin/asl X128=/Applications/...
 
 include config.mk
+# this checkout's own choices (make config; not in git). STOCK=1: without
+# them, as make images builds the disks for the repository
+ifneq ($(STOCK),1)
+-include local.mk
+endif
 
 ASL    ?= $(if $(wildcard tools/bin/asl),tools/bin/asl,asl)
 P2BIN  ?= $(if $(wildcard tools/bin/p2bin),tools/bin/p2bin,p2bin)
@@ -32,9 +38,12 @@ endif
 
 B := build
 
-.PHONY: cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: config cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
 all: lint system smoke vdctest cpmimg
+
+config:
+	@$(PYTHON) tools/config.py
 
 tools:
 	tools/bootstrap.sh
@@ -66,11 +75,18 @@ $(B)/buildno.inc: FORCE | $(B)
 	l="BUILDT  EQU \"build $$n\""; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
+# the options this directory was built with: what depends on them is built
+# anew when they change, also by the command line (make LIGHTM=0)
+CFG = config.mk $(B)/options.txt
+$(B)/options.txt: FORCE | $(B)
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) LIGHTM=$(LIGHTM) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
+
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
 BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
-$(B)/bios.p: $(BIOSSRC) config.mk $(B)/buildno.inc | $(B)
+$(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
 	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
@@ -88,11 +104,11 @@ $(B)/bios-res.bin: $(B)/bios.p
 $(B)/cpm22.sys: $(B)/bios-init.bin $(B)/ccp.bin $(B)/bdos.bin $(B)/bios-res.bin
 	cat $^ > $@
 
-$(B)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B)
+$(B)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B)
 	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/loader.lst -o $@ $<
 
 # CPM: the same as a program, LOAD"CPM",8 and RUN (src/boot/cpmprg.s)
-$(B)/cpmprg.o: src/boot/cpmprg.s src/boot/startcpm.inc config.mk | $(B)
+$(B)/cpmprg.o: src/boot/cpmprg.s src/boot/startcpm.inc $(CFG) | $(B)
 	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -l $(B)/cpmprg.lst -o $@ $<
 
 $(B)/cpmprg.bin: $(B)/cpmprg.o src/boot/cpmprg.cfg
@@ -103,14 +119,14 @@ $(B)/loader.bin: $(B)/loader.o src/boot/boot.cfg
 
 # our code for the 1581 (src/boot/drv1581.s), carried by BIOS8502
 DRVCODE = $(if $(filter 1,$(FD81PHYS)),0,$(FD81CODE))
-$(B)/drv1581.bin: src/boot/drv1581.s src/boot/drv1581.cfg config.mk | $(B)
+$(B)/drv1581.bin: src/boot/drv1581.s src/boot/drv1581.cfg $(CFG) | $(B)
 	$(CA65) -t none -D LATCH=$(FD81CLK) -l $(B)/drv1581.lst -o $(B)/drv1581.o $<
 	$(LD65) -C src/boot/drv1581.cfg -o $@ $(B)/drv1581.o
 
-$(B)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin config.mk | $(B)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
+$(B)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B)
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
 
-$(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg config.mk
+$(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg $(CFG)
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 
 # README.TXT on the disk: src/help/readme.txt with CR LF and ^Z
@@ -125,12 +141,12 @@ images: src/help/readme.txt src/help/readme3.txt
 	mkdir -p images
 	for d in cpm22 cpm3/cpm3 zsys/cpm22; do \
 	  if [ -f $(B)/$$d.d81 ]; then mv -f $(B)/$$d.d81 $(B)/$$d-used.d81; fi; done
-	$(MAKE) $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
+	$(MAKE) STOCK=1 $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
 	cp $(B)/cpm22.d81 images/cpm22.d81
 	cp src/help/readme.txt images/readme.txt
 	cp $(B)/cpm3/cpm3.d81 images/cpm3.d81
 	cp src/help/readme3.txt images/readme-cpm3.txt
-	$(MAKE) B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
+	$(MAKE) STOCK=1 B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
 	rm -f images/samarux-3.01.zip
 	cd refs/samarux && zip -qrX ../../images/samarux-3.01.zip $(SXVER)
@@ -406,7 +422,7 @@ $(B)/smoke.d81: $(B)/smoke-boot.bin $(B)/z80hello.bin tools/mkd64.py
 VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
 vdctest: $(VDCTESTS) $(B)/kbdtest.d81
 
-$(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 config.mk | $(B)
+$(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 $(CFG) | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
 
 $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
@@ -414,7 +430,7 @@ $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 
 # kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
 # keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
-$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 config.mk | $(B)
+$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 $(CFG) | $(B)
 	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
@@ -652,10 +668,10 @@ ZSRC = refs/zsystem
 $(ZSRC)/zcpr/zcpr.asm $(ZSRC)/zsdos/zsdos.z80 $(ZSRC)/zsdos/zsdos.lib:
 	tools/fetch-refs.sh
 
-$(B)/zcpr.asm: $(ZSRC)/zcpr/zcpr.asm tools/zsys2asl.py config.mk | $(B)
+$(B)/zcpr.asm: $(ZSRC)/zcpr/zcpr.asm tools/zsys2asl.py $(CFG) | $(B)
 	$(PYTHON) tools/zsys2asl.py zcpr $< $@ 0$(CCP_ORG)h
 
-$(B)/zsdos.asm: $(ZSRC)/zsdos/zsdos.z80 $(ZSRC)/zsdos/zsdos.lib tools/zsys2asl.py config.mk | $(B)
+$(B)/zsdos.asm: $(ZSRC)/zsdos/zsdos.z80 $(ZSRC)/zsdos/zsdos.lib tools/zsys2asl.py $(CFG) | $(B)
 	$(PYTHON) tools/zsys2asl.py zsdos $< $(ZSRC)/zsdos/zsdos.lib $@ 0$(BDOS_ORG)h
 
 $(B)/ccp.p: $(B)/zcpr.asm
@@ -667,13 +683,13 @@ $(B)/bdos.p: $(B)/zsdos.asm
 $(B)/ccp.bin: $(B)/ccp.p
 	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
 else
-$(B)/ccp.p: $(B)/ccp.asm config.mk
+$(B)/ccp.p: $(B)/ccp.asm $(CFG)
 	$(ASL) -q -L -OLIST $(B)/ccp.lst -D origin=0$(CCP_ORG)h -o $@ $<
 
 $(B)/ccp.bin: $(B)/ccp.p
 	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
 
-$(B)/bdos.p: $(B)/bdos.asm config.mk
+$(B)/bdos.p: $(B)/bdos.asm $(CFG)
 	$(ASL) -q -L -OLIST $(B)/bdos.lst -D origin=0$(BDOS_ORG)h -o $@ $<
 endif
 
@@ -721,13 +737,13 @@ define gencpm3
 endef
 $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)/z80run
 	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
-$(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py config.mk
+$(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py $(CFG)
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 9000
-$(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin config.mk | $(B3)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
+$(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B3)
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
-$(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk | $(B3)
+$(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B3)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=0 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
 $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
@@ -779,12 +795,12 @@ $(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py refs/zpm3/bnkbdos3.sp
 	$(PYTHON) -c "$$ZPMSIGN" $< $(@D)/BNKBIOS3.SPR
 	sed 's/^ALTBNKS\([AB]\) = N/ALTBNKS\1 = Y/' src/bios/gencpm3.dat > $(@D)/gencpm.txt
 	$(call gencpm3,refs/zpm3,$(@D)/gencpm.txt)
-$(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc config.mk
+$(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG)
 	mkdir -p $(@D)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
-$(B)/zpm3/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin config.mk
+$(B)/zpm3/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG)
 	mkdir -p $(@D)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
 $(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg

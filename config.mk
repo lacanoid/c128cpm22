@@ -1,3 +1,6 @@
+# The build's settings. "make config" changes the options (from NHDPART
+# on) in a menu, into local.mk; here are the defaults.
+#
 # Memory map of the CP/M 2.2 system (hex, no prefix). See docs/DESIGN.md.
 #
 # CP/M runs in RAM bank 1 (as Commodore's CP/M 3 TPA does: no Z80 ROM
@@ -32,8 +35,9 @@ INIT_ORG  = C200
 INIT_END  = D1FF
 # BIOS8502 (src/boot/bios8502.s) in RAM bank 0, as CP/M 3's
 B85_ORG   = 2600
-# where its file is loaded: the drive code and the 40-column note first
-B85_LOAD  = 2400
+# where its file is loaded: the drive lights, the drive code and the
+# 40-column note first
+B85_LOAD  = 2200
 # CP/M 3 (make cpm3, docs/CPM3BIOS.md): where GENCPM puts the resident
 # BIOS; tools/cpm3sys.py says so if it changes
 BIOS3_ORG = F700
@@ -52,6 +56,10 @@ NHDPART   = 0
 # later): 0 = monochrome, no attribute RAM (fastest); 1 = colour:
 # per-character colour, blink, underline, half intensity
 VDCATTR   = 0
+
+# Drive lights (docs/CONSOLE.md): a light for the RAM disk M: too. 1 = yes,
+# 0 = only the real drives (each 128 bytes from M: a little faster)
+LIGHTM    = 1
 
 # 1581 reads (src/boot/bios8502.s cfill): 0 = logical mode, burst reads
 # of up to 40 256-byte sectors; 1 = physical mode (CP/M 3's), always

@@ -214,6 +214,9 @@ vicmsg: lda     #$16            ; screen 0400, lower/upper case set
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
         .byte   str, 0
 .endmacro
+.ifndef LIGHTM
+LIGHTM  = 1
+.endif
 .ifndef ZSYS
 ZSYS    = 0                     ; -D ZSYS=1: ZSDOS; -D ZPM3=1 (with CPM3)
 .endif
@@ -240,6 +243,7 @@ vlines: vline   9, .concat(SYSNAME, " for the Commodore 128")
 entry:  ldx     #$FF            ; a fresh stack each call
         txs
         lda     B85CMD
+        sta     lcmd
         cmp     #NCMD
         bcs     done            ; unknown: nothing
         asl
@@ -335,10 +339,14 @@ vdcw:   stx     VDCREG          ; register X = A
 
 c_port: lda     $01
         sta     B85DAT
-        rts
+        jmp     ltick           ; the drive lights' clock (every 8th tick)
 
 ; --- REU: start the DMA the Z80 has set up (reu.z80); B85DAT = command -
-c_reu:  lda     B85DAT
+c_reu:
+.if LIGHTM
+        jsr     lightm
+.endif
+        lda     B85DAT
         sta     $DF01
         rts
 
@@ -1018,6 +1026,7 @@ bsendx: sta     @s+1
         and     #$BF
         sta     SERIAL
         sty     blen
+        jsr     light
         ldx     #15
         jsr     CHKOUT
         bcs     @err
@@ -1335,6 +1344,7 @@ dstatx: jsr     CHKIN
 
 ; --- "U<A> 2 0 t s" to channel 15 ----------------------------------------
 ucmd:   pha
+        jsr     light
         ldx     #15
         jsr     CHKOUT
         lda     #'U'
@@ -1405,6 +1415,7 @@ fin:    lda     FSA
 c_fopen:
         lda     B85DEV
         sta     adev
+        jsr     light
         jsr     fin
         jsr     kon
         jsr     fshut           ; one left open (a program stopped)
@@ -1488,6 +1499,7 @@ fshut:  lda     #FLFN
 @e:     rts
 
 c_fread:
+        jsr     lightf
         jsr     kon
         lda     #0
         sta     FEOF
@@ -1529,6 +1541,7 @@ ferr:   jsr     fstat           ; what the drive says
         jmp     dexit
 
 c_fwrite:
+        jsr     lightf
         jsr     fin
         jsr     kon
         ldx     #FLFN
@@ -1572,21 +1585,9 @@ mwcmd:  .byte   "M-W", <DRVORG, >DRVORG, 32
 mecmd:  .byte   "M-E", <DRVORG, >DRVORG, 0, 0, 0
         .assert >mecmd = >fbuf, error, "bsendx: not the page of fbuf"
 .endif
-blen:   .byte   0
 bits:   .byte   1,2,4,8,16,32,64,128
 slow:   .byte   0               ; devices (bit = device AND 7) without burst
-bstat:  .byte   0
-curclk: .byte   0
-tmo:    .res    3
 
-vec:    .word   0
-adev:   .byte   0               ; from the mailbox
-abtr:   .byte   0
-abfl:   .byte   0
-atn:    .byte   0
-atp:    .byte   0
-atrk:   .byte   0
-asec:   .byte   0
 ldev:   .byte   0               ; where the last cfill ended: device,
 ltrk:   .byte   0               ;   track,
 lend:   .byte   0               ;   the next position,
@@ -1599,26 +1600,308 @@ fcnt:   .byte   0               ;   sectors to come
 cini:   .byte   0               ; cdev cleared
 ktrk:   .res    8               ; per device (AND 7): its key sector
                                 ;   (tverify): track (0: none)
-tx:     .byte   0
 .if FD81PHYS
 tpps:   .byte   0               ; cfill: pages a sector (1, 2)
 tpc:    .byte   0
 .endif
-tcr:    .byte   0
 curdev: .byte   0               ; device the channels are open on, 0: none
 fdev:   .byte   0               ; the CBM file's device (commands 6-9)
-fsa:    .byte   0               ; from the mailbox
-flen:   .byte   0
-err1:   .byte   0
-err2:   .byte   0
-; bank 0's free 1C00-25FF
-cdev    = $2200                 ; per line of the sector cache: device,
-ctrk    = $22A0                 ;   burst track,
-cage    = $2340                 ;   uses of its position since its own
-                                ;   last one (2400: the drive code)
+; bank 0's free 1F20-21FF (1C00: clip.z80; 2200: this file)
+cdev    = $1F20                 ; per line of the sector cache: device,
+ctrk    = $1FC0                 ;   burst track,
+cage    = $2060                 ;   uses of its position since its own
+                                ;   last one
 ; (nothing here needs a value at the start)
-kpos    = $23E0                 ; the key sectors' position,
-ksec    = $23E8                 ;   sector
-kfl     = $23F0                 ;   and burst bits
-qstat   = $23F8                 ; per device (AND 7): its last INQUIRE status
+kpos    = $2100                 ; the key sectors' position,
+ksec    = $2108                 ;   sector
+kfl     = $2110                 ;   and burst bits
+qstat   = $2118                 ; per device (AND 7): its last INQUIRE status
 wbuf    = $2500                 ; 256 bytes (vicmsg is there at the boot)
+vec     = $2120
+adev    = $2122                 ; from the mailbox
+abtr    = $2123
+abfl    = $2124
+atn     = $2125
+atp     = $2126
+atrk    = $2127
+asec    = $2128
+blen    = $2129
+bstat   = $212A
+curclk  = $212B
+tmo     = $212C                 ; 3 bytes
+tx      = $212F
+tcr     = $2130
+fsa     = $2131                 ; from the mailbox
+flen    = $2132
+err1    = $2133
+err2    = $2134
+ldnow   = $2135                 ; the lights
+lcol    = $2136                 ;   the screen's columns
+lcnt    = $2137                 ;   cells to write
+lbg     = $2138                 ;   the background's colour
+latm    = $2139                 ;   40h: colour mode (attributes)
+lpass   = $213A                 ;   0 characters, 1 attributes
+loff    = $213B
+lad     = $213C                 ;   2 bytes
+lcmd    = $213E                 ;   the command
+lone    = $2140
+lop     = $213F                 ;   lcell: ldv's byte
+
+; ===========================================================================
+; the drive lights (the user; docs/CONSOLE.md "Drive lights"): a 26th row
+; on the VDC's screen, " Drive 8 ", green reading, red writing (monochrome:
+; " Read 8 ", " Write 8 " in reverse), only there while a drive works: R6 =
+; 26 rows instead of 25. light is called where a command goes to a drive (not
+; for a sector from the cache), lightm for each REU transfer, ltick by the
+; timer tick's CAPS LOCK call: LTIME of them after the last one the light
+; goes off. Three places: even devices, odd devices, M:.
+; In colour the row's cells 48-79 are the first row's attributes: only the
+; background shows there. The row's attributes end at 101F.
+; The Z80 may be anywhere in its own work when a disk command comes, but
+; not in a VDC access; the tick can come in one: VDCBSY (vdc.z80) says so.
+; ===========================================================================
+LTIME   = 4                     ; about half a second (the user)
+VDCBSY  = $FD04
+VREG    = $D600
+        .segment "LIGHTS"
+lopt:   .byte   1               ; at 2200: 1 on, 0 off (MODE LIGHTS)
+        .segment "DRVCODE"      ; (room after the drive's code)
+ldv:    .byte   0, 0, 0         ; the devices shown (bit 7: writing), 0: none
+ltm:    .byte   0, 0, 0         ; the time each has left
+ltxt:   .byte   " Drive    "
+        .assert * - drvcod <= 254, error, "drvon, dsum"
+        .segment "LIGHTS"
+
+lightf: lda     fdev            ; the CBM file's drive works
+        jmp     light1
+light:                          ; adev works; changes A, X, Y
+        lda     adev
+light1: sta     ldnow
+        and     #1
+        tay
+        lda     lcmd            ; bit 7: it writes
+        cmp     #3
+        beq     @w
+        cmp     #8
+        bne     @rd
+@w:     lda     ldnow
+        ora     #$80
+        bne     @s
+@rd:    lda     ldnow
+@s:     jmp     lshow
+
+.if LIGHTM                      ; (config.mk)
+lightm: lda     B85DAT          ; M:, the REU's command: bit 0 = 1: from it
+        lsr
+        lda     #'M'
+        bcs     @r
+        ora     #$80
+@r:     ldy     #2
+.endif
+; lshow: place Y shows A (ldv's byte)
+lshow:  sta     ldnow
+        lda     lopt
+        beq     @x
+        lda     #LTIME
+        sta     ltm,y
+        lda     ldnow
+        cmp     ldv,y
+        bne     @d
+        ldx     #6              ; (smooth scrolling hides the row)
+        jsr     vdcrd
+        cmp     #26
+        beq     @x
+        lda     ldnow
+@d:     sta     ldv,y
+        jmp     ldraw
+@x:     rts
+
+ltick:  lda     VDCBSY
+        bne     @x
+        tay
+        ldx     #2
+@l:     lda     ltm,x
+        beq     @n
+        dec     ltm,x
+        bne     @n
+        lda     #0
+        sta     ldv,x
+        iny
+@n:     dex
+        bpl     @l
+        tya
+        bne     ldraw
+@x:     rts
+
+loff25: lda     #25             ; no light: the row away
+l6:     ldx     #6
+        jmp     vdcwr
+ldrts:  rts
+; ldraw: the row as ldv has it; nothing if the screen is a program's own
+ldraw:  ldx     #6
+        jsr     vdcrd
+        cmp     #25
+        beq     @o
+        cmp     #26
+        bne     ldrts
+@o:     lda     ldv
+        ora     ldv+1
+        ora     ldv+2
+        beq     loff25
+        ldx     #1
+        jsr     vdcrd
+        sta     lcol
+        ldx     #$07            ; row 26: 25 * columns
+        ldy     #$D0
+        cmp     #80
+        beq     @a
+        ldx     #$03
+        ldy     #$E8
+        cmp     #40
+        bne     ldrts
+@a:     stx     lad+1
+        sty     lad
+        ldx     #18             ; the update address: put back at the end
+        jsr     vdcrd
+        pha
+        inx
+        jsr     vdcrd
+        pha
+        ldx     #26
+        jsr     vdcrd
+        and     #$0F
+        sta     lbg
+        dex
+        jsr     vdcrd
+        and     #$40
+        sta     latm
+        beq     @m
+        lda     #48             ; colour: not into the attributes
+        cmp     lcol
+        bcc     @c
+@m:     lda     lcol
+@c:     ldy     #0
+        jsr     lrow
+        lda     latm
+        beq     @e
+        lda     lad+1
+        clc
+        adc     #$08
+        sta     lad+1
+        lda     lcol
+        iny                     ; (Y = 1: lrow leaves 0)
+        jsr     lrow
+@e:     pla
+        ldx     #19
+        jsr     vdcwr
+        pla
+        dex
+        jsr     vdcwr
+        lda     #26
+        jmp     l6
+
+; lrow: A cells at lad: Y = 0 characters, 1 attributes; Y = 0 after
+lrow:   sta     lcnt
+        sty     lpass
+        ldx     #18
+        lda     lad+1
+        jsr     vdcwr
+        inx
+        lda     lad
+        jsr     vdcwr
+        ldy     #0
+@c:     jsr     lcell
+        ldx     #31
+        jsr     vdcwr
+        iny
+        cpy     lcnt
+        bne     @c
+        ldy     #0
+        rts
+
+lblank: lda     #' '            ; lcell: a cell without a light
+        ldx     lpass
+        beq     @r
+        lda     lbg
+@r:     rts
+; lcell: A = the cell in column Y (keeps Y)
+lcell:  tya                     ; columns 1-10 even, 12-21 odd device, 23-32 M:
+        ldx     #0
+        sec
+        sbc     #1
+        cmp     #10
+        bcc     @in
+        inx
+        sbc     #11
+        cmp     #10
+        bcc     @in
+        inx
+        sbc     #11
+        cmp     #10
+        bcs     lblank
+@in:    sta     loff
+        lda     ldv,x
+        beq     lblank
+        sta     lop
+        and     #$7F
+        cmp     #'M'
+        bne     @n
+        tax                     ; "M:"
+        lda     #':'
+        bne     @two
+@n:     ldx     #'0'            ; A = its last digit, X = the first
+@t:     cmp     #10
+        bcc     @t1
+        sbc     #10
+        inx
+        bne     @t
+@t1:    ora     #'0'
+        cpx     #'0'
+        bne     @two
+        ldx     loff            ; one digit: the light is 9 wide
+        cpx     #9
+        beq     lblank
+        cpx     #7
+        beq     @ch
+        bne     @tx
+@two:   sta     lone
+        txa
+        ldx     loff
+        cpx     #7
+        beq     @ch
+        lda     lone
+        cpx     #8
+        beq     @ch
+@tx:    lda     latm            ; monochrome: Read, Write
+        bne     @dr
+        bit     lop
+        bmi     @wr
+        lda     lrtxt,x
+        bne     @ch
+@wr:    lda     lwtxt,x
+        bne     @ch
+@dr:    lda     ltxt,x
+@ch:    ldx     lpass
+        bne     @red
+        ldx     latm
+        bne     @r
+        ora     #$80            ; monochrome: the reverse glyph
+@r:     rts
+@red:   lda     #$49            ; reverse, light red: writing
+        bit     lop
+        bmi     @r
+        lda     #$45            ; light green: reading
+        rts
+lrtxt:  .byte   " Read     "
+lwtxt:  .byte   " Write    "
+
+vdcrd:  stx     VREG            ; A = register X
+@w:     bit     VREG
+        bpl     @w
+        lda     VREG+1
+        rts
+vdcwr:  stx     VREG            ; register X = A
+@w:     bit     VREG
+        bpl     @w
+        sta     VREG+1
+        rts

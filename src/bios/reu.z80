@@ -207,9 +207,11 @@ PTRKS:  DW   0                  ; M:'s tracks (pages / 32)
 MBASE:  DW   0                  ; M:'s first REU page (page, bank)
 XCMD:   DS   1
 XREU:   DS   3
+        IFNDEF BANKED           ; (kbd.z80 KVARS)
 XMEM:   DS   2
 XLEFT:  DS   2
 XLEN:   DS   2
+        ENDIF
         ENDIF                   ; ---- end of part ----
 
         IF   BIOSPART<>1        ; ---- cold boot only ----

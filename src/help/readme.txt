@@ -62,7 +62,7 @@ REU.COM              the REU's partitions and M:'s size; REU INSTALL
                      (all of this disk needs a REU over 512K)
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE,
-                     SMOOTH (scrolling);
+                     SMOOTH (scrolling), LIGHTS (drives);
                      MODE VIC shows the disk cache on the VIC screen:
                      MODE ?
 SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,

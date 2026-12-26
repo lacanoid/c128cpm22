@@ -104,6 +104,7 @@ VDCA    EQU   0D600h            ; VDC register select, status (bit 7)
 VDCATR  EQU   08h               ; attributes: + 0800h (high byte)
 TWSV0   EQU   1050h             ; the save area (attributes + 0800h)
 TWSV1   EQU   1800h
+TWOFA   EQU   1020h             ; TWOFF's copy of the screen
 CIA1    EQU   0DC00h
 TOD10   EQU   CIA1+8            ; time of day: tenths, s, min, h (BCD)
 
@@ -317,14 +318,15 @@ VPOS:   PUSH  DE
         LD    L,A
         LD    D,0
         ADD   HL,DE
-        LD    DE,(TWBASE)       ; (1000h while drawing off the screen)
+        LD    DE,(TWBASE)       ; (TWOFA while drawing off the screen)
         ADD   HL,DE
         POP   DE
         RET
 
 ;---------------------------------------------------------------------
 ; TWOFF - draw off the screen from here: the screen (characters and
-; attributes, 0000-0FFF) copied to 1000-1FFF, and all drawing goes
+; attributes, 0000-0FCF) copied to 1020-1FEF (1000-101F: the drive
+; lights' attributes, bios8502.s), and all drawing goes
 ; there until TWBLIT. Then each cell on the screen changes once: no
 ; blank-then-text blink. The save area is the same VDC RAM, so C = 1
 ; (nothing done, draw on the screen) while VSAVE keeps something.
@@ -336,15 +338,19 @@ TWOFF:  LD    HL,(TWSP)
         SCF
         RET   NZ
         LD    HL,0
-        LD    DE,1000h
+        LD    DE,TWOFA
         LD    C,16
 TOF1:   LD    B,0
-        CALL  VCOPY
+        LD    A,C
+        DEC   A
+        JR    NZ,TOF2
+        LD    B,0D0h            ; (the font is at 2000)
+TOF2:   CALL  VCOPY
         INC   H
         INC   D
         DEC   C
         JR    NZ,TOF1
-        LD    HL,1000h
+        LD    HL,TWOFA
         LD    (TWBASE),HL
         OR    A
         RET
@@ -361,8 +367,11 @@ TBL1:   PUSH  BC
         PUSH  DE
         LD    D,H
         LD    E,L
+        LD    A,L               ; from the copy (+ TWOFA)
+        ADD   A,TWOFA & 0FFh
+        LD    L,A
         LD    A,H
-        ADD   A,10h             ; from the copy
+        ADC   A,TWOFA >> 8
         LD    H,A
         LD    B,C
         CALL  VCOPY             ; the characters

@@ -19,6 +19,12 @@ hard-disk and REU support.
   DRI sources in refs/cpm22 are formatted for it); `ca65`/`ld65` for the
   8502 side; VICE `x128` to run, `c1541` to inspect; `tools/mkd64.py`
   (ours, stdlib Python) makes bootable images. No other build deps.
+- **make config** (the user, 2026-12-26: "an interactive unix program for
+  user to (re)configure the build"): tools/config.py, a curses menu; only what
+  differs from config.mk goes to local.mk (git-ignored). `make images` leaves
+  it out (STOCK=1). A new build option: config.mk, OPTIONS in config.py,
+  `$(B)/options.txt` in the Makefile; rules that use one depend on `$(CFG)`.
+  M:'s light is one (LIGHTM, the user).
 - **Memory map** (`config.mk`, docs/DESIGN.md): CP/M in **RAM bank 1**
   (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP D200, BDOS DA00,
   BIOS E800-FBFF (5 KB), common page area FC00-FFFF. TPA 52.25 KB (2 KB
@@ -135,7 +141,7 @@ hard-disk and REU support.
   in the cold-boot part.
 - **Loader** (src/boot/loader.s, docs/DESIGN.md "The CP/M loader"): the
   system disk is a CBM-DOS disk. BIOS8502
-  is a file too (since v0.5; bank 0, loaded at 2400, runs at 2600). `CPM22.SYS` (C800 up to the end of the BIOS)
+  is a file too (since v0.5; bank 0, loaded at 2200 (drive lights, drive code), runs at 2600). `CPM22.SYS` (C800 up to the end of the BIOS)
   is loaded by KERNAL LOAD into bank 1.
   - MMU: PCRs 3F/7F/3E/7E, RCR 08h (top 1 KB common).
   - CR is 7Fh while CP/M runs, 3Eh while BIOS8502 runs.
@@ -151,7 +157,7 @@ hard-disk and REU support.
   drive by a burst INQUIRE at login), burst reads and writes at 2 MHz,
   a **sector cache** in bank 0 (the user, 2026-12-25, was whole
   tracks: 160 sectors, 3000-CFFF, 4 places a position, LRU; tables
-  2200-24FF; 8 sectors a miss, the rest of the track when sequential;
+  1F20-213F; 8 sectors a miss, the rest of the track when sequential;
   writes go in too; docs/SPEED.md "The disk cache"). BIOS8502 may be
   2560 bytes at most (2600-2FFF; 2530 now, CP/M 3's 2557). 7-8 CBM blocks
   are free on the system tracks (INIT_ORG can go lower). A login (each warm boot) re-reads the key sector (the first
@@ -544,7 +550,7 @@ Verified:
 **v0.5 scope (the user, 2026-12-26):** our own 1581 drive code ("let's
 try this to see how well it works": built the same day, 42.2 -> 28.8 s for
 200K, docs/SPEED.md; src/boot/drv1581.s, config.mk FD81CODE, FD81CLK; the
-clock faster than the ROM's needs a try on a real cable); drive activity lights; the build
+clock faster than the ROM's needs a try on a real cable); drive activity lights (done); the build
 number at boot (done: Makefile buildno.inc, the number of the commit;
 in the sign-ons and CONFIG's); a few more free programs, such as BBC
 BASIC (done); TWDESK: selecting several files, rename and file info, programs
@@ -636,12 +642,13 @@ keep it updated; each release gets a section (the user).
    1000-101F (TWIN's TWOFF starts there: move it up 32 bytes), in mono
    0800-081F must be blank. BIOS8502 runs with interrupts off, so the light
    is switched on before a disk command and off by the tick.
-5a. Drive activity lights (the user, 2026-12-20): a status line, row 25
-   (console down to 24 rows, as CP/M 3) or a 26th VDC row (check it
-   in VICE). A light goes on at once when a drive is busy and off only
-   a while after (fewer status line updates, which are costly):
-   BIOS8502 sets a byte per drive, the tick draws (bank 0 code; the
-   resident BIOS has 1 byte left after the TWIN draw lock).
+5a. Drive activity lights (the user, 2026-12-20): **built 2026-12-26**
+   (docs/CONSOLE.md "Drive lights"): a 26th VDC row only while a drive works,
+   all in bios8502.s (`light`, `ltick`), MODE LIGHTS, LIGHTS=, SETUP; green
+   reading, red writing, M: too, out after half a second (the user). BIOS8502
+   has 1 byte left on CP/M 3 (28 on 2.2), the lights' pages 32;
+   VDCBSY moved to FD04. A smooth scroll hides the row (the user: the two
+   are "probably incompatible"; it comes back at the next drive command).
 5d. A console window (the user, 2026-12-20, "like c128 can"; for TWIN:
    a program's output into the topmost window): output, wrap, scroll,
    clears and cursor addressing kept inside a rectangle. Not there yet

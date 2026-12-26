@@ -14,7 +14,7 @@
 ; Memory (RCR 0Ah: E000-FFFF is common, and is bank 0's RAM):
 ;   bank 1  0000 page zero, 0100 up the TPA; its own E000-EFFF, hidden
 ;           under the common area: the CCP's copy for warm boots
-;   bank 0  2200 cache tables, 2600 BIOS8502, 3000 the font copies, 3C00
+;   bank 0  1F20 cache tables, 2200 BIOS8502, 3000 the font copies, 3C00
 ;           the sounds, 4000 the sector cache, then BDOS and BIOS
 ;   FC00 up as in the 2.2 system (b85.z80)
 ; The MMU's page 0 and 1 stay pointed at bank 1's, also in bank 0.

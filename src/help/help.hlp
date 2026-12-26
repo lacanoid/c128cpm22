@@ -492,7 +492,8 @@ A text file: [sections], and a KEY=value a line, in MODE's words (HELP
 MODE); ';' starts a comment. SETUP changes it, or an editor
 (USER 14, VI CONFIG.INI). One in user 0 is used if 14 has none.
   [DISPLAY]    SCREEN=CO80 (MONO, BW40, CO40), COLOR=WHITE,DBLUE,
-               CURSOR=LINE,BLINK, SMOOTH=ON, FONT=LATIN1 (a file)
+               CURSOR=LINE,BLINK, SMOOTH=ON, LIGHTS=OFF,
+               FONT=LATIN1 (a font file on A:)
   [KEYBOARD]   DELAY=20, RATE=20
   [SOUND]      VOL=8, BELL=0, CLICK=OFF
   [MOUSE]      MOUSE=ON, SHAPE=ARROW, COLOR=RED
@@ -718,6 +719,8 @@ MODE - console settings
                      a 1571 or 1581 is found by itself
   MODE SMOOTH ON     smooth scrolling, as a VT220's; 1, 2 (ON) or 4:
                      pixel rows a frame; OFF: a line at once
+  MODE LIGHTS ON|OFF the drive lights: a row below the screen while
+                     a drive works, green reading, red writing
   MODE VIC [n|OFF]   the 40-column (VIC) screen shows the disk
                      cache in bank 0 as a bitmap, live: n = 0-5
                      (1 if none), OFF blanks it again

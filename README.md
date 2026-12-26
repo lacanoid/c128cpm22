@@ -32,6 +32,7 @@ tools/bootstrap.sh      # cc65 + GNU make via Homebrew, builds asl into tools/bi
 brew install --cask vice   # if you don't have VICE; put x128/c1541 on PATH
 make refs               # reference sources and DRI's CP/M 2.2 programs into refs/ (pinned)
 make test               # host-side tests (Python)
+make config             # optional: choose the build's options in a menu
 make                    # lint the BIOS modules, build build/smoke.d81
 make run                # boot the smoke test in x128
 make cpm22              # assemble the DRI CCP and BDOS for this memory map
@@ -51,7 +52,7 @@ More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 
 | Path | What |
 | --- | --- |
-| `config.mk` | the memory map: CCP, BDOS, BIOS origins |
+| `config.mk` | the memory map (CCP, BDOS, BIOS origins) and the options' defaults; `make config` writes your own choices to `local.mk` (not in git) |
 | `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reu.z80` (REU RAM disk M:), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `fd1581.z80` (1581 drives, deblocking), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
 | `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `cpmprg.s` (the same as a program: `RUN"CPM"`), `startcpm.inc` (their shared part), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
 | `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disks (CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKSWAP.COM, CKTERM.COM: the console's features; MODE.COM: console settings; FONT.COM: load and save fonts) |

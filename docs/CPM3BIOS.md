@@ -142,9 +142,9 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | Common, FC00-FFFF | our common area, as in 2.2 (RCR 0Ah: E000 up is common) |
 | Bank 0, 9000-DFFF | the banked BDOS and the banked BIOS |
 | Bank 0, 1300-1BFF | the BDOS's directory buffers (GENCPM's MEMSEG00) |
-| Bank 0, 1C00-21FF | the mouse's copy and paste (docs/CONSOLE.md) |
+| Bank 0, 1C00-1F1F | the mouse's copy and paste (docs/CONSOLE.md) |
 | Bank 0, 4000-8FFF | the sector cache, 80 sectors (160 in 2.2) |
-| Bank 0, 2200-3FFF | the cache's tables, BIOS8502, font copies, sounds |
+| Bank 0, 1F20-3FFF | the cache's tables, the drive lights (2200), BIOS8502, font copies, sounds |
 | Bank 1, E000-EFFF | hidden: the CCP copy for warm boots (RCR 09h while it is copied) |
 
 What has to change from the 2.2 BIOS:

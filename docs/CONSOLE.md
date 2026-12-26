@@ -443,6 +443,43 @@ A Commodore 1351 in **control port 1**, in its proportional mode
 - **VICE**: `-controlport1device 3` (the 1351) and `-mouse` (grab the
   host's mouse; the menu toggles it too).
 
+## Drive lights
+
+The user, 2026-12-20: a light that "goes on at once when a drive is busy"
+and off only a while after. Built 2026-12-26 (CONMODE version 12), on by
+default, on all the systems:
+
+    MODE LIGHTS ON | OFF
+    MODE                  shows it
+
+`LIGHTS=OFF` under `[DISPLAY]` in CONFIG.INI, or SETUP's last line.
+
+- **A 26th row**, under the console's 25: ` Drive 8 `, green while it
+  reads, red while it writes (the user's idea); in monochrome ` Read 8 ` or
+  ` Write 8 ` in reverse. It is there only while a drive works (the VDC's R6
+  = 26 instead of 25), so programs keep their 25 rows. Three places: drives
+  with an even and with an odd number (8 and 9, or 10 and 11), and M:.
+- **When**: from the first command to the drive until about half a second after
+  the last. A sector that comes from the cache does not light it.
+  CBM.COM's files do, and so does M: (` Drive M: `; `LIGHTM = 0`, or
+  `make config`, builds a system without M:'s).
+- **BIOS8502 does it all** (bios8502.s, `light`, `ltick`, at 2200 in bank 0):
+  it knows when a drive is really used, and the Z80 side has no room. It
+  reads the screen's mode from the VDC's registers and leaves a screen that
+  is not 25 rows of 80 or 40 columns alone. The tick's CAPS LOCK call
+  (every 8th tick) puts the light out, not while the Z80 uses the VDC:
+  VDCBSY is in common memory for that (FD04).
+- **Cost** (CKDISK, a 34K file, VICE): a 1581 5.77 s with and without, M:
+  1.66 s, without 1.63.
+- **The row's memory**: 07D0-081F. In colour, 0800 on are the first row's
+  attributes: only cells 0-47 can be used, and the attributes 1000-101F
+  hide the rest. TWIN's off-screen copy starts at 1020 for that (TWOFA).
+- **With smooth scrolling**: the slide moves the whole picture, so it takes
+  the row away first, and the light comes back at the drive's next command:
+  while a file scrolls by, the light only flashes.
+- **Programs**: the byte at 2200 in bank 0 is the switch (CONMODE 7 and 8
+  write and read it).
+
 ## Smooth scrolling
 
 The user, 2026-12-26: "can we do the smooth scrolling on the terminal

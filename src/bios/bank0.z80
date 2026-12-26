@@ -583,6 +583,12 @@ SMTH0:  LD   A,(SMSPD)
         LD   A,(HL)
         INC  A                  ; FFh: a new line
         JR   NZ,SMT1
+        LD   A,6                ; no drive lights in the row that slides
+        LD   E,25               ; in (bios8502.s shows them again)
+        PUSH BC
+        CALL B0W
+        POP  BC
+        XOR  A
         LD   (HL),A             ; (the last one ended in a blank: SMVB
         PUSH BC                 ; is still set)
         PUSH DE

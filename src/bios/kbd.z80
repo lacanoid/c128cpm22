@@ -550,6 +550,14 @@ DACT:    DS  2                  ; (bios3.z80) per drive: seconds until it
                                 ; counts as idle
 RECHK:   DS  2                  ; per drive: check for a disk change
 CLKDIV:  DS  1
+FDTYPE:  DS  2                  ; (fd1581.z80)
+HSTDSK:  DS  1
+HSTTRK:  DS  2
+HSTSEC:  DS  1
+ERFLAG:  DS  1
+XMEM:    DS  2                  ; (reu.z80)
+XLEFT:   DS  2
+XLEN:    DS  2
         if   $ > OWNGLY+64      ; (the font builder's last bytes)
           error "KVARS is longer than the code it lies over"
         endif

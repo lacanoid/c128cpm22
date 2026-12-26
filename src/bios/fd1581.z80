@@ -510,23 +510,19 @@ SPT71:  LD   E,21
 ;---------------------------------------------------------------------
 ; RAM
 ;---------------------------------------------------------------------
+        IFNDEF BANKED           ; (kbd.z80 KVARS)
 FDTYPE:  DS  2                  ; per drive: 0 1581, 1 1571
-        IFNDEF BANKED
 HSTACT:  DS  1                  ; host buffer holds a sector
 HSTWRT:  DS  1                  ; ... changed
-        ENDIF
 HSTDSK:  DS  1
 HSTTRK:  DS  2
 HSTSEC:  DS  1
-        IFNDEF BANKED
 SEKHST:  DS  1
 UNACNT:  DS  1                  ; unallocated records left
 UNADSK:  DS  1
 UNATRK:  DS  2
 UNASEC:  DS  1
-        ENDIF
 ERFLAG:  DS  1
-        IFNDEF BANKED
 RSFLAG:  DS  1
 READOP:  DS  1
 WRTYPE:  DS  1

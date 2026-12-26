@@ -14,6 +14,8 @@
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
 ;   MODE SMOOTH ON | OFF | 1 | 2 | 4   smooth scrolling, 1, 2 (ON) or 4
 ;                     pixel rows a frame (CONMODE 10, version 11)
+;   MODE LIGHTS ON | OFF   the drive lights below the screen (the byte
+;                     at 2200 in bank 0: bios8502.s; version 12)
 ;   MODE VIC [n | OFF]   the VIC shows bank 0 (the track cache) as a
 ;                     bitmap, view n = 0-5 (1 if none); OFF blanks it
 ;   MODE MOUSE [ON | OFF] [COLOR=c] [SHAPE=s] [COPY=ON|OFF]  a 1351
@@ -224,7 +226,14 @@ NX2:    LD    A,(NSMTH)         ; MODE SMOOTH
         LD    E,A
         LD    C,10
         CALL  CMCALL
-NX10:   LD    A,(DCHG)
+NX10:   LD    A,(NLGT)          ; MODE LIGHTS
+        SUB   2
+        JR    NC,NX11
+        LD    HL,NLGT
+        LD    DE,LGTADR
+        LD    BC,1*256+7
+        CALL  CMCALL
+NX11:   LD    A,(DCHG)
         OR    A
         JR    Z,NX8
         LD    DE,NDRV
@@ -1066,6 +1075,20 @@ DV1:    PUSH  DE
 DVBACK: LD    (TP),DE
         RET
 
+; DOLGT - LIGHTS ON | OFF
+LGTADR  EQU   2200h             ; bank 0: bios8502.s lopt
+DOLGT:  LD    A,(VER)
+        CP    12
+        JP    C,NOTOUR
+        CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,OOTAB
+        CALL  LOOKUP
+        JP    C,BADTOK
+        LD    A,L
+        LD    (NLGT),A
+        RET
+
 ; DOSMTH - SMOOTH ON | OFF | 1 | 2 | 4
 DOSMTH: LD    A,(VER)
         CP    11
@@ -1466,7 +1489,20 @@ SHV9:   LD    A,(VER)           ; smooth scrolling (version 11)
         CALL  PDEC
         LD    DE,MSMTH2
 SHV7:   CALL  PSTR
-SHV8:   LD    A,(VER)           ; the mouse (version 8)
+SHV8:   LD    A,(VER)           ; the drive lights (version 12)
+        CP    12
+        JR    C,SHV6
+        LD    HL,LGTADR
+        LD    DE,NLGT
+        LD    BC,1*256+8
+        CALL  CMCALL
+        LD    DE,MLGT0
+        LD    A,(NLGT)
+        OR    A
+        JR    Z,SHV5
+        LD    DE,MLGT1
+SHV5:   CALL  PSTR
+SHV6:   LD    A,(VER)           ; the mouse (version 8)
         CP    8
         JR    C,SHM9
         LD    E,0FFh
@@ -1985,6 +2021,8 @@ CMDTAB: DB    "MONO",0
         DW    DOVIC
         DB    "SMOOTH",0
         DW    DOSMTH
+        DB    "LIGHTS",0
+        DW    DOLGT
         DB    "MOUSE",0
         DW    DOMOUS
         DB    "DRIVE",0
@@ -2155,6 +2193,7 @@ DCHG:   DB    0                 ; 1: MODE DRIVE changed a device
 VCHG:   DB    0                 ; 1: MODE VIC
 NVIC:   DB    1                 ; its view, FFh off
 MCHG:   DB    0                 ; 1: MODE MOUSE
+NLGT:   DB    2                 ; MODE LIGHTS: 1 on, 0 off, 2 not said
 NSMTH:  DB    0                 ; 30h+n: MODE SMOOTH
 NMOUS:  DB    1                 ; 1 on, 0 off
 NMCOL:  DB    0                 ; 10h+c: COLOR=c
@@ -2162,6 +2201,8 @@ NMSHP:  DB    0                 ; 20h+n: SHAPE=s
 NCOPY:  DB    1                 ; COPY=: 1 on, 0 off
         INCLUDE "clip.z80"
         IF    CFGPGM = 0
+MLGT0:  DB    "Lights:   off",0Dh,0Ah,"$"
+MLGT1:  DB    "Lights:   on, below the screen while a drive works",0Dh,0Ah,"$"
 MJUMP:  DB    "Scroll:   a line at once (MODE SMOOTH ON: smooth)",0Dh,0Ah,"$"
 MSMTH:  DB    "Scroll:   smooth, $"
 MSMTH2: DB    " pixel rows a frame",0Dh,0Ah,"$"
@@ -2250,6 +2291,7 @@ MHELP:  DB    "MODE - console settings (C128 CP/M)",0Dh,0Ah
         DB    "  MODE SHIFT L | R   move the picture left / right",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
         DB    "  MODE SMOOTH ON|OFF smooth scrolling; 1, 2 (ON), 4: rows a frame",0Dh,0Ah
+        DB    "  MODE LIGHTS ON|OFF the drive lights below the screen",0Dh,0Ah
         DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah
         DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
         DB    "  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1",0Dh,0Ah

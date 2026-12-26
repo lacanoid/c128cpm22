@@ -97,9 +97,9 @@ warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, nearly
 full; bios8502.cfg), the sector cache 3000-CFFF, the
 font copies D000-DBFF, the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part F600-FBFF** (src/bios/bank0.z80,
-its stack the top 64 bytes). The cache's tables are at 2200-23DF,
-some of BIOS8502's variables at 23E0, its code for the 1581 at 2400 and its
-write buffer at 2500 (at boot: the 40-column note). 1C00-21FF (the
+its stack the top 64 bytes). The cache's tables are at 1F20-20FF,
+some of BIOS8502's variables at 2100-213F, the drive lights at 2200, its code for the 1581 at 2400 and its
+write buffer at 2500 (at boot: the 40-column note). 1C00-1F1F (the
 KERNAL does not use it once CP/M runs) has the mouse's copy and paste
 (docs/CONSOLE.md, loaded by MODE).
 
@@ -184,8 +184,8 @@ uses exactly this path.
 The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
 
 - **Boot sector**: the loader, without extra sectors.
-- **`BIOS8502`**: a PRG file (src/boot/bios8502.s), loaded to 2400 in bank
-  0 (`B85_LOAD`): the 1581's drive code, the 40-column note, and from 2600
+- **`BIOS8502`**: a PRG file (src/boot/bios8502.s), loaded to 2200 in bank
+  0 (`B85_LOAD`): the drive lights, the 1581's drive code, the 40-column note, and from 2600
   (`B85_ORG`) BIOS8502. Until v0.4 it was in the boot sector's extra
   sectors and in `CPM` too.
 - **`CPM22.SYS`**: a PRG file, INIT_ORG (C200) to the end of the

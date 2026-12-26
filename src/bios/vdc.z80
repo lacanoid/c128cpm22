@@ -79,8 +79,9 @@ VDCROWS  EQU 25
 VDCFONT  EQU 2000h      ; character set shown (R28 = 2xh, as the KERNAL sets it)
 VDCSRC   EQU 3000h      ; KERNAL's lower/upper case set: glyph source
 VDCATRB  EQU 0800h      ; attribute RAM (R20/R21, the KERNAL's value)
-VDCTMP   EQU 1000h      ; unused VDC RAM: ESC Q's copy of a line's end
-                        ; (its attributes at VDCTMP+VDCATRB = 1800h)
+VDCTMP   EQU 1020h      ; unused VDC RAM: ESC Q's copy of a line's end
+                        ; (its attributes at VDCTMP+VDCATRB; 1000-101F are the
+                        ; drive lights' attributes, bios8502.s)
 VDCFG    EQU 07h        ; the first character colour: light cyan
 VDCBG    EQU 00h        ; and background: black
 
@@ -811,7 +812,7 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (11)
+;      devices of A: and B:, fd1581.z80); A = version (12)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
@@ -869,7 +870,7 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,11               ; version 11: 10's E = 30h+n (smooth)
+        LD   A,12               ; version 12: the drive lights (2200)
         RET
 CMD1:   DEC  A
         JP   Z,SETMOD
@@ -1372,7 +1373,7 @@ ESCST:   DS  1                  ; ESC sequence state, 0 = none
 REVMSK:  DS  1                  ; 80h: monochrome reverse (code + 80h)
 GFXMOD:  DS  1                  ; 1 ESC G 8 line drawing, 2 MouseText
 ;        (ESCST, REVMSK, GFXMOD in this order: CONOUT ORs them)
-VDCBSY:  DS  1                  ; 1 while CONOUT or CONMODE runs
+VDCBSY   EQU 0FD04h             ; common: 1 while CONOUT or CONMODE runs
 VDTICK:  DS  1                  ; 1: the timer tick moves the cursor
 CURDRT:  DS  1                  ; 1: the cursor moved, VDCTIK owes it
 ESCSKN:  DS  1                  ; state 9: bytes still to skip
