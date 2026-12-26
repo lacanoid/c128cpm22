@@ -35,7 +35,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - Its drives: 1581 and 1571, M: on the REU (REU INSTALL and starting on M:
   too); disks can be changed at the prompt without ^C. The clock (DATE).
 - Our programs run on both systems and are on the CP/M 3 disk: MODE FONT
-  REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP; CONFIG.SYS
+  REU SOUND XDIR CBM VI TWFILES TWDEMO SETUP CONFIG HELP DUMP; CONFIG.INI
   is used at cold boot as on 2.2.
 - `make zpm3` builds a disk with ZPM3, ZCCP and Z-System programs, for local
   use only (their terms).
@@ -57,14 +57,16 @@ released yet is under "Unreleased". Dates are when the work was done.
   areas and a trash can as icons, up to 4 windows of files (icons or
   text), copying (with a progress bar) and deleting by dragging, menus,
   running programs; a trash can (user area 15) that can be emptied,
-  preferences, and "Save desktop". HELP TWDESK.
+  preferences, and "Save desktop" (in DESKTOP.INI, a text file). HELP TWDESK.
+- TWDESK and TWFILES start programs from every user area on CP/M 3 and on
+  ZPM3 (VI said "Bad file name" there), and come back to the same one.
 - TWDEMO no longer sets CP/M 3's system time to 1:00.
 - TWFILES and SETUP say at once what they are doing: "Starting ...",
   "Opening ...", "Reading ..." in a box with the hourglass, "Saving...".
   Before, nothing changed on the screen for over 5 s when a program was
   started from a 1581.
-- CONFIG.SYS: settings for each cold boot (screen, colours, cursor,
-  keys, sounds, mouse, font, first drive), in MODE's words, and the
+- CONFIG.INI, a Windows-style .ini file: settings for each cold boot
+  (screen, colours, cursor, keys, sounds, mouse, font, first drive), and the
   programs TWFILES opens files with, by type (docs/CONFIG.md).
   CONFIG.COM applies it, at boot or by hand; SETUP.COM edits it, with windows and
   the mouse. In TWFILES, RETURN on a .TXT now starts VI; V views it.

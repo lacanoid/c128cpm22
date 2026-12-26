@@ -29,7 +29,7 @@ What is different from our CP/M 2.2 (cpm22.d81)
 
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
 the screen modes, and our programs MODE FONT REU SOUND XDIR CBM VI
-TWFILES TWDEMO SETUP CONFIG HELP DUMP. M: is shared: files put there by
+TWFILES TWDEMO TWRUN SETUP CONFIG HELP DUMP. M: is shared: files put there by
 one system are seen by the other after a reset.
 
 CPM3.SYS is the system itself and CCP.COM the command line: don't erase

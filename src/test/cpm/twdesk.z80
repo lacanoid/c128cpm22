@@ -2,15 +2,14 @@
 ; twdesk.z80 - TWDESK.COM: a desktop in GEM's manner, with TWIN
 ; (a prototype: docs/TWIN.md "TWDESK")
 ;
-;   TWDESK             the desktop, as saved (TWDESK.CFG: SAVDSK)
+;   TWDESK             the desktop, as saved (DESKTOP.INI: SAVDSK)
 ;   TWDESK d:          with only drive d:'s window open
 ;   TWDESK d:NAME.COM Rduus   what TWDESK leaves behind to come back
 ;                      after a program (twshell.inc RUNF)
 ;
-; Drives and a trash can on the desktop, and beside each drive read once
-; its user areas with files (A1:); each opens in a window
+; Drives and a trash can on the desktop; each drive opens in a window
 ; (4 at most) with its files as icons or as text. User areas with files
-; are folders in user 0's window too; ".." in a folder goes back.
+; are folders in user 0's window; ".." in a folder goes back.
 ;   mouse: click an icon to choose it, click it again to open it; drag
 ;          a file to a drive, a folder or another window (copy) or to
 ;          the trash (user area 15; opened, it shows them, and a file
@@ -22,7 +21,7 @@
 ;          the next window, T icons / text, S system files, I details,
 ;          V view, DEL to the trash, R read again, F full size, X close, Q quit
 ; Opening a .COM runs it and comes back; other files open as in TWFILES
-; (CONFIG.SYS's OPEN lines, else the viewer).
+; (CONFIG.INI's OPEN lines, else the viewer).
 ; Shared code: twaes.inc (with TWDEMO), twshell.inc (with TWFILES).
 ;=====================================================================
         CPU   Z80
@@ -63,6 +62,7 @@ FOLDER  EQU   7                 ; bit 7 of an item's flags: a folder, its
 SDESK   EQU   0FEh              ; SELW: an icon on the desktop
 SNONE   EQU   0FFh              ;   nothing chosen
 
+        LD    (ZENV),HL         ; (ZCCP's environment)
         LD    SP,STACK
         LD    HL,006Dh          ; back from a program (RUNF)?
         LD    A,(HL)
@@ -181,7 +181,7 @@ ST2:    LD    C,25              ; back: the program's drive and user area
         JR    Z,ST2B
         DEC   A
         LD    B,A
-ST2B:   LD    A,(OLDUSR)
+ST2B:   CALL  RETFU
         LD    C,A
         LD    A,(RETDRV)
         LD    (OLDDRV),A
@@ -578,7 +578,8 @@ DRP2:   CALL  ICHIT
         LD    A,(HL)
         CP    0FFh              ; the trash
         JP    Z,DELI
-        CALL  ICDU              ; a drive, a user area
+        LD    B,A               ; a drive: its user 0
+        LD    C,0
 
 ;---------------------------------------------------------------------
 ; COPYF - the chosen file to drive B, user area C, after asking
@@ -1159,7 +1160,7 @@ EMP1:   PUSH  BC
 
 ;---------------------------------------------------------------------
 ; OPENI - what is chosen: a drive its window, a folder its files, a
-; .COM runs, others by CONFIG.SYS's OPEN lines or the viewer
+; .COM runs, others by CONFIG.INI's OPEN lines or the viewer
 ;---------------------------------------------------------------------
 OPENI:  LD    A,(SELW)
         CP    SNONE
@@ -1174,8 +1175,7 @@ OPENI:  LD    A,(SELW)
         LD    A,(HL)
         CP    0FFh
         JR    Z,OPI1
-        CALL  ICDU
-        LD    A,B
+        LD    C,0
         JP    OPDRV
 OPI1:   CALL  TRDRV             ; the trash: a window of it
         LD    C,TRASHU
@@ -1200,8 +1200,7 @@ TOUSER: LD    B,A
         LD    E,S_SWSH
         CALL  TWSND
         CALL  LOADW
-        CALL  REFRNT
-        JP    ICREDR
+        JP    REFRNT
 OPI3:   CALL  SELCUR
         LD    HL,FTAB
         LD    (VREC),HL
@@ -2068,10 +2067,9 @@ SELSTO: LD    A,B
         RET
 
 ;---------------------------------------------------------------------
-; the desktop: its icons (ICTAB: row, column, kind, drive + 16 * user
-; area, or FFh the trash): a row for each drive (6 at most), and in it
-; one for each user area known to have files (DUSE: the user; LOADW
-; notes them when it reads the drive)
+; the desktop: its icons (ICTAB: row, column, kind, drive, or FFh the
+; trash): one for each drive (6 at most). User areas are folders in the
+; drive's window only (the user)
 ;---------------------------------------------------------------------
 MKICON: LD    BC,0              ; B = drives, C
 MKI0:   LD    A,C
@@ -2105,30 +2103,6 @@ MKI3:   LD    (ICKND),A
         LD    E,1
         LD    A,C
         CALL  MKIPUT
-        CALL  DUSADR
-        LD    A,(HL)
-        INC   HL
-        LD    H,(HL)
-        LD    L,A               ; bit n = user area n
-        LD    B,1
-MKI4:   SRL   H
-        RR    L
-        BIT   0,L
-        JR    Z,MKI5
-        LD    A,E               ; the next place in the row
-        ADD   A,5
-        LD    E,A
-        LD    A,B
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        OR    C
-        CALL  MKIPUT
-MKI5:   INC   B
-        LD    A,B
-        CP    TRASHU
-        JR    NZ,MKI4
         LD    A,(ICSTP)
         ADD   A,D
         LD    D,A
@@ -2156,7 +2130,7 @@ MKIP1:  INC   IX
         INC   A
         LD    (NICON),A
         RET
-; DUSADR - HL = drive C's user areas in DUSE
+; DUSADR - HL = drive C's user areas in DUSE (bit n: n has files)
 DUSADR: LD    A,C
         ADD   A,A
         LD    HL,DUSE
@@ -2165,8 +2139,7 @@ DUSADR: LD    A,C
         RET   NC
         INC   H
         RET
-; NOTEUS - UUSED (drive DRV just read) into DUSE; another set than
-; before: new icons (ICCHG: to be drawn, ICREDR)
+; NOTEUS - UUSED (drive DRV just read) into DUSE (TRDRV looks there)
 NOTEUS: LD    DE,UUSED+15
         LD    HL,0
         LD    B,16
@@ -2175,28 +2148,14 @@ NTU1:   LD    A,(DE)
         ADC   HL,HL
         DEC   DE
         DJNZ  NTU1
-        RES   0,L               ; (user area 0: the drive's icon)
         EX    DE,HL
         LD    A,(DRV)
         LD    C,A
         CALL  DUSADR
-        LD    A,(HL)
-        CP    E
         LD    (HL),E
         INC   HL
-        JR    NZ,NTU2
-        LD    A,(HL)
-        CP    D
-        RET   Z
-NTU2:   LD    (HL),D
-        LD    A,1
-        LD    (ICCHG),A
-        JP    MKICON
-; ICREDR - the desktop again if its icons changed
-ICREDR: LD    A,(ICCHG)
-        OR    A
-        RET   Z
-        JP    REDESK
+        LD    (HL),D
+        RET
 ; ICADR - HL = icon A's record
 ICADR:  ADD   A,A
         ADD   A,A
@@ -2267,23 +2226,17 @@ DIC1:   LD    (IREV),A
         LD    HL,MTRASH
         CP    0FFh
         JR    Z,DIC2
-        CALL  ICDU              ; " A: ", "A1: ", "A12:"
+        LD    B,A               ; " A: "
         PUSH  DE
         LD    HL,DLAB
         LD    DE,'  '
         LD    (DLAB+2),DE
-        LD    A,C
-        OR    A
-        JR    NZ,DIC1B
         LD    (HL),' '
         INC   HL
-DIC1B:  LD    A,B
+        LD    A,B
         ADD   A,'A'
         LD    (HL),A
         INC   HL
-        LD    A,C
-        OR    A
-        CALL  NZ,DECU
         LD    (HL),':'
         XOR   A
         LD    (DLAB+4),A
@@ -2292,18 +2245,6 @@ DIC1B:  LD    A,B
 DIC2:   CALL  PTEXT
         XOR   A
         LD    (CLIPF),A
-        RET
-; ICDU - B = the drive, C = the user area of an icon's byte A
-ICDU:   LD    C,A
-        AND   0Fh
-        LD    B,A
-        LD    A,C
-        RRCA
-        RRCA
-        RRCA
-        RRCA
-        AND   0Fh
-        LD    C,A
         RET
 ; DESKR - the desktop at row D, column E, B rows, C columns (and the
 ; icons, where no window is)
@@ -2337,9 +2278,7 @@ DSK2:   PUSH  AF
         JR    NZ,DSK2
         RET
 ; REDESK - all of the desktop and its windows, without a blink
-REDESK: XOR   A
-        LD    (ICCHG),A
-        LD    HL,0001h
+REDESK: LD    HL,0001h
         LD    (UR),HL
         LD    HL,23+80*256
         LD    (UR+2),HL
@@ -2399,14 +2338,13 @@ OPD3:   INC   A
         ADD   A,2
         LD    (IX+0),A
         LD    A,(CW)
-        ADD   A,21              ; (right of 4 icons)
+        ADD   A,12              ; (right of the icons)
         LD    (IX+1),A
         LD    (IX+2),18
-        LD    (IX+3),55
+        LD    (IX+3),62
         CALL  LOADW
         LD    A,(CW)
-        CALL  WOPEN
-        JP    ICREDR
+        JP    WOPEN
 
 ; LOADW - the current window's items read, "Reading A0:..." meanwhile
 LOADW:  LD    A,(CW)
@@ -3135,38 +3073,50 @@ PU1:    PUSH  AF
         LD    (DCOL),A
         RET
 ;---------------------------------------------------------------------
-; SAVDSK - the desktop kept, as GEM does (the user), in A:TWDESK.CFG, user
-; area 0, read at the start: "TWDESK2:" and a digit for each of PTAB's
-; values; then a line for each open window, back to front: W and its drive,
-; user area, row, column, height, width, full size, and the place kept for
-; that (4), each + 20h
+; SAVDSK - the desktop kept, as GEM does (the user), in A:DESKTOP.INI, user
+; area 0, read at the start (docs/TWIN.md): [DESKTOP], a line for each of
+; PTAB's values (DTAB's words); [WINDOWS], one for each open window, back to
+; front: WINDOW=drive, user area, row, column, height, width, full size, and
+; the place kept for that (4)
 ;---------------------------------------------------------------------
 SAVDSK: CALL  SELOFF
-        LD    HL,PFCB+1         ; "Saving TWDESK.CFG..."
+        LD    HL,PFCB+1         ; "Saving DESKTOP.INI..."
         LD    (VREC),HL
         XOR   A
         LD    (OPPRG),A
         LD    HL,MSAVG
         CALL  BUSYF1
         CALL  PVGET
-        LD    HL,DBUF           ; the record: ^Z after the text
-        LD    B,128
-PS1:    LD    (HL),1Ah
+        LD    HL,MINI1
+        LD    DE,VBUF
+        CALL  BMSTR
+        LD    HL,DTAB
+        LD    C,0
+PS1:    CALL  BMSTR             ; the key (HL: its values)
         INC   HL
-        DJNZ  PS1
-        LD    HL,MPSIG
-        LD    DE,DBUF
-        LD    BC,8
-        LDIR
-        LD    HL,PV
-        LD    B,PLA
-PS2:    LD    A,(HL)
-        ADD   A,'0'
+        LD    A,'='
         LD    (DE),A
-        INC   HL
         INC   DE
-        DJNZ  PS2
+        PUSH  HL
+        LD    A,C
+        CALL  PVADR
+        LD    B,(HL)
+        POP   HL
+        INC   B
+PS2:    DEC   B
+        JR    Z,PS2A
+        CALL  SKPZ
+        JR    PS2
+PS2A:   CALL  BMSTR
         CALL  PCRLF
+        INC   HL
+        CALL  SKPE
+        INC   C
+        LD    A,C
+        CP    PLA
+        JR    NZ,PS1
+        LD    HL,MINI2
+        CALL  BMSTR
         LD    HL,ZORD
         LD    B,NWIN
 PS3:    PUSH  BC
@@ -3177,12 +3127,19 @@ PS3:    PUSH  BC
         LD    A,(IX+4)
         OR    A
         JR    Z,PS4
-        LD    A,'W'
+        LD    HL,MWINW
+        CALL  BMSTR
+        LD    A,'='
+        LD    (DE),A
+        INC   DE
+        LD    A,(IY+0)
+        ADD   A,'A'
         LD    (DE),A
         INC   DE
         PUSH  IY
         POP   HL
-        LD    B,2
+        INC   HL
+        LD    B,1
         CALL  PENC
         PUSH  IX
         POP   HL
@@ -3195,12 +3152,26 @@ PS3:    PUSH  BC
         INC   HL
         INC   HL
         LD    B,5
-        CALL  PENC
+        LD    A,(HL)            ; (not full size: only the 0)
+        OR    A
+        JR    NZ,PS3A
+        LD    B,1
+PS3A:   CALL  PENC
         CALL  PCRLF
 PS4:    POP   HL
         POP   BC
         INC   HL
         DJNZ  PS3
+        LD    B,128             ; ^Z after it, to the record's end
+        LD    A,1Ah
+PS5:    LD    (DE),A
+        INC   DE
+        DJNZ  PS5
+        LD    HL,10000h-VBUF          ; its records
+        ADD   HL,DE
+        ADD   HL,HL
+        LD    A,H
+        LD    (PREC),A
         CALL  DMADEF
         CALL  PFCB0
         LD    C,19
@@ -3210,10 +3181,25 @@ PS4:    POP   HL
         CALL  BDOS
         INC   A
         JR    Z,PS9
+        LD    DE,VBUF
+PS6:    PUSH  DE
+        LD    C,26
+        CALL  BDOS
         LD    DE,PFCB
         LD    C,21
         CALL  BDOS
-        PUSH  AF
+        POP   HL
+        OR    A
+        JR    NZ,PS7
+        LD    DE,128
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,PREC
+        DEC   (HL)
+        JR    NZ,PS6
+        XOR   A
+PS7:    PUSH  AF
+        CALL  DMADEF
         LD    DE,PFCB
         LD    C,16
         CALL  BDOS
@@ -3226,14 +3212,54 @@ PS4:    POP   HL
 PS9:    CALL  UNBUSY
         LD    HL,MNSAV
         JP    ASAY
-; PENC - B bytes from HL to DE, each + 20h
-PENC:   LD    A,(HL)
-        ADD   A,20h
+; PENC - B bytes from HL to DE, each "," and its number
+PENC:   LD    A,','
         LD    (DE),A
-        INC   HL
         INC   DE
+        LD    A,(HL)
+        INC   HL
+        PUSH  BC
+        LD    BC,100            ; (B = 0: no digit yet)
+        CALL  PEN1
+        LD    C,10
+        CALL  PEN1
+        ADD   A,'0'
+        LD    (DE),A
+        INC   DE
+        POP   BC
         DJNZ  PENC
         RET
+PEN1:   PUSH  HL
+        LD    L,'0'-1
+PEN2:   INC   L
+        SUB   C
+        JR    NC,PEN2
+        ADD   A,C
+        LD    H,A
+        LD    A,L
+        CP    '0'
+        JR    NZ,PEN3
+        INC   B
+        DEC   B
+        JR    Z,PEN4
+PEN3:   LD    (DE),A
+        INC   DE
+        LD    B,1
+PEN4:   LD    A,H
+        POP   HL
+        RET
+; SKPZ - HL past the next 0; SKPE - past the next empty string
+SKPZ:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,SKPZ
+        RET
+SKPE:   LD    A,(HL)
+        INC   HL
+        OR    A
+        RET   Z
+        CALL  SKPZ
+        JR    SKPE
 PCRLF:  LD    A,0Dh
         LD    (DE),A
         INC   DE
@@ -3248,73 +3274,91 @@ PFCB0:  XOR   A
         CALL  FZERO
         LD    DE,PFCB
         RET
-; PRLOAD - the values from A:TWDESK.CFG, if it is there and good; its
-; windows too, not opened yet (NSAVE; SAVOPN)
-PRLOAD: CALL  DMADEF
+; PRLOAD - the values from A:DESKTOP.INI, if it is there; its windows too,
+; not opened yet (NSAVE; SAVOPN). What it does not know is left out
+PRLOAD: CALL  PVGET
         CALL  PFCB0
-        LD    C,15
-        CALL  BDOS
-        INC   A
+        CALL  RDTXT
+        PUSH  AF
+        CALL  DMADEF
+        POP   AF
         JP    Z,PRL9
-        LD    DE,PFCB
-        LD    C,20
-        CALL  BDOS
+        LD    HL,VBUF
+PRD1:   CALL  FOWORD            ; a line: its key
+        LD    A,(FOW)
         OR    A
-        JP    NZ,PRL9
-        LD    HL,MPSIG
-        LD    DE,DBUF
-        LD    B,8
-PRD1:   LD    A,(DE)
-        CP    (HL)
-        JP    NZ,PRL9
-        INC   HL
-        INC   DE
-        DJNZ  PRD1
-        LD    C,0               ; each below its line's count
-PRD2:   LD    A,C
-        CALL  PTADR
-        INC   HL
-        INC   HL
-        INC   HL
-        INC   HL
-        LD    A,(DE)
-        INC   DE
-        SUB   '0'
-        CP    (HL)
-        JP    NC,PRL9
-        LD    B,A
-        LD    A,C
+        JR    Z,PRD8
+        LD    HL,DTAB
+        LD    C,0
+PRD2:   LD    A,(HL)
+        OR    A
+        JR    Z,PRD7
+        CALL  FOWCMP
+        JR    Z,PRD4
+        CALL  SKPE
+        INC   C
+        JR    PRD2
+PRD4:   CALL  SKPZ              ; its value: which of the words
+        PUSH  HL
+        LD    HL,(FOP)
+        CALL  FOWORD
+        POP   HL
+        LD    B,0
+PRD5:   LD    A,(HL)
+        OR    A
+        JR    Z,PRD8
+        CALL  FOWCMP
+        JR    Z,PRD6
+        CALL  SKPZ
+        INC   B
+        JR    PRD5
+PRD6:   LD    A,C
         CALL  PVADR
         LD    (HL),B
-        INC   C
-        LD    A,C
-        CP    PLA
-        JR    NZ,PRD2
-        PUSH  DE
+        JR    PRD8
+PRD7:   LD    HL,MWINW
+        CALL  FOWCMP
+        CALL  Z,PRWIN
+PRD8:   CALL  FONEXT
+        JR    NZ,PRD1
         LD    A,(SHSYS)         ; (back from a program: as it was)
         PUSH  AF
         CALL  PUSE
         POP   BC
         LD    A,(RETF)
         OR    A
-        JR    Z,PRW0
+        JP    Z,PRL9
         LD    A,B
         LD    (SHSYS),A
-PRW0:   POP   DE
-PRW1:   INC   DE                ; the windows: past CR, LF
+PRL9:   LD    A,(OLDUSR)
+        JP    TOUSR
+; FOWCMP - Z: the word FOW is the string HL; keeps BC, HL
+FOWCMP: PUSH  HL
+        LD    DE,FOW
+FWC1:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,FWC2
+        INC   HL
         INC   DE
-        LD    A,(DE)
-        CP    'W'
-        JP    NZ,PRL9
-        INC   DE
-        LD    A,(NSAVE)
+        OR    A
+        JR    NZ,FWC1
+FWC2:   POP   HL
+        RET
+; PRWIN - a window, if it is good
+PRWIN:  LD    A,(NSAVE)
         CP    NWIN
-        JP    NC,PRL9
+        RET   NC
         CALL  WXADR
         CALL  WADDR             ; (changes A)
+        LD    HL,(FOP)
+        CALL  FOWORD
+        LD    A,(FOW)
+        SUB   'A'
+        LD    (IY+0),A
         PUSH  IY
         POP   HL
-        LD    B,2
+        INC   HL
+        LD    B,1
         CALL  PDEC
         PUSH  IX
         POP   HL
@@ -3328,37 +3372,58 @@ PRW1:   INC   DE                ; the windows: past CR, LF
         INC   HL
         LD    B,5
         CALL  PDEC
-        LD    A,(IY+0)          ; good? (else no more of them)
+        LD    A,(IY+0)
         OR    (IY+1)
         AND   0F0h
-        JR    NZ,PRL9
+        RET   NZ
         LD    A,(IX+2)          ; rows 1-23, 8 at least
         CP    8
-        JR    C,PRL9
+        RET   C
+        CP    24
+        RET   NC
         ADD   A,(IX+0)
         CP    25
-        JR    NC,PRL9
+        RET   NC
         LD    A,(IX+0)
         DEC   A
         CP    16
-        JR    NC,PRL9
+        RET   NC
         LD    A,(IX+3)          ; columns, 24 at least
         CP    24
-        JR    C,PRL9
+        RET   C
         CP    81
-        JR    NC,PRL9
+        RET   NC
         ADD   A,(IX+1)
         CP    81
-        JR    NC,PRL9
+        RET   NC
         LD    HL,NSAVE
         INC   (HL)
-        JR    PRW1
-; PDEC - B bytes from DE to HL, each - 20h
-PDEC:   LD    A,(DE)
-        SUB   20h
-        LD    (HL),A
-        INC   HL
+        RET
+; PDEC - the line's next B numbers to HL (none: 0)
+PDEC:   PUSH  BC
+        PUSH  HL
+        LD    HL,(FOP)
+        CALL  FOWORD
+        LD    DE,FOW
+        LD    C,0
+PDC1:   LD    A,(DE)
         INC   DE
+        SUB   '0'
+        CP    10
+        JR    NC,PDC2
+        LD    B,A
+        LD    A,C
+        ADD   A,A
+        ADD   A,A
+        ADD   A,C
+        ADD   A,A
+        ADD   A,B
+        LD    C,A
+        JR    PDC1
+PDC2:   POP   HL
+        LD    (HL),C
+        INC   HL
+        POP   BC
         DJNZ  PDEC
         RET
 ; SAVOPN - the saved windows opened, back to front; a drive that is not
@@ -3378,12 +3443,9 @@ SVO1:   LD    HL,NSAVE
         CALL  LOADW
         LD    A,(CW)
         CALL  WOPEN
-        CALL  ICREDR
 SVO2:   POP   AF
         INC   A
         JR    SVO1
-PRL9:   LD    A,(OLDUSR)
-        JP    TOUSR
 
 ; QUITQ - ask, then quit
 QUITQ:  LD    A,1
@@ -3570,7 +3632,23 @@ MPCO:   DB    "dark grey",0,"dark blue",0,"dark cyan",0,"dark green",0
         DB    "dark purple",0,"brown",0
 MPREF:  DB    "Preferences",0
 MPBUT:  DB    "[  OK  ]",0,"[Cancel]",0
-MPSIG:  DB    "TWDESK2:"
+; DESKTOP.INI: PTAB's values in its order, each its key and its words
+DTAB:   DB    "TRASH",0,"OFF",0,"ON",0,0
+        DB    "SOUND",0,"OFF",0,"ON",0,0
+        DB    "PATTERN",0,"CHECKER",0,"SHADE",0,"PLAIN",0,0
+        DB    "COLOR",0,"DGREY",0,"DBLUE",0,"DCYAN",0,"DGREEN",0
+        DB    "DPURPLE",0,"BROWN",0,0
+        DB    "CLOCK",0,"OFF",0,"ON",0,0
+        DB    "VIEW",0,"ICONS",0,"TEXT",0,0
+        DB    "SORT",0,"NAME",0,"TYPE",0,"SIZE",0,0
+        DB    "SYSTEM",0,"OFF",0,"ON",0,0
+        DB    0
+MINI1:  DB    "; DESKTOP.INI - TWDESK's desktop (Options > Save desktop)",0Dh,0Ah
+        DB    "[DESKTOP]",0Dh,0Ah,0
+MINI2:  DB    0Dh,0Ah,"[WINDOWS]",0Dh,0Ah
+        DB    "; drive,user,row,column,height,width; full size",0Dh,0Ah,0
+MWINW:  DB    "WINDOW",0
+PREC:   DB    0
 MSAVG:  DB    "Saving ",0
 MNSAV:  DB    "Not saved: no room on A:.",0
 
@@ -3639,7 +3717,7 @@ MREAD:  DB    "Reading ",0
 TYPES:  DB    "COM",05h, "SUB",0Dh, "TXT",0Fh, "DOC",0Fh, "HLP",0Fh
         DB    "ASM",03h, "Z80",03h, "MAC",03h, "LIB",03h, "REL",0Bh
         DB    "PRN",0Eh, "SYM",0Eh, "HEX",0Bh, "SFX",09h, "BAS",0Dh
-        DB    "SYS",0Fh, 0
+        DB    "INI",0Fh, 0
 
 ; the desktop's patterns (character, attribute) and colours
 PATCH:  DB    56h,G_SH1,' '
@@ -3720,7 +3798,7 @@ VTEXTM: DB    0                 ; 0 icons, 1 text
 SORT:   DB    0
 TRASHF: DB    1                 ; 0: DEL deletes at once
 PCUR:   DB    0
-NSAVE:  DB    0                 ; windows read from TWDESK.CFG
+NSAVE:  DB    0                 ; windows read from DESKTOP.INI
 PV:     DB    0,0,0,0,0,0,0,0
 SELI:   DB    0                 ; (SELI, SELW together)
 SELW:   DB    SNONE
@@ -3744,7 +3822,6 @@ RLDRV:  DB    0
 NICON:  DB    0
 ICSTP:  DB    0
 ICKND:  DB    0
-ICCHG:  DB    0
 DUSE:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
         DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 DUSR:   DB    0                 ; (DUSR, DDRV together: COPYF)
@@ -3836,9 +3913,9 @@ CMD2N   EQU   10
         DS    118
 HFCB:   DB    0,"TWDESK  COM"
         DS    24
-PFCB:   DB    1,"TWDESK  CFG"
+PFCB:   DB    1,"DESKTOP INI"
         DS    24
-CFCB:   DB    1,"CONFIG  SYS"
+CFCB:   DB    1,"CONFIG  INI"
         DS    24
 SFCB:   DB    1,"$$$     SUB"
         DS    24
@@ -3851,7 +3928,7 @@ INBUF:  DS    INBSZ
 ABUF:   DS    128
 IBUF:   DS    5
 DLAB:   DS    16
-ICTAB:  DS    97*4
+ICTAB:  DS    17*4
 DRVS:   DS    16
 UUSED:  DS    16
 NREC:   DS    16

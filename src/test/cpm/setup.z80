@@ -1,7 +1,7 @@
 ;=====================================================================
-; setup.z80 - SETUP.COM: edit A:CONFIG.SYS with TWIN (twin.z80)
+; setup.z80 - SETUP.COM: edit A:CONFIG.INI with TWIN (twin.z80)
 ;
-; CONFIG.SYS (user 0) is what CONFIG.COM applies at a cold boot, and where
+; CONFIG.INI (user 0) is what CONFIG.COM applies at a cold boot, and where
 ; TWFILES finds the programs that open files (docs/CONFIG.md). SETUP
 ; shows its settings on two pages:
 ;   Settings  a line each: the cursor keys (or the mouse) choose a line
@@ -61,7 +61,7 @@ START:  LD    SP,STACK
         LD    E,0
         LD    C,32
         CALL  BDOS
-        CALL  RDFILE            ; CONFIG.SYS (none: empty)
+        CALL  RDFILE            ; CONFIG.INI (none: empty)
         JP    C,TOOBIG
         CALL  RDFONT            ; the fonts on A:
         LD    HL,0DE40h         ; the sounds' names
@@ -885,6 +885,8 @@ CPW1:   LD    A,(DE)
 ; PARSE - FBUF's lines to FVAL and TYPS
 PARSE:  LD    A,1
         LD    (PSET),A
+        XOR   A
+        LD    (SECT),A
         LD    HL,FBUF
 PA1:    LD    A,(HL)
         CP    1Ah
@@ -895,8 +897,10 @@ PA1:    LD    A,(HL)
 ; PLINE - the line at HL: LGRP = its group (GNONE: not ours), LXTRA =
 ; 1 if it has words SETUP doesn't know; its values into FVAL / TYPS if
 ; PSET = 1. Out: HL = the next line
-PLINE:  XOR   A
+PLINE:  LD    (PLST),HL
+        XOR   A
         LD    (LXTRA),A
+        LD    (LHDR),A
         LD    B,NFLD
         LD    DE,FHAD
 PL0:    LD    (DE),A
@@ -908,7 +912,37 @@ PL0:    LD    (DE),A
         LD    A,(W)
         OR    A
         JP    Z,PLEND
-        LD    HL,KWTAB          ; the first word: the group
+        CP    '['               ; a section
+        JP    Z,PLSEC
+        LD    A,(SECT)          ; its lines: its word before them (KBD
+        OR    A                 ; DELAY=20), as CONFIG does
+        JR    Z,PL0C
+        CP    GNONE
+        JP    Z,PLEND
+        CALL  SECADR
+        CALL  SKIPZ             ; the word
+        LD    A,(HL)
+        OR    A
+        JR    Z,PL0C
+        CALL  WCMP              ; (there already, or a whole setting)
+        JR    Z,PL0C
+        PUSH  HL
+        LD    HL,KBEL
+        CALL  WCMP
+        JR    Z,PL0B
+        LD    HL,KCLK
+        CALL  WCMP
+        JR    Z,PL0B
+        LD    HL,KSTA
+        CALL  WCMP
+PL0B:   POP   HL
+        JR    Z,PL0C
+        LD    DE,W
+        LD    BC,6
+        LDIR
+        LD    HL,(PLST)
+        LD    (WP),HL
+PL0C:   LD    HL,KWTAB          ; the first word: the group
 PL1:    LD    A,(HL)
         OR    A
         JR    Z,PL2
@@ -936,7 +970,7 @@ PL4:    LD    HL,(WP)           ; its other words
         CALL  GETW
         LD    A,(W)
         OR    A
-        JR    Z,PLEND
+        JP    Z,PLEND
         XOR   A                 ; a field of the group that takes it
 PL5:    LD    C,A
         CALL  FADDR
@@ -960,6 +994,22 @@ PL7:    LD    A,C
         LD    A,1
         LD    (LXTRA),A
         JR    PL4
+PLSEC:  LD    (LHDR),A
+        LD    HL,SECTAB
+        LD    C,1
+PLS1:   LD    A,(HL)
+        OR    A
+        LD    A,GNONE
+        JR    Z,PLS2            ; not one of ours
+        CALL  WCMP
+        LD    A,C
+        JR    Z,PLS2
+        CALL  SKIPZ
+        CALL  SKIPZ
+        INC   C
+        JR    PLS1
+PLS2:   LD    (SECT),A
+        JP    PLEND
 PLOPN:  LD    HL,(WP)           ; OPEN typ=program
         LD    A,(PSET)
         OR    A
@@ -1287,6 +1337,10 @@ SV0:    LD    HL,MSVING
         XOR   A
         LD    (PSET),A
         LD    (OVF),A
+        LD    (SECT),A
+        LD    (CURSEC),A
+        LD    (NBLNK),A
+        LD    (HDRF),A
         LD    HL,GEMIT
         LD    B,NGRP
 SV1:    LD    (HL),A
@@ -1298,9 +1352,12 @@ SV1:    LD    (HL),A
 SV2:    LD    (LSTART),HL
         LD    A,(HL)
         CP    1Ah
-        JR    Z,SV6
+        JP    Z,SV6
         CALL  PLINE
         LD    (LNEXT),HL
+        LD    A,(LHDR)
+        OR    A
+        JR    NZ,SVH
         LD    A,(LGRP)
         CP    GNONE
         JR    Z,SV4
@@ -1308,55 +1365,64 @@ SV2:    LD    (LSTART),HL
         LD    A,(HL)
         OR    A
         JR    Z,SV4
+        CALL  BLANKS
         LD    A,(LXTRA)         ; words we don't know: kept, ours after
-        OR    A
+        OR    A                 ; (again at the section's end)
         JR    Z,SV3
         CALL  CPLINE
         LD    A,(LGRP)
-        CALL  GEMITG
-        CALL  ENDL
+        CALL  GEADR
+        LD    (HL),0
         JR    SV5
-SV3:    LD    A,(LGRP)          ; else ours in its place, once
-        CP    GOPEN
+SV3:    LD    A,(LGRP)          ; else ours in its place, once, if this is
+        CALL  GSEC              ; its section
+        LD    HL,CURSEC
+        CP    (HL)
         JR    NZ,SV3B
-        CALL  GEADR             ; (OPEN: all at the first; the comments
-        LD    A,(HL)            ; on lines of their own)
-        OR    A
-        LD    A,GOPEN
-        CALL  Z,GEMITG
-        CALL  ENDL
-        CALL  CPCOM
-        CALL  ENDL
-        JR    SV5
-SV3B:   CALL  GEADR
-        LD    A,(HL)
-        OR    A
-        JR    NZ,SV5
-        LD    A,(LGRP)
-        CALL  GEMITG
-        CALL  CPCOM
-        CALL  ENDL
-        JR    SV5
-SV4:    CALL  CPLINE
-SV5:    LD    HL,(LNEXT)
-        JR    SV2
-SV6:    XOR   A                 ; the changed ones that had no line
-SV7:    LD    (LGRP),A
-        CALL  GCADR
-        LD    A,(HL)
-        OR    A
-        JR    Z,SV8
         LD    A,(LGRP)
         CALL  GEADR
         LD    A,(HL)
         OR    A
-        JR    NZ,SV8
+        JR    NZ,SV3B
         LD    A,(LGRP)
         CALL  GEMITG
+        LD    A,(LGRP)
+        CP    GOPEN
+        CALL  Z,ENDL            ; (OPEN's comments: lines of their own)
+SV3B:   CALL  CPCOM
         CALL  ENDL
-SV8:    LD    A,(LGRP)
+        JR    SV5
+SVH:    LD    A,(CURSEC)        ; the next section: what this one lacks
+        CALL  FLUSH
+        CALL  BLANKS
+        CALL  CPLINE
+        LD    A,(SECT)
+        LD    (CURSEC),A
+        JR    SV5
+SV4:    LD    HL,(LSTART)       ; an empty line: later, so that new lines
+        LD    A,(HL)            ; come before it
+        CP    0Dh
+        JR    Z,SV4A
+        CP    0Ah
+        JR    NZ,SV4B
+SV4A:   LD    HL,NBLNK
+        INC   (HL)
+        JR    SV5
+SV4B:   CALL  BLANKS
+        CALL  CPLINE
+SV5:    LD    HL,(LNEXT)
+        JP    SV2
+SV6:    CALL  ENDL
+        LD    A,(CURSEC)
+        CALL  FLUSH
+        LD    A,1               ; the changed ones whose section is not
+SV7:    PUSH  AF                ; there: a new one
+        LD    HL,HDRF
+        LD    (HL),1
+        CALL  FLUSH
+        POP   AF
         INC   A
-        CP    NGRP
+        CP    NSECT+1
         JR    C,SV7
         LD    A,(OVF)
         OR    A
@@ -1391,6 +1457,103 @@ SV10:   LD    (HL),A
 SVERR:  CALL  SETMSG
         SCF
         RET
+
+; FLUSH - the changed settings of section A not written yet; HDRF = 1:
+; the section's name first
+FLUSH:  LD    (FSEC),A
+        XOR   A
+FL1:    LD    (FGRP),A
+        CALL  GSEC
+        LD    HL,FSEC
+        CP    (HL)
+        JR    NZ,FL9
+        LD    A,(FGRP)
+        CALL  GCADR
+        LD    A,(HL)
+        OR    A
+        JR    Z,FL9
+        LD    A,(FGRP)
+        CALL  GEADR
+        LD    A,(HL)
+        OR    A
+        JR    NZ,FL9
+        LD    A,(FGRP)          ; nothing set in it: nothing to write
+        CALL  GANY
+        JR    Z,FL9
+        LD    A,(HDRF)
+        CP    1
+        JR    NZ,FL2
+        INC   A
+        LD    (HDRF),A
+        LD    HL,NBLNK
+        LD    (HL),1
+        CALL  BLANKS
+        LD    A,(FSEC)
+        CALL  SECADR
+        CALL  PUTS
+        CALL  ENDL
+FL2:    LD    A,(FGRP)
+        CALL  GEMITG
+        CALL  ENDL
+FL9:    LD    A,(FGRP)
+        INC   A
+        CP    NGRP
+        JR    C,FL1
+        RET
+; GANY - NZ: something of group A is set
+GANY:   CP    GOPEN
+        JR    NZ,GN1
+        LD    A,(NTYP)
+        OR    A
+        RET
+GN1:    LD    C,A
+        XOR   A
+GN2:    PUSH  AF
+        PUSH  BC
+        CALL  FADDR
+        POP   BC
+        LD    A,C
+        CP    (IX+0)
+        JR    NZ,GN3
+        CALL  FVADR
+        LD    A,(HL)
+        OR    A
+        JR    NZ,GN4
+GN3:    POP   AF
+        INC   A
+        CP    NFLD
+        JR    C,GN2
+        XOR   A
+        RET
+GN4:    POP   HL                ; (NZ)
+        RET
+; GSEC - A = group A's section (1..)
+GSEC:   LD    HL,GSECT
+        ADD   A,L
+        LD    L,A
+        JR    NC,GSC1
+        INC   H
+GSC1:   LD    A,(HL)
+        RET
+; SECADR - HL = section A's name (1..), its word after it
+SECADR: LD    B,A
+        LD    HL,SECTAB
+SCA1:   DEC   B
+        RET   Z
+        CALL  SKIPZ
+        CALL  SKIPZ
+        JR    SCA1
+; BLANKS - the empty lines waiting
+BLANKS: LD    A,(NBLNK)
+        OR    A
+        RET   Z
+        DEC   A
+        LD    (NBLNK),A
+        LD    A,0Dh
+        CALL  PUTO
+        LD    A,0Ah
+        CALL  PUTO
+        JR    BLANKS
 
 ; CPLINE - the line LSTART as it is
 CPLINE: LD    HL,(LSTART)
@@ -1474,7 +1637,9 @@ GEADR:  LD    E,A               ; HL = group A's written flag
         ADD   HL,DE
         RET
 
-; GEMITG - group A's line, without its end; nothing if nothing is set
+; GEMITG - group A's lines, the last without its end; nothing if nothing
+; is set. A setting with a NAME= has a line of its own (DELAY=20), the
+; others share one after the group's word (COLOR=WHITE,DBLUE)
 GEMITG: LD    (EGRP),A
         CALL  GEADR
         LD    (HL),1
@@ -1502,10 +1667,21 @@ GE1:    LD    (EFLD),A
         LD    A,(HL)
         OR    A
         JR    Z,GE5
-        LD    A,(EANY)          ; the first: the line's word
+        LD    L,(IX+6)
+        LD    H,(IX+7)
+        LD    A,H
+        OR    L
+        JR    Z,GE1B
+        PUSH  HL
+        CALL  ENDL
+        POP   HL
+        CALL  PUTS              ; NAME=
+        JR    GE2B
+GE1B:   LD    A,(EANY)          ; the first: the line's word
         OR    A
+        LD    A,','
         JR    NZ,GE2
-        INC   A
+        LD    A,1
         LD    (EANY),A
         LD    A,(EGRP)
         ADD   A,A
@@ -1518,14 +1694,9 @@ GE1:    LD    (EFLD),A
         LD    H,(HL)
         LD    L,A
         CALL  PUTS
-GE2:    LD    A,' '
-        CALL  PUTO
-        LD    L,(IX+6)          ; NAME=
-        LD    H,(IX+7)
-        LD    A,H
-        OR    L
-        CALL  NZ,PUTS
-        CALL  FVADR
+        LD    A,'='
+GE2:    CALL  PUTO
+GE2B:   CALL  FVADR
         LD    C,(HL)
         LD    A,(IX+3)
         OR    A
@@ -1557,10 +1728,6 @@ GEOPN:  LD    A,(NTYP)          ; all the OPEN lines
 GO1:    PUSH  BC
         PUSH  HL
         CALL  ENDL
-        LD    HL,KOPEN
-        CALL  PUTS
-        LD    A,' '
-        CALL  PUTO
         POP   HL
         PUSH  HL
         CALL  PUTS
@@ -1581,7 +1748,7 @@ GO1:    PUSH  BC
 ;---------------------------------------------------------------------
 ; files
 ;---------------------------------------------------------------------
-; RDFILE - CONFIG.SYS to FBUF, 1Ah after it (none: empty); C = 1 if it
+; RDFILE - CONFIG.INI to FBUF, 1Ah after it (none: empty); C = 1 if it
 ; is longer than MODE reads
 RDFILE: LD    HL,FBUF
         LD    (HL),1Ah
@@ -1674,7 +1841,7 @@ RNM3:   DJNZ  RNM1
         LD    (DE),A
         INC   DE
         RET
-; WRFILE - OBUF up to OP to CONFIG.$$$, then that is CONFIG.SYS; C = 1
+; WRFILE - OBUF up to OP to CONFIG.$$$, then that is CONFIG.INI; C = 1
 ; if it failed (the old file is still there)
 WRFILE: LD    DE,NFCB
         LD    C,19
@@ -1899,14 +2066,25 @@ KFNT:   DB    "FONT",0,8
 KSTA:   DB    "START",0,9
 KOPEN:  DB    "OPEN",0,GOPEN
         DB    0
+; the sections: the name, the word it puts before its lines
+NSECT   EQU   6
+SECTAB: DB    "[DISPLAY]",0,0
+        DB    "[KEYBOARD]",0,"KBD",0
+        DB    "[SOUND]",0,"SOUND",0
+        DB    "[MOUSE]",0,"MOUSE",0
+        DB    "[DRIVES]",0,"DRIVE",0
+        DB    "[OPEN]",0,"OPEN",0
+        DB    0
+; each group's section
+GSECT:  DB    1,1,1,2,3,3,3,4,1,5,6
 GWORDS: DW    KSCR,KCOL,KCUR,KKBD,KSND,KBEL,KCLK,KMOU,KFNT,KSTA
 
 MNOTUS: DB    "SETUP needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
-MTOOB:  DB    "A:CONFIG.SYS is longer than 4K: SETUP can't edit it.",0Dh,0Ah,"$"
+MTOOB:  DB    "A:CONFIG.INI is longer than 4K: SETUP can't edit it.",0Dh,0Ah,"$"
 MBAR:   DB    " Settings  Files  Save  Use  Quit ",0
 MB0:    DB    " Settings ",0
 MB1:    DB    " Files ",0
-MNAME:  DB    "SETUP A:CONFIG.SYS",0
+MNAME:  DB    "SETUP A:CONFIG.INI",0
 MNSET:  DB    "not set",0
 MADD:   DB    "(a new one: RETURN)",0
 MWITH:  DB    "opens with ",0
@@ -1919,21 +2097,21 @@ MHLP1:  DB    " For TWFILES. RETURN: edit; empty: away",0
 MNONE:  DB    0
 MEDIT:  DB    " Type=program:",0
 MEDBAD: DB    " A type has at most 3 letters: TXT=VI",0
-MRDING: DB    "SETUP: reading A:CONFIG.SYS...",0Dh,0Ah,"$"
+MRDING: DB    "SETUP: reading A:CONFIG.INI...",0Dh,0Ah,"$"
 MSVING: DB    " Saving...",0
 MUSING: DB    "Using the new settings...",0Dh,0Ah,"$"
 MNOCHG: DB    " Nothing to save.",0
 MSAVED: DB    " Saved for the next boot. U: use it now",0
 MNSAV:  DB    " Not saved! S saves, Q again quits.",0
-MOVF:   DB    " No room: CONFIG.SYS is 4K at most.",0
-MWERR:  DB    " Can't write CONFIG.SYS (disk full?)",0
+MOVF:   DB    " No room: CONFIG.INI is 4K at most.",0
+MWERR:  DB    " Can't write CONFIG.INI (disk full?)",0
 
-CFCB:   DB    1,"CONFIG  SYS"
+CFCB:   DB    1,"CONFIG  INI"
         DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NFCB:   DB    1,"CONFIG  $$$"
         DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 RFCB:   DB    1,"CONFIG  $$$",0,0,0,0
-        DB    0,"CONFIG  SYS",0,0,0,0
+        DB    0,"CONFIG  INI",0,0,0,0
 FFCB:   DB    1,"????????FN?"
         DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
@@ -1970,6 +2148,14 @@ WP:     DS    2                 ; after it
 PSET:   DS    1
 LGRP:   DS    1
 LXTRA:  DS    1
+LHDR:   DS    1                 ; the line is a section's name
+PLST:   DS    2                 ; where PLINE's line starts
+SECT:   DS    1                 ; PLINE's section: 0 none yet, GNONE not ours
+CURSEC: DS    1                 ; SAVE's
+NBLNK:  DS    1                 ; empty lines not written yet
+HDRF:   DS    1                 ; FLUSH: 1 the section's name first
+FSEC:   DS    1
+FGRP:   DS    1
 LSTART: DS    2
 LNEXT:  DS    2
 OVF:    DS    1

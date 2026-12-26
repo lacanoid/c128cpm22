@@ -5,7 +5,9 @@
 ;
 ; Left button: marks text from the cell where it goes down to the cell
 ; where it is let go, line by line as on Unix, and copies it. Right
-; button: types the copy into the keyboard's type-ahead buffer.
+; button: types the copy into the keyboard's type-ahead buffer. A
+; double click copies the word there (the user's idea); held, the
+; second click goes on marking from the word.
 ;
 ; It runs in bank 0 at CLORG, called at the end of the mouse's tick
 ; (MXHOOK; interrupts off, on B0CALL's stack). While text is being
@@ -34,6 +36,8 @@ OBUSY   EQU   11                ; CONOUT has the VDC
 OOWN    EQU   12                ; ticks the buttons are a program's
 MXTAB   EQU   13                ; MTICK0, MUND, MCELL, B0UA, MXHOOK
 MXLEN   EQU   MXTAB+10
+DBLTIM  EQU   30                ; ticks between the clicks of a double one
+HOLDT   EQU   12                ; ticks a word stays marked, at least
 
 CLIMG:
         PHASE CLORG
@@ -57,7 +61,12 @@ CLM1:   CALL  CLTICK
         LD    A,(CLA)
         RET
 
-CLTICK: CALL  FEED
+CLTICK: LD    HL,DBLT
+        LD    A,(HL)
+        OR    A
+        JR    Z,CLT0
+        DEC   (HL)
+CLT0:   CALL  FEED
         LD    A,(CLBUT)         ; the buttons that went down
         CPL
         LD    B,A
@@ -122,9 +131,19 @@ MARK:   LD    A,1
         CALL  XCELL
         LD    (ANCH),HL
         LD    (CUR),HL
+        LD    (PCEL),HL
         CALL  XUND              ; the pointer off
+        XOR   A
+        LD    (WORDF),A
+        LD    (HOLD),A
+        CALL  WORD              ; a double click: ANCH, CUR = the word
+        LD    HL,(CUR)
         LD    DE,(ANCH)
+        LD    (CUR),DE
+        PUSH  HL
         CALL  FLIP
+        POP   HL
+        CALL  WALK
 MK1:    LD    (IX+OMOV),1       ; it comes back at the next tick
 MK2:    LD    BC,0DC0Dh         ; timer B again: the mouse's tick
         IN    A,(C)
@@ -135,23 +154,38 @@ MK2:    LD    BC,0DC0Dh         ; timer B again: the mouse's tick
         LD    C,0
         CALL  XTICK
         BIT   0,(IX+OBUT)
+        JR    NZ,MK2B
+        LD    HL,HOLD           ; let go: a word stays a moment
+        LD    A,(HL)
+        OR    A
         JR    Z,MK3
-        CALL  XCELL
-        LD    DE,(CUR)
+        DEC   (HL)
+        JR    MK2
+MK2B:   CALL  XCELL
+        LD    DE,(PCEL)
         OR    A
         SBC   HL,DE
         JR    Z,MK2
         CALL  XUND
         CALL  XCELL
+        LD    (PCEL),HL
         CALL  WALK
         JR    MK1
 MK3:    CALL  XUND
         LD    HL,(ANCH)
         LD    DE,(CUR)
         OR    A
-        SBC   HL,DE             ; (one cell: only a click)
-        CALL  NZ,GRAB
-        LD    HL,(ANCH)
+        SBC   HL,DE
+        LD    A,(WORDF)
+        JR    NZ,MK4
+        OR    A
+        JR    NZ,MK4
+        LD    (DCEL),DE         ; one cell: only a click, maybe the
+        LD    A,DBLTIM          ; first of two
+        LD    (DBLT),A
+        JR    MK5
+MK4:    CALL  GRAB
+MK5:    LD    HL,(ANCH)
         CALL  WALK
         LD    DE,(ANCH)
         CALL  FLIP
@@ -159,6 +193,115 @@ MK3:    CALL  XUND
         XOR   A
         LD    (CLIN),A
         LD    (CLBUT),A
+        RET
+
+; WORD - the second click of two at the same place (or the cell beside
+; it): the word there to ANCH, CUR. It ends at a space, a delimiter or
+; the row's edge; dots at its end are not of it. A delimiter: itself
+WORD:   LD    A,(DBLT)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (DBLT),A
+        LD    HL,(ANCH)
+        LD    DE,(DCEL)
+        SBC   HL,DE
+        INC   HL
+        LD    A,H
+        OR    A
+        RET   NZ
+        LD    A,L
+        CP    3
+        RET   NC
+        LD    HL,(ANCH)
+        CALL  GETC
+        CP    20h
+        RET   Z
+        LD    A,HOLDT
+        LD    (HOLD),A
+        LD    (WORDF),A
+        CALL  ISDEL
+        RET   Z
+        PUSH  HL
+        CALL  COLOF
+        POP   HL
+        PUSH  AF                ; A = the column: cells to its left
+        OR    A
+        JR    Z,WD3
+        LD    B,A
+WD1:    DEC   HL
+        CALL  ISDEL
+        JR    Z,WD2
+        DJNZ  WD1
+        JR    WD3
+WD2:    INC   HL
+WD3:    LD    (ANCH),HL
+        POP   BC
+        LD    HL,(CUR)
+        LD    A,(IX+OCOLS)
+        SCF
+        SBC   A,B               ; cells to its right
+        JR    Z,WD6
+        LD    B,A
+WD4:    INC   HL
+        CALL  ISDEL
+        JR    Z,WD5
+        DJNZ  WD4
+        JR    WD6
+WD5:    DEC   HL
+WD6:    LD    DE,(CUR)          ; dots off, back to the click's cell
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        JR    Z,WD7
+        CALL  GETC
+        CP    '.'
+        JR    Z,WD5
+WD7:    LD    (CUR),HL
+        RET
+
+; ISDEL - Z: the character of cell HL ends a word. Keeps BC, DE, HL
+ISDEL:  CALL  GETC
+        PUSH  HL
+        PUSH  BC
+        LD    HL,DELIM
+        LD    BC,DELIML
+        CPIR
+        POP   BC
+        POP   HL
+        RET
+DELIM:  DB    " ,;=()<>[]{}|",22h
+DELIML  EQU   $-DELIM
+
+; GETC - A = the character of cell HL, a space for what is none
+; (MouseText, line drawing). Keeps BC, DE, HL
+GETC:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    BC,CLATR
+        ADD   HL,BC
+        CALL  RDVDC
+        POP   HL
+        RLA                     ; the second set
+        JR    C,GETC1
+        CALL  RDVDC
+        CP    7Fh
+        JR    Z,GETC1
+        CP    20h
+        JR    NC,GETC2
+GETC1:  LD    A,20h
+GETC2:  POP   DE
+        POP   BC
+        RET
+
+; COLOF - A = cell HL's column
+COLOF:  LD    C,(IX+OCOLS)
+        LD    B,0
+        OR    A
+CLCO1:   SBC   HL,BC
+        JR    NC,CLCO1
+        ADD   HL,BC
+        LD    A,L
         RET
 
 ; WALK - the mark's end from CUR to HL, cell by cell: each cell that
@@ -235,37 +378,15 @@ GRAB:   LD    HL,(ANCH)
         EX    DE,HL
 GR1:    LD    (GLAST),DE        ; HL = the first cell, DE = the last
         LD    (GCELL),HL
-        LD    C,(IX+OCOLS)
-        LD    B,0
-        OR    A
-GR2:    SBC   HL,BC
-        JR    NC,GR2
-        ADD   HL,BC             ; L = the column
-        LD    A,C
+        CALL  COLOF
+        LD    L,A
+        LD    A,(IX+OCOLS)
         SUB   L
         LD    (GLEFT),A         ; cells left in the row
         LD    DE,CLTEXT
         LD    (GROW),DE
-GR3:    PUSH  DE
-        LD    HL,(GCELL)
-        PUSH  HL
-        LD    BC,CLATR
-        ADD   HL,BC
-        CALL  RDVDC
-        POP   HL
-        PUSH  AF
-        CALL  RDVDC
-        LD    E,A
-        POP   AF
-        RLA                     ; MouseText and the like: a space
-        JR    C,GR4
-        LD    A,E
-        CP    7Fh
-        JR    Z,GR4
-        CP    20h               ; line drawing too
-        JR    NC,GR5
-GR4:    LD    A,20h
-GR5:    POP   DE
+GR3:    LD    HL,(GCELL)
+        CALL  GETC
         LD    (DE),A
         INC   DE
         LD    HL,(GCELL)
@@ -320,6 +441,11 @@ CLBUT:  DB    0                 ; the buttons at the last tick
 PSTG:   DB    0                 ; 1: pasting, from
 PPTR:   DW    CLTEXT
 CLEND:  DW    CLTEXT            ; the text's end
+DBLT:   DB    0                 ; ticks left for a second click
+DCEL:   DW    0                 ; where the first was
+WORDF:  DB    0                 ; not 0: a word is marked
+HOLD:   DB    0
+PCEL:   DW    0                 ; the pointer's cell
 ANCH:   DW    0                 ; the mark: where it began, and its
 CUR:    DW    0                 ; other end (cells)
 GCELL:  DW    0

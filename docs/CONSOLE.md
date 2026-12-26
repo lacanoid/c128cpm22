@@ -415,7 +415,7 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   the right button types the copy through the type-ahead buffer, so any
   program gets it. `MODE MOUSE ON` turns it on, `COPY=OFF` leaves it out.
   - It is not in the BIOS (2.2 has no room): MODE.COM and CONFIG.COM load
-    it to bank 0, 1C00 (564 bytes, then the text up to 21FF: 971
+    it to bank 0, 1C00 (790 bytes, then the text up to 21FF: 746
     characters), and put a JP to it at MXHOOK, the end of the mouse's
     tick. CONMODE 10 with E = 5 (version 10) gives the driver's variables
     and routines. The byte into the type-ahead buffer goes through a stub
@@ -429,6 +429,11 @@ A Commodore 1351 in **control port 1**, in its proportional mode
     line drawing and control codes become spaces.
   - A program that reads the mouse (CONMODE 10, E = FFh) keeps the buttons
     for 2 s after each read: TWIN programs are not disturbed.
+  - **A double click copies a word** (the user, 2026-12-26): the second
+    press within half a second, in the same cell or the one beside it. A
+    word ends at a space, one of `,;=()<>[]{}|"` or the row's edge, so
+    `A:README.TXT` is one; dots at its end are left out. It stays marked for
+    0.2 s at least. Held, the second click goes on marking from the word.
   - A key stops a paste. A click on one cell copies nothing. Marking
     needs colour mode (the pointer does).
   - PIP X=CON: does not add line feeds: the file gets the CRs alone.

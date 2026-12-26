@@ -1,29 +1,44 @@
-# CONFIG.SYS
+# CONFIG.INI
 
-`CONFIG.SYS` is a text file on A:, user 0, with settings for each cold
+`CONFIG.INI` is a text file on A:, user 0, with settings for each cold
 boot. `SETUP.COM` edits it with windows and the mouse; any editor will
-do too (`VI CONFIG.SYS`).
+do too (`VI CONFIG.INI`).
 
 ## The file
 
-One setting a line, in MODE's words; `;` starts a comment. Spaces,
-commas and `=` all separate words, so `SCREEN=CO80` and `SCREEN CO80`
-are the same. CONFIG and SETUP take at most 4K.
+A Windows-style `.ini` file (the user's idea, 2026-12-26; it was
+`CONFIG.SYS` before): sections, and one `KEY=value` a line; `;` starts a
+comment, small letters are fine. At most 4K.
 
-| Line | What |
-|---|---|
-| `SCREEN CO80` | `MONO`, `CO80`, `BW40` or `CO40` |
-| `COLOR WHITE,DBLUE` | text and background |
-| `CURSOR LINE BLINK` | `BLOCK` `LINE`; `BLINK` `FAST` `NOBLINK` `OFF` |
-| `KBD DELAY=20 RATE=20` | repeat after 20/60 s, 20 a second |
-| `SOUND VOL=8`, `BELL 0`, `CLICK OFF` | as MODE's |
-| `MOUSE ON SHAPE=ARROW COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
-| `DRIVE A=8 B=10` | the devices of A: and B: |
-| `FONT LATIN1` | a `.FNT` or `.FN1` file on A:, user 0; `.FN1` needs colour mode |
-| `START M:` | the first drive; without it, as `REU BOOT` says |
-| `OPEN TXT=VI` | TWFILES opens `.TXT` files with VI |
+```
+[DISPLAY]
+SCREEN=CO80
+COLOR=WHITE,DBLUE
 
-All of MODE's other words work too (`HELP MODE`).
+[KEYBOARD]
+DELAY=20
+```
+
+| Section | Line | What |
+|---|---|---|
+| `[DISPLAY]` | `SCREEN=CO80` | `MONO`, `CO80`, `BW40` or `CO40` |
+| | `COLOR=WHITE,DBLUE` | text and background |
+| | `CURSOR=LINE,BLINK` | `BLOCK` `LINE`; `BLINK` `FAST` `NOBLINK` `OFF` |
+| | `FONT=LATIN1` | a `.FNT` or `.FN1` file on A:, user 0; `.FN1` needs colour mode |
+| `[KEYBOARD]` | `DELAY=20`, `RATE=20` | repeat after 20/60 s, 20 a second |
+| `[SOUND]` | `VOL=8`, `BELL=0`, `CLICK=OFF` | as MODE's |
+| `[MOUSE]` | `MOUSE=ON`, `SHAPE=ARROW`, `COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
+| `[DRIVES]` | `A=8`, `B=10` | the devices of A: and B: |
+| | `START=M:` | the first drive; without it, as `REU BOOT` says |
+| `[OPEN]` | `TXT=VI` | TWDESK and TWFILES open `.TXT` files with VI |
+
+The lines are MODE's words: a section only puts its word before each of
+its lines (`KBD`, `SOUND`, `MOUSE`, `DRIVE`, `OPEN`), so `DELAY=20` in
+`[KEYBOARD]` is `MODE KBD DELAY=20`. All of MODE's other words work too
+(`HELP MODE`); spaces, commas and `=` all separate words. Lines before the
+first section are whole MODE settings: an old `CONFIG.SYS` works as it is
+after `REN CONFIG.INI=CONFIG.SYS`. A section with another name is left
+alone.
 
 A line with an error is reported with its number, and the others are
 used. A program in an `OPEN` line is taken from A: (or the drive it
@@ -50,9 +65,10 @@ still views a file with the built-in viewer.
   when MODE.COM did it and ended with a warm boot). CONFIG goes back to
   the CCP with a RET; only START ends with a warm boot.
 - TWFILES reads the `OPEN` lines when a file is opened.
-- SETUP writes only what was changed. Comments and lines it does not
-  know stay; a line with words it does not know (`BELL 0 PITCH=500`) is
-  kept and the new setting follows it. It writes `CONFIG.$$$` first, then
+- SETUP writes only what was changed, in its section (made at the end of
+  the file if it is not there). Comments, empty lines and lines it does
+  not know stay; a line with words it does not know (`BELL=0 PITCH=500`)
+  is kept and the new setting follows it. It writes `CONFIG.$$$` first, then
   renames it. "Use" starts `CONFIG` through the CCP's buffer.
 
 Not here: the size of the REU disk (M: is made before a file can be

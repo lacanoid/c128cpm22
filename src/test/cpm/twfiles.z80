@@ -44,6 +44,7 @@ S_CLICK EQU   39
 S_SWSH  EQU   46
 S_BOING EQU   47
 
+        LD    (ZENV),HL         ; (ZCCP's environment)
         LD    SP,STACK
         LD    HL,006Dh          ; back from a program (RUNF)?
         LD    A,(HL)
@@ -142,6 +143,11 @@ ST1:    LD    C,10              ; the mouse on
         LD    A,(RETF)
         OR    A
         JR    Z,ST1B
+        CALL  RETFU
+        LD    (USR),A
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
         LD    A,(RETDRV)
         LD    (OLDDRV),A
         LD    A,(RETUSR)
@@ -518,7 +524,7 @@ OF1:    LD    A,(DE)
         JP    RUNF
 OF2:    LD    HL,MOPNG
         CALL  BUSYF1
-        CALL  FINDOP            ; else CONFIG.SYS's OPEN, if it has one
+        CALL  FINDOP            ; else CONFIG.INI's OPEN, if it has one
         LD    HL,MSTART         ; "Starting VI NAME.TYP..."
         LD    A,(OPPRG)
         OR    A
@@ -1258,13 +1264,13 @@ DRVS:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF:   DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 NBUF2:  DB    0,0,0,0,0,0,0,0
 CMD1:   DB    0                 ; $$$.SUB records: the length, the text
-        DS    127
+        DS    159
 CMD2:   DB    0,"A:TWFILES "
 CMD2N   EQU   11
         DS    117
 HFCB:   DB    0,"TWFILES COM"
         DS    24
-CFCB:   DB    1,"CONFIG  SYS"
+CFCB:   DB    1,"CONFIG  INI"
         DS    24
 BMSG:   DS    48                ; BUSYF1's text
 OPPRG:  DS    16                ; the program that opens the file, 0: itself

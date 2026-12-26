@@ -1,0 +1,302 @@
+;=====================================================================
+; twrun.z80 - TWRUN.COM: start a program in another drive and user area
+; (CP/M 3 only)
+;
+;   TWRUN 03B A:VI B:NOTES.TXT     A:VI, with user 3 and drive B: current
+;
+; TWDESK and TWFILES use it (twshell.inc RUNF): CP/M 3's CCP looks for a
+; program in the current user area, and in user 0 only if it has the SYS
+; attribute, so from user 3 neither VI nor TWDESK itself would be found.
+; The program is looked for in the given user area, then in user 0. The
+; CCP's own drive and user area stay as they are.
+;
+; It loads the program itself, from RUNORG: at most 48K, and no program
+; with RSXs (the CCP's loader attaches those).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+RUNORG  EQU   0C000h
+
+        LD    A,(0007h)         ; room up there?
+        CP    (RUNORG+400h)>>8
+        JR    C,NOROOM
+        LD    C,12              ; CP/M 3?
+        CALL  BDOS
+        LD    A,L
+        CP    30h
+        JR    C,NOROOM
+        LD    HL,IMG
+        LD    DE,RUNORG
+        LD    BC,IMGL
+        LDIR
+        LD    HL,0081h          ; the command tail, 0 at its end
+        LD    DE,LINE
+        LD    A,(0080h)
+        AND   7Fh
+        LD    C,A
+        LD    B,0
+        JR    Z,NOARG
+        LDIR
+NOARG:  XOR   A
+        LD    (DE),A
+        JP    RUNORG
+NOROOM: LD    DE,MNOT
+        LD    C,9
+        CALL  BDOS
+        JP    0
+MNOT:   DB    "TWRUN: for TWDESK and TWFILES on CP/M 3.",0Dh,0Ah,"$"
+
+IMG:
+        PHASE RUNORG
+        LD    SP,RSTACK
+        LD    HL,LINE
+        CALL  SKIPB
+        LD    A,(HL)            ; the user area, two digits
+        SUB   '0'
+        CP    2
+        JP    NC,BAD
+        LD    B,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,B
+        ADD   A,A
+        LD    B,A
+        INC   HL
+        LD    A,(HL)
+        SUB   '0'
+        CP    10
+        JP    NC,BAD
+        ADD   A,B
+        CP    16
+        JP    NC,BAD
+        LD    (USR),A
+        INC   HL
+        LD    A,(HL)            ; the drive
+        SUB   'A'
+        CP    16
+        JP    NC,BAD
+        LD    (DRV),A
+        INC   HL
+        CALL  SKIPB
+        LD    (NAME),HL
+        LD    DE,FCB            ; the program's name
+        CALL  PARSE
+        LD    (REST),HL
+        LD    A,(FCB+1)
+        CP    ' '
+        JP    Z,BAD
+        LD    HL,TCOM
+        LD    DE,FCB+9
+        LD    BC,3
+        LDIR
+        LD    A,(DRV)
+        LD    E,A
+        LD    C,14
+        CALL  BDOS
+        LD    A,(USR)           ; there, or in user 0
+        CALL  OPEN
+        JR    NZ,LOAD
+        XOR   A
+        CALL  OPEN
+        JP    Z,NOTFND
+LOAD:   LD    HL,0100h
+LD1:    PUSH  HL
+        LD    A,H               ; up to us
+        CP    RUNORG>>8
+        JP    NC,TOOBIG
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        POP   HL
+        OR    A
+        JR    NZ,LD2
+        LD    DE,128
+        ADD   HL,DE
+        JR    LD1
+LD2:    LD    A,(0100h)         ; a RET first: RSXs behind it
+        CP    0C9h
+        JP    Z,TOOBIG
+        LD    A,(USR)
+        CALL  SETUSR
+        LD    DE,0080h
+        LD    C,26
+        CALL  BDOS
+        LD    HL,(REST)         ; the tail, its two names
+        LD    DE,0081h
+        LD    B,0
+TL1:    LD    A,(HL)
+        LD    (DE),A
+        OR    A
+        JR    Z,TL2
+        INC   HL
+        INC   DE
+        INC   B
+        JR    TL1
+TL2:    LD    A,B
+        LD    (0080h),A
+        LD    HL,(REST)
+        LD    DE,FCB
+        CALL  PARSE
+        LD    DE,FCB2
+        CALL  PARSE
+        LD    HL,FCB
+        LD    DE,005Ch
+        LD    BC,16
+        LDIR
+        LD    HL,FCB2
+        LD    BC,16
+        LDIR
+        XOR   A
+        LD    B,4
+TL3:    LD    (DE),A
+        INC   DE
+        DJNZ  TL3
+        LD    HL,(0006h)        ; its stack: a RET is a warm boot
+        LD    L,0
+        LD    SP,HL
+        LD    HL,0
+        PUSH  HL
+        JP    0100h
+
+; OPEN - FCB in user area A: NZ if it is there
+OPEN:   CALL  SETUSR
+        LD    HL,FCB+12
+        LD    B,24
+OP1:    LD    (HL),0
+        INC   HL
+        DJNZ  OP1
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        RET
+SETUSR: LD    E,A
+        LD    C,32
+        JP    BDOS
+
+SKIPB:  LD    A,(HL)
+        CP    ' '
+        RET   NZ
+        INC   HL
+        JR    SKIPB
+
+; PARSE - the name at HL (d:NAME.TYP) to the FCB at DE, 12 bytes and 4
+; zeros; * becomes ?s. HL = after it
+PARSE:  CALL  SKIPB
+        PUSH  DE
+        XOR   A
+        LD    (DE),A
+        INC   DE
+        LD    B,11
+        LD    A,' '
+PS1:    LD    (DE),A
+        INC   DE
+        DJNZ  PS1
+        XOR   A
+        LD    B,4
+PS2:    LD    (DE),A
+        INC   DE
+        DJNZ  PS2
+        POP   DE
+        LD    A,(HL)            ; a drive?
+        OR    A
+        RET   Z
+        INC   HL
+        LD    A,(HL)
+        DEC   HL
+        CP    ':'
+        JR    NZ,PS3
+        LD    A,(HL)
+        SUB   'A'-1
+        LD    (DE),A
+        INC   HL
+        INC   HL
+PS3:    INC   DE
+        LD    B,8
+        CALL  PFLD
+        LD    A,(HL)
+        CP    '.'
+        JR    NZ,PS4
+        INC   HL
+        LD    B,3
+        CALL  PFLD
+PS4:    LD    A,(HL)            ; (what is left of the word)
+        CALL  PEND
+        RET   Z
+        INC   HL
+        JR    PS4
+; PFLD - up to B characters of a name to DE; DE = after the field
+PFLD:   LD    A,(HL)
+        CALL  PEND
+        JR    Z,PF9
+        CP    '.'
+        JR    Z,PF9
+        CP    '*'
+        JR    NZ,PF1
+        LD    A,'?'
+        DEC   HL                ; (stays at the *)
+PF1:    INC   HL
+        LD    (DE),A
+        INC   DE
+        DJNZ  PFLD
+PF2:    LD    A,(HL)            ; longer: skipped
+        CALL  PEND
+        RET   Z
+        CP    '.'
+        RET   Z
+        INC   HL
+        JR    PF2
+PF9:    INC   DE
+        DJNZ  PF9
+        RET
+PEND:   OR    A
+        RET   Z
+        CP    ' '
+        RET   Z
+        CP    '='
+        RET   Z
+        CP    ','
+        RET   Z
+        CP    '['
+        RET
+
+NOTFND: LD    HL,(NAME)         ; "VI?", as the CCP
+NF1:    LD    A,(HL)
+        CP    21h
+        JR    C,NF2
+        PUSH  HL
+        LD    E,A
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        INC   HL
+        JR    NF1
+NF2:    LD    DE,MQ
+        JR    SAY
+TOOBIG: LD    DE,MBIG
+        JR    SAY
+BAD:    LD    DE,MBAD
+SAY:    LD    C,9
+        CALL  BDOS
+        JP    0
+MQ:     DB    "?",0Dh,0Ah,"$"
+MBIG:   DB    "TWRUN: too big, or it has RSXs: start it from user 0.",0Dh,0Ah,"$"
+MBAD:   DB    "TWRUN uuD PROGRAM ...",0Dh,0Ah,"$"
+TCOM:   DB    "COM"
+USR:    DB    0
+DRV:    DB    0
+NAME:   DW    0
+REST:   DW    0
+        DEPHASE
+IMGL    EQU   $-IMG
+; after the code, not in the file
+FCB     EQU   RUNORG+IMGL
+FCB2    EQU   FCB+36
+LINE    EQU   FCB2+36
+RSTACK  EQU   LINE+128+64
+        END

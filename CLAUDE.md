@@ -338,10 +338,10 @@ hard-disk and REU support.
   easy on the color"), the trash = user area 15 (moved there without
   asking, "Empty trash" asks), Preferences only for the obscure options
   (how files are shown: the View menu), Save desktop as GEM's
-  (A:TWDESK.CFG), an icon for each user area with files once the
-  drive was read, a progress bar when copying, text view (T): the user.
-  Checked in VICE with a faked mouse on 2.2, ZSDOS and CP/M 3; a real
-  mouse: the user.
+  (A:DESKTOP.INI), user areas are folders in the windows only, a
+  progress bar when copying, text view (T): the user. A real mouse works,
+  copy and paste too (the user, 2026-12-26). On CP/M 3 programs start
+  through TWRUN.COM from user areas other than 0 (docs/TWIN.md).
 - **VI.COM** (src/test/cpm/vi.z80; the user, 2026-12-25: "a simple unix
   vi editor clone", RUN/STOP = ESC, cursor keys): gap in insert mode,
   one undo record, lines not wrapped. `make test` runs it on
@@ -627,8 +627,10 @@ keep it updated; each release gets a section (the user).
    extension MODE MOUSE ON loads to bank 0 1C00, hooked at MXHOOK; both
    systems. Its offsets from MBUT must match bank0.z80's variables. Checked
    in VICE with the buttons faked through the monitor; a real mouse: the
-   user. Not there: a double click for a word, marking in monochrome.
-5f. CONFIG.SYS + SETUP.COM (the user, 2026-12-25): **built** the same
+   user. A double click copies a word. Not
+   there: marking in monochrome.
+5f. CONFIG.INI (CONFIG.SYS until 2026-12-26: "windows .ini files", the
+   user) + SETUP.COM (the user, 2026-12-25): **built** the same
    day (docs/CONFIG.md): COLD puts "A:CONFIG BOOT" in the CCP's buffer
    (CCP+7), CONFIG.COM (mode.z80 without its texts, for the boot
    time: small, and back to the CCP by RET) reads the file, TWFILES its OPEN lines, SETUP edits it.
@@ -672,7 +674,7 @@ keep it updated; each release gets a section (the user).
    boot from drive m:, without a diskette". RUN"CPM" (cpmprg.s) carries
    only BIOS8502 and loads CPM22.SYS; the new one carries both (~17K).
    For no diskette at all: the BDOS logs in A: at each warm boot, and
-   CONFIG BOOT / CONFIG.SYS come from A:; both must use M: then (M:
+   CONFIG BOOT / CONFIG.INI come from A:; both must use M: then (M:
    filled by REU INSTALL and still intact in the REU).
 6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
    draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a

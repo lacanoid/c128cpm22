@@ -1,5 +1,5 @@
 ;=====================================================================
-; config.z80 - CONFIG.COM: the settings in A:CONFIG.SYS (docs/CONFIG.md)
+; config.z80 - CONFIG.COM: the settings in A:CONFIG.INI (docs/CONFIG.md)
 ;
 ;   CONFIG        use them now
 ;   CONFIG BOOT   what cold boot runs (bios.z80 CBCMD): START too

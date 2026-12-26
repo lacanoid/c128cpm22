@@ -80,7 +80,7 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
-     XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP, CONFIG.SYS
+     XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP, CONFIG.INI
      (the settings at boot: HELP CONFIG), README.TXT, the
      sounds ALARMS.SFX and GAME.SFX; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
@@ -453,7 +453,7 @@ MOUSE - a 1351 mouse in port 1
   CKMOUSE              shows where it points and its buttons
 
 Copy and paste: hold the left button and drag over the text; letting
-go copies it (up to 971 characters). The right button types the copy,
+go copies it (up to 746 characters). A double click copies a word. The right button types the copy,
 as if from the keyboard, into whatever program reads it; a key stops
 it. While you drag, the computer waits. Programs with a mouse of their
 own (TWFILES, TWDEMO) keep the buttons.
@@ -464,22 +464,23 @@ it, and so does text written into its cell; moving the mouse shows
 it again. Programs read it through the BIOS (CONMODE 10).
 See also TWDEMO.
 @CONFIG
-CONFIG.SYS - settings for each cold boot (A:, user 0)
+CONFIG.INI - settings for each cold boot (A:, user 0)
 
-A text file, a setting a line, in MODE's words (HELP MODE); ';' starts
-a comment. SETUP changes it, or an editor: VI CONFIG.SYS.
-  SCREEN CO80          MONO, CO80, BW40 or CO40
-  COLOR WHITE,DBLUE    text and background
-  CURSOR LINE BLINK    KBD DELAY=20 RATE=20
-  SOUND VOL=8          BELL 0   CLICK OFF
-  MOUSE ON             DRIVE B=10
-  FONT LATIN1          a font file on A:
-  START M:             the first drive
-  OPEN TXT=VI          TWFILES opens .TXT files with VI
+A text file: [sections], and a KEY=value a line, in MODE's words (HELP
+MODE); ';' starts a comment. SETUP changes it, or VI CONFIG.INI.
+  [DISPLAY]    SCREEN=CO80 (MONO, BW40, CO40), COLOR=WHITE,DBLUE,
+               CURSOR=LINE,BLINK, FONT=LATIN1 (a font file on A:)
+  [KEYBOARD]   DELAY=20, RATE=20
+  [SOUND]      VOL=8, BELL=0, CLICK=OFF
+  [MOUSE]      MOUSE=ON, SHAPE=ARROW, COLOR=RED
+  [DRIVES]     B=10 (its device), START=M: (the first drive)
+  [OPEN]       TXT=VI: TWDESK and TWFILES open .TXT files with VI
+Each on a line of its own. An old CONFIG.SYS works after
+REN CONFIG.INI=CONFIG.SYS.
 A line with an error is reported, the others are used. CONFIG
 uses the file again now (not START).
 @SETUP
-SETUP - change the settings in A:CONFIG.SYS
+SETUP - change the settings in A:CONFIG.INI
 
   SETUP    two pages: Settings, and Files (what opens a file in TWFILES)
 Keys: up and down choose a line, left and right change it, TAB or P and
@@ -507,7 +508,7 @@ click a file to choose it, click it again to open it.
 Opening a .COM file runs it, with its drive and user area the current
 ones; then a key, and TWFILES comes back. It uses $$$.SUB on A: for
 this, as SUBMIT does, so A: must have room and not be write-protected.
-Files with a type in CONFIG.SYS (OPEN TXT=VI; SETUP changes these) are
+Files with a type in CONFIG.INI ([OPEN], TXT=VI; SETUP changes these) are
 opened by that program the same way; others are viewed.
 The viewer (files up to about 47K; longer ones: the start): text, or
 hex with the characters (H switches). Cursor keys a line or a page,
@@ -519,10 +520,10 @@ TWDESK - a desktop with windows and icons (a prototype)
 
   TWDESK               start, with the desktop saved, if any
   TWDESK d:            start, with only drive d:'s window open
-The drives are icons; when a drive has been read, its other user areas
-with files get one too (A1:). A click chooses an icon, another click
-opens it: a drive or folder shows its files, a program runs and comes
-back, a file opens as in TWFILES. Up to 4 windows.
+The drives are icons; user areas with files are folders in a drive's
+window. A click chooses an icon, another click opens it: a drive or
+folder shows its files, a program runs and comes back, a file opens as in
+TWFILES. Up to 4 windows.
 Drag a file to a drive, a folder or another window to copy it (it asks
 first, then shows how far it is), or to the trash.
 The trash is user area 15 of the file's drive: a deleted file is moved
@@ -539,7 +540,8 @@ type or size.
 Options > Preferences: the trash or deleting at once (it asks), sounds,
 the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
 the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
-the View settings and the open windows in TWDESK.CFG on A:.
+the View settings and the open windows in DESKTOP.INI on A:, a
+text file.
 Running a program uses $$$.SUB on A:, as TWFILES. After a program only
 its drive's window is open again.
 See also TWFILES, SETUP.

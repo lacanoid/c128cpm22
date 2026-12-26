@@ -323,7 +323,7 @@ BOOT1:  LD   DE,CCPFCB          ; CCP.COM
         LD   DE,CCPCPY
         CALL CCPMV
         LD   DE,CFGFCB          ; first CONFIG BOOT (docs/CONFIG.md), if
-        CALL LOADF              ; it is there: CONFIG.SYS's settings. It
+        CALL LOADF              ; it is there: CONFIG.INI's settings. It
         JR   Z,WBOOT            ; ends with RET or JP 0: the warm boot
         LD   HL,CFGARG          ; starts the CCP
         LD   DE,0080h

@@ -138,7 +138,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
@@ -176,7 +176,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile CONFIG.INI=$(B)/config.ini --cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx $(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -202,7 +202,7 @@ SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
 $(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
 	sed 's/$$/\r/' $< > $@
-$(B)/config.sys: src/help/config.sys | $(B)
+$(B)/config.ini: src/help/config.ini | $(B)
 	$(crlf) $< $@
 # free programs (tools/fetch-refs.sh; all GPL: their source goes beside
 # the image, images/free-src.zip): user 2 TE, KCALC, CAL; user 3 games
@@ -231,7 +231,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.sys $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -417,13 +417,13 @@ shots: $(SHOTS) cpmtest-attr
 cpmtest-attr:
 	$(MAKE) B=$(B)/attr VDCATTR=1 $(B)/attr/cpmtest.png
 
-# config: a CONFIG.SYS with an error in it, then MODE shows what it set;
+# config: a CONFIG.INI with an error in it, then MODE shows what it set;
 # (look at the screenshot: line 7's error, 40 columns, yellow on blue)
-$(B)/config/config.sys: src/test/cpm/config.sys | $(B)
+$(B)/config/config.ini: src/test/cpm/config.ini | $(B)
 	mkdir -p $(B)/config
 	$(crlf) $< $@
-$(B)/config.d81: $(SYSDEPS) $(B)/config/config.sys
-	$(PYTHON) tools/mkd64.py $@ $(subst CONFIG.SYS=$(B)/config.sys,CONFIG.SYS=$(B)/config/config.sys,$(SYSDISK)) --name "CPM22 CONFIG" --sub MODE
+$(B)/config.d81: $(SYSDEPS) $(B)/config/config.ini
+	$(PYTHON) tools/mkd64.py $@ $(subst CONFIG.INI=$(B)/config.ini,CONFIG.INI=$(B)/config/config.ini,$(SYSDISK)) --name "CPM22 CONFIG" --sub MODE
 
 $(B)/%.png: $(B)/%.d81 tools/vicetest.sh
 	X128=$(X128) tools/vicetest.sh $< $@
@@ -652,7 +652,8 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP
+C3OURS = TWRUN MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
+C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81
 
 $(B3):
@@ -690,11 +691,11 @@ C3DISK = --boot $(@D)/loader.bin --extra $(@D)/bios8502.bin --name "$(C3NAME)" -
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(C3OURS),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) \
-	--cpmfile README.TXT=$(B3)/readme.txt \
-	--cpmfile CONFIG.SYS=$(B)/config.sys --cpmfile HELP.HLP=$(B3)/help.hlp \
+	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
+	--cpmfile CONFIG.INI=$(B)/config.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
 	--cpmfile ALARMS.SFX=$(B)/alarms.sfx --cpmfile GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile $(f).FN1=$(B)/$(f).FN1)
-C3DEPS = $(CPMCOM) $(B)/config.sys $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CPMCOM) $(B)/config.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -711,15 +712,19 @@ $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
 ZPM3_ORG = F800
 .PHONY: zpm3
 zpm3: $(B)/zpm3/zpm3.d81
-# its sign-on: the same BIOS, with ZPM3's name in the text (same length)
+# its sign-on: the same BIOS and CONFIG.COM (which prints it again after a
+# new screen mode), with ZPM3's name in the text (same length)
 define ZPMSIGN
 import sys
 d = open(sys.argv[1], 'rb').read()
 o = b'CP/M 3 for the Commodore 128'
-assert d.count(o) == 1, 'bios3.z80 SIGNON'
-open(sys.argv[2], 'wb').write(d.replace(o, b'ZPM3 for the Commodore 128'.ljust(len(o), b'\0')))
+assert d.count(o) == 1, 'the sign-on'
+open(sys.argv[2], 'wb').write(d.replace(o, b'ZPM3 for the Commodore 128'.ljust(len(o))))
 endef
 export ZPMSIGN
+$(B)/zpm3/config.com: $(B)/config.com
+	mkdir -p $(@D)
+	$(PYTHON) -c "$$ZPMSIGN" $< $@
 $(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR refs/zpm3/bnkbdos3.spr refs/zpm3/resbdos3.spr src/bios/gencpm3.dat $(B)/z80run
 	mkdir -p $(@D)
 	$(PYTHON) -c "$$ZPMSIGN" $< $(@D)/BNKBIOS3.SPR
@@ -738,6 +743,7 @@ $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 9000
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
+$(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
 	--cpmfile STARTZPM.COM=refs/zccp/startzpm.com \
@@ -757,7 +763,7 @@ $(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS))): $(B)/zpm3/%.com: refs/zutil
 $(B)/zpm3/tcap.z3t: tools/mktcap.py
 	mkdir -p $(@D)
 	$(PYTHON) tools/mktcap.py $@
-$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.bin $(C3DEPS) refs/zccp/ccp.com \
+$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.bin $(B)/zpm3/config.com $(C3DEPS) refs/zccp/ccp.com \
 	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 

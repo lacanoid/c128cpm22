@@ -207,9 +207,8 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   60-7F, font 3's E0-F7). Greys only (the user: "go easy on the color").
 - **User areas**: the BDOS search with '?' as the drive byte gives the
   entries of all user areas in the one pass LOAD makes; those with files
-  become folders in user 0's window and icons beside the drive (the user).
-  They appear when the drive is first read, so the start reads only
-  TWDESK.CFG.
+  become folders in user 0's window. (They were icons on the desktop too
+  for a day; the user: "not needed".) The start reads only DESKTOP.INI.
 - **Clicks**: a click on what is chosen already opens it (no double-click
   timing), so a drag can start on the first click.
 - **Copying** reads as much as fits below the BDOS (about 18K), then
@@ -229,10 +228,18 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **The clock** (TWDEMO's too) is CIA1's time of day, started at 00:00:00
   only if it was stopped: until 2026-12-26 TWTOD set it to 1:00 each time,
   which also set CP/M 3's system time.
-- **Save desktop** (the user, after GEM's): A:TWDESK.CFG, user area 0, one
-  record of text: `TWDESK2:` and a digit for each setting, then a line for
-  each open window. Read at the start; `TWDESK d:` leaves the saved windows
+- **Save desktop** (the user, after GEM's): A:DESKTOP.INI, user area 0
+  (an .ini file, the user): `[DESKTOP]` with a `KEY=word` for each setting,
+  `[WINDOWS]` with a `WINDOW=drive,user,row,column,height,width,0` for each
+  open window. What it does not know is left out; saving writes all of it. Read at the start; `TWDESK d:` leaves the saved windows
   closed (the way out when a saved window's drive has no disk).
+- **Starting programs** (twshell.inc RUNF): 2.2 and ZSDOS through $$$.SUB;
+  CP/M 3 with one command line (BDOS 47). DRI's CCP finds a program of
+  user 0 from another user area only if it is a SYS file, so from there
+  the line is `A:TWRUN 03B A:VI B:NOTES.TXT!A:TWDESK ...`: TWRUN.COM
+  (twrun.z80) loads the program itself with user 3 and B: current. ZCCP
+  (ZPM3; known by the Z3ENV its HL points at) separates commands with `;`
+  and takes `A0:VI`.
 - **Coming back from a program** opens only that drive's window, at its
   usual place; the settings are the saved ones.
 - Not there: choosing several files, renaming, disk copy and format,

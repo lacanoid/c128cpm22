@@ -1124,47 +1124,41 @@ UPPER:  CP    'a'
 ; drive and user area the current ones. DRI's CCP (ours, patched) reads
 ; $$$.SUB in user 0, ZCPR in the current user area.
 ;---------------------------------------------------------------------
-; FINDOP - the program for the file VREC: OPEN typ=program in A:'s
-; CONFIG.SYS (user 0; docs/CONFIG.md) to OPPRG, 0-terminated; empty if
+; FINDOP - the program for the file VREC: typ=program in [OPEN] of A:'s
+; CONFIG.INI (user 0; docs/CONFIG.md) to OPPRG, 0-terminated; empty if
 ; there is none. Reads the file into the viewer's buffer.
 FINDOP: XOR   A
         LD    (OPPRG),A
         LD    E,A
         LD    C,32
         CALL  BDOS
-        LD    HL,CFCB+12
-        CALL  FZERO
+        XOR   A
+        LD    (FOSEC),A
         LD    DE,CFCB
-        LD    C,15
-        CALL  BDOS
-        INC   A
+        CALL  RDTXT
         JR    Z,FO9
-        LD    HL,VBUF
-        LD    B,32              ; at most 4K, as MODE
-FO1:    PUSH  BC
-        PUSH  HL
-        EX    DE,HL
-        LD    C,26
-        CALL  BDOS
-        LD    DE,CFCB
-        LD    C,20
-        CALL  BDOS
-        POP   HL
-        POP   BC
-        OR    A
-        JR    NZ,FO2
-        LD    DE,128
-        ADD   HL,DE
-        DJNZ  FO1
-FO2:    LD    (HL),1Ah
-        LD    HL,VBUF
-FO3:    CALL  FOWORD            ; a line: OPEN, the type?
-        LD    DE,MOPENW
+FO3:    CALL  FOWORD            ; a line: [a section]?
+        LD    A,(FOW)
+        CP    '['
+        JR    NZ,FO3A
+        LD    DE,MOPENS
+        LD    C,6
+        CALL  FOCMP
+        LD    A,0
+        JR    NZ,FO3S
+        INC   A
+FO3S:   LD    (FOSEC),A         ; 1: it is [OPEN]
+        JR    FO5
+FO3A:   LD    DE,MOPENW         ; "OPEN" typ=program
         LD    C,4
         CALL  FOCMP
-        JR    NZ,FO5
+        JR    NZ,FO3B
         CALL  FOWORD
-        EX    DE,HL
+        JR    FO3C
+FO3B:   LD    A,(FOSEC)
+        OR    A
+        JR    Z,FO5
+FO3C:   EX    DE,HL
         LD    HL,(VREC)
         LD    BC,8
         ADD   HL,BC
@@ -1178,14 +1172,8 @@ FO3:    CALL  FOWORD            ; a line: OPEN, the type?
         LD    BC,16
         LDIR
         JR    FO9
-FO5:    LD    HL,(FOP)          ; the next line
-FO6:    LD    A,(HL)
-        CP    1Ah
-        JR    Z,FO9
-        INC   HL
-        CP    0Ah
-        JR    NZ,FO6
-        JR    FO3
+FO5:    CALL  FONEXT            ; the next line
+        JR    NZ,FO3
 FO9:    LD    DE,DBUF
         LD    C,26
         CALL  BDOS
@@ -1193,6 +1181,58 @@ FO9:    LD    DE,DBUF
         LD    E,A
         LD    C,32
         JP    BDOS
+FOSEC:  DB    0
+MOPENS: DB    "[OPEN]"
+; FONEXT - HL = the line after FOP; Z: there is none
+FONEXT: LD    HL,(FOP)
+FON1:   LD    A,(HL)
+        CP    1Ah
+        RET   Z
+        INC   HL
+        CP    0Ah
+        JR    NZ,FON1
+        LD    A,(HL)
+        CP    1Ah
+        RET
+; RDTXT - the text file of FCB DE to VBUF (at most 4K, as CONFIG), 1Ah
+; after it: HL = VBUF; Z: no such file
+RDTXT:  PUSH  DE
+        LD    HL,12
+        ADD   HL,DE
+        CALL  FZERO
+        LD    C,15
+        CALL  BDOS
+        POP   DE
+        INC   A
+        RET   Z
+        LD    HL,VBUF
+        LD    B,32
+RDX1:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        POP   HL
+        POP   DE
+        PUSH  DE
+        PUSH  HL
+        LD    C,20
+        CALL  BDOS
+        POP   HL
+        POP   DE
+        POP   BC
+        OR    A
+        JR    NZ,RDX2
+        PUSH  DE
+        LD    DE,128
+        ADD   HL,DE
+        POP   DE
+        DJNZ  RDX1
+RDX2:   LD    (HL),1Ah
+        LD    HL,VBUF
+        OR    1
+        RET
 ; FOCMP - Z: the word FOW is the C characters at DE (spaces at their
 ; end left out); HL = FOP again
 FOCMP:  LD    HL,FOW
@@ -1261,16 +1301,45 @@ RUNF:   LD    HL,HFCB+12        ; where TWFILES is: the drive it was
         LD    (HFCB),A
         ADD   A,'A'-1
         LD    (CMD2+1),A
-        LD    E,0
-        CALL  HOPEN
-        JR    NZ,RU1
-        LD    A,(USR)
+        XOR   A
+        LD    (HFUSR),A
         LD    E,A
         CALL  HOPEN
         JR    NZ,RU1
+        LD    A,(USR)
+        LD    (HFUSR),A
+        LD    E,A
+        CALL  HOPEN
+        JR    NZ,RU1
+        XOR   A
+        LD    (HFUSR),A
         LD    A,'A'
         LD    (CMD2+1),A
 RU1:    LD    DE,CMD1+1         ; "B:NAME", or "A:VI B:NAME.TYP"
+        CALL  RUZC              ; CP/M 3's CCP and another user area than
+        JR    Z,RU1D            ; 0: "A:TWRUN 03B " first (twrun.z80)
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,RU1D
+        LD    A,(USR)
+        OR    A
+        JR    Z,RU1D
+        LD    A,(CMD2+1)
+        LD    (DE),A
+        INC   DE
+        LD    HL,MTWRUN
+        LD    BC,7
+        LDIR
+        LD    A,(USR)
+        CALL  RUUSR
+        LD    A,(DRV)
+        ADD   A,'A'
+        LD    (DE),A
+        INC   DE
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+RU1D:
         LD    A,(OPPRG)
         OR    A
         JR    Z,RU1B
@@ -1281,7 +1350,12 @@ RU1:    LD    DE,CMD1+1         ; "B:NAME", or "A:VI B:NAME.TYP"
         LD    A,'A'
         LD    (DE),A
         INC   DE
-        LD    A,':'
+        CALL  RUZC              ; ("A0:" for ZCCP)
+        JR    NZ,RU1E
+        LD    A,'0'
+        LD    (DE),A
+        INC   DE
+RU1E:   LD    A,':'
         LD    (DE),A
         INC   DE
 RU1A:   LD    A,(HL)
@@ -1301,7 +1375,7 @@ RU1B:   CALL  RUNAM
 RU1C:
         LD    HL,CMD1
         CALL  CMDEND
-        LD    DE,CMD2+CMD2N        ; "A:TWFILES B:NAME.COM RA00-"
+        LD    DE,CMD2+CMD2N        ; "A:TWFILES B:NAME.COM RA00-03"
         CALL  RUNAM
         CALL  RUTYP
         LD    HL,MRUNC
@@ -1312,18 +1386,7 @@ RU1C:
         LD    (DE),A
         INC   DE
         LD    A,(OLDUSR)
-        LD    B,'0'
-        CP    10
-        JR    C,RU2
-        INC   B
-        SUB   10
-RU2:    ADD   A,'0'
-        EX    DE,HL
-        LD    (HL),B
-        INC   HL
-        LD    (HL),A
-        INC   HL
-        EX    DE,HL
+        CALL  RUUSR
         LD    A,(SHSYS)
         OR    A
         LD    A,'-'
@@ -1331,11 +1394,13 @@ RU2:    ADD   A,'0'
         LD    A,'S'
 RU3:    LD    (DE),A
         INC   DE
+        LD    A,(USR)           ; the program's: RETFU
+        CALL  RUUSR
         LD    HL,CMD2
         CALL  CMDEND
         LD    A,(CMV3)          ; CP/M 3: both in one command line, from
         OR    A                 ; the program's drive and user area
-        JR    Z,RU3A
+        JP    Z,RU3A
         LD    A,(DRV)
         LD    E,A
         LD    C,14
@@ -1350,10 +1415,21 @@ RU3B:   LD    A,(HL)            ; CMD1!CMD2
         OR    A
         JR    NZ,RU3B
         DEC   HL
-        LD    (HL),'!'
-        INC   HL
         EX    DE,HL
+        CALL  RUZC
         LD    HL,CMD2+1
+        LD    A,'!'
+        JR    NZ,RU3E
+        LD    A,';'             ; ZCCP: its separator, and "A0:TWDESK"
+        LD    (DE),A
+        INC   DE
+        LDI
+        LD    A,(HFUSR)         ; (unless it is only in this user area)
+        OR    A
+        JR    NZ,RU3C
+        LD    A,'0'
+RU3E:   LD    (DE),A
+        INC   DE
 RU3C:   LD    A,(HL)
         LD    (DE),A
         INC   HL
@@ -1362,10 +1438,90 @@ RU3C:   LD    A,(HL)
         JR    NZ,RU3C
         INC   A
         LD    (LVMSG),A
+        CALL  RUZC
         LD    A,(USR)
         LD    B,A
         LD    A,(DRV)
+        JP    Z,LEAVE
+        INC   B
+        DEC   B
+        JP    Z,LEAVE
+        LD    E,0               ; TWRUN, and TWDESK after it: from user 0
+        LD    C,32
+        CALL  BDOS
+        LD    B,0
+        LD    A,(DRV)
         JP    LEAVE
+; RUZC - Z: our CCP is ZCCP (ZPM3): it gave us its environment in HL
+RUZC:   PUSH  HL
+        PUSH  DE
+        PUSH  BC
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,RUZ3
+        LD    HL,(ZENV)         ; its name is there (ZCCP) or 3 bytes on
+        CALL  RUZ4              ; (ZCPR 3.3's)
+        JR    Z,RUZ2
+        LD    HL,(ZENV)
+        INC   HL
+        INC   HL
+        INC   HL
+        CALL  RUZ4
+RUZ2:   POP   BC
+        POP   DE
+        POP   HL
+        RET
+RUZ3:   INC   A                 ; (NZ)
+        JR    RUZ2
+RUZ4:   LD    DE,MZ3ENV
+        LD    B,5
+RUZ1:   LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  RUZ1
+        RET
+; RETFU - A = the user area of the program we come back from (RUNF's
+; last two digits; the current one may be another: TWRUN)
+RETFU:  LD    HL,0072h
+        LD    A,(HL)
+        INC   HL
+        SUB   '0'
+        CP    2
+        LD    A,(OLDUSR)
+        RET   NC
+        DEC   HL
+        LD    A,(HL)
+        INC   HL
+        AND   1
+        JR    Z,RTU1
+        LD    A,10
+RTU1:   ADD   A,(HL)
+        SUB   '0'
+        AND   0Fh
+        RET
+; RUUSR - user area A to DE, two digits
+RUUSR:  PUSH  BC
+        LD    B,'0'
+        CP    10
+        JR    C,RUU1
+        INC   B
+        SUB   10
+RUU1:   ADD   A,'0'
+        PUSH  AF
+        LD    A,B
+        LD    (DE),A
+        INC   DE
+        POP   AF
+        LD    (DE),A
+        INC   DE
+        POP   BC
+        RET
+MTWRUN: DB    ":TWRUN "
+MZ3ENV: DB    "Z3ENV"
+ZENV:   DW    0                 ; HL at our start
+HFUSR:  DB    0                 ; the user area we are in: 0 or (not 0) USR
 RU3A:
         LD    C,48              ; ZSDOS (so ZCPR)? DRI's BDOS says 0
         CALL  BDOS

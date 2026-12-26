@@ -29,10 +29,10 @@
 ;
 ; CONFIG.COM (config.z80, CFGPGM = 1) is this program too, without its
 ; help and SHOW (so it loads fast): CONFIG uses the settings in
-; A:CONFIG.SYS, user 0; cold boot runs CONFIG BOOT: the same, with
+; A:CONFIG.INI, user 0; cold boot runs CONFIG BOOT: the same, with
 ; START, and no complaint if there is no such file.
 ;
-; CONFIG.SYS (docs/CONFIG.md): a setting a line, the words above; ';'
+; CONFIG.INI (docs/CONFIG.md): a setting a line, the words above; ';'
 ; starts a comment. Also: SCREEN before the mode's word, FONT=name (a
 ; .FNT or .FN1 file on A:), START=d (the first drive; cold boot only),
 ; OPEN typ=program (TWFILES's, skipped here). A bad line is reported,
@@ -131,7 +131,7 @@ CMD:    LD    HL,CMDTAB         ; TOK is a command
         JP    (HL)
 NEXT:   CALL  GETTOK
         JR    NZ,CMD
-        LD    A,(CFG)           ; a line of CONFIG.SYS: the next one
+        LD    A,(CFG)           ; a line of CONFIG.INI: the next one
         OR    A
         JP    NZ,CFLINE
 APPLY:  LD    A,(DCHG)          ; A: and B: on one device?
@@ -192,7 +192,7 @@ NX6:    LD    A,(NMSHP)
         LD    C,10
         CALL  CMCALL
 NX7:
-        LD    A,(CFG)           ; CONFIG.SYS: no pointer until it moves
+        LD    A,(CFG)           ; CONFIG.INI: no pointer until it moves
         OR    A
         LD    A,(NMOUS)
         JR    Z,NX9
@@ -232,7 +232,7 @@ NX8:    LD    A,(CFG)
 
         IF    CFGPGM
 ;---------------------------------------------------------------------
-; CONFIG.SYS
+; CONFIG.INI
 ;---------------------------------------------------------------------
 DOBOOT: LD    A,2
         JR    CF1
@@ -275,7 +275,7 @@ CFLINE: LD    SP,(CFSP)
         LD    HL,(CFP)
         LD    A,(HL)
         CP    1Ah
-        JR    Z,CFEOF
+        JP    Z,CFEOF
         LD    DE,LBUF
         LD    B,127
         LD    C,0               ; 1 after a ';'
@@ -304,8 +304,45 @@ CFL3:   XOR   A
         LD    HL,LBUF
         LD    (TP),HL
         CALL  GETTOK
-        JR    Z,CFLINE          ; empty
-        LD    HL,CFTAB          ; the file's own words
+        JP    Z,CFLINE          ; empty
+        LD    A,(TOK)
+        CP    '['               ; a section: its word goes before each of
+        JR    NZ,CFX1           ; its lines (KBD DELAY=20)
+        LD    HL,SECTAB
+        CALL  LOOKUP
+        JR    NC,CFX0
+        LD    HL,0              ; not one of ours: left out
+CFX0:   LD    (SECP),HL
+        JP    CFLINE
+CFX1:   LD    HL,(SECP)
+        LD    A,H
+        OR    L
+        JP    Z,CFLINE
+        LD    A,(HL)
+        OR    A
+        JR    Z,CFX4
+        PUSH  HL                ; the line has the word already, or is a
+        LD    DE,TOK            ; whole setting (BELL, CLICK, START)?
+CFX2:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,CFX3
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,CFX2
+CFX3:   POP   DE
+        JR    Z,CFX4
+        PUSH  DE
+        LD    HL,EXTAB
+        CALL  LOOKUP
+        POP   HL
+        JR    NC,CFX4
+        LD    DE,TOK
+        LD    BC,6
+        LDIR
+        LD    HL,LBUF
+        LD    (TP),HL
+CFX4:   LD    HL,CFTAB          ; the file's own words
         CALL  LOOKUP
         JP    C,CMD
         LD    DE,NEXT
@@ -318,7 +355,7 @@ CFERR:  LD    DE,MCFERR
         CALL  PDEC16
         LD    DE,MCRLF
         CALL  PSTR
-        JR    CFLINE
+        JP    CFLINE
 
 ; CFEOF - all read: use it, then through it again for the errors
 CFEOF:  LD    A,(QUIET)
@@ -329,6 +366,8 @@ CFEOF:  LD    A,(QUIET)
         JP    APPLY
 CFAGN:  LD    HL,FBUF
         LD    (CFP),HL
+        LD    HL,NOPFX
+        LD    (SECP),HL
         LD    HL,0
         LD    (CFNO),HL
         LD    A,(CFG)           ; at boot, the screen cleared: the
@@ -1005,8 +1044,12 @@ DVBACK: LD    (TP),DE
 DOMOUS: LD    A,(VER)           ; CONMODE 10: version 8
         CP    8
         JP    C,NOTOUR
-        LD    A,1
-        LD    (MCHG),A
+        LD    HL,MCHG           ; on; but not by a later line's SHAPE=
+        LD    A,(HL)            ; after MOUSE=OFF (CONFIG.INI)
+        LD    (HL),1
+        OR    A
+        JR    NZ,DM1
+        INC   A
         LD    (NMOUS),A
 DM1:    LD    HL,(TP)           ; its words
         PUSH  HL
@@ -1246,7 +1289,7 @@ DL1:    OR    A
 ;---------------------------------------------------------------------
 SAMDRV: LD    DE,MSAME
         CALL  PSTR
-        LD    A,(CFG)           ; CONFIG.SYS: without the drives, then
+        LD    A,(CFG)           ; CONFIG.INI: without the drives, then
         OR    A
         JR    Z,ERR2
         XOR   A
@@ -1797,24 +1840,51 @@ CFTAB:  DB    "SCREEN",0
         DB    "OPEN",0
         DW    CFOPEN
         DB    0
-NCFG:   DB    "CONFIG.SYS",0
+; the sections (docs/CONFIG.md), the word each puts before its lines
+SECTAB: DB    "[DISPLAY]",0
+        DW    NOPFX
+        DB    "[KEYBOARD]",0
+        DW    PFKBD
+        DB    "[SOUND]",0
+        DW    PFSND
+        DB    "[MOUSE]",0
+        DW    PFMOU
+        DB    "[DRIVES]",0
+        DW    PFDRV
+        DB    "[OPEN]",0
+        DW    PFOPN
+NOPFX:  DB    0
+PFKBD:  DB    "KBD",0
+PFSND:  DB    "SOUND",0
+PFMOU:  DB    "MOUSE",0
+PFDRV:  DB    "DRIVE",0
+PFOPN:  DB    "OPEN",0
+EXTAB:  DB    "BELL",0
+        DW    0
+        DB    "CLICK",0
+        DW    0
+        DB    "START",0
+        DW    0
+        DB    0
+SECP:   DW    NOPFX             ; the section's word; 0: not ours
+NCFG:   DB    "CONFIG.INI",0
 TFNT:   DB    "FNT"
 TFN1:   DB    "FN1"
 OLDSM:  DW    0                 ; the screen's mode and columns before
 MSIGN3: DB    "CP/M 3 for the Commodore 128",0Dh,0Ah,"$"
-MSIGN:  DB    "CP/M for the Commodore 128",0Dh,0Ah,0Ah,"$"
+MSIGN:  DB    "CP/M 2.2 for the Commodore 128",0Dh,0Ah,0Ah,"$"
 MSIGNZ: DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128",0Dh,0Ah,0Ah,"$"
 CFNO:   DW    0                 ; the line's number
 CFDRV:  DB    0                 ; START's drive + 1
 LBNUL:  DB    0
 FNAME:  DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-MNOCFG: DB    "CONFIG: no CONFIG.SYS on A:, user 0.",0Dh,0Ah,"$"
-MCFERR: DB    "  in A:CONFIG.SYS, line $"
-MNODRV: DB    "CONFIG.SYS: START names a drive that is not there.",0Dh,0Ah,"$"
-MNOFNT: DB    "CONFIG.SYS: no font file $"
-MFNCOL: DB    "CONFIG.SYS: this FONT needs colour mode.",0Dh,0Ah,"$"
+MNOCFG: DB    "CONFIG: no CONFIG.INI on A:, user 0.",0Dh,0Ah,"$"
+MCFERR: DB    "  in A:CONFIG.INI, line $"
+MNODRV: DB    "CONFIG.INI: START names a drive that is not there.",0Dh,0Ah,"$"
+MNOFNT: DB    "CONFIG.INI: no font file $"
+MFNCOL: DB    "CONFIG.INI: this FONT needs colour mode.",0Dh,0Ah,"$"
         ENDIF
-QUIET:  DB    0                 ; 1: print nothing (CONFIG.SYS's first pass)
+QUIET:  DB    0                 ; 1: print nothing (CONFIG.INI's first pass)
 CFG:    DB    0                 ; 1 CONFIG, 2 CONFIG BOOT
 CMDTAB: DB    "MONO",0
         DW    DOMONO

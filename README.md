@@ -16,7 +16,7 @@ alternative to Commodore's CP/M 3 (CP/M Plus). The goals:
 **Status: boots to `A>` from a 1581 disk, with PIP, STAT, ED, ASM, DDT
 and the rest of DRI's programs, and a HELP of its own** (`make system`, then
 `make run-system`), or from BASIC with `RUN"CPM"`: the 80-column
-console (3.8 times as fast as Commodore's CP/M 3: [docs/SPEED.md](docs/SPEED.md); codes in [docs/CONSOLE.md](docs/CONSOLE.md); settings at boot in [CONFIG.SYS](docs/CONFIG.md)), the
+console (3.8 times as fast as Commodore's CP/M 3: [docs/SPEED.md](docs/SPEED.md); codes in [docs/CONSOLE.md](docs/CONSOLE.md); settings at boot in [CONFIG.INI](docs/CONFIG.md)), the
 interrupt-driven keyboard, A:/B: on 1581 drives, and the REU RAM disk
 M: in CP/M 3's format. Not yet: the 1571 format, hard disks, the
 printer. See [docs/PLAN.md](docs/PLAN.md).

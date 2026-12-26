@@ -22,7 +22,7 @@ What works, checked in VICE:
   machines. A reset sets it to 1 January 1978, 00:00. The tick notices
   midnight. DATE shows and sets it.
 - **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP
-  CONFIG HELP DUMP, on the disk with CONFIG.SYS, the fonts and sounds.
+  CONFIG HELP DUMP, on the disk with CONFIG.INI, the fonts and sounds.
   The same .COM files run on both systems (c128.inc's CMV3, cpm3.inc).
   Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
 - DRI's: DIR TYPE ERASE PIP SHOW DATE DEVICE. SET SETDEF SUBMIT RENAME ED

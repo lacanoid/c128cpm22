@@ -70,7 +70,7 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE;
                      MODE VIC shows the disk cache on the VIC screen:
                      MODE ?
-SETUP.COM            the settings for each start, in CONFIG.SYS: screen,
+SETUP.COM            the settings for each start, in CONFIG.INI: screen,
                      colours, keys, sounds, mouse, font, first drive,
                      and what TWFILES opens files with: HELP SETUP
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
