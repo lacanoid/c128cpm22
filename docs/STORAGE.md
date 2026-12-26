@@ -202,12 +202,15 @@ What cold boot does (`REUINIT`):
 - **An EBR with a `CPM` partition**: M: is that partition, wherever it
   is.
 - **An EBR without one**: M: gets the free space from REU address 0 up
-  to the first partition, at most 512K, and **is entered as `CPM`** in a
+  to the first partition, at most `REUNEW` K (config.mk, `make config`: 512),
+  and **is entered as `CPM`** in a
   free slot. CP/M 3's RAM disk is at address 0, so if there is one it is
   kept, files and all. All four slots used: M: works, not entered. Less
   than 64K free: no M:.
 - **No EBR, REU bigger than 512K, `EBRAUTO = 1`**: a new EBR, xdos64's
-  default (XDOS = the top bank, pages 00-FE) plus `CPM` = banks 00-07.
+  default (XDOS = the top bank, pages 00-FE) plus `CPM` = `REUNEW` K from bank 00
+  on (512: banks 00-07). A CP/M 3 RAM disk found there is kept and must
+  fit, so `REUNEW` is not less than 512.
 - **No EBR on a REU of 512K or less**: M: is the whole REU and none is
   written (CP/M 3 writes none either).
 
@@ -220,8 +223,15 @@ is there.
 ### REU.COM
 
 `REU` shows the size, the partitions and M:. `REU SIZE n` (64-4096 K)
-changes the CPM partition's end, at most up to the next partition, and
-wipes M:'s label, so the next cold boot formats it. `REU BOOT ON|OFF`
+changes the CPM partition's end, at most up to the next partition; the next
+cold boot uses it. **The files stay if they can**: the block size and the
+directory must stay as they are (so at most 256 of its blocks; CP/M 3's
+format has 1K blocks to 128K and 2K to 512K) and no file may have a block
+past the new end. Otherwise, or with `REU SIZE n ERASE`, it wipes M:'s
+label and the next cold boot formats it. It says which before it asks, and
+offers to restart the C128 (as `REBOOT` does, src/test/cpm/reboot.inc). A
+larger format made smaller keeps its format, also under 512K: CP/M 3 can't
+read it then; `ERASE` gives CP/M 3's. `REU BOOT ON|OFF`
 sets label byte 14. `REU INSTALL` copies all files of A: to M:, every
 user area, with their attributes (files of the same name are replaced,
 a running $$$.SUB left out), then does BOOT ON; if M: gets full it

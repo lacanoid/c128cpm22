@@ -8,12 +8,18 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **`make config`**: a menu of the build's options (screen at boot, a light
   for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md. `make`
   alone now lists what can be made; `make all` builds what it did.
+- **`REBOOT`** starts the C128 again, as its reset button: it boots the disk
+  in drive 8. `REU SIZE` offers it.
+- **`REU SIZE n` keeps M:'s files** when it can (the same format, no file
+  past the new end) and says so before it asks; `REU SIZE n ERASE` empties
+  M:. Before, it always erased. The size of a new M: is a build option
+  (`make config`: 512K, 1, 2 or 4 MB).
 - **CKTERM** shows smooth scrolling too: the same lines at each speed.
 - **Drive lights**: ` Drive 8 ` on a row below the screen while a drive
   works, green reading, red writing (monochrome: ` Read 8 `, ` Write 8 `),
-  off about half a second after; for M: too. On all the systems; `MODE LIGHTS OFF`,
-  `LIGHTS=OFF` in CONFIG.INI or SETUP turn them off (docs/CONSOLE.md "Drive
-  lights").
+  off about half a second after; for M: too. On all the systems; `MODE
+  LIGHTS OFF`, `LIGHTS=OFF` in CONFIG.INI or SETUP turn them off
+  (docs/CONSOLE.md "Drive lights").
 - **Smooth scrolling**, as a VT220's: `MODE SMOOTH ON` (or 1, 2, 4 pixel
   rows a frame; `OFF`), `SMOOTH=ON` in CONFIG.INI, a line in SETUP. Off by
   default; on all the systems, in monochrome and colour. Seen in VICE, not
@@ -45,8 +51,6 @@ released yet is under "Unreleased". Dates are when the work was done.
   TWDESK are in the folder of user 15.
 - **CONFIG.INI and DESKTOP.INI moved to user area 14.** One in user 0 still
   works if there is none in 14.
-- An experiment, not on the disks: smooth scrolling (`make
-  build/smooth.d81`, docs/CONSOLE.md).
 - The sign-on ends with a build number: the number of the commit.
 - BIOS8502 is a file on the system disk now, no longer in the boot
   sectors and in `CPM` as well. A disk needs `CPM`, `BIOS8502` and

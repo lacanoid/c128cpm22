@@ -1,0 +1,27 @@
+;=====================================================================
+; reboot.z80 - REBOOT.COM: start the C128 again and boot the disk in
+; drive 8, as its reset button does (reboot.inc). M: keeps its files.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+        LD    SP,STACK
+        CALL  CMFIND            ; our BIOS (c128.inc)?
+        JR    NZ,NOTUS
+        LD    DE,MSG
+        LD    C,9
+        CALL  5
+        JP    DOREBT
+NOTUS:  LD    DE,MNOT
+        LD    C,9
+        CALL  5
+        JP    0
+
+MSG:    DB    "Restarting...",0Dh,0Ah,"$"
+MNOT:   DB    "REBOOT: needs our C128 CP/M's BIOS.",0Dh,0Ah,"$"
+
+        INCLUDE "c128.inc"
+        INCLUDE "reboot.inc"
+        DS    64
+STACK:
+        END

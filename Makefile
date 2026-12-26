@@ -101,7 +101,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) LIGHTM=$(LIGHTM) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTM=$(LIGHTM) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -109,7 +109,7 @@ BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
 $(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -198,15 +198,16 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
 $(B)/config.cp: src/test/cpm/mode.z80
+$(B)/reu.cp $(B)/reboot.cp: src/test/cpm/reboot.inc
 $(B)/font.cp $(B)/ckterm.cp: src/test/cpm/chars.inc
 $(B)/mode.cp $(B)/config.cp: src/test/cpm/clip.z80
 # tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
@@ -244,7 +245,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
-	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
+	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile REBOOT.COM=$(B)/reboot.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
 	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
@@ -736,14 +737,14 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = TWRUN MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
+C3OURS = TWRUN MODE FONT REU REBOOT SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
 C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81
 
 $(B3):
 	mkdir -p $@
 $(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B3)
-	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR) -o $@ src/bios/bios3.z80
+	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW) -o $@ src/bios/bios3.z80
 $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py

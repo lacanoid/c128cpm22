@@ -5,11 +5,11 @@
 ; boot record, the REU's last page; docs/STORAGE.md "The EBR"):
 ;   - an EBR with CPM: M: is that partition, wherever it lies
 ;   - an EBR without: the free space from REU address 0 up to the first
-;     partition, at most 512K (Commodore's CP/M 3's RAM disk is there,
-;     if there is one); entered in the EBR if it has a free slot. Under
-;     64K free: no M:
+;     partition, at most REUNEW K (config.mk: 512; Commodore's CP/M 3's
+;     RAM disk is there, if there is one); entered in the EBR if it has a
+;     free slot. Under 64K free: no M:
 ;   - no EBR, a REU over 512K: a new one (EBRAUTO = 1), xdos64's
-;     default (XDOS = the top bank) and CPM = 0-512K
+;     default (XDOS = the top bank) and CPM = 0-REUNEW K
 ;   - no EBR, a REU up to 512K: all of it, as CP/M 3, which leaves no
 ;     page for an EBR: none written
 ;
@@ -47,6 +47,9 @@ BIOSPART EVAL 0
         ENDIF
 
         IF   BIOSPART<>2        ; ---- resident ----
+        IFNDEF REUNEW           ; config.mk: K of a new CPM partition, at
+REUNEW   EQU 512                ; most (512 or more: CP/M 3's disk may be
+        ENDIF                   ; there and must fit)
 EBRAUTO  EQU 1          ; 1: no EBR on a REU over 512K: write one
 REUIO    EQU 0DF00h     ; REU registers, reached with IN/OUT (BC = port)
 REUBUF   EQU 0FF10h     ; 128-byte bounce buffer, common area
@@ -680,10 +683,10 @@ EF3:    POP  HL
 
 ;---------------------------------------------------------------------
 ; EBRADD - no CPM partition: the free space from page 0 to the first
-; partition, at most 512K, entered in a free slot (all 4 used: M: is
+; partition, at most REUNEW K, entered in a free slot (all 4 used: M: is
 ; there, not recorded). out: as EBRFND; carry set: under 64K free
 ;---------------------------------------------------------------------
-EBRADD: LD   HL,2048
+EBRADD: LD   HL,REUNEW*4
         LD   (FRPAGE),HL
         LD   HL,(EBRPG)         ; (a small REU: to the EBR)
         CALL FRMIN

@@ -56,7 +56,9 @@ hard-disk and REU support.
     REU, none written. Other partitions are never changed.
   - **Up to 4 MB** (the user: bigger than 512K): 256 blocks of 4-16K,
     label " C128CPM22  " (byte 15 = BSH), so CP/M 3 won't take it for
-    its own. New partitions stay 512K; REU SIZE n makes it larger.
+    its own. New partitions: REUNEW K (config.mk, 512; a
+    build option, the user); REU SIZE n changes it, files kept if they
+    can (reu.z80 KEEP).
   - **Start on M:** (the user): label byte 14 = 'M' (REU BOOT
     ON; REU INSTALL, the user, copies A: to M: first); the C128 still boots from drive 8 and the BDOS logs in A: each warm boot.
   - REUINIT's buffers are EQUs at 1000h in the TPA, not in CPM22.SYS.
@@ -193,6 +195,8 @@ hard-disk and REU support.
   Queued (the user, 2026-12-20, after the warm boot fix): the prompt
   becomes `#8>` (the current IEC device: `#8>`, `#10>`; the user changed it from `8@`, 2026-12-20); typing a
   device number there switches drives.
+- **REBOOT.COM** (the user, 2026-12-27): reboot.inc writes a 15-byte 8502
+  stub over BIOS8502's entry (2600, bank 0) and calls it: the KERNAL's reset.
 - **MAC, Z80.LIB, RMAC, LINK, XREF, ZSID** (the user asked,
   2026-12-19). MAC and ZSID: DRI's, from
   cpm.z80.de (mac-b.zip, zsid14.zip; downloaded with the user's OK,

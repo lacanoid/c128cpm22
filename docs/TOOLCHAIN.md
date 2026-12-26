@@ -97,6 +97,7 @@ default, S saves, Q quits.
 | Option | Variables | Choices (the first is the default) |
 |---|---|---|
 | Screen at boot | `VDCATTR` | monochrome, colour |
+| Size of a new M: | `REUNEW` | 512K, 1, 2, 4 MB: the RAM disk made in a REU over 512K that has none (docs/STORAGE.md "The EBR") |
 | Light for drive M: | `LIGHTM` | yes, no (docs/CONSOLE.md "Drive lights") |
 | 1581 reads | `FD81CODE`, `FD81PHYS` | our drive code, the ROM's burst, the ROM's with whole tracks (docs/SPEED.md) |
 | 1581 serial clock | `FD81CLK` | 7, 5 or 4 us a bit; only for our drive code |

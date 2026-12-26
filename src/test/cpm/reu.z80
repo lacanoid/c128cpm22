@@ -2,16 +2,17 @@
 ; reu.z80 - REU.COM: the REU, its partitions (EBR) and the RAM disk M:
 ;
 ;   REU               show the REU's size, the EBR's partitions, M:
-;   REU SIZE n        make M: n K (64-4096) at the next cold boot;
-;                     empties it (asks first). Needs an EBR
+;   REU SIZE n [ERASE]  make M: n K (64-4096) at the next cold boot; its
+;                     files stay if they can (KEEP), else, or with ERASE,
+;                     it is emptied. Asks first. Needs an EBR
 ;   REU BOOT ON|OFF   cold boot starts on M: instead of A:
 ;   REU INSTALL       copy all files of A: to M: (every user area,
 ;                     attributes too), then BOOT ON
 ;   REU ?             help
 ;
 ; The BIOS (src/bios/reu.z80, docs/STORAGE.md) sets M: up at cold boot
-; from the EBR's CPM partition. SIZE changes that entry and wipes M:'s
-; label, so that the BIOS formats it. BOOT sets byte 14 of the label
+; from the EBR's CPM partition. SIZE changes that entry; to empty M: it
+; wipes the label, so that the BIOS formats it. BOOT sets byte 14 of the label
 ; ('M'), so it goes with the disk: a new M: starts on A: again.
 ;
 ; The REU is reached as the BIOS does it: its registers by OUT, the DMA
@@ -322,7 +323,17 @@ SZ3:    ADD   HL,HL             ; pages
         CALL  PDEC
         LD    DE,MONLY2
         JP    DONE
-SZ4:    LD    DE,MASK           ; sure?
+SZ4:    LD    HL,(PFIRST)       ; M: starts at a multiple of 32 pages
+        LD    DE,31
+        ADD   HL,DE
+        LD    A,L
+        AND   0E0h
+        LD    L,A
+        LD    (PBASE),HL
+        CALL  KEEP              ; can its files stay?
+        LD    (KEPT),A
+        CALL  PSTR              ; (says what it does)
+        LD    DE,MASK           ; sure?
         CALL  PSTR
         LD    C,1
         CALL  BDOS
@@ -330,12 +341,10 @@ SZ4:    LD    DE,MASK           ; sure?
         CP    'Y'
         LD    DE,MNOCHG
         JP    NZ,DONE
-        LD    HL,(PFIRST)       ; the label away first (M: starts at a
-        LD    DE,31             ; multiple of 32 pages)
-        ADD   HL,DE
-        LD    A,L
-        AND   0E0h
-        LD    L,A
+        LD    A,(KEPT)
+        OR    A
+        JR    NZ,SZ6
+        LD    HL,(PBASE)        ; the label away first
         LD    (XPAGE),HL
         LD    HL,LBL
         LD    B,128
@@ -348,7 +357,7 @@ SZ5:    LD    (HL),0E5h
         LD    A,STASH
         LD    BC,128
         CALL  XFER
-        LD    HL,(PFIRST)       ; then the entry's last page
+SZ6:    LD    HL,(PFIRST)       ; then the entry's last page
         LD    DE,(NPAGES)
         ADD   HL,DE
         DEC   HL
@@ -360,8 +369,169 @@ SZ5:    LD    (HL),0E5h
         INC   HL
         LD    (HL),D
         CALL  EBRWR
-        LD    DE,MSIZED
-        JP    DONE
+        LD    DE,MSIZED         ; restart now?
+        CALL  PSTR
+        LD    C,1
+        CALL  BDOS
+        AND   5Fh
+        CP    'Y'
+        LD    DE,MSIZEN
+        JP    NZ,DONE
+        LD    DE,MCRLF
+        CALL  PSTR
+        JP    DOREBT            ; reboot.inc
+
+; KEEP - can M: have NPAGES with its files? Its block size and directory
+; stay (the BIOS takes them from the label), so: the new size is one for
+; these blocks (256 at most; CP/M 3's format has 1K to 128K, 2K to 512K),
+; and no file has a block past the new end.
+; out: A = 1 yes, 0 no; DE = what to tell
+KEEP:   LD    HL,DMA            ; ERASE in the command line?
+        LD    B,(HL)
+KP1:    INC   HL
+        PUSH  HL
+        PUSH  BC
+        LD    DE,WERASE
+        LD    B,6
+KP2:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,KP3
+        INC   HL
+        INC   DE
+        DJNZ  KP2
+KP3:    POP   BC
+        POP   HL
+        LD    DE,MKERA
+        JP    Z,KPNO
+        DJNZ  KP1
+        CALL  SELM              ; M: as it is now
+        LD    DE,MKERA
+        JP    Z,KPNO
+        LD    DE,10             ; its DPB (CP/M 3: at 12 in the DPH)
+        LD    A,(CMV3)
+        ADD   A,A
+        ADD   A,E
+        LD    E,A
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,2
+        ADD   HL,DE
+        LD    A,(HL)            ; BSH
+        LD    (KBSH),A
+        LD    DE,5
+        ADD   HL,DE
+        LD    E,(HL)            ; DRM
+        INC   HL
+        LD    D,(HL)
+        INC   DE
+        SRL   D                 ; (DRM + 1) / 4 records, 128 at most
+        RR    E
+        SRL   D
+        RR    E
+        LD    A,E
+        LD    (KREC),A
+        LD    HL,(PFIRST)       ; the pages the BIOS will take
+        LD    DE,(NPAGES)
+        ADD   HL,DE
+        LD    A,L
+        AND   0E0h
+        LD    L,A
+        LD    DE,(PBASE)
+        OR    A
+        SBC   HL,DE
+        LD    (KPAGES),HL
+        CALL  RDLBL
+        LD    HL,LBL
+        LD    DE,OURL
+        CALL  CPL
+        JR    Z,KP5
+        LD    HL,LBL
+        LD    DE,CPM3L
+        CALL  CPL
+        LD    DE,MKERA
+        JR    NZ,KPNO           ; no label: nothing to keep
+        LD    HL,(KPAGES)       ; CP/M 3's: the same block size?
+        DEC   HL
+        LD    A,H
+        LD    B,3
+        CP    2
+        JR    C,KP4
+        INC   B
+        CP    8
+        JR    NC,KPFMT
+KP4:    LD    A,(KBSH)
+        CP    B
+        JR    NZ,KPFMT
+KP5:    LD    HL,(KPAGES)       ; blocks
+        LD    A,(KBSH)
+        DEC   A
+        LD    B,A
+KP6:    SRL   H
+        RR    L
+        DJNZ  KP6
+        LD    A,H
+        OR    A
+        JR    Z,KP7
+        DEC   A                 ; 256: every block number fits
+        OR    L
+        JR    Z,KPYES
+KPFMT:  LD    DE,MKFMT
+KPNO:   XOR   A
+        RET
+KP7:    LD    A,L
+        LD    (KBLKS),A
+        LD    HL,(PBASE)        ; the directory
+        LD    (XPAGE),HL
+        XOR   A
+        LD    (XLOW),A
+        LD    A,(KREC)
+        LD    B,A
+KP8:    PUSH  BC
+        LD    HL,LBL
+        LD    BC,128
+        LD    A,FETCH
+        CALL  XFER
+        LD    HL,LBL
+        LD    B,4
+KP9:    PUSH  BC
+        PUSH  HL
+        LD    A,(HL)            ; a file's entry (users 0-15)?
+        CP    16
+        JR    NC,KP11
+        LD    DE,16
+        ADD   HL,DE
+        LD    B,16
+        LD    A,(KBLKS)
+        DEC   A
+KP10:   CP    (HL)              ; past the new end?
+        JR    C,KPUSED
+        INC   HL
+        DJNZ  KP10
+KP11:   POP   HL
+        LD    DE,32
+        ADD   HL,DE
+        POP   BC
+        DJNZ  KP9
+        LD    HL,XLOW           ; the next record
+        LD    A,(HL)
+        ADD   A,80h
+        LD    (HL),A
+        JR    NC,KP12
+        LD    HL,(XPAGE)
+        INC   HL
+        LD    (XPAGE),HL
+KP12:   POP   BC
+        DJNZ  KP8
+KPYES:  LD    DE,MKKEEP
+        LD    A,1
+        RET
+KPUSED: POP   HL
+        POP   BC
+        POP   BC
+        LD    DE,MKUSED
+        JR    KPNO
 
 ; EBRFND - C = 0, HL = the CPM partition's first page; C = 1 none
 EBRFND: LD    HL,EBRBUF+16
@@ -1068,9 +1238,11 @@ DONE:   CALL  PSTR
         JP    0
 
         INCLUDE "c128.inc"
+        INCLUDE "reboot.inc"
 
 WSIZE:  DB    "SIZE    "
 WBOOT:  DB    "BOOT    "
+WERASE: DB    " ERASE"
 WINST:  DB    "INSTALL "
 WSUB:   DB    "$$$     SUB"
 WON:    DB    "ON      "
@@ -1100,9 +1272,15 @@ MNOCPM: DB    "No CPM partition in the EBR.",0Dh,0Ah,"$"
 MBADSZ: DB    "SIZE takes K: 64 to 4096, a multiple of 64.",0Dh,0Ah,"$"
 MONLY:  DB    "Only $"
 MONLY2: DB    "K there, up to the next partition.",0Dh,0Ah,"$"
-MASK:   DB    "This erases M:. Go on (Y/N)? $"
+MASK:   DB    " Go on (Y/N)? $"
+MKKEEP: DB    "M:'s files stay.$"
+MKERA:  DB    "This erases M:.$"
+MKFMT:  DB    "That size needs a new format: this erases M:.$"
+MKUSED: DB    "Files lie past the new end (copy them, ERA them or go on):",0Dh,0Ah
+        DB    "this erases M:.$"
 MNOCHG: DB    0Dh,0Ah,"Nothing changed.",0Dh,0Ah,"$"
-MSIZED: DB    0Dh,0Ah,"Done. Do not use M: now: reset and boot CP/M again.",0Dh,0Ah,"$"
+MSIZED: DB    0Dh,0Ah,"Done, from the next boot on. Restart the C128 now (Y/N)? $"
+MSIZEN: DB    0Dh,0Ah,"Do not use M: before you REBOOT.",0Dh,0Ah,"$"
 MNOLBL: DB    "M: has no label: reset and boot CP/M again.",0Dh,0Ah,"$"
 MIOERR: DB    "Cannot write M:'s label.",0Dh,0Ah,"$"
 MRDERR: DB    "Cannot read it.",0Dh,0Ah,"$"
@@ -1114,8 +1292,9 @@ MFULL:  DB    "M: is full. The files above are there, but not this last one.",0D
 MINST:  DB    " files copied to M:",0Dh,0Ah,"$"
 MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
         DB    "  REU              show its size, partitions and M:",0Dh,0Ah
-        DB    "  REU SIZE n       make M: n K, 64-4096 (erases it); the",0Dh,0Ah
-        DB    "                   next cold boot does it",0Dh,0Ah
+        DB    "  REU SIZE n       make M: n K, 64-4096, at the next cold boot;",0Dh,0Ah
+        DB    "                   keeps its files if it can, else says so",0Dh,0Ah
+        DB    "  REU SIZE n ERASE the same, but empties M:",0Dh,0Ah
         DB    "  REU BOOT ON|OFF  cold boot starts on M: (ON) or A:",0Dh,0Ah
         DB    "  REU INSTALL      copy all files of A: to M:, then BOOT ON",0Dh,0Ah
         DB    "Over 512K CP/M 3 cannot read M: (and clears it).",0Dh,0Ah,"$"
@@ -1137,6 +1316,12 @@ EBRPG:  DW    0
 NPAGES: DW    0
 PENT:   DW    0
 PFIRST: DW    0
+PBASE:  DW    0                 ; SIZE: M:'s first page
+KPAGES: DW    0
+KBSH:   DB    0
+KREC:   DB    0
+KBLKS:  DB    0
+KEPT:   DB    0
 LIM:    DW    0
 SAVEB:  DS    9
 LBL:    DS    128

@@ -3,8 +3,8 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE FONT REU SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1 (USER 1): ASM LOAD
-DDT MAC RMAC LINK XREF ZSID; BASIC; user area 2: SX TE KCALC CAL; 3: CWORDLE
+MODE FONT REU REBOOT SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1: ASM
+LOAD DDT MAC RMAC LINK XREF ZSID; BASIC; user area 2: SX TE KCALC CAL; 3: CWORDLE
 CPMTRIS.
 Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
@@ -417,7 +417,12 @@ REU - the RAM expansion and the RAM disk M:
 
   REU                show the REU's size, its partitions and M:
   REU SIZE n         make M: n K at the next cold boot: 64 to 4096,
-                     a multiple of 64. Erases M: (it asks first)
+                     a multiple of 64. M:'s files stay if they can:
+                     not if some lie past the new end, or if the size
+                     needs another format (over 512K, or across 128K,
+                     1 MB, 2 MB). It says which and asks first
+  REU SIZE n ERASE   the same, but empties M: (over 512K and back to
+                     CP/M 3's format)
   REU INSTALL        copy all files of A: to M: (every user area; a
                      file of the same name is replaced), then BOOT ON.
                      User areas 0 and 1 go first; files of the others
@@ -429,12 +434,21 @@ REU - the RAM expansion and the RAM disk M:
 
 A REU over 512K is shared with sonido64 / XDOS through a table in its
 last page (the EBR). M: is its CPM partition; without one CP/M takes
-the free space at the start, up to 512K, and enters it.
+the free space at the start, up to 512K (another size: make config,
+if you build CP/M yourself), and enters it.
 To 512K M: is a CP/M 3 RAM disk and CP/M 3 reads it too. A larger
 one is ours: CP/M 3 clears it, and what follows it up to 512K.
 M: keeps its files through a reset, not without power. The C128 still
 boots from the disk in drive 8; BOOT ON only changes the drive CP/M
 starts on.
+@REBOOT
+REBOOT - start the C128 again
+
+  REBOOT             as the reset button: the C128 starts and boots
+                     the disk in drive 8 (CP/M again, or another)
+
+It asks nothing. M: keeps its files. REU SIZE needs it: a new size of
+M: counts from the next boot on.
 @SOUND
 SOUND - the console's sounds
 

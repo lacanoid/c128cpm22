@@ -60,6 +60,7 @@ FONT.COM             loads or saves the screen font: FONT name,
 REU.COM              the REU's partitions and M:'s size; REU INSTALL
                      copies A: to M: and starts CP/M there from then on
                      (all of this disk needs a REU over 512K)
+REBOOT.COM           starts the C128 again, as its reset button
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE,
                      SMOOTH (scrolling), LIGHTS (drives);
