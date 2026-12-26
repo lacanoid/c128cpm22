@@ -33,9 +33,9 @@ brew install --cask vice   # if you don't have VICE; put x128/c1541 on PATH
 make refs               # reference sources and DRI's CP/M 2.2 programs into refs/ (pinned)
 make test               # host-side tests (Python)
 make config             # optional: choose the build's options in a menu
-make                    # lint the BIOS modules, build build/smoke.d81
-make run                # boot the smoke test in x128
-make cpm22              # assemble the DRI CCP and BDOS for this memory map
+make system             # build CP/M 2.2: build/cpm22.d81
+make run-system         # boot it in x128
+make                    # what else there is to make
 ```
 
 The smoke test is the toolchain's end-to-end check. On boot you should see:

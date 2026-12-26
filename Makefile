@@ -1,20 +1,37 @@
-# CP/M 2.2 for the Commodore 128 - build
+# CP/M for the Commodore 128: what make can build
 #
-#   make config    choose the build's options in a menu (tools/config.py)
-#   make tools     build/install the toolchain (tools/bootstrap.sh)
-#   make refs      fetch the reference sources into refs/ (pinned commits)
-#   make           BIOS, system disk, smoke and console/keyboard test images
-#   make system    the bootable CP/M disk: build/cpm22.d81 (needs refs)
-#   make cpm22     DRI CCP and BDOS at this system's addresses (needs refs)
-#   make run       boot the smoke test image in VICE (x128)
-#   make run-system    boot CP/M (build/cpm22.d81)
-#   make run-vdctest   boot the VDC console test (build/vdctest.d81)
-#   make shots     boot the test images unattended, in the background,
-#                  and save their screens as build/*.png
-#   make test      host-side tests (Python, standard library only)
-#   make clean     remove build/
+# First time:
+#   make tools         install or build the toolchain (tools/bootstrap.sh)
+#   make refs          fetch the sources and programs we build on into refs/
+#   make config        choose the build's options in a menu
 #
-# Tools can be overridden: make ASL=/opt/asl/bin/asl X128=/Applications/...
+# The systems (1581 disk images):
+#   make system        CP/M 2.2:  build/cpm22.d81, and its test disks
+#   make zsys          ZSDOS + ZCPR:  build/zsys/cpm22.d81
+#   make cpm3          CP/M 3:  build/cpm3/cpm3.d81
+#   make zpm3          ZPM3 + ZCCP:  build/zpm3/zpm3.d81
+#   make images        the first three, with the default options, into images/
+#   make cpmimg        build/cpmimg: copy files to and from CP/M disk images
+#
+# Try it in VICE:
+#   make run-system    boot build/cpm22.d81
+#   make run           boot the smoke test
+#   make run-vdctest   the console test; make run-kbdtest: the keyboard's
+#
+# Tests:
+#   make test          the tests that need no emulator
+#   make shots         boot the test disks in the background, check them and
+#                      save their screens as build/*.png
+#   make speed         measure the console's speed
+#
+# Other:
+#   make all           2.2's disks, the BIOS, the console tests and cpmimg
+#   make clean         remove build/
+#   make distclean     remove build/, refs/ and the built tools
+#
+# Options and tools for one build: make system VDCATTR=1 X128=/path/to/x128
+# More: docs/TOOLCHAIN.md
+#
 
 include config.mk
 # this checkout's own choices (make config; not in git). STOCK=1: without
@@ -38,7 +55,12 @@ endif
 
 B := build
 
-.PHONY: config cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: help config cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+
+# make alone: the comment at the top of this file
+.DEFAULT_GOAL := help
+help:
+	@sed -n -e '/^#/!q' -e 's/^# \{0,1\}//p' Makefile
 
 all: lint system smoke vdctest cpmimg
 

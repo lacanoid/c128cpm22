@@ -6,7 +6,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 ## Unreleased
 
 - **`make config`**: a menu of the build's options (screen at boot, a light
-  for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md.
+  for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md. `make`
+  alone now lists what can be made; `make all` builds what it did.
 - **Drive lights**: ` Drive 8 ` on a row below the screen while a drive
   works, green reading, red writing (monochrome: ` Read 8 `, ` Write 8 `),
   off about half a second after; for M: too. On all the systems; `MODE LIGHTS OFF`,
