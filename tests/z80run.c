@@ -196,7 +196,10 @@ static void wrun(const u8 *d, size_t n) {
     case 0x00: wanswer(0, "2.1.0", 6); break;
     case 0x06: wanswer(0, "10.0.0.2", 9); break;
     case 0x10: wanswer(0, "net", 4); break;
-    case 0x15: wanswer(0, "12:00:00 27-12-2026", 20); break;
+    case 0x15: /* the file TIME: a line an answer, '!' first: an error */
+        { static int tn; int i = 0; snprintf(p, sizeof p, "%s/TIME", web); snprintf(s, sizeof s, "12:00:00 27-12-2026");
+          if ((h = fopen(p, "r"))) { while (i <= tn && fgets(s, sizeof s, h)) i++; tn++; fclose(h); s[strcspn(s, "\n")] = 0; }
+          if (s[0] == '!') wfail(1, "Could not get local time"); else wanswer(0, s, strlen(s) + 1); break; }
     case 0x2D: if (n != 1 || !d[0]) die("timeout"); wanswer(0, "", 0); break;
     case 0x2A: for (k = 0; werr[k]; k++) p[k] = isupper((u8)werr[k]) ? werr[k] + 128 : islower((u8)werr[k]) ? werr[k] - 32 : werr[k]; p[k++] = 0; wanswer(0, p, k); break;
     case 0x01:
@@ -213,7 +216,12 @@ static void wrun(const u8 *d, size_t n) {
     default: die("WiC64 command");
     }
 }
+static u8 cia1[16]; /* its time of day, as set: the file TOD */
 static void ioout(u16 a, u8 v) {
+    if (web && a >> 4 == 0xDC0) {
+        char p[600]; FILE *h; cia1[a & 15] = v; snprintf(p, sizeof p, "%s/TOD", web);
+        if ((h = fopen(p, "wb"))) { fwrite(cia1 + 8, 1, 4, h); fclose(h); } return;
+    }
     if (!web) die("OUT");
     if (a == 0xDD00) { int n = v >> 2 & 1; if (wpa2 && !n) { if (!wa) die("no request"); wflag = 1; wdummy = 1; } if (!wpa2 && n) wqn = 0; wpa2 = n; }
     else if (a == 0xDD01) {
@@ -226,6 +234,7 @@ static void ioout(u16 a, u8 v) {
 }
 static u8 ioin(u16 a) {
     u8 v = 0;
+    if (a >> 4 == 0xDC0) { if (a == 0xDC08) cia1[8] = (cia1[8] + 1) % 10; return cia1[a & 15]; }
     if (!web) die("IN");
     if (a == 0xDD0D) { v = wflag ? 0x10 : 0; wflag = 0; }
     else if (a == 0xDD00) v = wpa2 << 2;
@@ -283,6 +292,9 @@ static void bdos(void) {
     case 10: res = nextkey(); for (pos = 0; res != 13; res = nextkey()) { M[f + 2 + pos++] = res; out(res); } M[f + 1] = pos; out(13); res = 0; break;
     case 11: break;
     case 12: res = cpm3 ? 0x31 : 0x22; break;
+    case 104: case 105: if (!cpm3) die("CP/M 3's clock"); /* the date, hour, minute: the file SCBTIME */
+        { static u8 scb[4]; if (r[1] == 105) { memcpy(M + f, scb, 4); M[f + 4] = 0; break; }
+          memcpy(scb, M + f, 4); snprintf(n, sizeof n, "%s/SCBTIME", dir); h = fopen(n, "wb"); fwrite(scb, 1, 4, h); fclose(h); break; }
     case 47: snprintf(n, sizeof n, "%s/CHAIN", dir); h = fopen(n, "wb"); if (!h) die("chain"); fwrite(M + dma, 1, strlen((char *)M + dma), h); fclose(h); break;
     case 13: case 14: case 25: case 29: case 32: break;
     case 18: res = 255; break;

@@ -68,10 +68,13 @@ large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 d
 which is full); low-res, so it needs the 64K video chip.
 
     CLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [DEMO]
+    CLOCK NET [+h[:mm]] [CAL | NOCAL]
 
 - `CLOCK 14:30 27.12.2026` sets both. CP/M 3 knows them already (DATE SET). On 2.2 the
   C128's clock keeps the time until it is switched off, but there is no date: without
   one there is no calendar, and each hour shows another season.
+- `CLOCK NET` takes both from a WiC64 (NETWORK.md "The clock"); `+1` if it is an hour
+  behind.
 - The **season** goes by the month. The sky follows the hour, with sunrise and sunset by
   the season; the **moon** has its real phase. Snow, petals, leaves, smoke,
   butterflies or fireflies, a boat, a bird, a cat now and then; from 6 December to 6

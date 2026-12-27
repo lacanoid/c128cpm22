@@ -145,6 +145,7 @@ CAL - a month's calendar (user area 2, by Kevin Boone)
 CLOCK - a clock with a picture (user area 2; not on the ZPM3 disk)
 
   CLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [DEMO]
+  CLOCK NET [+h:mm]    the time and date from a WiC64 (HELP NET)
   Example: CLOCK 14:30 27.12.2026
 The season goes by the month, the sky by the hour, the moon is the real
 one. Without a date there is no calendar, and each hour is another
@@ -544,7 +545,8 @@ NET - the Internet, through a WiC64 on the user port
   NET TYPE url         show it
   NET TERM host port   a terminal: telnet and BBSs (23 if no port)
   NET BBS              choose a BBS from a list (BBS.LST, user area 4)
-  NET TIME             the network's time
+  NET TIME             the time and date; NET TIME SET sets the clock by
+                       them. SET +1, SET -3:30: hours more or less
 
 After NET letters become small; ^ before one keeps it big. At NET>
 they stay as typed. ^C stops, and an unfinished file goes.

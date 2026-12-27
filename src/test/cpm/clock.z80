@@ -4,6 +4,7 @@
 ; seasons, maybe? ... moving sprites for sun, moon. be creative!")
 ;
 ;   CLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [DEMO]
+;   CLOCK NET [+h[:mm]]    the time and date from a WiC64
 ;   keys: C the calendar (now and then, always, never), S the next
 ;   season, F fast, SPACE the cat, Q ends
 ;
@@ -20,8 +21,8 @@
 BDOS    EQU   5
 FCB     EQU   5Ch
 ESC     EQU   1Bh
-CIA1    EQU   0DC00h
-TOD10   EQU   0DC08h
+CIA2    EQU   0DD00h
+CTRLC   EQU   3
 
 LUT     EQU   3100h             ; a landscape byte in the hour's colours
 MAP16   EQU   3200h             ; the same, a colour
@@ -303,19 +304,6 @@ UNBCD:  LD    A,(HL)            ; (HL) from BCD
         ADD   A,B
         LD    (HL),A
         RET
-TOBCD:  LD    B,0FFh            ; A to BCD
-TBC1:   INC   B
-        SUB   10
-        JR    NC,TBC1
-        ADD   A,10
-        LD    C,A
-        LD    A,B
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        OR    C
-        RET
 ; TODRUN - the clock runs: from midnight, if it stands (twin.z80 TWTOD)
 TODRUN: LD    BC,TOD10
         IN    A,(C)
@@ -329,40 +317,6 @@ TDR1:   IN    A,(C)
         OR    E
         JR    NZ,TDR1
         LD    HL,0
-; SETTOD - H = hour, L = minute
-SETTOD: LD    BC,CIA1+15        ; CRB bit 7 = 0: writes set the clock
-        IN    A,(C)
-        AND   7Fh
-        OUT   (C),A
-        LD    A,H
-        LD    D,0
-        CP    12
-        JR    C,STD1
-        SUB   12
-        LD    D,80h
-STD1:   OR    A
-        JR    NZ,STD2
-        LD    A,12              ; the 6526 turns PM over with a 12
-        LD    E,A
-        LD    A,D
-        XOR   80h
-        LD    D,A
-        LD    A,E
-STD2:   CALL  TOBCD
-        OR    D
-        LD    BC,TOD10+3        ; hours stop it, tenths start it
-        OUT   (C),A
-        LD    A,L
-        CALL  TOBCD
-        LD    BC,TOD10+2
-        OUT   (C),A
-        XOR   A
-        DEC   C
-        OUT   (C),A
-        DEC   C
-        OUT   (C),A
-        RET
-
 ; ARGS - the command line; carry: not understood. The date: DAYN, days
 ; from 1.1.1978 = 1 as CP/M 3 counts them, 0 none
 ARGS:   LD    A,(CMV3)
@@ -388,12 +342,20 @@ AR1:    LD    A,(HL)
         CP    ' '
         JR    Z,AR1
         DEC   HL
+        CP    '+'               ; +h:mm, for NET
+        JR    Z,ARCOR
+        CP    '-'
+        JR    Z,ARCOR
         CP    '0'
         JR    C,ARBAD
         CP    '9'+1
         JR    C,ARNUM
         LD    DE,TDEMO
         LD    BC,DEMO
+        CALL  ARWORD
+        JR    Z,AR1
+        LD    DE,TNET
+        LD    BC,NETT
         CALL  ARWORD
         JR    Z,AR1
         LD    DE,TNOCAL
@@ -409,6 +371,9 @@ AR1:    LD    A,(HL)
 ARCAL:  LD    (CALMOD),A
         JR    AR1
 ARBAD:  SCF
+        RET
+ARCOR:  CALL  NTCORR
+        JP    NC,AR1
         RET
 ARNUM:  CALL  NUM
         LD    A,(HL)
@@ -457,39 +422,36 @@ ARTIM:  LD    A,E
         LD    A,1
         LD    (SETT),A
         JP    AR1
-ARSET:  LD    A,(CMV3)          ; set what was given
+ARSET:  LD    A,(NETT)          ; the time from the network, over all that
         OR    A
-        JR    NZ,ARS3
-        LD    A,(SETT)
-        OR    A
-        RET   Z
-        LD    HL,(HOUR)         ; L = hour, H = minute
-        LD    A,H
-        LD    H,L
-        LD    L,A
-        CALL  SETTOD
-        XOR   A
-        RET
-ARS3:   LD    HL,(SETD)         ; CP/M 3's own clock and date
-        LD    A,H
-        OR    L
-        RET   Z
-        LD    HL,(DAYN)
-        LD    (SCBTIM),HL
-        LD    A,(SETT)
-        OR    A
-        JR    Z,ARS4
-        LD    A,(HOUR)
-        CALL  TOBCD
-        LD    (SCBTIM+2),A
-        LD    A,(MIN)
-        CALL  TOBCD
-        LD    (SCBTIM+3),A
-ARS4:   LD    DE,SCBTIM
-        LD    C,104
+        JP    Z,SYSSET
+        LD    DE,MASK
+        LD    C,9
         CALL  BDOS
-        XOR   A
-        RET
+        CALL  NTGET
+        LD    DE,MNOTIM
+        JP    C,NETOFF
+        JP    NZ,NETOFF
+        LD    A,1
+        LD    (SETT),A
+        LD    (SETD),A
+        CALL  WIDLE
+        JP    SYSSET
+WSTOP:  LD    DE,MSTOP          ; (wic64.inc jumps to these)
+        JR    NETOFF
+NOWIC:  LD    DE,MNOWIC
+NETOFF: LD    SP,STACK
+        PUSH  DE
+        CALL  WIDLE
+        POP   DE
+        JP    QUIT
+BCONST: LD    HL,(0001h)
+        LD    DE,3
+        JR    BCON1
+BCONIN: LD    HL,(0001h)
+        LD    DE,6
+BCON1:  ADD   HL,DE
+        JP    (HL)
 ; ARWORD - Z: the word DE (0 ends it) is at HL, HL past it, (BC) = 1
 ARWORD: PUSH  HL
 ARW1:   LD    A,(DE)
@@ -506,28 +468,6 @@ ARW2:   POP   DE
         LD    (BC),A
         CP    A
         RET
-; NUM - DE = the number at HL
-NUM:    LD    DE,0
-NUM1:   LD    A,(HL)
-        SUB   '0'
-        RET   C
-        CP    10
-        RET   NC
-        INC   HL
-        PUSH  HL
-        LD    H,D
-        LD    L,E
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,DE
-        ADD   HL,HL
-        LD    E,A
-        LD    D,0
-        ADD   HL,DE
-        EX    DE,HL
-        POP   HL
-        JR    NUM1
-
 ; NEXTD - the next day
 NEXTD:  LD    HL,(DAYN)
         LD    A,H
@@ -2009,6 +1949,8 @@ CAT1:   LD    E,A
         INCLUDE "scr.inc"
         INCLUDE "sysopen.inc"
         INCLUDE "clkdate.inc"
+        INCLUDE "systime.inc"
+        INCLUDE "wic64.inc"
         INCLUDE "clkspr.inc"
 
 TSKY:   DB    0,0,2,2, 0,2,10,8, 2,10,9,13, 3,3,11,13, 3,3,7,15
@@ -2035,20 +1977,26 @@ MNOTUS: DB    "CLOCK needs CP/M for the C128.$"
 M16K:   DB    "CLOCK: only with a 64K VDC (the 80-column chip's memory).$"
 MNOPIC: DB    "CLOCK: its pictures, CLOCK.SCR, are not there.$"
 MHELP:  DB    "CLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [DEMO]",0Dh,0Ah
+        DB    "CLOCK NET [+h:mm]: the time from a WiC64, + or - hours",0Dh,0Ah
         DB    "A clock in a landscape; the seasons and the hours pass.",0Dh,0Ah
         DB    "Keys: C the calendar: now and then, always, never",0Dh,0Ah
         DB    "      S the next season, F fast, SPACE the cat, Q ends$"
 
-HOUR:   DB    0                 ; (in this order)
-MIN:    DB    0
-SEC:    DB    0
+TNET:   DB    "NET",0
+NETT:   DB    0
+WARG:   DB    0
+WHDR:   DB    0,0,0,0,0,0
+WSTAT:  DB    0
+WSIZE:  DB    0,0,0,0
+WPROT:  DB    'R'
+MASK:   DB    "Asking the network for the time ...$"
+MNOWIC: DB    " no answer from a WiC64 on the user port$"
+MNOTIM: DB    " it does not know$"
+MSTOP:  DB    " stopped$"
 OLDHR:  DB    0
 OLDMIN: DB    0
 OLDSEC: DB    0FFh
 TENTH:  DB    0
-SETD:   DB    0
-SETT:   DB    0
-SCBTIM: DS    5
 DEMO:   DB    0
 DEMOT:  DB    0
 CALMOD: DB    0

@@ -76,8 +76,8 @@ or starts from BASIC as one program.
 - **NET**, with a WiC64: files from the web, telnet, and BBSs in
   colour from a list you can change
   ([how](docs/NETWORK.md)).
-- **CLOCK**: a landscape through the seasons with the time, a calendar and the real
-  moon.
+- **CLOCK**: a landscape through the seasons with the time (also from the
+  Internet), a calendar and the real moon.
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 
 **The build**

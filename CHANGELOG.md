@@ -37,6 +37,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   that takes them.
 - **CLOCK**: a clock for the shop window: a lake and a house through the four seasons,
   day and night, with the real moon, a calendar, snow, and a cat. HELP CLOCK.
+- **The time from the Internet** with a WiC64: `NET TIME SET` sets the clock (CP/M 3: the
+  date too), `CLOCK NET` shows it. `+1` or `-3:30` corrects the time zone.
 - **NET.COM, the Internet with a WiC64** on the user port: `NET GET address` fetches a
   file from the web, `NET TYPE` shows it, `NET TERM host port` is a terminal for
   telnet and BBSs with ANSI colours. In VICE it uses the computer's own network

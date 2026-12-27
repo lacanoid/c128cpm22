@@ -12,6 +12,7 @@ itself. It is on the CP/M 2.2, ZSDOS and CP/M 3 disks (and ZPM3's).
     NET TERM host port          a terminal; without a port 23, telnet's
     NET BBS                     choose one from a list
     NET TIME                    the time from the network
+    NET TIME SET [+h[:mm]]      ... and the clock set by it
 
     NET>get example.com/files/game.com
     GAME.COM: 96 records
@@ -26,6 +27,20 @@ itself. It is on the CP/M 2.2, ZSDOS and CP/M 3 disks (and ZPM3's).
 - **^C** stops, and the unfinished file goes.
 - The WiFi's name and password are set once with the WiC64's own C64 programs; it
   remembers them.
+
+## The clock
+
+`NET TIME SET` puts the network's time into the C128's clock; on CP/M 3 and ZPM3 the
+date as well (`DATE`, date stamps). CP/M 2.2 and ZSDOS keep no date, so there `CLOCK NET`
+asks for time and date itself. On CP/M 3 it sets the system's clock too.
+
+- **The time zone** is the WiC64's own setting. Its firmware adds one fixed offset and
+  handles summer time by its own rule (seen in its source, clock.cpp; not tried on a real
+  one), so it may be an hour off for part of the year. `+1`, `-1` or `-3:30` after either
+  command corrects it, over midnight and New Year too.
+- Just after power on the WiC64 has no network yet: both ask again for about 20 seconds.
+  ^C stops that. Without a WiC64 they say so at once, and nothing is set.
+- At each start: `SHELL=NET TIME SET` in CONFIG.INI's `[SYSTEM]` (CONFIG.md).
 
 ## BBSs from a list
 

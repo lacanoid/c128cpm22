@@ -1,6 +1,7 @@
 """NET.COM (src/test/cpm/net.z80) on the host, with a WiC64 made by
 tests/z80run.c: files from the web, text, names, errors, the terminal."""
 
+import datetime
 import os
 import random
 import shutil
@@ -66,6 +67,65 @@ class Net(unittest.TestCase):
         self.net("get h/t.txt [T]")
         want = t.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         self.assertEqual(self.got("T.TXT").rstrip(b"\x1a"), want)
+
+    def when(self, answer, args="time set", more=()):
+        """NET TIME SET -> (hour, minute, second), CP/M 3's (date, hh, mm), text"""
+        self.setUp()
+        self.put("TIME", answer.encode() + b"\n")
+        s = self.net(args, more=more)
+        tod = scb = None
+        p = os.path.join(self.web, "TOD")
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                b = f.read()
+            x = lambda v: (v >> 4) * 10 + (v & 15)
+            h = b[3]                    # the 6526 turns PM over when a 12 is written
+            pm = (h >> 7) ^ (h & 31 == 0x12)
+            tod = (x(h & 31) % 12 + 12 * pm, x(b[2]), x(b[1]))
+        p = os.path.join(self.d, "SCBTIME")
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                b = f.read()
+            scb = (datetime.date(1977, 12, 31) + datetime.timedelta(b[0] | b[1] << 8), "%02x:%02x" % (b[2], b[3]))
+        return tod, scb, s
+
+    def test_time(self):
+        self.assertIn("12:00:00 27-12-2026", self.net("time"))
+        self.assertFalse(os.path.exists(os.path.join(self.web, "TOD")))
+        rnd = random.Random(7)
+        cases = [("", 0), ("+1", 60), ("-1", -60), ("+5:30", 330), ("-3:30", -210), ("+23:59", 1439), ("-23:59", -1439)]
+        for k in range(60):
+            t = datetime.datetime(1980, 1, 2) + datetime.timedelta(seconds=rnd.randrange(97 * 365 * 86400))
+            if k < 4:
+                t = datetime.datetime(2027 + k // 2, 12 if k % 2 else 1, 31 if k % 2 else 1, 23 if k % 2 else 0, 59, 59)
+            elif k < 8:
+                t = datetime.datetime(2028, 2, 28 + k % 2, 0 if k < 6 else 12, 0, k)
+            c, m = cases[k % len(cases)] if k > 3 else cases[2 - k % 2]
+            w = t + datetime.timedelta(minutes=m)
+            tod, scb, s = self.when(t.strftime("%H:%M:%S %d-%m-%Y"), "time set " + c)
+            self.assertEqual((tod, scb), ((w.hour, w.minute, w.second), None), (t, c))
+            self.assertIn("The clock is set: " + w.strftime("%H:%M:%S %d-%m-%Y"), s)
+            self.assertIn("keeps no date", s)
+            if k < 20:
+                tod, scb, s = self.when(t.strftime("%H:%M:%S %d-%m-%Y"), "time set " + c, ["-3"])
+                self.assertEqual(scb, (w.date(), w.strftime("%H:%M")), (t, c))
+                self.assertEqual(tod[2], w.second)
+                self.assertNotIn("keeps no date", s)
+
+    def test_time_bad(self):
+        for a in ("", "hello", "24:00:00 01-01-2026", "12:60:00 01-01-2026", "12:00:00 30-02-2026", "12:00:00 01-01-1970",
+                  "12:00:00", "12:00:00 01-01-2026 and more than this buffer holds"[:12], "::  --", "99999:00:00 01-01-2026"):
+            tod, scb, s = self.when(a)
+            self.assertEqual((tod, scb), (None, None), a)
+            self.assertIn("not a time", s)
+        for c in ("+", "+24", "+1:60", "1", "x", "+1x", "+99999"):
+            tod, scb, s = self.when("12:00:00 27-12-2026", "time set " + c)
+            self.assertEqual((tod, scb), (None, None), c)
+        tod, _, s = self.when("!\n!\n!\n10:20:30 01-02-2026")     # no network yet: again
+        self.assertEqual(tod, (10, 20, 30))
+        tod, _, s = self.when("!")
+        self.assertIsNone(tod)
+        self.assertIn("Could not get local time", s)
 
     def test_names(self):
         for url, cpm in (("h/dir/longfilename.tar.gz", "LONGFILE.GZ"), ("http://h/dir/x.c?a=b/c.d", "X.C"),

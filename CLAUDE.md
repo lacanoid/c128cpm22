@@ -622,8 +622,9 @@ z80run.c -n): all in the TPA, CIA2 by the Z80, nothing in the BIOS. VICE: -userp
 "include a list for easy selection", in a file of its own): src/help/bbs.lst, BBS.LST in user
 4; the terminal keeps the cursor itself (TROW, TCOL), loads CP437 for the call and puts
 the old glyphs back. README pictures: Bottomless Abyss prints the caller's address, so
-not that one. Not tried: a real WiC64. Not there: setting the
-clock, uploading, the WiFi's password.
+not that one. Not tried: a real WiC64. NET TIME SET and CLOCK NET
+(the user, same day): wic64.inc, systime.inc, shared; the WiC64's summer time is fixed in its
+firmware, so +h corrects. Not there: uploading, the WiFi's password.
 **LIGHTS=KEY** (2026-12-27): lopt 2; CONIN keeps 0 in KWAIT (FD07) while it waits; `Ready.`
 first in the row (columns 0-7), then the even drive (9), the odd one (19), the REU (29).
 **Pictures of the screen, CLOCK, sounds** (2026-12-27; docs/SCREENS.md): C= P (kbscan.z80,

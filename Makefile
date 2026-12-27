@@ -226,7 +226,8 @@ $(B)/shot.cp $(B)/clock.cp: src/test/cpm/scr.inc
 $(B)/clkspr.inc: tools/mkclock.py tools/mkpic.py tools/scr.py | $(B)
 	$(PYTHON) tools/mkclock.py $(B)/clock.scr $@
 $(B)/clock.scr: $(B)/clkspr.inc ;
-$(B)/clock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc
+$(B)/clock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
+$(B)/net.cp: src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
 $(B)/config.cp: src/test/cpm/mode.z80
