@@ -1,0 +1,10 @@
+;=====================================================================
+; cide.z80 - C.COM: write, compile and run C as with Turbo Pascal
+;
+;   C [d:][NAME[.C]]
+;
+; A menu (cide.inc) around vi (vi.z80), in one program: E edits, ZZ and :q
+; come back to the menu, R compiles if needed and runs. docs/CLANG.md
+;=====================================================================
+CIDE    EQU   1
+        INCLUDE "vi.z80"

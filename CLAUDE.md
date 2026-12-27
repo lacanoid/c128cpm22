@@ -817,16 +817,11 @@ keep it updated; each release gets a section (the user).
      source), Lighthouse of Doom (GPL), Kevin Boone's kcalc, cal,
      cwordle, life (GPL), NSWP 2.07 (PD, never sold). The user said yes
      to these downloads.
-   - **C compiler: BDS C 1.60 chosen** (2026-12-27; public domain, 40K
-     system, its guide: errors to PROGERRS.$$$ for an editor, option -w;
-     the library's user area can be set; bdsoft.com bdsc-all.zip 1.5 MB, not
-     downloaded: the user's OK needed). HI-TECH C 3.09 (free, near ANSI) is
-     the second; MESCC (GPL) has no structs; Aztec's licence is not clear.
-   - A C environment like Turbo Pascal's (the user, 2026-12-27; an idea,
-     nothing built): "but with vi as editor", "perhaps a special version
-     of vi": a second build of vi.z80 with :make and :run that compiles,
-     comes back and goes to the error's line. Needs a compiler first (BDS
-     C, PD, looks the best fit: not downloaded), in its own user area.
+   - **C: BDS C 1.60 and C.COM built 2026-12-27** (docs/CLANG.md; the user:
+     its own disk; a menu "like turbo pascal" with vi, ZZ back to it, R runs; a
+     hint how to leave and get help, its help in a file of its own, C.HLP).
+     build/bdsc.d81, CP/M 2.2 only. vi.z80 has `IFDEF CIDE`: VI.COM must stay
+     byte-identical without it. HI-TECH C 3.09 was the second choice.
    - Unix-like tools (researched 2026-12-19, web pages only): ls
      (Kevin Boone's cpm-ls, GPLv3), cat/cp/mv/find/du (his cpmbox,
      GPLv3), grep/more/head/sort + a shell with pipes and redirection

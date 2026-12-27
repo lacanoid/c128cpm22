@@ -78,6 +78,9 @@ ST1:    LD    HL,DMA            ; the command line
         LD    BC,100
         LDIR
         CALL  NEWTXT
+        IFDEF CIDE
+        JP    CSTART            ; C.COM: cide.inc
+        ENDIF
         LD    A,1Ah
         CALL  OUT
         CALL  DALL
@@ -2067,6 +2070,14 @@ EXTAB:  DB    'w',0
         DW    XREAD
         DB    'f',0
         DW    XFILE
+        IFDEF CIDE
+        DB    'c','n'
+        DW    XCN
+        DB    'h',0
+        DW    XHELP
+        DB    'h','e'
+        DW    XHELP
+        ENDIF
         DB    0
 
 XQUIT:  LD    A,(BANG)
@@ -2085,7 +2096,11 @@ XX:     LD    A,(MOD)
         JR    Z,QUIT
 XWQ:    CALL  XWRITE
         RET   C
-QUIT:   LD    A,1Ah
+QUIT:
+        IFDEF CIDE
+        JP    CQED
+        ENDIF
+        LD    A,1Ah
         CALL  OUT
         JP    0
 
@@ -2211,7 +2226,12 @@ GETARG: LD    HL,(ARG)
         SCF
         RET
 ; SETNAM - FNAME = TFCB
-SETNAM: LD    HL,TFCB
+SETNAM:
+        IFDEF CIDE
+        XOR   A
+        LD    (COMOK),A
+        ENDIF
+        LD    HL,TFCB
         LD    DE,FNAME
         LD    BC,12
         LDIR
@@ -2539,6 +2559,9 @@ WR10:   LD    DE,FCB
         CALL  SETNAM
 WR11:   XOR   A
         LD    (MOD),A
+        IFDEF CIDE
+        LD    (COMOK),A
+        ENDIF
         RET
 WRFULL: LD    DE,FCB            ; what was written away again
         LD    C,16
@@ -3380,7 +3403,7 @@ CMDLIN: LD    (LBUF-1),A
         LD    (STD),A
         LD    A,(LBUF-1)
         CALL  OUT
-        LD    HL,LBUF
+CDIN:   LD    HL,LBUF
 CD1:    PUSH  HL
         CALL  GETKEY
         POP   HL
@@ -3652,6 +3675,9 @@ RAWIN:  JP    0
 OUTC:   JP    0
 
         INCLUDE "c128.inc"
+        IFDEF CIDE
+        INCLUDE "cide.inc"
+        ENDIF
 
 MHELLO: DB    "VI: i inserts, ESC ends, :w NAME writes, :q quits",0
 MINS:   DB    "-- INSERT --",0
@@ -3774,4 +3800,9 @@ FCB     EQU   LMAX+2
 REC     EQU   FCB+36
 DOT     EQU   REC+RECMAX
 STACK   EQU   DOT+RECMAX+160
+        IFDEF CIDE
+ERRB    EQU   STACK+2           ; the compiler's messages
+TEXT    EQU   ERRB+ERRSZ+2
+        ELSEIF
 TEXT    EQU   STACK+2           ; (TEXT-1: an LF)
+        ENDIF

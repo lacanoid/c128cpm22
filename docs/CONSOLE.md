@@ -6,13 +6,13 @@ subset of the Lear Siegler ADM-31, plus ADM-3A and Kaypro codes and
 Commodore's own colour sequence. Programs installed for an "ADM-31",
 "ADM-3A", "Kaypro" or "C128 CP/M 3" terminal should work on both.
 
-CKTERM.COM on the system disk (`src/test/cpm/ckterm.z80`) shows them:
-attributes, the 16 colours, cursor addressing, clear to end of line,
-insert/delete character and line. It only uses BDOS function 2, so it
-runs on Commodore's CP/M 3 too. On our BIOS it then tours the console
-modes through CONMODE (colour 80, colour 40, monochrome 40, monochrome
-80, about 3 s each or to a key), each with a border at its screen's
-edges, and goes back to the mode it started in.
+CKTERM.COM on the system disk (`src/test/cpm/ckterm.z80`) shows them, from
+a menu (the user, 2026-12-27): 1 attributes, colours, the cursor, inserting
+and deleting; 2 line drawing, MouseText, sounds; 3 smooth scrolling; 4
+low-res; 5 the console modes (a border at the screen's edges, about 3 s each
+or to a key); 6 the fonts. After a test SPACE goes to the next one, M to the
+menu, and the mode is again what it was. 1 and 2 only use BDOS function 2,
+so they run on Commodore's CP/M 3 too.
 
 The screen is 80 x 25, or 40 x 25 (`MODE CO40` / `BW40`). Rows and
 columns count from 0. Colour and the attributes other than reverse need
@@ -345,8 +345,8 @@ time, in monochrome fonts 0 and 1 only.
 Switching modes (MODE MONO / CO80) puts the right set at 80-FF: in
 monochrome the built-in font's reverse half (from its copy in bank 0:
 a 1K font FONT loaded gets the built-in reverse glyphs back), in
-colour mode blanks, and MouseText into the second set. CKTERM's second
-screen shows all of it.
+colour mode blanks, and MouseText into the second set. CKTERM's test
+2 shows all of it.
 
 ## Mouse
 

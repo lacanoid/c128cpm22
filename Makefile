@@ -9,6 +9,7 @@
 #   make system        CP/M 2.2:  build/cpm22.d81, and its test disks
 #   make zsys          ZSDOS + ZCPR:  build/zsys/cpm22.d81
 #   make cpm3          CP/M 3:  build/cpm3/cpm3.d81
+#   make build/bdsc.d81    CP/M 2.2 with the BDS C compiler
 #   make zpm3          ZPM3 + ZCCP:  build/zpm3/zpm3.d81
 #   make images        the first three, with the default options, into images/
 #   make cpmimg        build/cpmimg: copy files to and from CP/M disk images
@@ -166,12 +167,14 @@ $(B)/readme.txt: src/help/readme.txt | $(B)
 # it is kept as NAME-used.d81)
 images: src/help/readme.txt src/help/readme3.txt
 	mkdir -p images
-	for d in cpm22 cpm3/cpm3 zsys/cpm22; do \
+	for d in cpm22 bdsc cpm3/cpm3 zsys/cpm22; do \
 	  if [ -f $(B)/$$d.d81 ]; then mv -f $(B)/$$d.d81 $(B)/$$d-used.d81; fi; done
 	$(MAKE) STOCK=1 $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
 	cp $(B)/cpm22.d81 images/cpm22.d81
 	$(MAKE) STOCK=1 $(B)/cpm22.prg
 	cp $(B)/cpm22.prg images/cpm22.prg
+	$(MAKE) STOCK=1 $(B)/bdsc.d81
+	cp $(B)/bdsc.d81 images/bdsc.d81
 	cp src/help/readme.txt images/readme.txt
 	cp $(B)/cpm3/cpm3.d81 images/cpm3.d81
 	cp src/help/readme3.txt images/readme-cpm3.txt
@@ -343,6 +346,44 @@ SYSDEPS = $(FREEDEPS) $(B)/calc.acc $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS
 $(B)/cpm22.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "$(if $(filter 1,$(ZSYS)),ZSDOS,CPM22)"
 
+# bdsc.d81: BDS C 1.60 (public domain; refs/bdsc) on a disk of its own (the
+# user), which starts CP/M too: src/help/readmec.txt, docs/CLANG.md
+BDS = refs/bdsc/bdsc160
+CSAMPLES = hello sieve oops
+$(B)/bdsc/CC.COM: tools/mkbdsc.py $(BDS)/CC.COM $(B)/z80run
+	$(PYTHON) tools/mkbdsc.py $(BDS) $(B)/z80run $(B)/bdsc
+$(B)/%.ctxt: src/c/% | $(B)
+	$(crlf) $< $@
+$(B)/readmec.txt: src/help/readmec.txt | $(B)
+	$(crlf) $< $@
+# C.COM: a menu around vi, as Turbo Pascal's (cide.inc), and its help
+$(B)/cide.cp: src/test/cpm/vi.z80 src/test/cpm/cide.inc src/test/cpm/c128.inc
+$(B)/c.com: $(B)/cide.cp
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $@
+$(B)/c.hlp: src/help/c.hlp | $(B)
+	$(crlf) $< $@
+CDISKDEPS = $(SYSDEPS) $(B)/c.com $(B)/c.hlp $(B)/bdsc/CC.COM $(B)/readmec.txt $(B)/c.sub.ctxt $(addprefix $(B)/,$(addsuffix .c.ctxt,$(CSAMPLES)))
+# (user areas 1 and 2 as mkbdsc.py unpacked them: known only by then)
+CDISK = --boot $(B)/loader.bin --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
+	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 --cpmfile README.TXT=$(B)/readmec.txt \
+	$(foreach f,CC CLINK,--cpmfile $(f).COM=$(B)/bdsc/$(f).COM) \
+	$(foreach f,CC2.COM CLIB.COM C.CCC DEFF.CRL DEFF2.CRL work/STDIO.H,--cpmfile $(notdir $(f))=$(BDS)/$(f)) \
+	--cpmfile C.COM=$(B)/c.com --cpmfile C.HLP=$(B)/c.hlp --cpmfile C.SUB=$(B)/c.sub.ctxt $(foreach f,$(CSAMPLES),--cpmfile $(call uc,$(f)).C=$(B)/$(f).c.ctxt) \
+	$(foreach f,PIP STAT SUBMIT XSUB,--cpmfile $(f).COM=$(DRIBIN)/$(f).COM) \
+	$(foreach f,vi xdir mode cls reu cbm reboot dump config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
+	--cpmfile 14:CONFIG.INI=$(B)/config.ini \
+	`cd $(B)/bdsc/sources && for f in *; do echo --cpmfile 1:$$f=$(B)/bdsc/sources/$$f; done` \
+	`cd $(B)/bdsc/examples && for f in *; do echo --cpmfile 2:$$f=$(B)/bdsc/examples/$$f; done`
+$(B)/bdsc.d81: $(CDISKDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(CDISK) --name "BDS C"
+# its test: compile, link and run the samples; the mistakes in OOPS.C
+$(B)/bdsctest.d81: $(CDISKDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(CDISK) --name "BDS C TEST" $(foreach f,HELLO SIEVE,--sub "CC $(f)" --sub "CLINK $(f)" --sub "$(f)") --sub "CC OOPS -X" --sub "NEVER"
+$(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
+	cp $< $(B)/bdsctest-run.d81
+	X128=$(X128) tools/vicetest.sh $(B)/bdsctest-run.d81 $@ 300000000
+	$(PYTHON) tests/check_bdsc.py $(B)/bdsctest-run.d81
+
 # cpmtest.d81: the system disk plus test files and a $$$.SUB that the
 # CCP runs at boot; `make shots` boots a copy (cpmtest-run.d81, which
 # VICE writes to) and tests/check_cpmtest.py checks what was written
@@ -512,7 +553,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
 SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
-SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/onefile.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/onefile.png $(B)/bdsctest.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
 JIFFY1581 := roms/JiffyDOS_1581.bin
@@ -761,7 +802,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/vi.com
+test: $(B)/z80run $(B)/vi.com $(B)/c.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------

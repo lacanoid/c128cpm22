@@ -13,6 +13,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **CP/M as one program**: `cpm22.prg` has the whole system in it, `LOAD` and
   `RUN` it from anything. With the files in the REU (`REU INSTALL`) it needs
   no diskette: the RAM disk is A: then, and drive 8 is M:.
+- **A C compiler**: BDS C 1.60 (public domain) on a disk of its own,
+  `bdsc.d81`, which starts CP/M too. **C.COM** makes it work like Turbo
+  Pascal: a menu, vi as the editor (ZZ goes back to the menu), R compiles and
+  runs, a mistake opens the editor at its line. docs/CLANG.md.
+- **CKTERM** has a menu of its tests, and goes on to the next one or back.
 - **Desk accessories**: a calculator in TWDESK's Desk menu, decimal and hex.
 - **`make config`: drive lights, low-res graphics, the mouse and smooth
   scrolling** can be left out of the system, which gives the BIOS more room.

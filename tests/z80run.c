@@ -184,7 +184,7 @@ static void out(u8 c) {
         else if (c == 'T') memset(scr[row] + col, ' ', cols - col);
         else if (c == 'R') { memmove(scr[row], scr[row + 1], (24 - row) * 81); memset(scr[24], ' ', 80); }
         else if (c == 'E') { memmove(scr[row + 1], scr[row], (24 - row) * 81); memset(scr[row], ' ', 80); }
-        else die("escape sequence");
+        else if (c != '(' && c != ')') die("escape sequence");
         return;
     }
     if (est == 2) { row = c - 32; est = 3; if (row < 0 || row > 24) die("row"); return; }
@@ -211,7 +211,8 @@ static void bdos(void) {
     char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
     fname(f, n);
     switch (r[1]) {
-    case 13: case 14: case 25: case 29: break;
+    case 13: case 14: case 25: case 29: case 32: break;
+    case 18: res = 255; break;
     case 26: dma = f; break;
     case 15: res = access(n, F_OK) ? 255 : 0; break;
     case 16: res = 0; break;

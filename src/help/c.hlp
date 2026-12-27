@@ -1,0 +1,68 @@
+C - THE MENU
+
+E  Edit: the editor is vi (below)
+W  Work file: another program
+C  Compile it to NAME.COM
+R  Run it, compiled first if it changed
+P  Parameters: what the program gets
+S  Save the text
+D  Directory: the .C and .H files
+H  this help
+Q  Quit, back to CP/M
+
+A mistake in the program opens the
+editor at its line, with the message.
+
+LEAVING THE EDITOR
+
+vi has two modes. It starts in command
+mode: keys are commands. i goes to
+insert mode: keys are text. ESC (or
+RUN/STOP) goes back to command mode.
+
+ESC ZZ  save, back to the menu
+:q      to the menu, nothing changed
+:q!     to the menu, changes dropped
+:w      save and stay
+
+TYPING
+
+i a     insert before, after the cursor
+I A     at the line's start, its end
+o O     a new line below, above
+ESC     the end of typing
+
+MOVING
+
+cursor keys, or h j k l
+w b     a word on, back
+0 $     the line's start, its end
+^F ^B   a page on, back
+G 12G   the last line, line 12
+/text   find; n the next one
+:cn     the compiler's next message
+
+CHANGING
+
+x       a character away
+dd      a line away; 3dd three
+yy      copy a line
+p P     put it below, above
+cw      change a word, then ESC
+r       replace one character
+J       join the next line
+u       undo; again: redo
+.       the last change once more
+
+THIS C
+
+K&R C, a subset: int, char, unsigned,
+pointers, arrays, struct, union. No
+long, float, static, initializers or
+typedef. Start with
+  #include <stdio.h>
+
+Files: NAME.C the program, NAME.CRL
+compiled, NAME.COM ready to run from
+CP/M too. HELLO.C and SIEVE.C are
+examples, OOPS.C has two mistakes.

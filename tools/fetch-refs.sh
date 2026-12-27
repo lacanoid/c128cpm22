@@ -25,6 +25,7 @@
 #                  fonts of kbd 2.9.0 (GPL; sources.debian.org)
 #   refs/te        TE 1.73, Miguel Garcia's text editor (GPL-2, copying.txt)
 #   refs/bbcbasic  BBC BASIC (Z80); refs/cpmtris: cpmtris
+#   refs/bdsc      BDS C 1.60, Leor Zolman's C compiler (public domain)
 #   refs/kcalc     KCalc-CPM, refs/cpmcal cal, refs/cwordle cwordle:
 #                  Kevin Boone (GPL-3)
 set -euo pipefail
@@ -310,6 +311,9 @@ fetchzip cpmcal https://codeload.github.com/kevinboone/cpm-cal/zip/62615a6b1fc05
     5aba008575e0d70082d64ab1f66249a0efc186196ff2983b2d907c33906e16c2
 fetchzip cwordle https://codeload.github.com/kevinboone/cwordle/zip/6a2a404fadc4337473f33d56021a00cf9657e543 \
     9209796c455ddb5d35e144b0ea0a00bd5f531549d24f61726a10ad100a89db44
+# BDS C 1.60 and its sources, Leor Zolman, public domain (README.txt)
+fetchzip bdsc https://www.bdsoft.com/dist/bdsc-all.zip \
+    bf5ab207081acb50729471fd29bf40ee63b3800e7617144e358e7533da558c0c
 # BBC BASIC (Z80), R. T. Russell, zlib licence (user area 1)
 fetchzip bbcbasic https://codeload.github.com/rtrussell/BBCZ80/zip/1e932b5ad88e13edda54c785d0ce26ff6fa42089 \
     c7afb44310ec1177adc1d04c3a1dac182696bf1715e2eb92d75feae320e03421

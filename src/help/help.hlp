@@ -396,8 +396,7 @@ The screen: 80 or 40 columns (MODE), codes for programs
   ESC ESC ESC c  colour: c = 20h+n text, 30h+n background
                  (n = 0-15, the VDC's colours)
 Set up a program as an ADM-3A, ADM-31 or Kaypro II terminal.
-CKTERM shows these features on the screen, then each console mode in
-turn. In colour mode (MODE CO80)
+CKTERM shows these features on the screen (a menu). In colour mode (MODE CO80)
 there are also blink, underline, half intensity and a colour for each
 character; monochrome (MODE MONO) is faster and shows reverse only.
 @LOWRES
@@ -646,14 +645,18 @@ See also MOUSE.
 @CKTERM
 CKTERM - shows what the screen can do
 
-The console's features, slowly enough to watch: attributes (reverse,
-underline, blink, half intensity), the 16 colours, cursor addressing,
-insert and delete of characters and lines, ESC G 8 line drawing,
-MouseText and the sounds (ESC S). Then smooth scrolling (MODE SMOOTH):
-the same lines at each speed, a low-res picture that moves (HELP
-LOWRES), and each console mode for about 3 s; a
-key skips. A test program: the SYS attribute hides it from
-DIR.
+A menu of six tests; a number starts one, SPACE goes through all of them.
+After a test: SPACE the next one, M the menu, Q the end.
+
+  1  attributes (reverse, half, blink, underline), the 16 colours, the
+     cursor, inserting and deleting characters and lines
+  2  line drawing (ESC G 8), MouseText, the sounds (ESC S)
+  3  smooth scrolling (MODE SMOOTH): the same lines at each speed
+  4  low-res graphics (HELP LOWRES)
+  5  each screen mode for about 3 s; a key: the next
+  6  the fonts
+
+A test program: the SYS attribute hides it from DIR.
 @CKSPEED
 CKSPEED - console speed
 

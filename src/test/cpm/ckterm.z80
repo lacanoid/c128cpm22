@@ -1,23 +1,23 @@
 ;=====================================================================
 ; ckterm.z80 - CKTERM.COM: shows what the console can do
 ;
-; Attributes, the 16 colours, cursor addressing (a box), clear to end
-; of line, insert/delete character and line, slowly enough to watch.
-; Everything goes through BDOS function 2, so it runs on any CP/M with
-; the same terminal: Commodore's CP/M 3 too. The monochrome build
-; (VDCATTR = 0) shows reverse video; the rest needs the colour build.
-; Then, on this CP/M's BIOS ('C128' at BIOS+54), a tour of the console
-; modes through CONMODE (BIOS+51, as MODE.COM): colour 80, colour 40,
-; monochrome 40, monochrome 80, about 3 s each (a key skips), and back
-; to the mode it started in.
-; Then line drawing (ESC G 8), MouseText (ESC M 1, colour mode) and
-; the sound slots (ESC S n).
-; The tour's colour 80 also shows the four fonts, as FONT CHARS does
-; (chars.inc), until a key.
-; Smooth scrolling (SMOOTH below) comes before the tour, in the mode it
-; started in, and once more in the tour's colour 80: lines at each speed.
-; Before the tour also low-res (LRES, lores.inc): 160 x 100 pixels by
-; printing (ESC V) and by CONMODE 12-14, with a picture (tools/mkpic.py).
+; A menu (the user, 2026-12-27): a number runs a test; after it SPACE goes to
+; the next one, M back to the menu, Q ends.
+;   1  attributes, the 16 colours, cursor addressing (a box), clear to end
+;      of line, insert/delete character and line, slowly enough to watch
+;   2  line drawing (ESC G 8), MouseText (ESC M 1, colour mode), the sound
+;      slots (ESC S n)
+;   3  smooth scrolling: lines at each speed (SMTEST); in monochrome also
+;      once more in colour
+;   4  low-res (LRES, lores.inc): 160 x 100 pixels by printing (ESC V) and by
+;      CONMODE 12-14, with a picture (tools/mkpic.py)
+;   5  the console modes through CONMODE, about 3 s each (a key skips)
+;   6  the four fonts, as FONT CHARS (chars.inc), in colour 80
+; 1 and 2 go through BDOS function 2 only, so they run on any CP/M with
+; the same terminal: Commodore's CP/M 3 too. The others need our BIOS
+; ('C128' at BIOS+54). The mode it started in is back after each test. The
+; monochrome build (VDCATTR = 0) shows reverse video; the rest of 1 needs
+; colour.
 ; Ends with the screen cleared and attributes off.
 ; docs/CONSOLE.md lists the codes.
 ;=====================================================================
@@ -41,7 +41,189 @@ ATOFF   MACRO n
 PAUSE   EQU   0FFh              ; in a script: wait a moment
 
 START:  LD    SP,STACK
-        LD    HL,SCR1
+        CALL  CMFIND            ; our BIOS? its version, else 0
+        LD    A,0
+        JR    NZ,STA1
+        LD    C,0
+        CALL  CMCALL
+STA1:   LD    (CMVER),A
+
+MENU:   LD    HL,MENSCR
+        CALL  SCRIPT
+MEN1:   CALL  KEYIN
+        CP    'Q'
+        JP    Z,FIN
+        CP    ESC
+        JP    Z,FIN
+        CP    3
+        JP    Z,FIN
+        CP    ' '               ; (from the first on)
+        JR    Z,MEN2
+        CP    0Dh
+        JR    Z,MEN2
+        SUB   '1'
+        CP    NTEST
+        JR    NC,MEN1
+        JR    RUNT
+MEN2:   XOR   A
+RUNT:   LD    (TESTN),A         ; test A
+        ADD   A,A
+        LD    E,A
+        LD    D,0
+        LD    HL,TESTS
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,RUNT1
+        PUSH  HL
+        PUSH  DE
+        RET
+RUNT1:  LD    HL,ASKSCR         ; it is done: next, menu, quit?
+        LD    A,(TESTN)
+        CP    NTEST-1
+        JR    NZ,RUNT2
+        LD    HL,ASKLST
+RUNT2:  CALL  SCRIPT
+RUNT3:  CALL  KEYIN
+        LD    C,A
+        CP    'M'
+        JR    Z,RUNT4
+        CP    'Q'
+        JR    Z,RUNT4
+        CP    3
+        JR    Z,RUNT4
+        CP    ESC
+        JR    Z,RUNT4
+        CP    ' '
+        JR    Z,RUNT4
+        CP    'N'
+        JR    Z,RUNT4
+        CP    0Dh
+        JR    NZ,RUNT3
+RUNT4:  PUSH  BC
+        CALL  MDBACK            ; the mode as it was
+        POP   BC
+        LD    A,C
+        CP    'M'
+        JR    Z,MENU
+        CP    ESC
+        JR    Z,MENU
+        CP    'Q'
+        JR    Z,FIN
+        CP    3
+        JR    Z,FIN
+        LD    A,(TESTN)         ; the next; after the last the menu
+        INC   A
+        CP    NTEST
+        JR    C,RUNT
+        JP    MENU
+FIN:    LD    HL,SCREND
+        CALL  SCRIPT
+        JP    0
+
+; KEYIN - a key, as upper case, not shown
+KEYIN:  LD    C,6
+        LD    E,0FFh
+        CALL  BDOS
+        OR    A
+        JR    Z,KEYIN
+        CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+NTEST   EQU   6
+TESTS:  DW    TATTR,TLINES,TSMOO,TLORES,TOUR,FONTS
+TESTN:  DB    0
+MENSCR: DB    ESC,"G0"
+        COLR  7
+        DB    1Ah
+        AT    0,2
+        ATON  0
+        DB    " CKTERM: the C128 CP/M console "
+        ATOFF 0
+        AT    3,4
+        DB    "1  Attributes, colours, editing"
+        AT    4,4
+        DB    "2  Line drawing, MouseText, sound"
+        AT    5,4
+        DB    "3  Smooth scrolling"
+        AT    6,4
+        DB    "4  Low-res graphics"
+        AT    7,4
+        DB    "5  The screen modes"
+        AT    8,4
+        DB    "6  The fonts"
+        AT    10,4
+        DB    "Q  Quit"
+        AT    12,2
+        DB    "1-6: a test. SPACE: from the first on ",0
+ASKSCR: DB    ESC,"G0"
+        COLR  7
+        AT    23,0
+        DB    ESC,"T"
+        ATON  0
+        DB    " SPACE next test  M menu  Q quit "
+        ATOFF 0
+        DB    " ",0
+ASKLST: DB    ESC,"G0"
+        COLR  7
+        AT    23,0
+        DB    ESC,"T"
+        ATON  0
+        DB    " The last test.  M menu  Q quit "
+        ATOFF 0
+        DB    " ",0
+NOTHRE: DB    ESC,"G0"
+        COLR  7
+        DB    1Ah
+        AT    3,2
+        DB    "This system does not have it.",0
+NOTHER: LD    HL,NOTHRE
+        JP    SCRIPT
+
+; MDSAVE - keep the mode that is on (once a test); MDSET - mode B = VATTR,
+; C = columns; MDBACK - the kept one again
+MDSAVE: LD    A,(MDKEPT)
+        OR    A
+        RET   NZ
+        INC   A
+        LD    (MDKEPT),A
+        LD    C,0
+        CALL  CMCALL
+        LD    (MBLK),HL
+        LD    DE,SAVED          ; the mode now: VATTR, NCOLS, ...
+        LD    BC,7
+        LDIR
+        RET
+MDSET:  LD    HL,(MBLK)
+        LD    (HL),B
+        INC   HL
+        LD    (HL),C
+        LD    A,C
+        LD    (NC),A
+        LD    C,1
+        JP    CMCALL
+MDBACK: LD    HL,MDKEPT
+        LD    A,(HL)
+        LD    (HL),0
+        OR    A
+        RET   Z
+        LD    HL,SAVED
+        LD    DE,(MBLK)
+        LD    BC,7
+        LDIR
+        LD    C,1
+        JP    CMCALL
+MDKEPT: DB    0
+
+;---------------------------------------------------------------------
+; 1: attributes, colours, the cursor, inserting and deleting
+;---------------------------------------------------------------------
+TATTR:  LD    HL,SCR1
         CALL  SCRIPT
         XOR   A                 ; the 16 colours
 COL1:   PUSH  AF
@@ -83,10 +265,12 @@ DEL1:   PUSH  BC
         POP   BC
         DJNZ  DEL1
         LD    HL,SCR3
-        CALL  SCRIPT
-        LD    C,1               ; wait for a key
-        CALL  5
-        LD    HL,SCR4           ; line drawing and MouseText
+        JP    SCRIPT
+
+;---------------------------------------------------------------------
+; 2: line drawing, MouseText, sound
+;---------------------------------------------------------------------
+TLINES: LD    HL,SCR4
         CALL  SCRIPT
         LD    B,20h             ; codes 80-9F straight to the console
         LD    A,80h
@@ -98,16 +282,36 @@ RAW1:   PUSH  AF
         INC   A
         DJNZ  RAW1
         LD    HL,SCR5
+        JP    SCRIPT
+
+;---------------------------------------------------------------------
+; 3: smooth scrolling (version 11, unless built without it), 4: low-res
+;---------------------------------------------------------------------
+TSMOO:  LD    A,(CMVER)
+        CP    11
+        JP    C,NOTHER
+        LD    E,3Fh             ; the speed now
+        CALL  SMSET
+        LD    (SMSAVE),A
+        LD    E,31h             ; 2: a system built without it
+        CALL  SMSET
+        OR    A
+        JP    NZ,NOTHER
+        CALL  SMTEST
+        CALL  MDSAVE
+        LD    A,(SAVED)
+        OR    A
+        RET   NZ
+        LD    BC,1*256+80       ; from monochrome: in colour too
+        CALL  MDSET
+        JP    SMTEST
+TLORES: LD    A,(CMVER)
+        CP    13
+        JP    C,NOTHER
+        LD    HL,CLRSCR
         CALL  SCRIPT
-        LD    C,1               ; wait for a key
-        CALL  5
-        CALL  CMFIND            ; smooth scrolling, on our BIOS
-        CALL  Z,SMTEST
-        CALL  LRES              ; low-res, on our BIOS with a 64K VDC
-        CALL  TOUR              ; the console modes, on our BIOS
-        LD    HL,SCREND
-        CALL  SCRIPT
-        JP    0
+        JP    LRES
+CLRSCR: DB    1Ah,0
 
 ; SCRIPT - send the bytes at HL to the console up to a 0; PAUSE waits
 SCRIPT: LD    A,(HL)
@@ -143,79 +347,44 @@ DLY1:   DEC   BC
         JR    NZ,DLY1
         RET
 
-; TOUR - each mode of MODES in turn (CONMODE 1 clears the screen), a
-; screen drawn to its width, then the mode it started in again
-TOUR:   CALL  CMFIND            ; our BIOS (c128.inc)?
-        RET   NZ
-        LD    C,0
-        CALL  CMCALL
-        LD    (CMVER),A
-        LD    (MBLK),HL
-        LD    DE,SAVED          ; the mode now: VATTR, NCOLS, ...
-        LD    BC,7
-        LDIR
+; 5: TOUR - each mode of MODES in turn (CONMODE 1 clears the screen), a
+; screen drawn to its width
+TOUR:   LD    A,(CMVER)
+        OR    A
+        JP    Z,NOTHER
+        CALL  MDSAVE
         LD    HL,MODES
-TO2:    LD    E,(HL)            ; the name, 0: the end
+TO2:    LD    E,(HL)            ; the name
         INC   HL
         LD    D,(HL)
         INC   HL
-        LD    A,D
-        OR    E
-        JR    Z,TO3
         LD    (MNAME),DE
-        LD    DE,(MBLK)
-        LD    A,(HL)            ; VATTR
-        LD    (DE),A
+        LD    B,(HL)            ; VATTR, columns
         INC   HL
-        INC   DE
-        LD    A,(HL)            ; NCOLS
-        LD    (DE),A
-        LD    (NC),A
+        LD    C,(HL)
         INC   HL
         PUSH  HL
-        LD    C,1
-        CALL  CMCALL
+        CALL  MDSET
         CALL  MSCR
+        POP   HL
+        LD    A,(HL)            ; 0: that was the last one
+        INC   HL
+        OR    (HL)
+        DEC   HL
+        RET   Z
+        PUSH  HL
         CALL  WAIT3
-        LD    HL,FNTS           ; the fonts once, in the first mode
-        LD    A,(HL)            ; (colour 80: all four)
-        LD    (HL),0
-        OR    A
-        CALL  NZ,FONTSM
         POP   HL
         JR    TO2
-TO3:    LD    HL,SAVED          ; back as it was
-        LD    DE,(MBLK)
-        LD    BC,7
-        LDIR
-        LD    C,1
-        JP    CMCALL
 
-; FONTSM - in the tour's colour 80: the fonts, and smooth scrolling in
-; colour unless it was seen in colour before the tour
-FONTSM: CALL  FONTS
-        LD    A,(SAVED)
-        OR    A
-        RET   NZ
-                                ; (falls into SMTEST)
-
-; SMTEST - SMLINS lines at each scrolling speed (CONMODE version 11), in
-; the mode that is on; a key skips the rest. The speed is as before after.
+; SMTEST - SMLINS lines at each scrolling speed, in the mode that is on; a
+; key skips the rest. The speed is as before after.
 SMLINS  EQU   30
 SMTEST: LD    C,0
         CALL  CMCALL
-        CP    11
-        RET   C
         INC   HL
         LD    A,(HL)            ; NCOLS
         LD    (NC),A
-        LD    E,3Fh             ; the speed now
-        CALL  SMSET
-        LD    (SMSAVE),A
-        LD    E,31h             ; 2: a system built without it
-        CALL  SMSET
-        OR    A
-        RET   NZ
         LD    HL,SMSCR
         CALL  SCRIPT
         CALL  WAIT3
@@ -224,7 +393,7 @@ SMTEST: LD    C,0
         LD    HL,SMTAB
 SMT1:   LD    A,(HL)            ; 30h + the speed, 0: the end
         OR    A
-        JR    Z,SMT4
+        JR    Z,SMT6
         INC   HL
         LD    (SMNAME),HL
         PUSH  HL
@@ -249,8 +418,6 @@ SMT3:   PUSH  BC
         JR    SMT1
 SMT5:   POP   HL
         CALL  WT2               ; the key
-        JR    SMT6
-SMT4:   CALL  WAIT3
 SMT6:   LD    A,(SMSAVE)
         OR    30h
         LD    E,A
@@ -316,25 +483,14 @@ SMSCR:  DB    ESC,"G0"
         AT    9,2
         DB    "A key: skip it.",0
 
-; FONTS - all characters as tables, and wait for a key
+; 6: FONTS - all characters as tables, in colour 80 (all four fonts)
 FONTS:  LD    A,(CMVER)         ; the draw lock: version 9
         CP    9
-        RET   C
-        CALL  CHRS
-        LD    HL,MSKEY
-        CALL  SCRIPT
-FON1:   LD    C,6
-        LD    E,0FFh
-        CALL  BDOS
-        OR    A
-        JR    Z,FON1
-        RET
-MSKEY:  AT    23,2
-        ATON  0
-        DB    " Press a key "
-        ATOFF 0
-        DB    0
-FNTS:   DB    1                 ; 1: not shown yet
+        JP    C,NOTHER
+        CALL  MDSAVE
+        LD    BC,1*256+80
+        CALL  MDSET
+        JP    CHRS
 CMVER:  DB    0
 
         INCLUDE "c128.inc"
@@ -587,10 +743,6 @@ SCR3:   AT    18,2
         DB    ESC,"R",PAUSE     ; delete line one: the rest move up
         AT    18,30
         DB    "<- line one was deleted (ESC R), the rest moved up"
-        AT    23,2
-        ATON  0
-        DB    " Press a key "
-        ATOFF 0
         DB    0
 
 ; line drawing (ESC G 8, the ADM-31's limited graphics) and MouseText
@@ -649,10 +801,6 @@ SCR5:   AT    13,2
         DB    "the bell, ",ESC,"S",20h,PAUSE,PAUSE
         DB    "the key click, ",ESC,"S",21h,PAUSE
         DB    "and ^G.",07h
-        AT    23,2
-        ATON  0
-        DB    " Press a key "
-        ATOFF 0
         DB    0
 
 MBLK:   DW    0                 ; (in the file: no DS tail to clear)
