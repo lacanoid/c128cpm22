@@ -159,10 +159,11 @@ resident BIOS for drivers (the mouse next):
   256 bytes of MouseText at 1000 instead of 1K mostly zeros): its sector
   cache, as big as before, is at 3800-87FF.
 - **Low-res (2026-12-27):** its code (lores.z80, 818 bytes, up to 1408) is a
-  second part at F600-FB7F in bank 0, copied by COLD too. INIT_ORG is BC00,
+  second part at F600-FB7F in bank 0, copied by COLD too. INIT_ORG is BB00,
   and `CPM22.SYS` (64 blocks) no longer fits tracks 1-2: mkd64.py puts the
   rest on track 40, sectors 20-39 (19 free), which CP/M never uses.
-  The resident BIOS has about 300 bytes left after it.
+  The resident BIOS has about 300 bytes left after it (50 since pictures of
+  the screen, the sounds and the kept key, later that day; INIT_ORG stayed BB00).
 - **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
 
   | Build | resident BIOS | bank 0, 1300-1BFF | CPM22.SYS |
@@ -227,7 +228,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   0 (`B85_LOAD`): the drive lights, the 1581's drive code, the 40-column note, and from 2600
   (`B85_ORG`) BIOS8502. Until v0.4 it was in the boot sector's extra
   sectors and in `CPM` too.
-- **`CPM22.SYS`**: a PRG file, INIT_ORG (BC00) to the end of the
+- **`CPM22.SYS`**: a PRG file, INIT_ORG (BB00) to the end of the
   resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
   It is one range because the cold-boot part sits just below the CCP.
   The loader loads it with the KERNAL's LOAD straight into bank 1
@@ -329,7 +330,7 @@ The BIOS comes in two parts (`BIOSPART` in each module, assembled
 together by src/bios/bios.z80):
 
 - **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
-- **Cold-boot code** at INIT_ORG (BC00, in the TPA below the CCP):
+- **Cold-boot code** at INIT_ORG (BB00, in the TPA below the CCP):
   B85INIT, VDCINIT and the font
   builder with its tables, KBINIT, REUINIT with the REU detection, EBR
   handling, geometry and directory format, and their buffers (EBRBUF,

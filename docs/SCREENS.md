@@ -1,0 +1,86 @@
+# Pictures of the screen, and the clock
+
+## Taking and showing them
+
+**C= P** takes a picture of the 80-column screen in any program; a sound says it is
+done. The BIOS copies it to spare memory of the video chip, so it is kept until the
+next one, a reset or the end of the power. Then, at the prompt:
+
+| Command | |
+|---|---|
+| `SHOT` | save it as SHOT01.SCR, SHOT02.SCR ... (the first free number) |
+| `SHOT SAVE name` | save it as name.SCR |
+| `SHOT name` | show a .SCR file; `SHOT *` all of them, a key for the next, ESC ends |
+
+TWDESK and TWFILES open .SCR files too (`SCR=SHOT` in CONFIG.INI's `[OPEN]`; an older
+CONFIG.INI needs that line).
+
+- Text in 80 or 40 columns, monochrome or colour, or low-res. Text keeps the glyphs it
+  uses: frames, icons and foreign letters look right with any font.
+- It needs the 64K video chip (a C128D has it) and a program that lets the BIOS look at
+  the keyboard: one that asks for a key, or whether there is one. In a long
+  calculation the picture is taken when it next does.
+- There is one picture at a time: a second C= P replaces the first.
+
+`tools/scr.py` on the host makes a PNG of a .SCR (`png`), and a .SCR of one or more PNGs
+(`make`), for pictures and sprites; `info` says what is in one.
+
+## The .SCR file
+
+32 bytes, then packed blocks; the rest of the last record is 1Ah.
+
+| Byte | |
+|---|---|
+| 0-3 | `SCR1` |
+| 4 | 0 text, 1 low-res |
+| 5, 6 | width and height: characters, or pixels (low-res: an even width, to 160 x 100) |
+| 7 | text: 1 there are attributes, 2 there are glyphs; low-res: 1 colour 0 is see-through |
+| 8 | how many frames (text: 1) |
+| 9, 10 | text: the text and background colour (RGBI) |
+| 11-14 | days since 1.1.1978 (as CP/M 3), hour, minute; 0 unknown |
+| 16-31 | a name, 0 at its end |
+
+**Packed**: a byte n below 80h: the next byte n times; 80h + n: n bytes as they are; 0:
+the block's end.
+
+- **Low-res**: a block a frame, rows from the top, two pixels a byte, the left one in
+  the low half. A sprite is a small see-through picture, its frames one after the
+  other; `SHOT` plays them in the middle of the screen.
+- **Text**: the characters; then the attributes, if any, as the VDC has them (bits 0-3
+  the colour, 4 blink, 5 underline, 6 reverse, 7 the second character set); then the
+  glyphs: 64 bytes, a bit for each of the 512 (bit 0 of the first byte = glyph 0), and
+  8 bytes for each one that is set.
+
+For programs: src/test/cpm/scr.inc unpacks a block.
+
+## How C= P works
+
+The keyboard's interrupt sees the key and leaves a request at FF9F. The next CONST does
+the work, when no one else is using the VDC (`SHOT` in src/bios/vdc.z80): the
+chip's own block copy moves 16K, the text or the low-res picture, to C000 in the video
+memory, and seven bytes about the mode go to A000. SHOT.COM reads them there. CONMODE's
+version is 16 since then.
+
+## CLOCK
+
+A clock to leave running, in a shop window say: a lake, a house and a tree, the time in
+large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
+which is full); low-res, so it needs the 64K video chip.
+
+    CLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [DEMO]
+
+- `CLOCK 14:30 27.12.2026` sets both. CP/M 3 knows them already (DATE SET). On 2.2 the
+  C128's clock keeps the time until it is switched off, but there is no date: without
+  one there is no calendar, and each hour shows another season.
+- The **season** goes by the month. The sky follows the hour, with sunrise and sunset by
+  the season; the **moon** has its real phase. Snow, petals, leaves, smoke,
+  butterflies or fireflies, a boat, a bird, a cat now and then; from 6 December to 6
+  January there are lights on the tree.
+- Keys: C the calendar (now and then, always, never), S the next season, F fast (a day
+  in some minutes; `DEMO` starts so), SPACE the cat, Q ends.
+
+The four landscapes are drawn by `tools/mkclock.py` into CLOCK.SCR (user area 4), four
+frames of an ordinary .SCR whose sky and lake are see-through: `SHOT CLOCK` there shows them,
+and another picture of that kind works as well. The colours of the day,
+dusk and night are made from the same drawing (src/test/cpm/clock.z80).
+`tests/test_clock.py` checks its dates, weekdays and moon for every day of 1978-2077.

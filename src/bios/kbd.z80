@@ -67,6 +67,8 @@ KBUFSZ   EQU 16         ; type-ahead buffer (a power of 2)
 KDELAY   EQU 30         ; ticks before a held key repeats (0.5 s)
 KRATE    EQU 4          ; ticks between repeats (15 a second)
 
+SHTREQ   EQU 0FF9Fh     ; common: SHTKEY asks for a picture of the screen
+SHTKEY   EQU 29h        ; P's key number
 KWAIT    EQU 0FD07h     ; common: 0 = CONIN waits, for bios8502.s lkey
 
 KLSHFT   EQU 0Fh        ; key numbers of the modifiers
@@ -77,7 +79,10 @@ KCBM     EQU 3Dh
 ;---------------------------------------------------------------------
 ; CONST, CONIN
 ;---------------------------------------------------------------------
-CONST:  LD   A,(KHEAD)
+CONST:  LD   A,(SHTREQ)         ; C= P was pressed: a picture of the screen
+        CP   SHTKEY             ; (vdc.z80 SHOT): here, as the VDC is not in
+        CALL Z,SHOT             ; use while a program looks for keys
+        LD   A,(KHEAD)
         LD   HL,KTAIL
         SUB  (HL)
         RET  Z                  ; empty: A = 0

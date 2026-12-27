@@ -5,7 +5,7 @@
 ; 0 (sysopen.inc). A = 0: it ran; 1: not there; 2: not an accessory, too
 ; long, or no room for it here. The memory from ACCTAB to ACCEND must be
 ; free at that moment, and nothing in VSAVE.
-; Needs FCB, BDOS, sysopen.inc, twin.z80, twshell.inc's hourglass.
+; Needs FCB, BDOS, sysopen.inc, twin.z80, twshell.inc's hourglass, UNFOC.
 ;=====================================================================
         INCLUDE "accapi.inc"
 ACCRUN: PUSH  HL
@@ -74,6 +74,7 @@ ACR3:   LD    A,(DE)
         PUSH  HL
         PUSH  IX
         PUSH  IY
+        CALL  UNFOC             ; the program's own window: not in front
         CALL  ACCORG
         POP   IY
         POP   IX

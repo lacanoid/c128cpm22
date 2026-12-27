@@ -626,6 +626,18 @@ not that one. Not tried: a real WiC64. Not there: setting the
 clock, uploading, the WiFi's password.
 **LIGHTS=KEY** (2026-12-27): lopt 2; CONIN keeps 0 in KWAIT (FD07) while it waits; `Ready.`
 first in the row (columns 0-7), then the even drive (9), the odd one (19), the REU (29).
+**Pictures of the screen, CLOCK, sounds** (2026-12-27; docs/SCREENS.md): C= P (kbscan.z80,
+request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only), SHOT.COM,
+.SCR files (scr.inc, tools/scr.py; sprites too), CLOCK.COM (clock.z80, clkdate.inc,
+tools/mkclock.py draws the four seasons; tests/test_clock.py). CONMODE version 16. New
+bell; slots 23-27 ASK OOPS READY DING GONG, 28-35 their further notes; SNDHSH before a
+drive works (a sound hung). WBOOT keeps the key the BDOS had read ahead (tests/
+test_bdoskey.py). Resident BIOS: 50 bytes free. Not on the ZPM3 disk (2K free): CLOCK.
+Movies, build/video/ (dated, not committed): console, disks and so on, the-desktop,
+c-compiler, bbc-basic; each ends with the GitHub address (the user).
+`make shots` checks no pictures of vdctest: it had crashed at the first scroll since
+smooth scrolling, with rc 0 (fixed: B0CALL's stub). Look at the pictures too. CONMODE 13
+wants B set (0: black drawn too): the clock's digits piled up without it.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
 cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on

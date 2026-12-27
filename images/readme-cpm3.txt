@@ -32,17 +32,16 @@ What is different from our CP/M 2.2 (cpm22.d81)
   CP/M 3 (about 260).
 
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
-the screen modes, and our programs MODE FONT REU REBOOT SOUND XDIR CBM
-NET VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP. (TWRUN helps TWFILES and
-TWDESK.) User areas: 4 fonts and sounds, 13 TWDESK's trash, 14 settings
+the screen modes, and our programs MODE FONT REU REBOOT SOUND SHOT
+XDIR CBM NET VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP. (TWRUN helps TWFILES and
+TWDESK.) User areas: 2 CLOCK, a clock
+with a picture (not on the ZPM3 disk), 4 fonts and sounds, 13 TWDESK's trash, 14 settings
 (CONFIG.INI, DESKTOP.INI).
 M: is shared: files put there by one system are seen by the other after a
 reset.
 
 CPM3.SYS is the system itself and CCP.COM the command line: don't erase
 or replace them. To make another disk, copy this one whole.
-
-Not there yet: a printer.
 
 Keys typed while a program runs are kept, up to 15, as with CP/M 2.2
 (CP/M 3's own BDOS keeps only the last; ours is patched). ^S stops the

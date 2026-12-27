@@ -17,6 +17,8 @@ or starts from BASIC as one program.
 | **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
 | <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
 | **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
+| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A lake and a house in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on a winter night with a full moon"></a> |
+| **CLOCK**, through the seasons ... | ... and through the night, with the real moon |
 
 **BBSs of today**, called with NET and a WiC64:
 
@@ -54,6 +56,8 @@ or starts from BASIC as one program.
 - ADM-3A, ADM-31 and Kaypro codes, line drawing, MouseText, four fonts,
   smooth scrolling.
 - Low-res graphics a program draws by printing.
+- **Pictures of the screen**: C= P in any program, then `SHOT` saves or shows them
+  ([how](docs/SCREENS.md)).
 - Drive lights at the bottom of the screen, sounds and key clicks, a 1351
   mouse.
 - Language sets: Latin-1, -2 and -9, CP437, Greek, Cyrillic, Arabic, APL.
@@ -72,6 +76,8 @@ or starts from BASIC as one program.
 - **NET**, with a WiC64: files from the web, telnet, and BBSs in
   colour from a list you can change
   ([how](docs/NETWORK.md)).
+- **CLOCK**: a landscape through the seasons with the time, a calendar and the real
+  moon.
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 
 **The build**
@@ -112,22 +118,23 @@ Using it:
 6. [DEVICES.md](docs/DEVICES.md): the printer and the serial port
 7. [NETWORK.md](docs/NETWORK.md): files from the web and BBSs with a WiC64
 8. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
-9. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
-10. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
-11. [APL.md](docs/APL.md): the APL character set
+9. [SCREENS.md](docs/SCREENS.md): pictures of the screen, .SCR files, the clock
+10. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
+11. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
+12. [APL.md](docs/APL.md): the APL character set
 
 Building and changing it:
 
-12. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
-13. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
+13. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
+14. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
     processors share the work
-14. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
-15. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+15. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
+16. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
 
 Background:
 
-16. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-17. [REFERENCES.md](docs/REFERENCES.md): sources
+17. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+18. [REFERENCES.md](docs/REFERENCES.md): sources
 18. [PLAN.md](docs/PLAN.md): the first plan, kept as history
 
 ## Build it

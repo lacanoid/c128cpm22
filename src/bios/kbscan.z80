@@ -174,7 +174,15 @@ KEMIT:
         SET  2,(HL)             ; (bank0.z80; MSFLG is common)
         ENDIF
         LD   C,A                ; C = key number
-        ADD  A,A
+        CP   SHTKEY             ; C= P: CONST takes a picture (kbd.z80)
+        JR   NZ,KEM1
+        LD   HL,KMAT+(KCBM>>3)
+        BIT  KCBM&7,(HL)
+        JR   Z,KEM1
+        LD   (SHTREQ),A
+        XOR  A
+        JR   KEOUT
+KEM1:   ADD  A,A
         LD   E,A
         LD   D,0
         LD   HL,KEYTAB

@@ -119,5 +119,6 @@ syslen  = * - sys
 .else
 sys:    .incbin "cpm22.sys"
 syslen  = * - sys
-        .assert INITORG + syslen <= $FB00, error, "a page too many to the common area"
+        ; (whole pages are copied, INITORG is one: up to FBFF)
+        .assert <INITORG = 0 && INITORG + syslen <= $FC00, error, "the system runs into the common area"
 .endif

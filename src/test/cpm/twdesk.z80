@@ -42,6 +42,7 @@ A_HIL   EQU   0Fh
 A_STAT  EQU   0Eh               ; (greys: the user, "go easy on the color")
 A_ALRT  EQU   4Eh
 A_IDLE  EQU   01h
+A_FRNT  EQU   0Fh               ; the front window's frame: white (the user)
 A_FRM   EQU   0Eh
 A_VTXT  EQU   0Eh               ; the viewer's text
 A_PROG  EQU   0Fh               ; programs, folders: white
@@ -103,6 +104,11 @@ RT1:    LD    A,1
         LD    (RETF),A
         LD    HL,(0065h)        ; NAME.BBC: BASIC was left by hand, so it
         LD    DE,"BB"           ; has been read
+        OR    A
+        SBC   HL,DE
+        JR    Z,ST0
+        LD    HL,(0065h)        ; a picture (SHOT) ended with a key too
+        LD    DE,'C'*256+'S'
         OR    A
         SBC   HL,DE
         JR    Z,ST0
@@ -927,7 +933,17 @@ FDG0B:  LD    A,' '
         LD    (DE),A
         LD    E,S_TICK
         CALL  TWSND
+        XOR   A
+        LD    (DRPON),A
 FDG1:   CALL  FDGON
+        CALL  DRPTGT            ; over something that takes it: a tick (the
+        LD    HL,DRPON          ; user), once each
+        CP    (HL)
+        LD    (HL),A
+        JR    Z,FDG2
+        OR    A
+        LD    E,S_CLICK
+        CALL  NZ,TWSND
 FDG2:   CALL  TWEVNT
         CP    EVUP
         JR    Z,FDG3
@@ -960,6 +976,80 @@ FGN1:   CALL  TWBEG
         LD    HL,DLAB
         CALL  VTEXT
         JP    TWEND
+
+; DRPTGT - what the pointer is over, if DROP would take it: A = 0 nothing
+; (the desktop too: all of it does), else a number of its own
+DRPTGT: LD    HL,(EVPOS)
+        CALL  WHIT
+        JR    C,DRT5
+        PUSH  AF
+        CALL  CWSET
+        LD    HL,(EVPOS)
+        CALL  HITIT
+        POP   BC                ; B = the window
+        JR    C,DRT3
+        LD    C,A
+        LD    A,(SELW)
+        CP    B
+        JR    NZ,DRT1
+        LD    A,(SELI)          ; itself
+        CP    C
+        JR    Z,DRT0
+DRT1:   PUSH  BC
+        LD    A,C
+        CALL  MFLAG
+        POP   BC
+        BIT   MARK,(HL)
+        JR    NZ,DRT0
+        BIT   FOLDER,(HL)
+        JR    NZ,DRT2
+        LD    DE,-11            ; a program?
+        ADD   HL,DE
+        CALL  ISCOM
+        JR    NZ,DRT3
+DRT2:   LD    A,C
+        INC   A
+        RET
+DRT3:   LD    A,(SELW)          ; another window
+        SUB   B
+        RET   Z
+        LD    A,B
+        OR    80h
+        RET
+DRT5:   CALL  ICHIT
+        JR    C,DRT0
+        LD    C,A
+        CALL  ICADR
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        LD    B,A
+        CP    0FFh
+        JR    Z,DRT8
+        CP    0F0h
+        JR    C,DRT8
+        LD    A,(SELW)          ; a file on the desktop: a program?
+        CP    SDESK
+        JR    NZ,DRT6
+        LD    A,(SELI)
+        CP    C
+        JR    Z,DRT0
+DRT6:   LD    A,B
+        AND   7
+        PUSH  BC
+        CALL  LKADR
+        POP   BC
+        LD    DE,5
+        ADD   HL,DE
+        CALL  ISCOM
+        JR    NZ,DRT0
+DRT8:   LD    A,C
+        OR    0C0h
+        RET
+DRT0:   XOR   A
+        RET
+DRPON:  DB    0
 
 ; DROP - what is chosen let go at H, L: on a folder, a drive, a window's
 ; free space: copied there; on a program: opened with it; on the desktop:
@@ -2988,9 +3078,10 @@ WDR1:   CALL  WTHUMB
         LD    A,1
         JR    Z,WDR2
         DEC   A
-WDR2:   LD    (FRACT),A
-        OR    A
-        LD    A,A_FRM
+WDR2:   LD    HL,NOFOC          ; (none is, under an accessory)
+        AND   (HL)
+        LD    (FRACT),A
+        LD    A,A_FRNT
         JR    NZ,WDR3
         LD    A,A_IDLE
 WDR3:   LD    (TWAT),A
@@ -4379,10 +4470,34 @@ DD1:    OR    A
 ; a desk accessory: in the viewer's buffer, which nothing uses now
 DDACC:  CALL  ACCADR
         CALL  ACCRUN
+        PUSH  AF
+        LD    A,1
+        CALL  SETFOC
+        POP   AF
         OR    A
         RET   Z
         LD    HL,MNOACC
         JP    ASAY
+; UNFOC - an accessory's window opens (twacc.inc): the front one's frame
+; as those behind it; SETFOC - A = 1: as before
+UNFOC:  XOR   A
+SETFOC: LD    HL,NOFOC
+        CP    (HL)
+        RET   Z
+        LD    (HL),A
+        CALL  GETTOP
+        CP    0FFh
+        RET   Z
+        PUSH  AF
+        LD    A,1
+        LD    (WFONLY),A
+        CALL  TWBEG
+        POP   AF
+        CALL  WDRAW
+        XOR   A
+        LD    (WFONLY),A
+        JP    TWEND
+NOFOC:  DB    1                 ; 0: the focus is not on a window
 ASETUP: LD    HL,MSETUP
         JP    RUNSYS
 ATWF:   LD    HL,MTWF

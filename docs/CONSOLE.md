@@ -272,8 +272,8 @@ as on the C64; pitches are scaled by 123/128 on an NTSC C128. A row on
 another voice than the one before it starts at once (at most three at
 a time), one on the same voice when that one ends.
 
-- **^G** plays slot BELSLT (0: CP/M 3's bell, a 722 Hz sawtooth that
-  fades over 750 ms), **each key** slot CLKSLT (1: CP/M 3's click, a
+- **^G** plays slot BELSLT (0: a small bell, since 2026-12-27; before, CP/M
+  3's 722 Hz sawtooth), **each key** slot CLKSLT (1: CP/M 3's click, a
   noise burst), **ESC S n** slot n-20h (ours: the ADM-31's ESC S is
   "send", which we don't have). SOUND.COM lists the slots, loads
   sonido64's `.SN64` tables (type SFX here: ALARMS.SFX and GAME.SFX
@@ -285,6 +285,11 @@ a time), one on the same voice when that one ends.
 - CONMODE (version 7): MODEBLK+7 = SNDVOL, BELSLT, CLKSLT; function 7 /
   8 copy B bytes to / from bank 0 (the programs reach the slots so);
   function 9 plays slot E.
+- **Built-in sounds** for programs: slots 23 ASK, 24 OOPS, 25 READY, 26 DING, 27 GONG;
+  28-35 are their further notes, without names. TWDEMO and TWDESK use 36-47.
+  C= P plays DING (OOPS if the VDC has only 16K).
+- **While a drive works** the interrupts are off and no frame is played: before a disk
+  command SNDHSH lets a short sound end, so none hangs.
 - Starting a row reads it from bank 0 through ROWGET, a copy routine
   in the common area (b85.z80), into SFXROW (FF90), so the timer
   interrupt can start rows too (the click, chains) without BKBUF.

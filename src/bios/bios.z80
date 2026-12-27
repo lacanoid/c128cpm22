@@ -69,11 +69,28 @@ WBOOTE: JP   WBOOT
 ; so a program may overwrite them, as on any CP/M 2.2. It enters the
 ; CCP at CCP+3, "clear the command buffer" (CCP+0 would run what is
 ; left in it).
+        IFNDEF ZSYS
+ZSYS    EQU  0
+        ENDIF
+        IF   ZSYS
+BDKEY   EQU  BDOSORG+29h        ; ZSDOS's LASTCH, and GETCH's LD HL,LASTCH
+BDKEYI  EQU  BDOSORG+176h
+        ELSE
+BDKEY   EQU  BDOSORG+30Eh       ; DRI's kbchar, and conin's lxi h,kbchar
+BDKEYI  EQU  BDOSORG+0FCh
+        ENDIF                   ; (tests/test_bdoskey.py checks them)
 WBOOT:  LD   SP,BIOSSTK
         IF   LOWRES
         CALL LROFF              ; the text screen, if a program left low-res on
         ENDIF
         CALL FDFLUSH
+        LD   DE,(BDKEYI)        ; a key the BDOS read ahead (it looks for ^S
+        LD   HL,BDKEY           ; as it prints): kept, or the first key typed
+        XOR  A                  ; as a program ends is lost. Only if the BDOS
+        SBC  HL,DE              ; is still there: its GETCH points at the byte
+        JR   NZ,WBK
+        LD   A,(DE)
+WBK:    PUSH AF
         LD   HL,SYSCPY
         LD   DE,CCPORG
         LD   B,SYSLEN/128
@@ -82,6 +99,8 @@ WBL:    PUSH BC
         CALL BK0GET
         POP  BC
         DJNZ WBL
+        POP  AF
+        LD   (BDKEY),A
         LD   HL,CCPORG+3
 GOCPM:  PUSH HL
         LD   A,0C3h             ; page zero: JP WBOOT, JP BDOS

@@ -5,33 +5,79 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
-- **NET.COM, the Internet with a WiC64** on the user port: `NET GET address` fetches a
-  file from the web, `NET TYPE` shows it, `NET TERM host port` is a terminal for
-  telnet and BBSs with ANSI colours. In VICE it uses the computer's own network
-  (`-userportdevice 23`). docs/NETWORK.md, HELP NET.
-- **`K:` can be written to** (CP/M 3 and ZPM3): PIP, VI, ERASE, RENAME, SET, TWDESK
-  and all other programs make, change and delete files on a 1541, 1571 or 1581
-  disk. New files are PRG, with `[T]` SEQ text in PETSCII; `CBM MOUNT [R]` is read
-  only as before. docs/CBMDISK.md, HELP MOUNT.
-- **NET BBS**: boards to choose from a list, BBS.LST, which you can change. The terminal
-  shows them better: frames and shades without loading a font, coloured backgrounds,
-  cursor keys, and answers to a board's questions about the terminal.
-- **BBC BASIC, the C disks and SamaruX are build options** (`make config`). SamaruX is
-  off, so it is no longer on the CP/M 2.2 and ZSDOS disks: more room for your files.
+### Console
+
+- **Pictures of the screen**: C= P takes one in any program, `SHOT` saves it as a .SCR
+  file, `SHOT name` shows it, and TWDESK opens it. Text with its colours and glyphs, or
+  low-res; also sprites. docs/SCREENS.md, HELP SHOT. (64K video chip.)
+- **A real bell**: ^G sounds like a small bell, not a buzzer. More sounds for programs
+  and MODE BELL are built in: ASK, OOPS, READY, DING, GONG (`SOUND`
+  lists them, `SOUND PLAY GONG`, ESC S n).
+- **Fixed: a sound got stuck while a drive worked**, as when TWDESK opened a desk
+  accessory. A short sound is finished first now.
+- **Fixed: the first key typed as a program ended was lost** (CP/M 2.2 and ZSDOS):
+  the BDOS had read it already, and a warm boot threw it away.
 - **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in
   CONFIG.INI, as on our disks; an older CONFIG.INI needs that line (SETUP: "Drive
   lights"). M:'s light says `REU`.
 - **A light for the keyboard**: `LIGHTS=KEY` (or `MODE LIGHTS KEY`) also shows `Ready.`
   while a program waits for a key.
+
+### Disks
+
+- **`K:` can be written to** (CP/M 3 and ZPM3): PIP, VI, ERASE, RENAME, SET, TWDESK
+  and all other programs make, change and delete files on a 1541, 1571 or 1581
+  disk. New files are PRG, with `[T]` SEQ text in PETSCII; `CBM MOUNT [R]` is read
+  only as before. docs/CBMDISK.md, HELP MOUNT.
+
+### Programs
+
+- **TWDESK**: the window in front has a white frame, desk accessories too; the window
+  behind an open accessory is grey. Dragged files tick when they are over something
+  that takes them.
+- **CLOCK**: a clock for the shop window: a lake and a house through the four seasons,
+  day and night, with the real moon, a calendar, snow, and a cat. HELP CLOCK.
+- **NET.COM, the Internet with a WiC64** on the user port: `NET GET address` fetches a
+  file from the web, `NET TYPE` shows it, `NET TERM host port` is a terminal for
+  telnet and BBSs with ANSI colours. In VICE it uses the computer's own network
+  (`-userportdevice 23`). docs/NETWORK.md, HELP NET.
+- **NET BBS**: boards to choose from a list, BBS.LST, which you can change. The terminal
+  shows them better: frames and shades without loading a font, coloured backgrounds,
+  cursor keys, and answers to a board's questions about the terminal.
 - **TWDESK's trash on `K:`**: a file in it becomes type `DEL` and keeps its blocks
   until the trash is emptied.
 
+### Build
+
+- The VDC console test (`make run-vdctest`) works again: it stopped at the first scroll.
+- **BBC BASIC, the C disks and SamaruX are build options** (`make config`). SamaruX is
+  off, so it is no longer on the CP/M 2.2 and ZSDOS disks: more room for your files.
+
 ## v0.7 (2026-12-27): Commodore disks as a drive, a printer, a serial port
+
+### System
+
+- **CONFIG.INI**: `SHELL=TWDESK` starts TWDESK, or any other command, at each cold
+  boot (SETUP: "Start with"). `PATH=M:,A:` is CP/M 3's command search path, without
+  PROFILE.SUB and SETDEF.
+
+### Disks
 
 - **Commodore disks as a drive** (CP/M 3 and ZPM3): `CBM MOUNT [D9]` makes the
   1541, 1571 or 1581 disk in drive 9 `K:`, to read. DIR, TYPE, PIP, VI, TWFILES
   and all other programs see its files, and programs run from it; `[T]` turns
   PETSCII text into ASCII. `CBM UNMOUNT` ends it. docs/CBMDISK.md, HELP MOUNT.
+
+### Devices
+
+- **Printer**: LST: is a printer on the serial bus, device 4 or another: a Commodore
+  one (ASCII becomes PETSCII) or one that takes ASCII. `MODE PRT`, `PRT=` in
+  CONFIG.INI; a build option. docs/DEVICES.md, HELP PRINTER.
+- **Serial port**: RS-232 on the user port, 300 to 9600 baud: RDR: and PUN:, AUX: on
+  CP/M 3. `MODE BAUD`, `PARITY`, `CTS`, also in CONFIG.INI; a build option.
+
+### Programs
+
 - **CBM's prompt** shows the drive, `#8>`; a number typed there goes to
   another one, and `CBM 9` starts at drive 9.
 - **BASIC's MANDEL and PAINT** draw in low-res, 160 x 100 in 16 colours, when the
@@ -40,26 +86,47 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **TWDESK's Desk menu** lists the .ACC files on the disk (user 4 or 0): copy one
   there and it is in the menu.
 - **TWDESK**: `K:` has a disk icon of its own, with Commodore's mark on the label.
-- **CONFIG.INI**: `SHELL=TWDESK` starts TWDESK, or any other command, at each cold
-  boot (SETUP: "Start with"). `PATH=M:,A:` is CP/M 3's command search path, without
-  PROFILE.SUB and SETDEF.
-- **Printer**: LST: is a printer on the serial bus, device 4 or another: a Commodore
-  one (ASCII becomes PETSCII) or one that takes ASCII. `MODE PRT`, `PRT=` in
-  CONFIG.INI; a build option. docs/DEVICES.md, HELP PRINTER.
-- **Serial port**: RS-232 on the user port, 300 to 9600 baud: RDR: and PUN:, AUX: on
-  CP/M 3. `MODE BAUD`, `PARITY`, `CTS`, also in CONFIG.INI; a build option.
 - **Fixed**: `USER 5`, `BASIC MANDEL` said "BASIC?" on CP/M 3.
 
 ## v0.6 (2026-12-27): a C compiler, low-res graphics, CP/M as one program
+
+### System
+
+- **CP/M as one program**: `cpm22.prg` has the whole system in it, `LOAD` and
+  `RUN` it from anything; `cpm3.prg` is CP/M 3. With the files in the REU (`REU INSTALL`) it needs
+  no diskette: the RAM disk is A: then, and drive 8 is M:.
+- **Fixed: CP/M could hang at a later command after boot**, now and then.
+  CONFIG, which runs at cold boot, switched the screen mode on the CCP's
+  small stack; a timer tick at the wrong moment then wrote over the CCP's
+  code. It has a stack of its own now. v0.4 and v0.5 have this bug too.
+- **Room for new drivers**: the resident BIOS had 560 bytes free after this
+  (19 before; about 300 now, with low-res graphics),
+  the 8502's part about 390 more, CP/M 3's banked BIOS about 1.8 KB. The
+  keyboard's scan and its tables are in bank 0, the CBM file commands at
+  0400, and only half of the built-in font is kept (docs/DESIGN.md "Room").
+
+### Console
 
 - **Low-res graphics**: 160 x 100 pixels in 16 colours on the 80-column
   screen, drawn by printing (`ESC V 1`, then `0` to `?` are pixels; `ESC V 0`
   brings the text back untouched), and faster by CONMODE 12-14: boxes,
   blocks, sprites, reading a pixel. For a VDC with 64K. CKTERM has a picture
   with moving sprites; docs/CONSOLE.md "Low-res", HELP LOWRES.
-- **CP/M as one program**: `cpm22.prg` has the whole system in it, `LOAD` and
-  `RUN` it from anything; `cpm3.prg` is CP/M 3. With the files in the REU (`REU INSTALL`) it needs
-  no diskette: the RAM disk is A: then, and drive 8 is M:.
+- **Fixed: garbage on the screen for a moment at `MODE CO80`**, most of it in the
+  drive lights' row. The screen is cleared before the mode changes now.
+
+### Disks
+
+- **Each language has its own user area**: 1 the assemblers, 5 BBC BASIC.
+  The command `BASIC` is in user 0, so it works everywhere.
+
+### CP/M 3
+
+- **CP/M 3 without a disk** says "No CCP.COM on A: - press a key" and goes on
+  when there is one; it crashed before.
+
+### Programs
+
 - **A C compiler**: BDS C 1.60 (public domain) on a disk of its own,
   `bdsc.d81`, which starts CP/M too (`bdsc-cpm3.d81`: CP/M 3), with examples:
   a guessing game, a snake, Life, a Mandelbrot set. **C.COM** makes it work like Turbo
@@ -71,45 +138,32 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Desk accessories** in TWDESK's Desk menu: a calculator, decimal and hex; a
   character map of the fonts on the screen, with the chosen one enlarged; a
   notepad of eight pages that remembers what is on them.
-- **Fixed: garbage on the screen for a moment at `MODE CO80`**, most of it in the
-  drive lights' row. The screen is cleared before the mode changes now.
-- **CP/M 3 without a disk** says "No CCP.COM on A: - press a key" and goes on
-  when there is one; it crashed before.
-- **`make config`: drive lights, low-res graphics, the mouse and smooth
-  scrolling** can be left out of the system, which gives the BIOS more room.
-  They are in by default. MODE says what a system was built without.
 - **Fixed: `PIP X=X[G1]` on ZSDOS** (a copy from another user area) ended in
   "CANNOT CLOSE DESTINATION FILE".
 - **`CLS`** clears the screen; it also ends low-res and leftover attributes.
-- **Fixed: CP/M could hang at a later command after boot**, now and then.
-  CONFIG, which runs at cold boot, switched the screen mode on the CCP's
-  small stack; a timer tick at the wrong moment then wrote over the CCP's
-  code. It has a stack of its own now. v0.4 and v0.5 have this bug too.
 - **Samples for BBC BASIC**: colours, a menu, the Mandelbrot set, music on
   the SID, snake, painting with the mouse, a sieve in BASIC and Z80 code, a
   phone list (src/basic, as text; tools/mkbbc.py makes the .BBC files).
   TWDESK and TWFILES open .BBC files with BASIC and come back after
   (`BBC=BASIC` in CONFIG.INI: add it to a CONFIG.INI of your own).
-- **Each language has its own user area**: 1 the assemblers, 5 BBC BASIC.
-  The command `BASIC` is in user 0, so it works everywhere.
-- **Room for new drivers**: the resident BIOS had 560 bytes free after this
-  (19 before; about 300 now, with low-res graphics),
-  the 8502's part about 390 more, CP/M 3's banked BIOS about 1.8 KB. The
-  keyboard's scan and its tables are in bank 0, the CBM file commands at
-  0400, and only half of the built-in font is kept (docs/DESIGN.md "Room").
+
+### Build
+
+- **`make config`: drive lights, low-res graphics, the mouse and smooth
+  scrolling** can be left out of the system, which gives the BIOS more room.
+  They are in by default. MODE says what a system was built without.
 
 ## v0.5 (2026-12-27): faster 1581 reads, drive lights, smooth scrolling
 
-- **`make config`**: a menu of the build's options (screen at boot, a light
-  for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md. `make`
-  alone now lists what can be made; `make all` builds what it did.
-- **`REBOOT`** starts the C128 again, as its reset button: it boots the disk
-  in drive 8. `REU SIZE` offers it.
-- **`REU SIZE n` keeps M:'s files** when it can (the same format, no file
-  past the new end) and says so before it asks; `REU SIZE n ERASE` empties
-  M:. Before, it always erased. The size of a new M: is a build option
-  (`make config`: 512K, 1, 2 or 4 MB).
-- **CKTERM** shows smooth scrolling too: the same lines at each speed.
+### System
+
+- The sign-on ends with a build number: the number of the commit.
+- BIOS8502 is a file on the system disk now, no longer in the boot
+  sectors and in `CPM` as well. A disk needs `CPM`, `BIOS8502` and
+  `CPM22.SYS` to start CP/M from BASIC.
+
+### Console
+
 - **Drive lights**: ` Drive 8 ` on a row below the screen while a drive
   works, green reading, red writing (monochrome: ` Read 8 `, ` Write 8 `),
   off about half a second after; for M: too. On all the systems; `MODE
@@ -119,12 +173,13 @@ released yet is under "Unreleased". Dates are when the work was done.
   rows a frame; `OFF`), `SMOOTH=ON` in CONFIG.INI, a line in SETUP. Off by
   default; on all the systems, in monochrome and colour. Seen in VICE, not
   on a real C128 (docs/CONSOLE.md "Smooth scrolling").
-- BBC BASIC (Z80) 5.00 by R. T. Russell (zlib licence): `BASIC` in user
-  area 1, on the CP/M 3 disk in user 0. His BBCBASIC.COM is unchanged; our
-  BASIC.COM starts it with this system's clear screen, cursor, clock
-  (`TIME`, `INKEY`) and cursor keys.
-- CPMTRIS by Russell Marks (GPL): falling blocks, in user area 3, changed
-  for our screen and the cursor keys.
+
+### Disks
+
+- **`REU SIZE n` keeps M:'s files** when it can (the same format, no file
+  past the new end) and says so before it asks; `REU SIZE n ERASE` empties
+  M:. Before, it always erased. The size of a new M: is a build option
+  (`make config`: 512K, 1, 2 or 4 MB).
 - The language sets (`.FN1`) and sounds (`.SFX`) moved to their own user
   area, 4. FONT, SOUND, CONFIG.INI's `FONT=` and SETUP find them there
   from any user area.
@@ -133,6 +188,20 @@ released yet is under "Unreleased". Dates are when the work was done.
   sector in one go and reads the next track ahead. JiffyDOS drives too.
   If a sector's checksum is wrong, the drive's own burst reads it
   (docs/SPEED.md "Our own code in the 1581").
+- **CONFIG.INI and DESKTOP.INI moved to user area 14.** One in user 0 still
+  works if there is none in 14.
+
+### Programs
+
+- **`REBOOT`** starts the C128 again, as its reset button: it boots the disk
+  in drive 8. `REU SIZE` offers it.
+- **CKTERM** shows smooth scrolling too: the same lines at each speed.
+- BBC BASIC (Z80) 5.00 by R. T. Russell (zlib licence): `BASIC` in user
+  area 1, on the CP/M 3 disk in user 0. His BBCBASIC.COM is unchanged; our
+  BASIC.COM starts it with this system's clear screen, cursor, clock
+  (`TIME`, `INKEY`) and cursor keys.
+- CPMTRIS by Russell Marks (GPL): falling blocks, in user area 3, changed
+  for our screen and the cursor keys.
 - TWDESK 0.2:
   - User areas can have names: `[USERS]` in DESKTOP.INI (`1=Programming`),
     or Info on a folder.
@@ -144,12 +213,12 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The trash is user area 13 now** (was 15, where the ZPM3 disk has its
   programs: "Empty trash" would have deleted them). Files deleted with v0.4's
   TWDESK are in the folder of user 15.
-- **CONFIG.INI and DESKTOP.INI moved to user area 14.** One in user 0 still
-  works if there is none in 14.
-- The sign-on ends with a build number: the number of the commit.
-- BIOS8502 is a file on the system disk now, no longer in the boot
-  sectors and in `CPM` as well. A disk needs `CPM`, `BIOS8502` and
-  `CPM22.SYS` to start CP/M from BASIC.
+
+### Build
+
+- **`make config`**: a menu of the build's options (screen at boot, a light
+  for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md. `make`
+  alone now lists what can be made; `make all` builds what it did.
 
 ## v0.4 (2026-12-26): CP/M 3, a desktop, mouse copy and paste, vi
 

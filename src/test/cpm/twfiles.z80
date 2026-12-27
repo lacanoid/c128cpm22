@@ -82,6 +82,11 @@ RT1:    LD    A,1
         OR    A
         SBC   HL,DE
         JR    Z,RT2
+        LD    HL,(0065h)        ; a picture (SHOT) ended with a key too
+        LD    DE,'C'*256+'S'
+        OR    A
+        SBC   HL,DE
+        JR    Z,RT2
         LD    DE,MRETK          ; what it printed stays until a key
         LD    C,9
         CALL  BDOS

@@ -334,6 +334,43 @@ SPT2:   LD   A,L
 SNDCPL: LD   A,E
         JP   SNDESC
 
+; SNDHSH - before a disk command (fd1581.z80): no ticks come while the
+; 8502 works, so a note held then would drone until it is done. Waits for
+; the short ones (20 frames or less left, and a sustain: the others die
+; away by themselves), at most 40 ticks for a chain. Changes AF, BC, DE, HL.
+SNDHSH: LD   A,(SNDIDC)
+        CP   3
+        RET  Z                  ; all quiet
+        LD   A,(B85IEN)
+        OR   A
+        RET  Z                  ; no ticks to wait for
+        EI                      ; (B85CALL does it too, at its end)
+        LD   B,40
+SHS1:   LD   HL,SVSTAT+SVDUR
+        LD   DE,16
+        LD   C,3
+SHS2:   LD   A,(HL)
+        DEC  A
+        CP   20
+        JR   NC,SHS3
+        INC  HL                 ; its SR
+        INC  HL
+        LD   A,(HL)
+        DEC  HL
+        DEC  HL
+        AND  0F0h
+        JR   NZ,SHS4
+SHS3:   ADD  HL,DE
+        DEC  C
+        JR   NZ,SHS2
+        RET
+SHS4:   LD   HL,SFXDIV          ; the next tick
+        LD   A,(HL)
+SHS5:   CP   (HL)
+        JR   Z,SHS5
+        DJNZ SHS1
+        RET
+
         IFNDEF BANKED           ; (kbd.z80 KVARS)
 SVSTAT:  DS  3*16               ; the voices' state
 SFXV:    DS  1                  ; the voice being worked on
@@ -347,7 +384,7 @@ SNTSC:   DS  1                  ; 1: NTSC
         IF   BIOSPART<>1        ; ---- cold boot only ----
 
 ; SNDINI - cold boot: NTSC or PAL, the SID quiet, the slots: all empty
-; but the bell (0) and the key click (1), CP/M 3's sounds as rows
+; but the bell (0), the key click (1) and the system's sounds
 SNDINI: LD   HL,0A03h           ; the KERNAL's PALNTS: 0 NTSC, FFh PAL
         LD   DE,SNTSC
         LD   BC,1
@@ -396,9 +433,14 @@ SNI3:   LD   (HL),0
         LD   DE,SNDBLD
         LD   BC,2*12
         LDIR
-        LD   HL,SDEFN
-        LD   DE,SNDBLD+NSFX*12
+        LD   DE,SNDBLD+NSFX*12  ; (HL: SDEFN, then SSYSR, SSYSN)
         LD   BC,2*8
+        LDIR
+        LD   DE,SNDBLD+SYSSND*12
+        LD   BC,(36-SYSSND)*12
+        LDIR
+        LD   DE,SNDBLD+NSFX*12+SYSSND*8
+        LD   BC,5*8             ; (28-35: what follows them, no names)
         LDIR
         IFNDEF BANKED
         LD   HL,0100h
@@ -412,10 +454,33 @@ SNI4:   PUSH BC
         ENDIF
         RET
 
-; CP/M 3's bell (cxkycode.asm: saw 3000h, attack 2 ms, decay 750 ms)
-; and key click (cxio.asm: noise 4040h, attack 2 ms, decay 6 ms)
-SDEFR:  DB   0, 20h, 00h,30h, 00h,00h, 40, 09h,00h, 08h, 00h, 0FFh
+; The bell is a struck one: voice 1, ring modulated by voice 0, sounds at
+; the sum and difference of the two pitches (a bell's notes don't fit
+; together), voice 0 its low note, which lasts longer. None has a sustain:
+; they die away by themselves, also while a drive works.
+; The key click is CP/M 3's (cxio.asm: noise 4040h, attack 2 ms, decay 6 ms).
+SDEFR:
+        DB   1, 14h, 002h,079h, 000h,000h, 45, 009h,009h, 000h, 00h, 35   ; 0 BELL
         DB   1, 80h, 40h,40h, 00h,00h,  1, 00h,00h, 08h, 00h, 0FFh
 SDEFN:  DB   "BELL    CLICK   "
+
+; the system's sounds, slots SYSSND-35 (36-47 are TWIN's)
+SYSSND   EQU 23
+SSYSR:
+        DB   1, 40h, 08Ah,03Ah, 000h,000h,  5, 006h,006h, 008h, 00h, 28   ; 23 ASK: two notes up
+        DB   1, 40h, 00Ah,00Dh, 000h,000h,  7, 007h,007h, 004h, 00h, 29   ; 24 OOPS: two low notes down
+        DB   1, 10h, 0D0h,022h, 000h,000h,  6, 009h,009h, 000h, 00h, 30   ; 25 READY: C E G C
+        DB   1, 10h, 0B6h,057h, 000h,000h, 24, 00Ah,00Ah, 000h, 00h, 33   ; 26 DING: a door bell
+        DB   1, 14h, 004h,018h, 000h,000h, 150, 00Ch,00Ch, 000h, 00h, 34   ; 27 GONG: ring modulated by voice 0's
+        DB   1, 40h, 02Ah,04Eh, 000h,000h, 18, 009h,009h, 008h, 00h, 0FFh   ; 28 (ASK2)
+        DB   1, 40h, 0C7h,009h, 000h,000h, 20, 009h,009h, 004h, 00h, 0FFh   ; 29 (OOPS2)
+        DB   1, 10h, 0DCh,02Bh, 000h,000h,  6, 009h,009h, 000h, 00h, 31   ; 30 (READY2)
+        DB   1, 10h, 028h,034h, 000h,000h,  6, 009h,009h, 000h, 00h, 32   ; 31 (READY3)
+        DB   1, 10h, 09Eh,045h, 000h,000h, 40, 00Ah,00Ah, 000h, 00h, 0FFh   ; 32 (READY4)
+        DB   1, 10h, 09Eh,045h, 000h,000h, 50, 00Ah,00Ah, 000h, 00h, 0FFh   ; 33 (DONG)
+        DB   0, 10h, 0B7h,008h, 000h,000h, 150, 00Ch,00Ch, 000h, 00h, 0FFh   ; 34 (GONG2)
+        DB   0, 10h, 0DCh,02Bh, 000h,000h, 60, 00Ah,00Ah, 000h, 00h, 0FFh   ; 35 (BELL2)
+SSYSN:
+        DB   "ASK     OOPS    READY   DING    GONG    "
 
         ENDIF                   ; ---- end of part ----

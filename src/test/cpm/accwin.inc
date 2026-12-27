@@ -5,8 +5,9 @@
 ; (DW: row high, column low), TITLE, and SHOWW, which calls WBOX, draws the
 ; inside, then ATWEND. The attributes: "go easy on the color" (the user).
 ;=====================================================================
-A_BOX   EQU   0Eh               ; frame, text: grey
-A_TIT   EQU   4Eh               ; the title: reverse
+A_BOX   EQU   0Eh               ; text: grey
+A_WFR   EQU   0Fh               ; the frame, as a front window's: white
+A_TIT   EQU   4Fh               ; the title: reverse
 A_NUM   EQU   0Fh
 G_CLOSE EQU   0ADh
 
@@ -86,7 +87,7 @@ WBX1:   LD    A,1
         CALL  AFRAME
         LD    A,' '
         CALL  AFILL
-        LD    A,A_BOX
+        LD    A,A_WFR
         CALL  AATTR
         LD    DE,(WPOS)
         CALL  AVBOX

@@ -77,6 +77,8 @@ SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,
                      and what TWFILES opens files with: HELP SETUP
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
+SHOT.COM             pictures of the screen: C= P takes one, SHOT
+                     saves it, SHOT name shows it. HELP SHOT
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a
@@ -108,6 +110,7 @@ User 2:
 TE.COM, TE.TXT       TE 1.73, a text editor with menus
 KCALC.COM, KCALC.TXT a scientific calculator
 CAL.COM, CAL.TXT     a calendar: CAL 12 2026
+CLOCK.COM            a clock with a picture: CLOCK 14:30 27.12.2026
 
 User 3:
 CWORDLE.COM, .LST, .TXT

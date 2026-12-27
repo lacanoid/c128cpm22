@@ -32,7 +32,7 @@ COMMON    = FC00
 # steps as the cold-boot part grows: each costs a block of CPM22.SYS
 # on the system disk's CBM side (tracks 1-2, then track 40).
 # Without low-res (LOWRES, below) 4 blocks less.
-INIT_ORG  = $(if $(filter 0,$(LOWRES)),BF00,BC00)
+INIT_ORG  = $(if $(filter 0,$(LOWRES)),BE00,BB00)
 INIT_END  = D1FF
 # BIOS8502 (src/boot/bios8502.s) in RAM bank 0, as CP/M 3's
 B85_ORG   = 2600

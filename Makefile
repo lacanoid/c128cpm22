@@ -208,7 +208,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/clock.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
@@ -220,7 +220,13 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp $(B)/twfiles.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi shot clock)): src/test/cpm/c128.inc
+$(B)/shot.cp $(B)/clock.cp: src/test/cpm/scr.inc
+# the clock's pictures and sprites
+$(B)/clkspr.inc: tools/mkclock.py tools/mkpic.py tools/scr.py | $(B)
+	$(PYTHON) tools/mkclock.py $(B)/clock.scr $@
+$(B)/clock.scr: $(B)/clkspr.inc ;
+$(B)/clock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
 $(B)/config.cp: src/test/cpm/mode.z80
@@ -273,6 +279,8 @@ BBCFILES = --cpmfile BASIC.COM=$(B)/basic.com --cpmfile 5:BBCBASIC.COM/S=$(BBDIR
 	$(foreach f,$(BBCSAMPLES),--cpmfile 5:$(call uc,$(f)).BBC=$(B)/$(f).bbc)
 BBC3FILES = --cpmfile 5:BASIC.COM/S=$(B)/basic.com
 endif
+# the clock and its pictures (not on ZPM3's disk: it is full)
+CLOCKFILES = --cpmfile 2:CLOCK.COM=$(B)/clock.com --cpmfile 4:CLOCK.SCR=$(B)/clock.scr
 CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
@@ -280,7 +288,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile REBOOT.COM=$(B)/reboot.com --cpmfile CLS.COM=$(B)/cls.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile SHOT.COM=$(B)/shot.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -292,7 +300,7 @@ SYSFILES += --cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt \
 	--cpmfile 2:COPYING.TXT=$(B)/sxcopy.txt
 endif
-SYSFILES += $(FREEFILES)
+SYSFILES += $(FREEFILES) $(CLOCKFILES)
 SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
@@ -840,7 +848,7 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
+C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET SHOT VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
 C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
 
@@ -901,7 +909,7 @@ $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
 $(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
 	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES)
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE
@@ -972,6 +980,7 @@ $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 # (the disk is full: only the tests people look at)
 $(B)/zpm3/zpm3.d81: CKTESTS = ckspeed ckterm ckcur
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
+$(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWDEMO,$(C3OURS))
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \

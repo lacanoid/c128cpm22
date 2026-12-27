@@ -3,9 +3,9 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWDESK TWFILES TWDEMO; user area 1:
-ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC CAL; 3: CWORDLE
-CPMTRIS.
+MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO;
+user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
+CAL CLOCK; 3: CWORDLE CPMTRIS.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
@@ -90,13 +90,15 @@ USERS - what is in each user area of the system disk
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
   2  applications: TE, a text editor (TE.TXT), KCALC, a calculator
-     (KCALC.TXT), CAL, a calendar (CAL.TXT): HELP TE, HELP KCALC, HELP CAL.
+     (KCALC.TXT), CAL, a calendar (CAL.TXT), CLOCK, a clock with a
+     picture: HELP TE, HELP KCALC, HELP CAL, HELP CLOCK.
 {SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
   3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
      CPMTRIS, falling blocks: HELP CPMTRIS.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
+     CLOCK.SCR, the clock's pictures.
 {BBC}  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
 {BBC}     HELP BASIC.
  13  TWDESK's trash
@@ -139,6 +141,17 @@ KCALC - a scientific calculator (user area 2, by Kevin Boone)
 CAL - a month's calendar (user area 2, by Kevin Boone)
 
   CAL 12 2026        /S: weeks from Sunday. It needs month and year
+@CLOCK
+CLOCK - a clock with a picture (user area 2; not on the ZPM3 disk)
+
+  CLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [DEMO]
+  Example: CLOCK 14:30 27.12.2026
+The season goes by the month, the sky by the hour, the moon is the real
+one. Without a date there is no calendar, and each hour is another
+season. The C128 keeps the time until it is switched off.
+Keys: C the calendar (now and then, always, never), S the next season,
+F fast (DEMO starts so), SPACE the cat, Q ends.
+It needs a VDC with 64K, as low-res (HELP LOWRES).
 {BBC}@BASIC
 BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
@@ -496,6 +509,18 @@ each key the click's, and a program plays slot n with ESC S and the
 character 20h+n. MODE SOUND VOL=n sets the volume (0: silent), MODE
 BELL n / MODE CLICK n pick other slots (OFF: none).
   Example: SOUND ALARMS     then  SOUND PLAY CHIME
+Built in, for programs too: ASK OOPS READY DING GONG (slots 23-27), as
+in SOUND PLAY GONG. MODE BELL 26 rings DING for ^G.
+@SHOT
+SHOT - pictures of the screen
+
+  C= P             takes one, in any program; a sound says it is done
+  SHOT             save it: SHOT01.SCR, SHOT02.SCR ...
+  SHOT SAVE name   save it as name.SCR
+  SHOT name        show a .SCR file; SHOT * all, a key: the next, ESC ends
+Text with its colours and glyphs, or low-res. The next C= P replaces the
+picture, so save it first. TWDESK and TWFILES open .SCR files too. It
+needs a VDC with 64K (a C128D has it).
 @CBM
 CBM - files between CP/M and Commodore DOS disks
 

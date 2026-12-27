@@ -1,0 +1,904 @@
+;=====================================================================
+; shot.z80 - SHOT.COM: pictures of the screen (docs/SCREENS.md)
+;
+;   SHOT               save what C= P took (vdc.z80 SHOT) as SHOTnn.SCR
+;   SHOT SAVE name     ... as name.SCR
+;   SHOT name          show a .SCR file; *.SCR all, a key: the next
+;
+; Text in 80 or 40 columns with its attributes and the glyphs it uses, so
+; it looks the same with any font loaded; or low-res, any size, some
+; frames (sprites).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+BDOS    EQU   5
+FCB     EQU   5Ch
+VDC     EQU   0D600h
+ESC     EQU   1Bh
+NAMES   EQU   1700h             ; the files found: 11 bytes each, FFh ends
+NAMEND  EQU   1FE0h
+BUF     EQU   2000h             ; 16K: the VDC's memory
+GLMAP   EQU   BUF+1FC0h         ; saving: glyphs used, then the glyphs
+GLNEW   EQU   BUF+1000h         ; showing: the same, unpacked
+GLOLD   EQU   BUF+2080h         ; ... and the font as it was, 4K
+FILE    EQU   6000h             ; the .SCR file
+
+        LD    SP,STACK
+        CALL  CMFIND
+        LD    DE,MNOTUS
+        JP    NZ,QUIT
+        LD    C,0
+        CALL  CMCALL
+        LD    (MODEB),HL
+        CP    16
+        LD    DE,MNOTUS
+        JP    C,QUIT
+        LD    HL,(FCB+1)        ; the first word
+        LD    A,L
+        CP    ' '
+        JR    Z,SAVE
+        LD    DE,MHELP
+        CP    '?'
+        JR    NZ,ST1
+        LD    A,H
+        CP    ' '
+        JP    Z,QUIT
+ST1:    LD    HL,FCB+1
+        LD    DE,TSAVE
+        LD    B,11
+ST2:    LD    A,(DE)
+        CP    (HL)
+        JP    NZ,SHOW
+        INC   HL
+        INC   DE
+        DJNZ  ST2
+
+;---------------------------------------------------------------------
+; save
+;---------------------------------------------------------------------
+SAVE:   LD    A,28              ; a 64K VDC?
+        CALL  VR
+        AND   10h
+        LD    DE,M16K
+        JP    Z,QUIT
+        CALL  LOCK
+        LD    HL,0A000h
+        CALL  VUA
+        LD    HL,HDR
+        LD    B,7
+SV1:    LD    A,31
+        PUSH  BC
+        CALL  VR
+        POP   BC
+        LD    (HL),A
+        INC   HL
+        DJNZ  SV1
+        CALL  UNLOCK
+        LD    A,(HDR)           ; 'S', low-res, VATTR, NCOLS, CURSTY,
+        CP    'S'               ; COLOR, BGCOL
+        JR    NZ,SV2
+        LD    A,(HDR+3)
+        CP    80
+        JR    Z,SV3
+        CP    40
+        JR    Z,SV3
+SV2:    LD    DE,MNONE
+        LD    C,9
+        CALL  BDOS
+        LD    DE,MHELP
+        JP    QUIT
+SV3:    CALL  SVNAME
+        JP    NZ,QUIT
+        CALL  LOCK              ; the copy from the VDC
+        LD    HL,0C000h
+        CALL  VUA
+        LD    HL,BUF
+        LD    DE,4000h
+SV4:    LD    A,31
+        CALL  VR
+        LD    (HL),A
+        INC   HL
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,SV4
+        CALL  UNLOCK
+        LD    HL,FILE           ; the header
+        LD    D,H
+        LD    E,L
+        INC   DE
+        LD    (HL),0
+        LD    BC,SC_LEN-1
+        LDIR
+        LD    HL,SCSIGT
+        LD    DE,FILE
+        LD    BC,4
+        LDIR
+        LD    A,1
+        LD    (FILE+SC_N),A
+        CALL  STAMP
+        LD    A,(HDR+1)
+        OR    A
+        JR    Z,SVTXT
+        LD    HL,FILE+SC_KND    ; low-res: one stream
+        LD    (HL),1
+        INC   HL
+        LD    (HL),160
+        INC   HL
+        LD    (HL),100
+        LD    HL,BUF
+        LD    BC,8000
+        LD    DE,FILE+SC_LEN
+        CALL  PACK
+        JP    SVOUT
+SVTXT:  LD    A,(HDR+3)
+        LD    (FILE+SC_W),A
+        LD    A,25
+        LD    (FILE+SC_H),A
+        LD    A,(HDR+2)
+        AND   1
+        OR    2
+        LD    (FILE+SC_FLG),A
+        LD    HL,(HDR+5)
+        LD    (FILE+SC_COL),HL
+        LD    HL,1000           ; cells
+        LD    A,(HDR+3)
+        CP    40
+        JR    Z,SVT1
+        ADD   HL,HL
+SVT1:   LD    (CELLS),HL
+        LD    B,H
+        LD    C,L
+        LD    HL,BUF
+        LD    DE,FILE+SC_LEN
+        PUSH  BC
+        CALL  PACK
+        POP   BC
+        LD    A,(HDR+2)
+        RRA
+        JR    NC,SVT2
+        LD    HL,BUF+800h
+        CALL  PACK
+SVT2:   PUSH  DE
+        LD    HL,GLMAP          ; which glyphs
+        LD    B,64
+SVT3:   LD    (HL),0
+        INC   HL
+        DJNZ  SVT3
+        LD    HL,BUF
+        LD    BC,(CELLS)
+SVT4:   PUSH  BC
+        LD    E,(HL)
+        LD    D,0
+        LD    A,(HDR+2)
+        RRA
+        JR    NC,SVT5
+        PUSH  HL
+        LD    BC,800h
+        ADD   HL,BC
+        LD    A,(HL)            ; attribute bit 7: the second set
+        POP   HL
+        RLCA
+        AND   1
+        LD    D,A
+SVT5:   PUSH  HL
+        CALL  GLBIT
+        LD    HL,GLMAP
+        ADD   HL,DE
+        OR    (HL)
+        LD    (HL),A
+        POP   HL
+        INC   HL
+        POP   BC
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,SVT4
+        LD    DE,0              ; and they close up after the map
+        LD    HL,GLMAP+64
+        LD    (GLPTR),HL
+SVT6:   PUSH  DE
+        PUSH  DE
+        CALL  GLBIT
+        LD    HL,GLMAP
+        ADD   HL,DE
+        AND   (HL)
+        POP   HL
+        JR    Z,SVT7
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,BUF+2000h
+        ADD   HL,DE
+        LD    DE,(GLPTR)
+        LD    BC,8
+        LDIR
+        LD    (GLPTR),DE
+SVT7:   POP   DE
+        INC   DE
+        LD    A,D
+        CP    2
+        JR    NZ,SVT6
+        LD    HL,(GLPTR)
+        LD    DE,GLMAP
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        EX    DE,HL
+        POP   DE
+        CALL  PACK
+SVOUT:  LD    A,E               ; to a record's end with ^Z
+        AND   7Fh
+        JR    Z,SVO1
+        LD    A,1Ah
+        LD    (DE),A
+        INC   DE
+        JR    SVOUT
+SVO1:   LD    (FEND),DE
+        LD    DE,OFCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        LD    DE,MFULL
+        JP    Z,QUIT
+        LD    HL,FILE
+SVO2:   PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,OFCB
+        LD    C,21
+        CALL  BDOS
+        POP   HL
+        OR    A
+        JR    NZ,SVFULL
+        LD    DE,128
+        ADD   HL,DE
+        LD    DE,(FEND)
+        LD    A,H
+        CP    D
+        JR    NZ,SVO2
+        LD    A,L
+        CP    E
+        JR    NZ,SVO2
+        LD    DE,OFCB
+        LD    C,16
+        CALL  BDOS
+        INC   A
+        JR    Z,SVFULL
+        CALL  LOCK              ; saved: the picture is used up
+        LD    HL,0A000h
+        CALL  VUA
+        LD    E,0
+        LD    A,31
+        CALL  VW
+        CALL  UNLOCK
+        LD    HL,OFCB+1
+        CALL  PRNAM
+        LD    DE,MSAVED
+        JP    QUIT
+SVFULL: LD    DE,OFCB
+        LD    C,16
+        CALL  BDOS
+        LD    DE,OFCB
+        LD    C,19
+        CALL  BDOS
+        LD    DE,MFULL
+        JP    QUIT
+
+; SVNAME - OFCB = the file's name: FCB2 (SAVE name) or the first free
+; SHOTnn; NZ: DE = why not
+SVNAME: LD    HL,OFCB+12
+        LD    B,24
+SVN1:   LD    (HL),0
+        INC   HL
+        DJNZ  SVN1
+        LD    A,(FCB+1)
+        CP    ' '
+        JR    Z,SVN3
+        LD    A,(FCB+17)
+        CP    ' '
+        JR    Z,SVN3
+        LD    HL,FCB+16
+        LD    DE,OFCB
+        LD    BC,12
+        LDIR
+        LD    HL,OFCB+9
+        CALL  DEFTYP
+        LD    HL,OFCB+1
+        LD    B,11
+        LD    A,'?'
+SVN2:   CP    (HL)
+        LD    DE,MBADN
+        JR    Z,SVNBAD
+        INC   HL
+        DJNZ  SVN2
+        CALL  SVFND
+        RET   Z
+        LD    DE,MTHERE
+SVNBAD: OR    1
+        RET
+SVN3:   LD    HL,OFCB+6         ; the next number
+        INC   (HL)
+        LD    A,(HL)
+        CP    '9'+1
+        JR    C,SVN4
+        LD    (HL),'0'
+        DEC   HL
+        INC   (HL)
+        LD    A,(HL)
+        CP    '9'+1
+        LD    DE,MTHERE
+        JR    NC,SVNBAD
+SVN4:   CALL  SVFND
+        JR    NZ,SVN3
+        RET
+SVFND:  LD    DE,80h            ; Z: there is no such file
+        LD    C,26
+        CALL  BDOS
+        LD    DE,OFCB
+        LD    C,17
+        CALL  BDOS
+        INC   A
+        PUSH  AF
+        XOR   A
+        LD    (OFCB+12),A
+        LD    (OFCB+14),A
+        LD    (OFCB+32),A
+        POP   AF
+        RET
+
+; STAMP - the date and time, where the BDOS knows them (CP/M 3)
+STAMP:  LD    A,(CMV3)
+        OR    A
+        RET   Z
+        LD    DE,FILE+SC_DAT
+        LD    C,105
+        JP    BDOS
+
+; GLBIT - glyph DE (0-511): its byte in the map (DE) and bit (A)
+GLBIT:  LD    A,E
+        AND   7
+        LD    B,A
+        INC   B
+        LD    A,80h
+GLB1:   RLCA
+        DJNZ  GLB1
+        LD    B,3
+GLB2:   SRL   D
+        RR    E
+        DJNZ  GLB2
+        RET
+
+; PACK - BC bytes from HL to DE (scr.inc); DE past the end
+PACK:   XOR   A
+        LD    (PKN),A
+PK1:    LD    A,B
+        OR    C
+        JR    Z,PK9
+        CALL  RUNLEN
+        CP    3
+        JR    NC,PKRUN
+        LD    A,(PKN)           ; as it is
+        OR    A
+        JR    NZ,PK2
+        LD    (PKP),DE
+        INC   DE
+PK2:    LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DEC   BC
+        LD    A,(PKN)
+        INC   A
+        LD    (PKN),A
+        CP    7Fh
+        CALL  Z,PKCL
+        JR    PK1
+PKRUN:  PUSH  AF
+        CALL  PKCL
+        POP   AF
+        LD    (DE),A
+        INC   DE
+        PUSH  AF
+        LD    A,(HL)
+        LD    (DE),A
+        INC   DE
+        POP   AF
+PKR1:   INC   HL
+        DEC   BC
+        DEC   A
+        JR    NZ,PKR1
+        JR    PK1
+PK9:    CALL  PKCL
+        XOR   A
+        LD    (DE),A
+        INC   DE
+        RET
+PKCL:   LD    A,(PKN)
+        OR    A
+        RET   Z
+        PUSH  HL
+        LD    HL,(PKP)
+        OR    80h
+        LD    (HL),A
+        POP   HL
+        XOR   A
+        LD    (PKN),A
+        RET
+RUNLEN: PUSH  HL                ; A = how often (HL) comes, 127 at most
+        PUSH  BC
+        PUSH  DE
+        LD    D,(HL)
+        LD    E,0
+RL1:    LD    A,(HL)
+        CP    D
+        JR    NZ,RL9
+        INC   HL
+        INC   E
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    Z,RL9
+        LD    A,E
+        CP    7Fh
+        JR    NZ,RL1
+RL9:    LD    A,E
+        POP   DE
+        POP   BC
+        POP   HL
+        RET
+
+;---------------------------------------------------------------------
+; show
+;---------------------------------------------------------------------
+SHOW:   LD    HL,FCB+9
+        CALL  DEFTYP
+        LD    DE,80h
+        LD    C,26
+        CALL  BDOS
+        XOR   A
+        LD    (FCB+12),A
+        LD    HL,NAMES          ; the names first: opening a file ends a
+        LD    C,17              ; search
+SH1:    PUSH  HL
+        LD    DE,FCB
+        CALL  BDOS
+        POP   DE
+        CP    0FFh
+        JR    Z,SH2
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,81h
+        LD    L,A
+        LD    H,0
+        LD    BC,11
+        LDIR
+        EX    DE,HL
+        LD    A,H
+        CP    NAMEND/256
+        LD    C,18
+        JR    C,SH1
+        EX    DE,HL
+SH2:    LD    A,0FFh
+        LD    (DE),A
+        LD    HL,NAMES
+        CP    (HL)
+        LD    DE,MNOF
+        JP    Z,QUIT
+SH3:    PUSH  HL                ; each
+        LD    DE,FCB+1
+        LD    B,11
+SH4:    LD    A,(HL)
+        AND   7Fh
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  SH4
+        CALL  SHOWF
+        POP   HL
+        LD    DE,11
+        ADD   HL,DE
+        CP    3                 ; ^C, ESC, Q: no more
+        JR    Z,SH9
+        CP    ESC
+        JR    Z,SH9
+        AND   5Fh
+        CP    'Q'
+        JR    Z,SH9
+        LD    A,(HL)
+        INC   A
+        JR    NZ,SH3
+SH9:    JP    0
+
+; SHOWF - the file FCB; A = the key that ended it
+SHOWF:  LD    HL,FCB+12
+        LD    B,24
+SF1:    LD    (HL),0
+        INC   HL
+        DJNZ  SF1
+        LD    DE,FCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        LD    DE,MNOF
+        JP    Z,QUIT
+        LD    HL,FILE
+SF2:    PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        POP   HL
+        OR    A
+        JR    NZ,SF3
+        LD    DE,128
+        ADD   HL,DE
+        LD    DE,(6)            ; as far as there is room
+        LD    A,H
+        INC   A
+        CP    D
+        JR    C,SF2
+        LD    DE,MBIG
+        JP    QUIT
+SF3:    LD    DE,FILE           ; nothing in it?
+        OR    A
+        SBC   HL,DE
+        JR    Z,SFBAD
+        EX    DE,HL
+        CALL  SCSIG
+        JR    NZ,SFBAD
+        LD    A,(FILE+SC_KND)
+        OR    A
+        JR    Z,SFTXT
+        DEC   A
+        JP    Z,SFLR
+SFBAD:  LD    DE,MBAD
+        JP    QUIT
+
+; a text screen: its mode, its glyphs, its cells
+SFTXT:  LD    HL,(MODEB)
+        LD    DE,OLDMD
+        LD    BC,5
+        LDIR
+        LD    HL,(MODEB)
+        LD    A,(FILE+SC_FLG)
+        AND   1
+        LD    (HL),A            ; VATTR
+        INC   HL
+        LD    A,(FILE+SC_W)
+        CP    40
+        JR    Z,SFT0
+        CP    80
+        JR    NZ,SFBAD
+SFT0:   LD    (HL),A            ; NCOLS
+        INC   HL
+        LD    (HL),20h          ; no cursor
+        INC   HL
+        LD    DE,(FILE+SC_COL)
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        LD    HL,2000
+        CP    80
+        JR    Z,SFT1
+        LD    HL,1000
+SFT1:   LD    (CELLS),HL
+        LD    C,1
+        CALL  CMCALL
+        LD    HL,GLNEW          ; no glyphs, should there be none
+        LD    B,64
+SFT2:   LD    (HL),0
+        INC   HL
+        DJNZ  SFT2
+        LD    HL,FILE+SC_LEN
+        LD    DE,BUF
+        CALL  UNPK
+        LD    A,(FILE+SC_FLG)
+        RRA
+        LD    DE,BUF+800h
+        CALL  C,UNPK
+        LD    A,(FILE+SC_FLG)
+        AND   2
+        LD    DE,GLNEW
+        CALL  NZ,UNPK
+        CALL  LOCK
+        LD    HL,2000h          ; the font kept
+        LD    DE,GLOLD
+SFT3:   PUSH  HL
+        CALL  VUA
+        EX    DE,HL
+        LD    B,8
+SFT4:   PUSH  BC
+        LD    A,31
+        CALL  VR
+        POP   BC
+        LD    (HL),A
+        INC   HL
+        DJNZ  SFT4
+        EX    DE,HL
+        POP   HL
+        LD    BC,16
+        ADD   HL,BC
+        LD    A,H
+        CP    40h
+        JR    NZ,SFT3
+        LD    HL,GLNEW+64       ; the file's in
+        LD    (GLPTR),HL
+        LD    DE,0
+SFT5:   PUSH  DE
+        CALL  GLBIT
+        LD    HL,GLNEW
+        ADD   HL,DE
+        AND   (HL)
+        POP   DE
+        CALL  NZ,PUTGL
+        INC   DE
+        LD    A,D
+        CP    2
+        JR    NZ,SFT5
+        LD    HL,0
+        LD    DE,BUF
+        CALL  PUTC
+        LD    A,(FILE+SC_FLG)
+        RRA
+        LD    HL,800h
+        LD    DE,BUF+800h
+        CALL  C,PUTC
+        CALL  UNLOCK
+        CALL  KEY
+        PUSH  AF
+        CALL  LOCK
+        LD    HL,GLOLD          ; the font back
+        LD    (GLPTR),HL
+        LD    DE,0
+SFT6:   CALL  PUTGL
+        INC   DE
+        LD    A,D
+        CP    2
+        JR    NZ,SFT6
+        CALL  UNLOCK
+        LD    HL,OLDMD
+        LD    DE,(MODEB)
+        LD    BC,5
+        LDIR
+        LD    C,1
+        CALL  CMCALL
+        LD    DE,MCLS
+        LD    C,9
+        CALL  BDOS
+        POP   AF
+        RET
+; PUTC - CELLS bytes from DE to the VDC's HL
+PUTC:   CALL  VUA
+        LD    HL,(CELLS)
+PUC1:   LD    A,(DE)
+        PUSH  DE
+        LD    E,A
+        LD    A,31
+        CALL  VW
+        POP   DE
+        INC   DE
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,PUC1
+        RET
+; PUTGL - glyph DE (kept) from GLPTR
+PUTGL:  PUSH  DE
+        EX    DE,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,2000h
+        ADD   HL,DE
+        CALL  VUA
+        LD    HL,(GLPTR)
+        LD    B,8
+PUG1:   PUSH  BC
+        LD    E,(HL)
+        INC   HL
+        LD    A,31
+        CALL  VW
+        POP   BC
+        DJNZ  PUG1
+        LD    (GLPTR),HL
+        POP   DE
+        RET
+
+; low-res: in the middle, its frames one after the other
+SFLR:   LD    C,11
+        CALL  CMCALL
+        INC   A
+        LD    DE,M16K
+        JP    Z,QUIT
+        LD    A,(FILE+SC_W)
+        CP    161
+        JP    NC,SFBAD
+        LD    A,(FILE+SC_H)
+        CP    101
+        JP    NC,SFBAD
+        LD    DE,MLRON
+        LD    C,9
+        CALL  BDOS
+SFL0:   LD    HL,FILE+SC_LEN
+        LD    A,(FILE+SC_N)
+        LD    B,A
+SFL1:   PUSH  BC
+        LD    DE,BUF+2
+        CALL  UNPK
+        PUSH  HL
+        LD    A,(FILE+SC_W)
+        LD    B,A
+        SRL   A
+        LD    (BUF),A
+        LD    A,160
+        SUB   B
+        SRL   A
+        AND   0FEh
+        LD    E,A
+        LD    A,(FILE+SC_H)
+        LD    (BUF+1),A
+        LD    B,A
+        LD    A,100
+        SUB   B
+        SRL   A
+        LD    D,A
+        LD    HL,BUF
+        LD    BC,13
+        CALL  CMCALL
+        POP   HL
+        POP   BC
+        LD    A,(FILE+SC_N)
+        CP    2
+        JR    NC,SFL2
+        CALL  KEY
+        JR    SFL9
+SFL2:   PUSH  BC                ; about 1/7 s, or a key
+        LD    DE,3000
+SFL3:   PUSH  DE
+        LD    BC,0DC08h         ; (the time of day: also when it stands
+        IN    A,(C)             ; this loop ends)
+        DEC   DE
+        POP   DE
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,SFL3
+        PUSH  HL
+        CALL  KEY1
+        POP   HL
+        POP   BC
+        OR    A
+        JR    NZ,SFL9
+        DJNZ  SFL1
+        JR    SFL0
+SFL9:   PUSH  AF
+        LD    DE,MLROFF
+        LD    C,9
+        CALL  BDOS
+        POP   AF
+        RET
+
+;---------------------------------------------------------------------
+; small things
+;---------------------------------------------------------------------
+KEY:    CALL  KEY1
+        OR    A
+        JR    Z,KEY
+        RET
+KEY1:   LD    E,0FFh
+        LD    C,6
+        JP    BDOS
+; DEFTYP - the type at HL is SCR if there is none
+DEFTYP: LD    A,(HL)
+        CP    ' '
+        RET   NZ
+        EX    DE,HL
+        LD    HL,TSCR
+        LD    BC,3
+        LDIR
+        RET
+; PRNAM - NAME.TYP at HL
+PRNAM:  LD    B,11
+PRN1:   LD    A,B
+        CP    3
+        LD    E,'.'
+        CALL  Z,PRNC
+        LD    A,(HL)
+        AND   7Fh
+        LD    E,A
+        CP    ' '
+        CALL  NZ,PRNC
+        INC   HL
+        DJNZ  PRN1
+        RET
+PRNC:   PUSH  BC
+        PUSH  HL
+        LD    C,2
+        CALL  BDOS
+        POP   HL
+        POP   BC
+        RET
+QUIT:   LD    C,9
+        CALL  BDOS
+        JP    0
+; LOCK, UNLOCK - the console driver off the VDC (docs/TWIN.md)
+LOCK:   LD    DE,2
+        JR    LCK1
+UNLOCK: LD    DE,3
+LCK1:   LD    C,10
+        JP    CMCALL
+; VUA - the VDC's update address = HL; VW - E to register A; VR - A = it
+VUA:    PUSH  DE
+        LD    A,18
+        LD    E,H
+        CALL  VW
+        LD    A,19
+        LD    E,L
+        CALL  VW
+        POP   DE
+        RET
+VW:     LD    BC,VDC
+        OUT   (C),A
+VW1:    IN    A,(C)
+        RLA
+        JR    NC,VW1
+        INC   C
+        OUT   (C),E
+        RET
+VR:     LD    BC,VDC
+        OUT   (C),A
+VR1:    IN    A,(C)
+        RLA
+        JR    NC,VR1
+        INC   C
+        IN    A,(C)
+        RET
+
+        INCLUDE "c128.inc"
+        INCLUDE "scr.inc"
+
+TSAVE:  DB    "SAVE       "
+TSCR:   DB    "SCR"
+MCLS:   DB    ESC,"(",1Ah,'$'
+MLRON:  DB    ESC,"V1$"
+MLROFF: DB    ESC,"V0$"
+MNOTUS: DB    "SHOT needs a newer CP/M for the C128.$"
+M16K:   DB    "SHOT: only with a 64K VDC (the 80-column chip's memory).$"
+MNONE:  DB    "No picture has been taken.",0Dh,0Ah,'$'
+MHELP:  DB    "C= P takes a picture of the screen, in any program. Then:",0Dh,0Ah
+        DB    "  SHOT             save it as SHOT01.SCR, SHOT02.SCR ...",0Dh,0Ah
+        DB    "  SHOT SAVE name   save it as name.SCR",0Dh,0Ah
+        DB    "  SHOT name        show a .SCR file (SHOT *: all, a key: the next)$"
+MSAVED: DB    " saved.$"
+MFULL:  DB    "SHOT: the disk is full.$"
+MTHERE: DB    "SHOT: that file is there already.$"
+MBADN:  DB    "SHOT: a name without ? and *.$"
+MNOF:   DB    "SHOT: no such file.$"
+MBAD:   DB    "SHOT: that is not a picture.$"
+MBIG:   DB    "SHOT: the file is too long.$"
+OFCB:   DB    0,"SHOT00  SCR"
+        DS    24
+HDR:    DS    7
+MODEB:  DS    2
+OLDMD:  DS    5
+CELLS:  DS    2
+GLPTR:  DS    2
+FEND:   DS    2
+PKN:    DS    1
+PKP:    DS    2
+        DS    64
+STACK:
+        if    $ > NAMES
+          error "SHOT.COM runs into NAMES"
+        endif
+        END

@@ -103,6 +103,7 @@ FDLOGIN:
         CALL FDDEVA
         LD   (B85DAT),A
         PUSH BC
+        CALL SNDHSH             ; (no note left droning meanwhile)
         LD   A,B85INQ
         CALL B85CALL
         POP  BC
@@ -420,7 +421,8 @@ HIO2:   LD   HL,HSTSEC
         LD   (B85DAT+4),A
         LD   A,(B85DAT+1)
         LD   (B85DAT+5),A
-HIOGO:  POP  AF
+HIOGO:  CALL SNDHSH
+        POP  AF
         CALL B85CALL
         LD   A,(B85DAT+3)
         OR   A
