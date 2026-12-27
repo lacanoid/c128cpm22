@@ -6,7 +6,8 @@ with a 1581 as drive 8). It is built from https://github.com/lacanoid/c128cpm22
 (make system; this copy: images/cpm22.d81). The same text is on the
 disk as README.TXT: TYPE README.TXT.
 
-bdsc.d81 has the BDS C compiler with a menu and vi, and starts CP/M too.
+bdsc.d81 has the BDS C compiler with a menu and vi, and starts CP/M too
+(bdsc-cpm3.d81: CP/M 3).
 zsdos.d81 is the same disk with a Z80 CCP and BDOS: ZCPR 1.0 and ZSDOS
 1.1 instead of DRI's (make zsys). Same BIOS, same programs. ZSDOS is
 GPL v2 or later: its source is RomWBW's Source/ZSDOS

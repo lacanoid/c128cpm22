@@ -22,6 +22,8 @@ BAD = '#include <stdio.h>\n\nmain()\n{\n\tint i;\n\n\ti = 3;\n\tn = i;\n\tprintf
 
 @unittest.skipUnless(os.path.exists(RUN) and os.path.exists(COM), "needs build/c.com")
 class Cide(unittest.TestCase):
+    opts = []
+
     def setUp(self):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
@@ -58,7 +60,7 @@ class Cide(unittest.TestCase):
         k = os.path.join(self.d, "keys")
         with open(k, "wb") as f:
             f.write(keys.encode("latin1"))
-        r = subprocess.run([RUN, os.path.join(self.d, "C.COM"), self.d, k, *tail.split()],
+        r = subprocess.run([RUN, os.path.join(self.d, "C.COM"), self.d, k, *self.opts, *tail.split()],
                            capture_output=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.decode("latin1")
@@ -107,8 +109,8 @@ class Cide(unittest.TestCase):
         self.assertIn("ESC then ZZ", s)
         self.assertIn("main(c, v)", s)
         self.assertIn("LEAVING THE EDITOR", self.c("a", "e:h\r"))
-        self.assertIn("OOPS.C has two", self.c("a", "h  "))
-        self.assertIn("Work file:", self.c("a", "h   "))
+        self.assertIn("OOPS.C has two", self.c("a", "h   "))
+        self.assertIn("Work file:", self.c("a", "h    "))
         self.assertIn("main(c, v)", self.c("a", "e:h\r\x1b"))
 
     def test_edit(self):
@@ -123,6 +125,11 @@ class Cide(unittest.TestCase):
         self.assertIn("exit", s)
         s = self.c("new", "eix\x1b:q\r")
         self.assertIn("Not written", s)
+
+    def test_params(self):
+        self.put("A.C", GOOD)
+        self.assertIn("Parameters: one two", self.c("a", "pone two\r"))
+        self.assertNotIn("one two", self.c("a", "pone two\rwb\r"))
 
     def test_nocc(self):
         self.put("A.C", GOOD)
@@ -169,6 +176,60 @@ class Cide(unittest.TestCase):
         self.assertRegex(s, r"10,\d+")
         s = self.c("A.C *1 1", "rm:cn\r:cn\rA;\x1bkcwi\x1bZZ")
         self.assertIn("Work file:", s)
+
+
+@unittest.skipUnless(os.path.exists(RUN) and os.path.exists(COM), "needs build/c.com")
+class Cide3(Cide):
+    """The same on CP/M 3: one command line, handed to the CCP."""
+    opts = ["-3"]
+
+    def setUp(self):
+        super().setUp()
+        self.line = []
+
+    def pop(self):
+        self.assertFalse(self.there("$$$.SUB"))
+        p = os.path.join(self.d, "CHAIN")
+        if os.path.exists(p):
+            with open(p) as f:
+                t = f.read()
+            os.remove(p)
+            self.assertLess(len(t), 128)
+            self.assertEqual(self.line, [])
+            self.line = t.split("!")
+        return self.line.pop(0) if self.line else None
+
+    @unittest.skipUnless(os.path.exists(BDS), "needs refs/bdsc")
+    def test_long(self):
+        """The longest names and parameters still fit in the line."""
+        self.put("LONGNAME.CPP", GOOD)
+        self.go("longname.cpp", ["p" + "x" * 60 + "\rr", "", " "])
+        self.assertIn("LONGNAME " + "X" * 34, self.log)
+
+
+@unittest.skipUnless(os.path.exists(RUN) and os.path.exists(BDS), "needs refs/bdsc")
+class Samples(unittest.TestCase):
+    setUp, put, get, there = Cide.setUp, Cide.put, Cide.get, Cide.there
+
+    """src/c: they compile and link; WC counts."""
+
+    def test_samples(self):
+        for f in sorted(os.listdir(os.path.join(ROOT, "src/c"))):
+            n = f[:-2].upper()
+            if not f.endswith(".c") or n == "OOPS":
+                continue
+            with open(os.path.join(ROOT, "src/c", f)) as h:
+                self.put(n + ".C", h.read())
+            out = ""
+            for p in ("CC", "CLINK"):
+                r = subprocess.run([RUN, "-t", os.path.join(self.d, p + ".COM"), self.d, n], capture_output=True)
+                out += r.stdout.decode("latin1")
+            self.assertTrue(self.there(n + ".COM"), out)
+            self.assertEqual(self.get("PROGERRS.$$$") if self.there("PROGERRS.$$$") else "", "", out)
+        self.put("T.TXT", "one two\nthree\n")
+        r = subprocess.run([RUN, "-t", os.path.join(self.d, "WC.COM"), self.d, "T.TXT", "NO.TXT"], capture_output=True)
+        self.assertRegex(r.stdout.decode(), r"2 +3 +14  T.TXT")
+        self.assertIn("NO.TXT: not there", r.stdout.decode())
 
 
 if __name__ == "__main__":

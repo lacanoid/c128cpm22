@@ -9,12 +9,34 @@
 ;       CLINK NAME / NAME args / C NAME.C *3 line args      it has run
 ;   C:  CC NAME.C / C NAME.C *4 ... / CLINK NAME / C NAME.C *2 ...
 ;
+; On CP/M 3 the same commands go to the CCP as one line, CC ...!C ... (;
+; between them for ZCCP), from where we are: no file. The line has room for
+; MAXARG characters of parameters.
+;
 ; CC writes its messages to PROGERRS.$$$ ("NAME.C: line: text"): the first
 ; one's line is shown in the editor, :cn goes to the next.
 ;=====================================================================
 ERRSZ   EQU   1024
+MAXARG  EQU   34
 
-CSTART: LD    HL,LBUF           ; "*n line args"?
+CSTART: LD    C,12              ; CP/M 3?
+        CALL  BDOS
+        CP    30h
+        JR    C,CS0
+        LD    A,'!'
+        LD    (C3SEP),A
+        LD    HL,(ZENV)         ; ZCCP: its name there, or 3 bytes on
+        CALL  ISZENV
+        JR    Z,CS0A
+        LD    HL,(ZENV)
+        INC   HL
+        INC   HL
+        INC   HL
+        CALL  ISZENV
+        JR    NZ,CS0
+CS0A:   LD    A,';'
+        LD    (C3SEP),A
+CS0:    LD    HL,LBUF           ; "*n line args"?
         LD    B,0
 CS1:    LD    A,(HL)
         OR    A
@@ -33,7 +55,7 @@ CS3:    LD    (HL),0
         LD    (CLINE1),BC
         CALL  SKIPSP
         LD    DE,PARGS
-        LD    B,40
+        LD    B,MAXARG
 CS3A:   LD    A,(HL)
         LD    (DE),A
         OR    A
@@ -282,6 +304,8 @@ CWORK:  CALL  ASKSAV
         CALL  CNAME
         LD    HL,MBADN
         JP    C,WRERR           ; (says it, C)
+        XOR   A                 ; the parameters were the other one's
+        LD    (PARGS),A
         LD    A,1Ah
         CALL  OUT
         CALL  EDIT
@@ -296,8 +320,10 @@ CPARM:  LD    HL,MASKPA
         RET   C
         LD    HL,LBUF
         LD    DE,PARGS
-        LD    BC,40
+        LD    BC,MAXARG
         LDIR
+        XOR   A
+        LD    (DE),A
         RET
 
 ; CNAME - FNAME = the name at HL, type .C if it has none (C: bad)
@@ -702,7 +728,14 @@ GN1:    LD    A,(HL)
 ;---------------------------------------------------------------------
 ; $$$.SUB: the last command first
 ;---------------------------------------------------------------------
-SUBNEW: CALL  USER0
+SUBNEW: LD    A,(C3SEP)
+        OR    A
+        JR    Z,SBN1
+        LD    HL,C3END          ; CP/M 3: a line, from its end on
+        LD    (HL),0
+        LD    (C3P),HL
+        RET
+SBN1:   CALL  USER0
         LD    HL,SUBNAM
         CALL  KILL
         LD    HL,SUBNAM
@@ -788,8 +821,32 @@ CBACK:  PUSH  AF
         CALL  CADD
         LD    HL,PARGS
         CALL  CADD
-; SUBADD - CBUF to $$$.SUB
-SUBADD: LD    HL,(CBP)
+; SUBADD - CBUF to $$$.SUB; CP/M 3: before the commands we have
+SUBADD: LD    A,(C3SEP)
+        OR    A
+        JR    Z,SBA1
+        LD    HL,(CBP)
+        LD    DE,CBUF+1
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        LD    HL,(C3P)
+        LD    D,(HL)            ; (0: the first one)
+        DEC   HL
+        INC   D
+        DEC   D
+        JR    Z,SBA2
+        LD    (HL),A
+        DEC   HL
+SBA2:   EX    DE,HL
+        LD    HL,(CBP)
+        DEC   HL
+        LDDR
+        INC   DE
+        LD    (C3P),DE
+        RET
+SBA1:   LD    HL,(CBP)
         LD    DE,CBUF+1
         OR    A
         SBC   HL,DE
@@ -806,11 +863,27 @@ SUBADD: LD    HL,(CBP)
         LD    HL,SUBNAM         ; no room
         CALL  KILL
         JP    SUBBAD
-SUBGO:  LD    DE,FCB
+SUBGO:  LD    A,(C3SEP)
+        OR    A
+        LD    HL,(C3P)
+        JP    NZ,C3CHN
+        LD    DE,FCB
         LD    C,16
         CALL  BDOS
         CALL  USERX
         JP    0
+
+; ISZENV - Z: "Z3ENV" is at HL
+ISZENV: LD    DE,MZENV
+        LD    B,5
+ISZ1:   LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  ISZ1
+        RET
+MZENV:  DB    "Z3ENV"
 
 USER0:  LD    E,0FFh
         LD    C,32
@@ -969,4 +1042,10 @@ ERRL:   DW    0
 ERRTOT: DW    0                 ; the text's lines when they were read
 CBP:    DW    0
 PARGS:  DB    41 DUP (0)
+ZENV:   DW    0                 ; HL at our start
+C3SEP:  DB    0                 ; CP/M 3: what is between commands
+C3P:    DW    0
 CBUF:   DB    128 DUP (0)
+        DB    160 DUP (0)
+C3END:  DB    0
+        INCLUDE "cpm3.inc"

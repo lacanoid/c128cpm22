@@ -41,6 +41,9 @@ SPARE   EQU   64                ; bytes always left free
 RECMAX  EQU   250
 
 START:  LD    SP,STACK
+        IFDEF CIDE
+        LD    (ZENV),HL         ; (ZCCP's environment)
+        ENDIF
         LD    HL,(0001h)        ; the BIOS's console entries
         INC   HL
         INC   HL

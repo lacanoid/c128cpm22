@@ -820,7 +820,8 @@ keep it updated; each release gets a section (the user).
    - **C: BDS C 1.60 and C.COM built 2026-12-27** (docs/CLANG.md; the user:
      its own disk; a menu "like turbo pascal" with vi, ZZ back to it, R runs; a
      hint how to leave and get help, its help in a file of its own, C.HLP).
-     build/bdsc.d81, CP/M 2.2 only. vi.z80 has `IFDEF CIDE`: VI.COM must stay
+     build/bdsc.d81, and build/cpm3/bdsc.d81 (CP/M 3, the user: "Make it work";
+     ZPM3 too, as B:); examples in src/c. vi.z80 has `IFDEF CIDE`: VI.COM must stay
      byte-identical without it. HI-TECH C 3.09 was the second choice.
    - Unix-like tools (researched 2026-12-19, web pages only): ls
      (Kevin Boone's cpm-ls, GPLv3), cat/cp/mv/find/du (his cpmbox,

@@ -14,7 +14,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   `RUN` it from anything. With the files in the REU (`REU INSTALL`) it needs
   no diskette: the RAM disk is A: then, and drive 8 is M:.
 - **A C compiler**: BDS C 1.60 (public domain) on a disk of its own,
-  `bdsc.d81`, which starts CP/M too. **C.COM** makes it work like Turbo
+  `bdsc.d81`, which starts CP/M too (`bdsc-cpm3.d81`: CP/M 3), with examples:
+  a guessing game, a snake, Life, a Mandelbrot set. **C.COM** makes it work like Turbo
   Pascal: a menu, vi as the editor (ZZ goes back to the menu), R compiles and
   runs, a mistake opens the editor at its line. docs/CLANG.md.
 - **CKTERM** has a menu of its tests, and goes on to the next one or back.

@@ -206,11 +206,14 @@ static void fname(u16 f, char *o) {
     o[n] = 0;
 }
 static void ttybdos(void);
+static int cpm3;       /* -3: as CP/M 3; a chained command line goes to the file CHAIN */
 static void bdos(void) {
     if (tty) { ttybdos(); return; }
     char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
     fname(f, n);
     switch (r[1]) {
+    case 12: res = cpm3 ? 0x31 : 0x22; break;
+    case 47: snprintf(n, sizeof n, "%s/CHAIN", dir); h = fopen(n, "wb"); if (!h) die("chain"); fwrite(M + dma, 1, strlen((char *)M + dma), h); fclose(h); break;
     case 13: case 14: case 25: case 29: case 32: break;
     case 18: res = 255; break;
     case 26: dma = f; break;
@@ -307,6 +310,7 @@ int main(int argc, char **argv) {
     dir = argv[2];
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "-c")) cols = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-3")) cpm3 = 1;
         else if (!strcmp(argv[i], "-f")) full = atol(argv[++i]);
         else { strcat(args, " "); strcat(args, argv[i]); }
     }

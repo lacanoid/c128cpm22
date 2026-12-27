@@ -64,5 +64,15 @@ typedef. Start with
 
 Files: NAME.C the program, NAME.CRL
 compiled, NAME.COM ready to run from
-CP/M too. HELLO.C and SIEVE.C are
-examples, OOPS.C has two mistakes.
+CP/M too.
+
+EXAMPLES
+
+HELLO   the shortest one
+GUESS   a guessing game: input
+WC      counts words: files, P in use
+SIEVE   prime numbers: arrays
+LIFE    Conway's Life: the whole screen
+SNAKE   a game with the cursor keys
+MANDEL  a low-res picture, 3 minutes
+OOPS.C has two mistakes.
