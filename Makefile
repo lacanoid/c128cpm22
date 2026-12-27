@@ -258,7 +258,10 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #  13  TWDESK's trash
 #  14  settings: CONFIG.INI, DESKTOP.INI (the programs try 0 too)
 #  15  kept for programs, as ZPM3's
-DATAFILES = --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:CHARMAP.ACC=$(B)/charmap.acc --cpmfile 4:NOTEPAD.ACC=$(B)/notepad.acc --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
+# NET BBS's list, as a CP/M text file
+$(B)/bbs.lst: src/help/bbs.lst | $(B)
+	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
+DATAFILES = --cpmfile 4:BBS.LST=$(B)/bbs.lst --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:CHARMAP.ACC=$(B)/charmap.acc --cpmfile 4:NOTEPAD.ACC=$(B)/notepad.acc --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 # src/basic: BBC BASIC programs as text, NAME.BBC on the disks
 BBCSAMPLES = colours mandel menu paint phone sieve snake tune
@@ -359,7 +362,7 @@ HELPHLP = $(B)/help22.hlp
 HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
 $(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
 	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $< $@
-SYSDEPS = $(CFG) $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(CFG) $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -884,7 +887,7 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
 	$(DATAFILES) $(BBCFILES)
-C3DEPS = $(CFG) $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CFG) $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@

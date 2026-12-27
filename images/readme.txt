@@ -79,7 +79,8 @@ SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
-NET.COM              the Internet with a WiC64: NET GET address, NET TERM
+NET.COM              the Internet with a WiC64: NET GET address for a
+                     file, NET BBS for boards from a list. HELP NET
 TWFILES.COM          a file browser with windows and the mouse:
                      drives, user areas, details, a text and hex viewer;
                      RETURN runs a program, or opens a file with one
@@ -165,5 +166,4 @@ Licences
   console fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
   tools/mkfn1.py; their source: fonts-src.zip beside the disk images.
 
-Status: work in progress. Not there yet: 1541 disks, hard disks, the
-printer, the function keys.
+Status: work in progress. Not there yet: hard disks.

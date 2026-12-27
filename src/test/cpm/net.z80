@@ -8,6 +8,7 @@
 ;   NET TERM host[:port] [E R]  a terminal over TCP (port 23): telnet
 ;                             and BBSs. [E] shows what is typed and ends
 ;                             lines with CR LF; [R] no ANSI translation
+;   NET BBS                   the same, from a list: BBS.LST
 ;   NET TIME                  the network's time
 ;
 ; NET> takes the same lines: NET alone shows the status and asks. There
@@ -518,16 +519,23 @@ TM5:    LD    B,0
         CALL  WANSW
         JP    NZ,NETERR
         CALL  DRAIN
+        LD    A,80
+        LD    (TWID),A
         CALL  CMFIND            ; our BIOS: the text colour, for the end
         LD    A,0FFh
         JR    NZ,TM6
         LD    C,0
         CALL  CMCALL
-        INC   HL                ; MODEBLK+3 (docs/CONSOLE.md)
+        INC   HL                ; MODEBLK+1 columns, +3 colour
+        LD    A,(HL)
+        LD    (TWID),A
         INC   HL
         INC   HL
         LD    A,(HL)
 TM6:    LD    (MYCOL),A
+        LD    A,(OPTR)
+        OR    A
+        CALL  Z,GETFNT
         LD    DE,MCONN
         CALL  PSTR
         XOR   A
@@ -535,10 +543,20 @@ TM6:    LD    (MYCOL),A
         LD    (ANST),A
         LD    A,(OPTE)
         LD    (ECHO),A
-        LD    HL,2020h
-        LD    (CPR),HL
         LD    HL,0
         LD    (OUTN),HL
+        LD    (SVCUR),HL
+        XOR   A
+        LD    (LASTW),A
+        LD    (SGRM),A
+        LD    (SGRC),A
+        LD    (SGRG),A
+        LD    HL,0700h
+        LD    (SGRB),HL         ; SGRF = 7
+        DEC   A
+        LD    (LASTK),A
+        LD    HL,1              ; under our line
+        LD    (TROW),HL
 
 ; ask for what came; show it; between characters the keys
 TL1:    CALL  KEYS
@@ -578,21 +596,21 @@ TCLOSE: LD    A,WCLOSE
         CALL  WANSW
         JP    DRAIN
 
-; MYTEXT - the text as it was before
-MYTEXT: LD    A,'G'
+; MYTEXT - the text and the font as they were before
+MYTEXT: CALL  PUTFNT
+        LD    A,'G'
         CALL  AESC
         LD    A,'0'
         CALL  CON
         LD    A,(MYCOL)
         CP    16
         RET   NC
-        LD    C,A
         JP    ACOL
 
 ; KEYS - what was typed, and the telnet answers, go out
 KEYS:   CALL  BCONST
         OR    A
-        JR    Z,KY8
+        JP    Z,KY8
         CALL  BCONIN
         LD    B,A
         LD    A,(CTLA)
@@ -600,14 +618,32 @@ KEYS:   CALL  BCONST
         LD    A,B
         JR    NZ,KYA
         CP    1                 ; ^A: ours
+        JR    Z,KYB
+        LD    A,(OPTR)
+        OR    A
+        LD    A,B
         JR    NZ,KY1
-        LD    (CTLA),A
+        LD    HL,CURTAB
+KYD:    CP    (HL)
+        INC   HL
+        JR    Z,KYC
+        INC   HL
+        INC   (HL)
+        DEC   (HL)
+        JR    NZ,KYD
+        JR    KY1
+KYB:    LD    (CTLA),A
         RET
+KYC:    LD    A,(HL)            ; a cursor key: ESC [ A ...
+        LD    (KCUR+2),A
+        LD    HL,KCUR
+        CALL  OUTS
+        JR    KY8
 KYA:    XOR   A
         LD    (CTLA),A
         LD    A,B
-        CP    1                 ; ^A ^A, ^A A: ^A itself
-        JR    Z,KY1
+        CP    ' '               ; ^A and a control key: that key as it is
+        JR    C,KY1
         AND   5Fh
         CP    'A'
         LD    B,1
@@ -637,7 +673,7 @@ KY1:    LD    B,A
         CP    CR
         JR    NZ,KY2
         PUSH  BC
-        CALL  CON
+        CALL  ECHOC
         LD    A,LF
         CALL  OUTB
         LD    A,LF
@@ -647,7 +683,7 @@ KY2:    CP    ' '
         JR    NC,KY3
         CP    8
         JR    NZ,KY8
-KY3:    CALL  CON
+KY3:    CALL  ECHOC
 KY8:    LD    BC,(OUTN)         ; send it
         LD    A,B
         OR    C
@@ -660,6 +696,14 @@ KY8:    LD    BC,(OUTN)         ; send it
         CALL  WANSW
         JP    NZ,TCLOSD
         JP    DRAIN
+ECHOC:  LD    C,A
+        LD    A,(OPTR)
+        OR    A
+        LD    A,C
+        JP    NZ,CON
+        JP    TCHR
+CURTAB: DB    5,'A',18h,'B',4,'C',13h,'D',0
+KCUR:   DB    ESC,"[A",0
 ; OUTB - A to be sent; keeps B
 OUTB:   LD    HL,(OUTN)
         LD    DE,OUTBUF
@@ -744,67 +788,64 @@ TN4:    LD    A,C               ; IAC in SB
         JR    TNSET
 
 ;---------------------------------------------------------------------
-; ANSI (what BBSs and Unix send) to this terminal's sequences
+; ANSI (what BBSs and Unix send) to this terminal's sequences. TROW, TCOL
+; follow the cursor: this terminal can't say where it is without a key
 ;---------------------------------------------------------------------
+; ANST: 0 text, 1 ESC, 2 ESC [, 3 one character to skip, 4 a string up to
+; BEL or ESC \, 5 ESC in it, 6 and 7 the row and column of ESC =
 ANSI:   LD    C,A
         LD    A,(OPTR)
         OR    A
         LD    A,C
         JP    NZ,CON
-        LD    A,(ANST)
+AN:     LD    A,(ANST)
         OR    A
         JR    NZ,AN1
         LD    A,C
         CP    ESC
-        JR    NZ,AN0
+        JP    NZ,TCHR
         LD    A,1
         JP    ANSET
-AN0:    CP    0Ch               ; form feed: clear
-        JR    NZ,AN0A
-        LD    A,1Ah
-AN0A:   CP    ' '
-        JP    NC,CON
-        CP    1Ah
-        JP    Z,CON
-        CP    0Eh               ; 0Bh, 0Eh ...: not for the screen
-        RET   NC
-        CP    7
-        RET   C
-        CP    0Bh
-        RET   Z
-        JP    CON
 AN1:    DEC   A
         JR    NZ,AN2
         LD    A,C               ; ESC c
+        LD    B,6
+        CP    '='               ; the ADM-3A's; ANSI's keypad mode too
+        JR    Z,ANSB
+        LD    B,3
+        CP    '('               ; character sets
+        JR    Z,ANSB
+        CP    ')'
+        JR    Z,ANSB
+        LD    B,4
+        CP    'P'               ; strings: DCS, OSC, APC, PM, SOS
+        JR    Z,ANSB
+        CP    ']'
+        JR    Z,ANSB
+        CP    '_'
+        JR    Z,ANSB
+        CP    '^'
+        JR    Z,ANSB
+        CP    'X'
+        JR    Z,ANSB
         CP    '['
         JR    Z,AN1A
-        CP    '('
-        LD    A,3
-        JP    Z,ANSET
-        XOR   A
-        LD    (ANST),A
+        LD    B,0
+        CP    '7'
+        CALL  Z,CSAVE
         LD    A,C
-        CP    '='               ; ESC = and the rest: this terminal's own
-        JR    Z,AN1C            ; (ESC = alone is ANSI too: keypad mode)
-        CP    '>'
-        RET   Z
-        CP    '7'               ; save, restore the cursor: not here
-        RET   Z
         CP    '8'
-        RET   Z
-AN1C:   LD    A,ESC
-        CALL  CON
-        LD    A,C
-        JP    CON
-AN1A:   LD    HL,PAR            ; ESC [
-        LD    B,NPAR
+        CALL  Z,CREST
+ANSB:   LD    A,B
+ANSET:  LD    (ANST),A
+        RET
+AN1A:   LD    HL,NPAR0          ; ESC [: NPAR0, PRIV, PAR
+        LD    B,NPAR+2
 AN1B:   LD    (HL),0
         INC   HL
         DJNZ  AN1B
-        XOR   A
-        LD    (NPAR0),A
         LD    A,2
-        JP    ANSET
+        JR    ANSET
 AN2:    DEC   A
         JR    NZ,AN3
         LD    A,C               ; parameters
@@ -817,13 +858,19 @@ AN2:    DEC   A
         LD    (NPAR0),A
         RET
 AN2A:   CP    '0'
-        JR    C,AN2C            ; intermediates: ignored
+        JR    C,AN2P
         CP    '9'+1
         JR    NC,AN2C
         SUB   '0'
         LD    C,A
-        CALL  PARP              ; HL -> this parameter
+        LD    A,(NPAR0)
+        LD    E,A
+        LD    D,0
+        LD    HL,PAR
+        ADD   HL,DE
         LD    A,(HL)
+        CP    25
+        JR    NC,AN2B           ; 250 and more: 255
         ADD   A,A
         LD    B,A
         ADD   A,A
@@ -832,129 +879,342 @@ AN2A:   CP    '0'
         ADD   A,C
         LD    (HL),A
         RET
+AN2B:   LD    (HL),255
+        RET
 AN2C:   CP    40h
-        RET   C                 ; '?' and the like: go on
+        JR    NC,AN2F
+AN2P:   LD    A,1               ; '?', '<', '!' ...: not a plain one
+        LD    (PRIV),A
+        RET
+AN2F:   XOR   A
+        LD    (ANST),A
+        LD    A,(PRIV)
+        OR    A
+        RET   NZ
+        JP    ANFIN
+AN3:    DEC   A
+        JR    Z,ANSET           ; 3: skipped
+        DEC   A
+        JR    NZ,AN5
+        LD    A,C               ; 4: a string
+        CP    7
+        LD    B,0
+        JR    Z,ANSB
+        CP    ESC
+        RET   NZ
+        LD    A,5
+        JR    ANSET
+AN5:    DEC   A
+        JR    NZ,AN6
+        LD    A,C               ; 5: ESC in a string: \ ends it, else it
+        CP    '\\'              ; is a new sequence
+        LD    B,0
+        JR    Z,ANSB
+        LD    A,1
+        LD    (ANST),A
+        JP    AN
+AN6:    DEC   A
+        LD    A,C
+        JR    NZ,AN7
+        SUB   20h               ; 6: the row, unless it was keypad mode
+        JR    C,AN6A
+        CP    25
+        JR    NC,AN6A
+        LD    (EROW),A
+        LD    A,7
+        JP    ANSET
+AN6A:   XOR   A
+        LD    (ANST),A
+        JP    AN
+AN7:    SUB   20h
+        LD    E,A
+        LD    A,(EROW)
+        LD    D,A
         XOR   A
         LD    (ANST),A
-        JR    ANFIN
-AN3:    XOR   A                 ; ESC ( c: B and 0 are character sets
-        LD    (ANST),A
-        LD    A,C
-        CP    'B'
-        RET   Z
-        CP    '0'
-        RET   Z
-        LD    A,ESC
-        CALL  CON
-        LD    A,'('
-        CALL  CON
-        LD    A,C
-        JP    CON
-ANSET:  LD    (ANST),A
-        RET
-PARP:   LD    A,(NPAR0)
-        LD    E,A
-        LD    D,0
-        LD    HL,PAR
-        ADD   HL,DE
-        RET
+        JP    GOTO
 
-; the last character, C
-ANFIN:  LD    A,C
-        CP    'm'
-        JP    Z,ASGR
-        CP    'H'
-        JR    Z,ACUP
-        CP    'f'
-        JR    Z,ACUP
-        CP    'J'
-        JR    Z,AED
-        CP    'K'
-        JR    Z,AEL
-        CP    'n'
-        JP    Z,ADSR
-        LD    HL,ONETAB         ; once: insert and delete a line ...
-        LD    B,NONE1
-AF1:    CP    (HL)
-        INC   HL
-        JR    Z,AF2
-        INC   HL
-        DJNZ  AF1
-        RET
-AF2:    LD    C,(HL)            ; n times this terminal's
-        LD    A,(PAR)
-        OR    A
-        JR    NZ,AF3
+; TCHR - A, text or a control code, to the screen
+TCHR:   CP    ' '
+        JR    C,TCTL
+        PUSH  AF
+        CALL  SETAT
+        POP   AF
+        BIT   7,A
+        CALL  NZ,HIGH8
+        CALL  CON
+        LD    A,(TCOL)
         INC   A
-AF3:    LD    B,A
-AF4:    BIT   7,C
-        JR    Z,AF5
-        LD    A,ESC
-        CALL  CON
-AF5:    LD    A,C
-        AND   7Fh
-        CALL  CON
-        DJNZ  AF4
+        LD    HL,TWID
+        CP    (HL)
+        JR    C,TC1
+        CALL  TLF               ; the screen has gone to the next line
+        XOR   A
+TC1:    LD    (TCOL),A
         RET
-AEL:    LD    A,(PAR)           ; to the end of the line; (1 and 2: a
-        OR    A                 ; whole line: from column 0, left there)
-        JR    Z,AEL1
-        LD    A,CR
+TLF:    LD    A,(TROW)
+        CP    24
+        RET   NC
+        INC   A
+        LD    (TROW),A
+        RET
+TCTL:   CP    CR
+        JR    NZ,TT1
         CALL  CON
-AEL1:   LD    A,'T'
-AESC:   LD    B,A
-        LD    A,ESC
+        XOR   A
+        JR    TC1
+TT1:    CP    LF
+        JR    NZ,TT2
         CALL  CON
-        LD    A,B
+        JR    TLF
+TT2:    CP    8
+        JR    NZ,TT3
+        LD    A,(TCOL)
+        OR    A
+        RET   Z
+        DEC   A
+        LD    (TCOL),A
+        LD    A,8
         JP    CON
-AED:    LD    A,(PAR)
-        CP    2
-        LD    A,'Y'
-        JR    NZ,AESC
-        LD    A,1Ah
-        LD    HL,2020h
-        LD    (CPR),HL
-        JP    CON
-ACUP:   LD    A,(PAR)           ; row, column from 1
-        LD    B,25
-        CALL  ACLIP
-        LD    (CPR),A
-        LD    A,(PAR+1)
-        LD    B,80
-        CALL  ACLIP
-        LD    (CPR+1),A
+TT3:    CP    7
+        JP    Z,CON
+        CP    0Ch
+        JP    Z,TCLR
+        CP    9
+        RET   NZ                ; (others: not for the screen)
+        LD    A,(TCOL)
+        OR    7
+        INC   A
+        LD    E,A
+        LD    A,(TROW)
+        LD    D,A
+        ; fall into GOTO
+
+; GOTO - the cursor to row D, column E, or the last there is
+GOTO:   LD    A,D
+        CP    25
+        JR    C,GO1
+        LD    A,24
+GO1:    LD    (TROW),A
+        LD    HL,TWID
+        LD    A,E
+        CP    (HL)
+        JR    C,GO2
+        LD    A,(HL)
+        DEC   A
+GO2:    LD    (TCOL),A
         LD    A,'='
         CALL  AESC
-        LD    A,(CPR)
+        LD    A,(TROW)
+        ADD   A,20h
         CALL  CON
-        LD    A,(CPR+1)
+        LD    A,(TCOL)
+        ADD   A,20h
         JP    CON
-ACLIP:  OR    A
-        JR    NZ,AC1
-        INC   A
-AC1:    CP    B
-        JR    C,AC2
-        LD    A,B
-AC2:    ADD   A,1Fh
+TCLR:   LD    HL,0
+        LD    (TROW),HL         ; and TCOL
+        LD    A,1Ah
+        JP    CON
+CSAVE:  LD    HL,(TROW)
+        LD    (SVCUR),HL
         RET
-; ESC [ 6 n: where is the cursor? The last ESC [ H's place: BBSs ask to
-; find an ANSI terminal, or its size after going to 255,255
+CREST:  LD    DE,(SVCUR)        ; E = row, D = column
+        LD    A,D
+        LD    D,E
+        LD    E,A
+        PUSH  BC
+        CALL  GOTO
+        POP   BC
+        RET
+; AESC - ESC and A
+AESC:   PUSH  AF
+        LD    A,ESC
+        CALL  CON
+        POP   AF
+        JP    CON
+
+; HIGH8 - A, 80-FF, for the screen: as it is with the PC's characters in the
+; font (GETFNT), else the nearest ASCII
+HIGH8:  LD    E,A
+        LD    A,(FONTED)
+        OR    A
+        LD    A,E
+        RET   NZ
+        LD    D,0
+        LD    HL,ASCTAB-80h
+        ADD   HL,DE
+        LD    A,(HL)
+        RET
+
+; the last character of ESC [ ..., C
+ANFIN:  LD    HL,FINTAB
+        LD    B,NFIN
+AF1:    LD    A,(HL)
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        CP    C
+        JR    Z,AF2
+        DJNZ  AF1
+        LD    HL,ONETAB         ; insert and delete a line, a character
+        LD    B,NONE1
+AF3:    LD    A,(HL)
+        INC   HL
+        CP    C
+        JR    Z,AF4
+        INC   HL
+        DJNZ  AF3
+        RET
+AF2:    PUSH  DE                ; the routine, with A = n, 1 at least,
+        CALL  PARN              ; D, E = the cursor
+        LD    HL,(TCOL)
+        LD    E,L
+        LD    HL,(TROW)
+        LD    D,L
+        RET
+AF4:    LD    C,(HL)            ; n times ESC and this
+        CALL  PARN
+        CP    81
+        JR    C,AF5
+        LD    A,80
+AF5:    LD    B,A
+AF6:    LD    A,C
+        CALL  AESC
+        DJNZ  AF6
+        RET
+PARN:   LD    A,(PAR)
+        OR    A
+        RET   NZ
+        INC   A
+        RET
+FINTAB: DB    'm'
+        DW    ASGR
+        DB    'H'
+        DW    ACUP
+        DB    'f'
+        DW    ACUP
+        DB    'A'
+        DW    AUP
+        DB    'B'
+        DW    ADOWN
+        DB    'C'
+        DW    ARIGHT
+        DB    'D'
+        DW    ALEFT
+        DB    'E'
+        DW    ANEXT
+        DB    'G'
+        DW    ACOLN
+        DB    'd'
+        DW    AROWN
+        DB    'J'
+        DW    AED
+        DB    'K'
+        DW    AEL
+        DB    'X'
+        DW    AECH
+        DB    's'
+        DW    CSAVE
+        DB    'u'
+        DW    CREST
+        DB    'n'
+        DW    ADSR
+        DB    'c'
+        DW    ADA
+NFIN    EQU   ($-FINTAB)/3
+ONETAB: DB    "LEMR@QPW"
+NONE1   EQU   ($-ONETAB)/2
+
+AUP:    LD    B,A
+        LD    A,D
+        SUB   B
+        JR    NC,AU1
+        XOR   A
+AU1:    LD    D,A
+        JP    GOTO
+ANEXT:  LD    E,0
+ADOWN:  ADD   A,D
+        JR    NC,AU1
+        LD    A,24
+        JR    AU1
+ALEFT:  LD    B,A
+        LD    A,E
+        SUB   B
+        JR    NC,AL1
+        XOR   A
+AL1:    LD    E,A
+        JP    GOTO
+ARIGHT: ADD   A,E
+        JR    NC,AL1
+        LD    A,255
+        JR    AL1
+ACOLN:  DEC   A
+        JR    AL1
+AROWN:  DEC   A
+        JR    AU1
+ACUP:   DEC   A
+        LD    D,A
+        LD    A,(PAR+1)
+        OR    A
+        JR    Z,AL1
+        DEC   A
+        JR    AL1
+AED:    LD    A,(PAR)           ; the screen: 0 the rest, 2 all
+        CP    2
+        JP    Z,TCLR
+        OR    A
+        RET   NZ
+        LD    A,'Y'
+        JP    AESC
+AEL:    LD    A,(PAR)           ; the line: 0 the rest, 2 all
+        OR    A
+        JR    Z,AEL1
+        CP    2
+        RET   NZ
+        PUSH  DE
+        LD    A,CR
+        CALL  CON
+        CALL  AEL1
+        POP   DE
+        JP    GOTO
+AEL1:   LD    A,'T'
+        JP    AESC
+AECH:   LD    B,A               ; n characters become spaces
+        LD    HL,TWID
+        LD    A,(HL)
+        SUB   E
+        CP    B
+        JR    NC,AE1
+        LD    B,A
+AE1:    PUSH  DE
+AE2:    LD    A,' '
+        CALL  CON
+        DJNZ  AE2
+        POP   DE
+        JP    GOTO
+; ESC [ 6 n: where is the cursor? Boards find an ANSI terminal by it, and
+; its size after a move to 255,255
 ADSR:   LD    A,(PAR)
+        LD    HL,MOKAY
+        CP    5
+        JR    Z,OUTS
         CP    6
         RET   NZ
         LD    A,ESC
         CALL  OUTB
         LD    A,'['
         CALL  OUTB
-        LD    A,(CPR)
+        LD    A,(TROW)
         CALL  AD2
         LD    A,';'
         CALL  OUTB
-        LD    A,(CPR+1)
+        LD    A,(TCOL)
         CALL  AD2
         LD    A,'R'
         JP    OUTB
-AD2:    SUB   1Fh
+AD2:    INC   A
         LD    B,'0'-1
 AD3:    INC   B
         SUB   10
@@ -965,8 +1225,19 @@ AD3:    INC   B
         CALL  OUTB
         POP   AF
         JP    OUTB
+ADA:    LD    HL,MVT100         ; what are you?
+OUTS:   LD    A,(HL)
+        OR    A
+        RET   Z
+        PUSH  HL
+        CALL  OUTB
+        POP   HL
+        INC   HL
+        JR    OUTS
+MOKAY:  DB    ESC,"[0n",0
+MVT100: DB    ESC,"[?1;2c",0
 
-; ESC [ ... m: colours, bold (the bright colours), underline, reverse
+; ESC [ ... m: what the next characters look like; SETAT sends it
 ASGR:   LD    HL,PAR
         LD    A,(NPAR0)
         INC   A
@@ -978,45 +1249,21 @@ AS1:    LD    A,(HL)
         CALL  ASG1
         POP   BC
         POP   HL
+        RET   C                 ; 38, 48: more colours than there are
         DJNZ  AS1
-        LD    A,(SGRM)          ; the mask as ESC G n
-        ADD   A,'0'
-        LD    C,A
-        LD    A,'G'
-        CALL  AESC
-        LD    A,C
-        CALL  CON
-        LD    A,(SGRC)
-        OR    A
-        RET   Z                 ; no colour said yet: leave ours
-        LD    A,(SGRF)
-        LD    E,A
-        LD    D,0
-        LD    HL,COLTAB
-        ADD   HL,DE
-        LD    A,(SGRB)
-        OR    (HL)
-        LD    C,A
-ACOL:   LD    B,3
-AS2:    LD    A,ESC
-        CALL  CON
-        DJNZ  AS2
-        LD    A,C
-        ADD   A,20h
-        JP    CON
+        RET
 ASG1:   OR    A
         JR    NZ,AS3
-        LD    (SGRM),A          ; 0: all off
-        LD    (SGRB),A
-        LD    A,7
-        LD    (SGRF),A
+        LD    HL,0700h          ; all off: SGRM, SGRB; SGRF = 7
+        LD    (SGRB),HL
+        LD    (SGRM),A
+        LD    (SGRG),A
         RET
 AS3:    LD    HL,SGRB
         CP    1
         JR    NZ,AS4
         LD    (HL),A            ; bright
-        LD    (SGRC),A
-        RET
+        JR    AS11
 AS4:    CP    22
         JR    NZ,AS5
         LD    (HL),0
@@ -1038,23 +1285,338 @@ AS8:    CP    27
         JR    NZ,AS9
         RES   2,(HL)
         RET
-AS9:    CP    39
+AS9:    CP    5
+        JR    NZ,AS9A
+        SET   1,(HL)
+        RET
+AS9A:   CP    25
         JR    NZ,AS10
+        RES   1,(HL)
+        RET
+AS10:   CP    38
+        SCF
+        RET   Z
+        CP    48
+        SCF
+        RET   Z
+        CP    39
+        JR    NZ,AS12
         LD    A,37
-AS10:   SUB   30
+AS12:   CP    49
+        JR    NZ,AS13
+        LD    A,40
+AS13:   SUB   30
         CP    8
-        RET   NC                ; (backgrounds: the VDC has one)
+        JR    NC,AS14
         LD    (SGRF),A
-        LD    A,1
+AS11:   LD    A,1
         LD    (SGRC),A
         RET
+AS14:   SUB   10
+        CP    8
+        JR    NC,AS15
+        LD    (SGRG),A
+        JR    AS11
+AS15:   SUB   50                ; 90-97: bright
+        CP    8
+        CCF
+        RET   NC
+        LD    (SGRF),A
+        LD    A,1
+        LD    (SGRB),A
+        JR    AS11
+
+; SETAT - the colour and the attributes for the character A. The VDC has one
+; background for the whole screen, so text on a coloured one is reverse
+; in that colour; frames, shades and blocks keep their own
+SETAT:  LD    B,A
+        LD    A,(SGRM)
+        LD    C,A
+        LD    A,(SGRF)
+        LD    E,A
+        LD    A,(SGRB)
+        LD    D,A
+        LD    A,(SGRG)
+        OR    A
+        JR    Z,SA3
+        BIT   2,C
+        JR    NZ,SA1
+        LD    H,A
+        LD    A,B
+        CP    0B0h
+        JR    C,SA0
+        CP    0E0h
+        JR    C,SA3
+SA0:    LD    E,H
+        LD    D,0
+        SET   2,C
+        JR    SA3
+SA1:    LD    H,A               ; reverse, black on a colour: that colour
+        LD    A,E
+        OR    A
+        JR    NZ,SA3
+        LD    E,H
+        RES   2,C
+SA3:    LD    HL,LASTW
+        LD    A,C
+        CP    (HL)
+        JR    Z,SA4
+        LD    (HL),A
+        PUSH  DE
+        LD    A,'G'
+        CALL  AESC
+        LD    A,C
+        ADD   A,'0'
+        CALL  CON
+        POP   DE
+SA4:    LD    A,(SGRC)
+        OR    A
+        RET   Z                 ; no colour said yet: ours stays
+        LD    B,D
+        LD    D,0
+        LD    HL,COLTAB
+        ADD   HL,DE
+        LD    A,(HL)
+        OR    B
+        LD    HL,LASTK
+        CP    (HL)
+        RET   Z
+        LD    (HL),A
+; ACOL - ESC ESC ESC and the colour A
+ACOL:   LD    C,A
+        LD    B,3
+SA5:    LD    A,ESC
+        CALL  CON
+        DJNZ  SA5
+        LD    A,C
+        ADD   A,20h
+        JP    CON
 ; ANSI colour (1 red, 2 green, 4 blue) -> the VDC's (8 red, 4 green, 2
 ; blue, 1 bright); black would not be seen: dark grey
 COLTAB: DB    1,8,4,12,2,10,6,14
-; ESC [ n c -> this terminal's; bit 7: with ESC
-ONETAB: DB    'A',0Bh, 'B',LF, 'C',0Ch, 'D',8
-        DB    'L','E'|80h, 'M','R'|80h, '@','Q'|80h, 'P','W'|80h
-NONE1   EQU   ($-ONETAB)/2
+; 80-FF of the PC's character set as ASCII; DB, a full block: a reverse space
+ASCTAB: DB    "CueaaaaceeeiiiAAEaAooouuyOUc$YPf"
+        DB    "aiounNao?--24!<>"
+        DB    ".:%|++++++|+++++++++-++++++++=++"
+        DB    "+++++++++++",0A0h,"_||",22h
+        DB    "aBGpSsutFTOd8fen=+><()/~o..Vn2# "
+
+; GETFNT - the PC's characters (CP437.FN1) as 80-FF for the call, in colour
+; mode; what was there is kept. PUTFNT puts it back
+GETFNT: XOR   A
+        LD    (FONTED),A
+        LD    A,(MYCOL)
+        CP    16
+        RET   NC                ; not our BIOS
+        LD    C,0
+        CALL  CMCALL
+        LD    A,(HL)            ; VATTR
+        OR    A
+        RET   Z
+        LD    HL,FNFONT
+        CALL  OPENSY
+        RET   Z
+        LD    HL,BUF            ; 1K
+        LD    B,8
+        CALL  RDSY
+        LD    A,B
+        OR    A
+        RET   NZ                ; too short
+        LD    HL,FSAVE
+        LD    C,4               ; CONMODE 4: read 128 glyphs from 80h
+        CALL  GF1
+        LD    A,1
+        LD    (FONTED),A
+        LD    HL,BUF
+        JR    GF0
+PUTFNT: LD    A,(FONTED)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (FONTED),A
+        LD    HL,FSAVE
+GF0:    LD    C,3
+GF1:    LD    DE,8080h
+        LD    B,0
+        JP    CMCALL
+; OPENSY - open the system's file with the name at HL (11), on this drive
+; or A:; Z: not there. RDSY - B records of it to HL; B = those missing
+OPENSY: PUSH  HL
+        CALL  OSY1
+        POP   HL
+        RET   NZ
+        LD    A,1
+        JR    OSY2
+OSY1:   XOR   A
+OSY2:   LD    DE,FCB
+        LD    (DE),A
+        INC   DE
+        LD    BC,11
+        LDIR
+        JP    SYSOPN
+RDSY:   PUSH  HL
+        PUSH  BC
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        POP   BC
+        POP   HL
+        OR    A
+        RET   NZ
+        LD    DE,128
+        ADD   HL,DE
+        DJNZ  RDSY
+        RET
+        INCLUDE "sysopen.inc"
+FNFONT: DB    "CP437   FN1"
+FNBBS:  DB    "BBS     LST"
+
+;---------------------------------------------------------------------
+; NET BBS - a list to choose from: BBS.LST (user area 4), lines
+; "host port text"; ';' starts a remark; [R] before the text: as NET TERM's
+;---------------------------------------------------------------------
+NBBS    EQU   22                ; A-V: a screen
+DOBBS:  LD    HL,FNBBS
+        CALL  OPENSY
+        LD    DE,MNOBBS
+        JP    Z,ERRX
+        LD    HL,BUF
+        LD    B,CHUNK/128-1
+        CALL  RDSY
+        LD    (HL),1Ah
+        LD    DE,MBBS
+        CALL  PSTR
+        XOR   A
+        LD    (NBB),A
+        LD    HL,BUF
+        LD    IX,BBTAB
+BB1:    CALL  BBSKIP            ; blanks and line ends
+        LD    A,(HL)
+        CP    1Ah
+        JR    Z,BB5
+        CP    ';'
+        JR    Z,BB4
+        LD    (IX+0),L
+        LD    (IX+1),H
+        INC   IX
+        INC   IX
+        CALL  BBWORD            ; over the host and the port
+        CALL  BBWORD
+        PUSH  HL
+        LD    E,' '
+        CALL  PUTC
+        LD    A,(NBB)
+        ADD   A,'A'
+        LD    E,A
+        CALL  PUTC
+        LD    E,' '
+        CALL  PUTC
+        LD    E,' '
+        CALL  PUTC
+        POP   HL
+        CALL  BBOPT
+BB2:    LD    A,(HL)
+        CP    ' '
+        JR    C,BB3
+        INC   HL
+        PUSH  HL
+        LD    E,A
+        CALL  PUTC
+        POP   HL
+        JR    BB2
+BB3:    PUSH  HL
+        CALL  PCRLF
+        POP   HL
+        LD    A,(NBB)
+        INC   A
+        LD    (NBB),A
+        CP    NBBS
+        JR    C,BB1
+        JR    BB5
+BB4:    LD    A,(HL)            ; a remark
+        CP    ' '
+        JR    NC,BB4A
+        CP    9
+        JR    NZ,BB1
+BB4A:   INC   HL
+        JR    BB4
+BB5:    LD    DE,MWHICH
+        CALL  PSTR
+        CALL  BCONIN
+        CALL  UPC
+        SUB   'A'
+        LD    HL,NBB
+        CP    (HL)
+        LD    DE,MCRLF
+        JP    NC,ERRX           ; any other key: none
+        LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        LD    DE,BBTAB
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        LD    DE,URL            ; host:port
+        LD    BC,0
+        CALL  BB6
+        CALL  BBBL
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+        INC   C
+        CALL  BB6
+        CALL  BBBL
+        CALL  BBOPT
+        PUSH  BC
+        PUSH  HL
+        CALL  PCRLF
+        POP   HL
+        POP   BC
+        JP    TM5
+; BB6 - the word at HL to DE, counted in C
+BB6:    LD    A,(HL)
+        CP    ' '+1
+        RET   C
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        INC   C
+        LD    A,C
+        CP    120
+        RET   NC
+        JR    BB6
+BBWORD: LD    A,(HL)            ; over a word and the blanks after it
+        CP    ' '+1
+        JR    C,BBBL
+        INC   HL
+        JR    BBWORD
+BBBL:   LD    A,(HL)
+        CP    ' '
+        JR    Z,BBB1
+        CP    9
+        RET   NZ
+BBB1:   INC   HL
+        JR    BBBL
+BBSKIP: LD    A,(HL)
+        CP    1Ah
+        RET   Z
+        CP    ' '+1
+        RET   NC
+        INC   HL
+        JR    BBSKIP
+BBOPT:  XOR   A                 ; [R]
+        LD    (OPTR),A
+        LD    A,(HL)
+        CP    '['
+        RET   NZ
+        LD    A,1
+        LD    (OPTR),A
+        JR    BBWORD
 
 ; CON - A to the screen; keeps BC
 CON:    PUSH  BC
@@ -1647,6 +2209,8 @@ CMDTAB: DB    "GET",0
         DW    DOTYPE
         DB    "TERM",0
         DW    DOTERM
+        DB    "BBS",0
+        DW    DOBBS
         DB    "TIME",0
         DW    DOTIME
         DB    "STATUS",0
@@ -1672,17 +2236,21 @@ MRECS:  DB    " records"
 MCRLF:  DB    CR,LF,'$'
 MERR:   DB    "NET: $"
 MNOWIC: DB    "NET: no answer from a WiC64 on the user port",CR,LF,'$'
+MNOBBS: DB    "NET: no BBS.LST in user area 4",CR,LF,'$'
+MBBS:   DB    CR,LF,'$'
+MWHICH: DB    CR,LF,"Which one? (RETURN: none) $"
 MSTOP:  DB    CR,LF,"Stopped",CR,LF,'$'
 MBADN:  DB    "NET: not a CP/M name; give one after the address",CR,LF,'$'
 MDFUL:  DB    "NET: no room in the directory",CR,LF,'$'
 MKFUL:  DB    "NET: disk full",CR,LF,'$'
-MCONN:  DB    "Connected. ^A Q leaves, ^A E echo",CR,LF,'$'
+MCONN:  DB    1Ah,"Connected. ^A Q leaves, ^A E echo",CR,LF,'$'
 MCLOSD: DB    CR,LF,"Connection closed",CR,LF,'$'
 MLEFT:  DB    CR,LF,"Left",CR,LF,'$'
 MUSE:   DB    "NET                       the WiC64, then commands at NET>",CR,LF
         DB    "NET GET url [name] [T]    fetch a file; [T] text",CR,LF
         DB    "NET TYPE url              show it",CR,LF
         DB    "NET TERM host port [E R]  terminal (23: telnet); [E] echo, [R] no ANSI",CR,LF
+        DB    "NET BBS                   choose from a list",CR,LF
         DB    "NET TIME                  the time",CR,LF
         DB    "Letters after NET become small; ^A is a big A. At NET> as typed.",CR,LF,'$'
 
@@ -1692,7 +2260,8 @@ INTER:  DB    0
 CTLA:   DB    0
 SGRM:   DB    0                 ; ESC G's mask
 SGRB:   DB    0                 ; 1: bright
-SGRF:   DB    7                 ; ANSI colour
+SGRF:   DB    7                 ; ANSI colour, right after SGRB
+SGRG:   DB    0                 ; its background
 SGRC:   DB    0                 ; 1: a colour was said
 LASTC:  DB    0
 
@@ -1713,14 +2282,23 @@ TNST    EQU   NREC+2
 TNCMD   EQU   TNST+1
 ANST    EQU   TNCMD+1
 ECHO    EQU   ANST+1
-CPR     EQU   ECHO+1
-OUTN    EQU   CPR+2
+TROW    EQU   ECHO+1            ; the cursor; TCOL right after it
+TCOL    EQU   TROW+1
+TWID    EQU   TCOL+1
+SVCUR   EQU   TWID+1            ; saved: row, column
+EROW    EQU   SVCUR+2
+LASTW   EQU   EROW+1            ; the ESC G and colour sent last
+LASTK   EQU   LASTW+1
+FONTED  EQU   LASTK+1
+NBB     EQU   FONTED+1
+OUTN    EQU   NBB+1
 KEYC    EQU   OUTN+2
 MYCOL   EQU   KEYC+1
 GDRV    EQU   MYCOL+1           ; the drive of GET url d:
 NPAR    EQU   8
 NPAR0   EQU   GDRV+1
-PAR     EQU   NPAR0+1
+PRIV    EQU   NPAR0+1
+PAR     EQU   PRIV+1
 WARG    EQU   PAR+NPAR
 WHDR    EQU   WARG+1            ; 6: the last two stay 0
 WSTAT   EQU   WHDR+6
@@ -1729,7 +2307,9 @@ FCB     EQU   WSIZE+4
 LINE    EQU   FCB+36
 TOK     EQU   LINE+130
 URL     EQU   TOK+130
-OUTBUF  EQU   URL+140
+BBTAB   EQU   URL+140
+FSAVE   EQU   BBTAB+2*NBBS
+OUTBUF  EQU   FSAVE+1024
 STACK   EQU   OUTBUF+256+128
 BUF     EQU   (STACK+255) & 0FF00h
         END

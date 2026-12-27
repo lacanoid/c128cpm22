@@ -518,13 +518,14 @@ NET - the Internet, through a WiC64 on the user port
                        instead of the name; [T] at the end: a text file
   NET TYPE url         show it
   NET TERM host port   a terminal: telnet and BBSs (23 if no port)
+  NET BBS              choose a BBS from a list (BBS.LST, user area 4)
   NET TIME             the network's time
 
 After NET letters become small; ^ before one keeps it big. At NET>
 they stay as typed. ^C stops, and an unfinished file goes.
 In the terminal ^A Q leaves and ^A E shows what you type; [E] at the end
-is for servers that want whole lines, [R] leaves ANSI codes alone. FONT CP437
-gives the frames of BBSs, MODE CO80 the colours.
+is for servers that want whole lines, [R] leaves ANSI codes alone. After
+MODE CO80 BBSs have their colours and frames.
 @MOUSE
 MOUSE - a 1351 mouse in port 1
 

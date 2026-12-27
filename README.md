@@ -7,14 +7,27 @@ or starts from BASIC as one program.
 
 | | |
 | :---: | :---: |
-| ![TWDESK with two windows and the calculator](docs/pictures/twdesk.png) | ![Low-res graphics: a beach at sunset](docs/pictures/lowres.png) |
+| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: a beach at sunset"></a> |
 | **TWDESK**, a desktop with icons, windows and a mouse | **Low-res graphics**, 160 x 100 in 16 colours |
-| ![Overlapping windows in colour](docs/pictures/twin.png) | ![The Mandelbrot set](docs/pictures/mandel.png) |
+| <a href="docs/pictures/twin.png"><img src="docs/pictures/twin.png" width="400" alt="Overlapping windows in colour"></a> | <a href="docs/pictures/mandel.png"><img src="docs/pictures/mandel.png" width="400" alt="The Mandelbrot set"></a> |
 | **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
-| ![The C menu](docs/pictures/cmenu.png) | ![vi with a C program](docs/pictures/vi.png) |
+| <a href="docs/pictures/cmenu.png"><img src="docs/pictures/cmenu.png" width="400" alt="The C menu"></a> | <a href="docs/pictures/vi.png"><img src="docs/pictures/vi.png" width="400" alt="vi with a C program"></a> |
 | **C**: edit, compile and run from one menu | **vi**, the Unix editor |
-| ![The notepad on the desktop](docs/pictures/notepad.png) | ![The character map](docs/pictures/charmap.png) |
+| <a href="docs/pictures/notepad.png"><img src="docs/pictures/notepad.png" width="400" alt="The notepad on the desktop"></a> | <a href="docs/pictures/charmap.png"><img src="docs/pictures/charmap.png" width="400" alt="The character map"></a> |
 | **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
+| <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
+| **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
+
+**BBSs of today**, called with NET and a WiC64:
+
+| | |
+| :---: | :---: |
+| <a href="docs/pictures/bbs.png"><img src="docs/pictures/bbs.png" width="400" alt="A pirate made of coloured characters"></a> | <a href="docs/pictures/rcbox.png"><img src="docs/pictures/rcbox.png" width="400" alt="RC-BOX, a BBS on a CP/M computer"></a> |
+| Black Flag | RC-BOX, which runs on CP/M 2.2 itself |
+| <a href="docs/pictures/pharcyde.png"><img src="docs/pictures/pharcyde.png" width="400" alt="The Pharcyde's title picture"></a> | <a href="docs/pictures/archaic.png"><img src="docs/pictures/archaic.png" width="400" alt="Archaic Binary's title"></a> |
+| The Pharcyde | Archaic Binary |
+| <a href="docs/pictures/beers.png"><img src="docs/pictures/beers.png" width="400" alt="20 For Beers' title"></a> | <a href="docs/pictures/level29.png"><img src="docs/pictures/level29.png" width="400" alt="Level 29's title, drawn with lines"></a> |
+| 20 For Beers | Level 29 |
 
 ## What you get
 
@@ -28,16 +41,21 @@ or starts from BASIC as one program.
   cache in bank 0. 1571 disks and CP/M 3's own disks work as well.
 - **A RAM disk of up to 4 MB** in an REU, in Commodore's CP/M 3 format up
   to 512K, and still there after a reset.
+- **Commodore disks** from a 1541, 1571 or 1581: `CBM` copies their files to
+  and from CP/M, and on CP/M 3 the disk is drive `K:`, read and written by
+  every program ([how](docs/CBMDISK.md)).
 - **CP/M as one program**: `cpm22.prg` and `cpm3.prg` start with `RUN`, and
   from the RAM disk they need no diskette at all.
 
 **The screen**
+- **Copy and paste in any program**: mark text with the mouse, and the right
+  button types it, also into a BBS. A double click takes a word.
 - Colour or monochrome, 80 or 40 columns, switched at any time.
 - ADM-3A, ADM-31 and Kaypro codes, line drawing, MouseText, four fonts,
   smooth scrolling.
 - Low-res graphics a program draws by printing.
 - Drive lights at the bottom of the screen, sounds and key clicks, a 1351
-  mouse with copy and paste in any program.
+  mouse.
 - Language sets: Latin-1, -2 and -9, CP437, Greek, Cyrillic, Arabic, APL.
 
 **The programs**
@@ -51,7 +69,8 @@ or starts from BASIC as one program.
   disk can be a drive of its own, `K:`, to read and write ([how](docs/CBMDISK.md)).
 - A **printer** on the serial bus and **RS-232** on the user port
   ([how](docs/DEVICES.md)).
-- **NET**, with a WiC64: files from the web, telnet and BBSs in colour
+- **NET**, with a WiC64: files from the web, telnet, and BBSs in
+  colour from a list you can change
   ([how](docs/NETWORK.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 

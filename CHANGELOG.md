@@ -13,6 +13,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   and all other programs make, change and delete files on a 1541, 1571 or 1581
   disk. New files are PRG, with `[T]` SEQ text in PETSCII; `CBM MOUNT [R]` is read
   only as before. docs/CBMDISK.md, HELP MOUNT.
+- **NET BBS**: boards to choose from a list, BBS.LST, which you can change. The terminal
+  shows them better: frames and shades without loading a font, coloured backgrounds,
+  cursor keys, and answers to a board's questions about the terminal.
 - **BBC BASIC, the C disks and SamaruX are build options** (`make config`). SamaruX is
   off, so it is no longer on the CP/M 2.2 and ZSDOS disks: more room for your files.
 - **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in

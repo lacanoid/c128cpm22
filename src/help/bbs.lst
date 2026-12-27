@@ -1,0 +1,17 @@
+; NET BBS shows these: host, port, text; 22 at most. Change it with VI.
+; [R] before the text: no ANSI (NET TERM [R]).
+rc2014.ddns.net 2014 RC-BOX: CP/M 2.2 on a Z80 kit, an RBBS of 1985
+bbs.fozztexx.com 23 Level 29: old computers
+bbs.retrocampus.com 23 Retrocampus: old computers; choose 4 for 80 columns
+bbs.p2i-lab.com 6400 P2I Lab: choose 4, ANSI in English
+vert.synchro.net 23 Vertrauen: the home of Synchronet, big and busy
+bbs.pharcyde.org 23 The Pharcyde: messages, games, ANSI art
+20forbeers.com 1337 20 For Beers: games, messages, ANSI art
+blackflag.acid.org 23 Black Flag: ANSI art
+bbs.bottomlessabyss.net 2023 Bottomless Abyss
+bbs.archaicbinary.net 23 Archaic Binary
+xibalba.l33t.codes 44510 Xibalba: the home of the ENiGMA BBS program
+cavebbs.homeip.net 23 The Cave BBS
+telehack.com 23 Telehack: the Internet of the 1980s as a game
+freechess.org 5000 Chess against people all over the world
+towel.blinkenlights.nl 23 Star Wars in letters (^A Q leaves)

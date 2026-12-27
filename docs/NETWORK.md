@@ -10,6 +10,7 @@ itself. It is on the CP/M 2.2, ZSDOS and CP/M 3 disks (and ZPM3's).
     NET GET url [name] [T]      a text file: its lines end as CP/M's do
     NET TYPE url                show it
     NET TERM host port          a terminal; without a port 23, telnet's
+    NET BBS                     choose one from a list
     NET TIME                    the time from the network
 
     NET>get example.com/files/game.com
@@ -26,20 +27,40 @@ itself. It is on the CP/M 2.2, ZSDOS and CP/M 3 disks (and ZPM3's).
 - The WiFi's name and password are set once with the WiC64's own C64 programs; it
   remembers them.
 
+## BBSs from a list
+
+`NET BBS` shows the boards of BBS.LST (user area 4) with a letter each; any other key
+leaves. All of them answered on 2026-12-27; boards come and go. The list is text, a line
+each, 22 at most, so change it with `VI`:
+
+    host port text
+    host port [R] text          as NET TERM's [R]
+    ; a remark
+
+RC-BOX is a CP/M 2.2 machine itself, with an RBBS from 1985. MODE CO80 before calling
+gives the colours and frames.
+
+![Black Flag's picture](pictures/bbs.png)
+
 ## The terminal
 
 `^A Q` leaves, `^A E` turns the echo of your own typing on or off, `^A A` sends a ^A.
 
 - **ANSI** sequences, as BBSs and Unix use them, become this terminal's: cursor,
   clearing, inserting and deleting lines, underline, reverse, colours (after MODE CO80).
-  A background colour is ignored: the screen has only one.
-- For the frames and shades of BBSs load their character set first: `FONT CP437`.
+  The screen has only one background, so text on a coloured one is shown reverse
+  in that colour, and blocks and shades keep their own.
+- Questions about the cursor and the terminal are answered: boards find ANSI by them.
+- The PC's characters (frames, shades) are loaded for the call in colour mode, from
+  CP437.FN1; your font comes back at the end. In monochrome mode, or without the file, the
+  nearest ASCII is shown.
+- Copy and paste work as everywhere (MODE MOUSE ON).
 - `[E]` after the address: for servers that wait for whole lines and do not echo;
   shows what you type and sends CR LF.
 - `[R]`: no translation, for a system that knows an ADM-3A or a Kaypro.
 - Telnet's questions are answered: echo and character mode yes, the rest no.
-- The cursor keys send ^E ^X ^S ^D, as everywhere in CP/M; an ANSI host knows
-  other codes.
+- The cursor keys send ANSI's codes, and so do ^E ^X ^S ^D, the same keys in CP/M;
+  `^A ^S` sends a real ^S. With `[R]` they go as they are.
 
 Nothing is encrypted in the terminal: no SSH.
 

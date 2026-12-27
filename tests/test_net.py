@@ -135,6 +135,67 @@ class Net(unittest.TestCase):
         self.assertEqual(sent[5:], b"get x\r\n")
         self.assertTrue(any(r.startswith("get x") for r in s))
 
+    def bbs(self, lst, keys, data=b""):
+        with open(os.path.join(self.d, "BBS.LST"), "wb") as f:
+            f.write(lst.replace(b"\n", b"\r\n") + b"\x1a")
+        self.put("TCPIN", data)
+        s = self.net("bbs", keys)
+        out = os.path.join(self.web, "TCPOUT")
+        if not os.path.exists(out):
+            return s, None
+        with open(out, "rb") as f:
+            return s, f.read()
+
+    def test_bbs(self):
+        lst = b"; remark\none.example 23 The first\n\ntwo.example 6400 The second\nraw.example 1 [R] Plain\n"
+        s, _ = self.bbs(lst, b"\r")
+        for w in ("A  The first", "B  The second", "C  Plain"):
+            self.assertIn(w, s)
+        self.assertNotIn("remark", s)
+        self.assertEqual(self.bbs(lst, b"b\x01q")[1], b"two.example:6400\n")
+
+    def test_bbs_raw(self):
+        self.assertEqual(self.bbs(b"raw.example 1 [R] Plain\n", b"A\x05\x01q")[1], b"raw.example:1\n\x05")
+
+    def test_bbs_none(self):
+        for keys in (b"\r", b"d", b"@"):
+            self.assertIsNone(self.bbs(b"a.b 23 One\n", keys)[1])
+        os.remove(os.path.join(self.d, "BBS.LST"))
+        self.assertIn("no BBS.LST", self.net("bbs"))
+
+    def test_bbs_list(self):
+        with open(os.path.join(ROOT, "src/help/bbs.lst"), "rb") as f:
+            lst = f.read()
+        rows = [l.split(None, 2) for l in lst.decode().splitlines() if l and l[0] != ";"]
+        self.assertLessEqual(len(rows), 22)
+        for n, r in enumerate(rows):
+            self.assertLess(len(r[2]), 75)
+            self.assertEqual(self.bbs(lst, bytes([65 + n]) + b"\x01q")[1], f"{r[0]}:{r[1]}\n".encode())
+            os.remove(os.path.join(self.web, "TCPOUT"))
+
+    def test_keys(self):
+        self.assertEqual(self.term(b"", b"\x05\x18\x04\x13\x01\x05")[1][5:],
+                         b"\x1b[A\x1b[B\x1b[C\x1b[D\x05")
+
+    def test_strings(self):
+        s, _ = self.term(b"\x1b[2J\x1b[HA\x1b_SyncTERM:Q;x\x1b\\B\x1b]0;title\x07C\x1b[<0c\x1b[?1000$pD")
+        self.assertEqual(s[0][:6], "ABCD  ")
+
+    def test_place(self):
+        s, _ = self.term(b"\x1b[2J\x1b[4;10Hx\x1b[s\x1b[9;1Hy\x1b[uz\x1b[2A\x1b[5Gup\x1b[99B\x1b[1Gend\x1b[H")
+        self.assertEqual(s[3][9:11], "xz")
+        self.assertEqual(s[1][4:6], "up")
+        self.assertEqual(s[24][:3], "end")
+
+    def test_wrap(self):
+        s, sent = self.term(b"\x1b[2J\x1b[H" + b"w" * 85 + b"\x1b[6n")
+        self.assertEqual(sent[5:], b"\x1b[02;06R")
+        self.assertEqual(s[1][:6], "wwwww ")
+
+    def test_pc_characters(self):
+        s, _ = self.term(b"\x1b[2J\x1b[H\xda\xc4\xbf\x81\xb3")
+        self.assertEqual(s[0][:5], "+-+u|")
+
     def test_control_a(self):
         self.assertEqual(self.term(b"", b"\x01a\x01\x01\x01z")[1][5:], b"\x01\x01")
 
