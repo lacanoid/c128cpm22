@@ -24,7 +24,6 @@
 ;
 ; What programs read and write through CONMODE 0's pointers (MODEBLK,
 ; KBDBLK, FDDEV) is in the resident part, so bank 1 sees it.
-; Not here yet: LIST and AUX devices.
 ;=====================================================================
 
         cpu   z80
@@ -76,7 +75,11 @@ WBOOTE: JP   WBOOT              ;  1
         JP   RETFF              ; 15 LISTST: ready (LIST drops it)
         JP   SECTRN             ; 16
         JP   RETFF              ; 17 CONOST
+        IF   RS232
+        JP   AUXIST             ; 18
+        ELSE
         JP   RET0               ; 18 AUXIST
+        ENDIF
         JP   RETFF              ; 19 AUXOST
         JP   DEVTBL             ; 20
         JP   DEVINI             ; 21
@@ -245,17 +248,37 @@ RETFF:  LD   A,0FFh
         RET
 RET0:   XOR  A
         RET
+; LIST - to each device the SCB's vector has (DEVICE LST:=...): bit 15 CRT,
+; 14 LPT, 13 AUX, in CTBL's order; AUXOUT, AUXIN, AUXIST too
+LIST:   LD   HL,BLIST
+        JR   B0GO1
+        IF   RS232
+AUXOUT: LD   HL,BAUXO
+        JR   B0GO1
+AUXIN:  LD   HL,BAUXI
+        JR   B0GO1
+AUXIST: LD   HL,BAUXS
+        JR   B0GO1
+DEVINI: LD   HL,BDEVI
+        ELSE
 AUXIN:  LD   A,1Ah
-LIST:
 AUXOUT:
-MULTIO:
 DEVINI: RET
+        ENDIF
+B0GO1:  JP   B0GO
+MULTIO: RET
 DEVTBL: LD   HL,CTBL
         RET
 DRVTBL: LD   HL,DTBL            ; (GENCPM reads this instruction)
         RET
 
 CTBL:   DB   "CRT   ",3,0       ; in and out, no baud rate
+        IF   PRINTER
+        DB   "LPT   ",2,0       ; out: the printer on the serial bus
+        ENDIF
+        IF   RS232
+CTAUX:  DB   "RS232 ",0Fh,8     ; in and out, serial, its baud rate can be
+        ENDIF                   ; set: 1200 (MODE BAUD keeps it, too)
         DB   0
 
 DTBL:   DW   DPHFD0,DPHFD1,0,0,0,0,0,0
@@ -371,10 +394,8 @@ LOADF:  LD   HL,12
         CALL 0005h
         OR   1
         RET
-NOCCP:  LD   DE,MNOCCP
-        LD   C,9
-        CALL 0005h
-        CALL XCONIN
+NOCCP:  LD   HL,BNOCCP          ; says so, waits for a key
+        CALL B0GO
         JR   BOOT1
 
 WBOOT:  LD   SP,BTSTK
@@ -424,7 +445,6 @@ CFGFCB: DB   1,"CONFIG  COM",0,0,0,0
         DB   0
 CFGARG: DB   5," BOOT",0
 CFGARE:
-MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key$"
 
 CURTRK: DW   0
 CURSEC: DW   0
@@ -448,6 +468,9 @@ KBDBLK:
 KDLY:   DB   KDELAY
 KRAT:   DB   KRATE
 FDDEV:  DB   F81DEV,F81DEV+1    ; A:'s and B:'s devices
+        IF   FDDEV-CURDRV<>16   ; (CBM MOUNT's RSX: cbmrsx.z80 BIOLOG)
+        ERROR "CURDRV must be 16 before FDDEV"
+        ENDIF
 FNBNK:  DB   0                  ; vdc.z80 FNTPUT, FNTGET: the glyphs' bank
 CSP:    DW   0
 CRETA:  DB   0
@@ -500,9 +523,12 @@ COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         LD   HL,8000h           ; one device: the first bit
         LD   (SCBCIV),HL
         LD   (SCBCOV),HL
-        LD   HL,0
+        LD   HL,AUXBIT          ; (0: none)
         LD   (SCBAIV),HL
         LD   (SCBAOV),HL
+        IF   PRINTER
+        LD   HL,4000h           ; LST: = LPT
+        ENDIF
         LD   (SCBLOV),HL
         LD   A,0FFh             ; no disk, no CCP.COM: BOOT asks for it
         LD   (SCBERM),A
@@ -705,8 +731,93 @@ CLKD:   LD   A,(HL)             ; HL = the drive's DACT, DE = its flag
 OLDHR:  DB   0
 DSWAP:  DB   0                  ; DRVM: A: is the RAM disk, M: drive 8
 
+BNOCCP: LD   HL,MNOCCP
+        CALL CPUTS
+        JP   CONIN
+MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key",0
 CONMD3: LD   HL,(UHL)
         JP   CONMODE
+BLIST:  LD   HL,(SCBLOV)
+        IF   RS232
+        JR   BOUT
+BAUXO:  LD   HL,(SCBAOV)
+BOUT:
+        ENDIF
+        ADD  HL,HL
+        JR   NC,LST1
+        PUSH HL
+        PUSH BC
+        CALL CONOUT
+        POP  BC
+        POP  HL
+LST1:
+        IF   PRINTER
+        ADD  HL,HL
+        JR   NC,LST2
+        PUSH HL
+        PUSH BC
+        LD   A,10               ; BIOS8502's c_prt
+        CALL B85CHR
+        POP  BC
+        POP  HL
+LST2:
+        ENDIF
+        IF   RS232
+        ADD  HL,HL
+        RET  NC
+        LD   A,11               ; c_stx
+        ELSE
+        RET
+        ENDIF
+B85CHR: LD   HL,B85DAT
+        LD   (HL),C
+        JP   B85CALL
+AUXBIT   EQU (2000h+2000h*(1-PRINTER))*RS232
+        IF   RS232
+; BAUXS - is there a character? BAUXI - wait for one; ^C: end of file
+BAUXS:  LD   C,0
+        CALL BAUX
+        RET  Z                  ; A = FFh
+        XOR  A
+        RET
+BAUX:   LD   HL,(SCBAIV)        ; Z: H = a character, A = FFh
+        LD   A,H
+        AND  AUXBIT>>8
+        XOR  AUXBIT>>8
+        RET  NZ                 ; not AUX's
+        LD   A,12
+        CALL B85CHR
+        LD   HL,(B85DAT)
+        LD   A,L
+        CP   0FFh
+        RET
+BAUXI:  LD   C,1
+        CALL BAUX
+        LD   A,H
+        RET  Z
+        LD   A,(SCBAIV+1)       ; not AUX's: the end of a file
+        AND  AUXBIT>>8
+        JR   Z,BAUXE
+        CALL CONST
+        OR   A
+        JR   Z,BAUXI
+        CALL CONIN
+        CP   3
+        JR   NZ,BAUXI
+BAUXE:  LD   A,1Ah
+        RET
+; BDEVI - DEVICE set a rate in CTBL: MODE BAUD's setting (sopt) after it
+BDEVI:  LD   A,(CTAUX+7)
+        LD   HL,BAUDS
+        LD   BC,6
+        CPIR
+        RET  NZ                 ; not one we have
+        LD   A,5
+        SUB  C
+        LD   (2204h),A
+        RET
+BAUDS:  DB   6,7,8,10,12,14     ; DRI's numbers: 300, 600, 1200 .. 9600
+        ENDIF
 
 ; FNTDEF, FNTHI - as in bios.z80
 FNTDEF: LD   A,1

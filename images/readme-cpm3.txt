@@ -24,6 +24,8 @@ What is different from our CP/M 2.2 (cpm22.d81)
 - Digital Research's CP/M 3 programs: DIR TYPE ERASE RENAME PIP SHOW SET
   SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE. HELP shows how to use them.
 - A clock: DATE, DATE 12/25/95 20:15:00. A reset sets it to 1978.
+- CBM MOUNT [D9] makes the Commodore disk in drive 9 K:, to read (HELP
+  MOUNT).
 - Disks can be changed at the A> prompt without ^C.
 - Text on the screen comes more slowly than with 2.2 (about 740
   characters a second; 2.2 about 1350), but faster than with Commodore's

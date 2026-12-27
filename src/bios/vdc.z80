@@ -88,6 +88,12 @@ VDCBG    EQU 00h        ; and background: black
         IFNDEF VDCATTR
 VDCATTR  EQU 0          ; the mode at cold boot: 0 monochrome, 1 colour
         ENDIF
+        IFNDEF PRINTER
+PRINTER  EQU 1          ; the printer (build option, config.mk)
+        ENDIF
+        IFNDEF RS232
+RS232    EQU 1          ; the user port's RS-232 (build option, config.mk)
+        ENDIF
         IFNDEF LOWRES
 LOWRES   EQU 1          ; low-res graphics (build option, config.mk)
         ENDIF
@@ -916,7 +922,8 @@ CHRN:   LD   A,(CURCOL)
 ;  10  the 1351 mouse in port 1 (bank0.z80 MCTL0; version 8): E = 0
 ;      off, 1 on (A = 0 OK, 1 not in monochrome mode), 4 on but the
 ;      pointer hidden until the mouse moves, FFh read: A =
-;      buttons (bit 0 left, bit 1 right; FFh off), H = column, L = row;
+;      buttons (bit 0 left, bit 1 right; FFh off), H = column, L = row,
+;      D, E = the row and column of the low-res pixel (version 14);
 ;      2 begin drawing (docs/TWIN.md "draw lock": CONOUT's attributes
 ;      written, the pointer hidden, the tick off the VDC), 3 end it
 ;      (the VDC's update address forgotten). No CONOUT in between.
@@ -963,7 +970,9 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,13               ; version 13: low-res (12: drive lights, 2200)
+        LD   A,15               ; version 15: the printer and RS-232 (bios8502.s popt);
+                                ; 14: the mouse's low-res pixel (13:
+                                ; low-res; 12: drive lights, 2200)
         RET
 CMD1:   DEC  A
         IF   LOWRES

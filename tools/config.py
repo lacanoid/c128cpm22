@@ -62,6 +62,17 @@ OPTIONS = [
         ("no", {"SMOOTH": "0"})],
      "Lines slide up as on a VT220 instead of jumping, once MODE SMOOTH ON or "
      "CONFIG.INI turns it on. No leaves it out of the system."),
+    ("Printer", [
+        ("yes", {"PRINTER": "1"}),
+        ("no", {"PRINTER": "0"})],
+     "A printer on the serial bus, device 4 or another (MODE PRT), Commodore's "
+     "or one that takes ASCII: ^P, PIP LST:=FILE and all programs that print."),
+    ("Serial port", [
+        ("yes", {"RS232": "1"}),
+        ("no", {"RS232": "0"})],
+     "RS-232 on the user port, 300 to 9600 baud (MODE BAUD): RDR: and PUN:, "
+     "or AUX: on CP/M 3. A user port adapter is needed, as for the KERNAL's "
+     "device 2."),
     ("1581 reads", [
         ("our drive code", {"FD81CODE": "1", "FD81PHYS": "0"}),
         ("the ROM's burst", {"FD81CODE": "0", "FD81PHYS": "0"}),

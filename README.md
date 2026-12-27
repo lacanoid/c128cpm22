@@ -47,7 +47,10 @@ or starts from BASIC as one program.
 - **BBC BASIC** with samples, from a drawing program to games.
 - Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), SamaruX (a
   Unix-like shell), an editor with menus, a calculator, games.
-- **CBM** copies files to and from ordinary Commodore disks.
+- **CBM** copies files to and from ordinary Commodore disks; on CP/M 3 such a
+  disk can be a drive of its own, `K:` ([how](docs/CBMDISK.md)).
+- A **printer** on the serial bus and **RS-232** on the user port
+  ([how](docs/DEVICES.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 
 **The build**
@@ -84,24 +87,26 @@ Using it:
 3. [CLANG.md](docs/CLANG.md): C on the C128
 4. [STORAGE.md](docs/STORAGE.md): disk formats, the RAM disk and its
    partitions
-5. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
-6. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
-7. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
-8. [APL.md](docs/APL.md): the APL character set
+5. [CBMDISK.md](docs/CBMDISK.md): files on ordinary Commodore disks, `K:`
+6. [DEVICES.md](docs/DEVICES.md): the printer and the serial port
+7. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
+8. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
+9. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
+10. [APL.md](docs/APL.md): the APL character set
 
 Building and changing it:
 
-9. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
-10. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
+11. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
+12. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
     processors share the work
-11. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
-12. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+13. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
+14. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
 
 Background:
 
-13. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-14. [REFERENCES.md](docs/REFERENCES.md): sources
-15. [PLAN.md](docs/PLAN.md): the first plan, kept as history
+15. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+16. [REFERENCES.md](docs/REFERENCES.md): sources
+17. [PLAN.md](docs/PLAN.md): the first plan, kept as history
 
 ## Build it
 

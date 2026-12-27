@@ -39,7 +39,8 @@
 ; CONFIG.INI (docs/CONFIG.md): a setting a line, the words above; ';'
 ; starts a comment. Also: SCREEN before the mode's word, FONT=name (a
 ; .FNT or .FN1 file on A:, user 0 or 4), START=d (the first drive; cold boot only),
-; OPEN typ=program (TWFILES's, skipped here). A bad line is reported,
+; SHELL=command (run at the end of a cold boot), PATH=d,d (CP/M 3: where the
+; CCP looks for commands), OPEN typ=program (TWFILES's, skipped here). A bad line is reported,
 ; the others are used.
 ;
 ; Several in one line: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE.
@@ -254,7 +255,59 @@ NX12L:  LD    HL,NLGT
         LD    DE,LGTADR
         LD    BC,1*256+7
         CALL  CMCALL
-NX11:   LD    A,(DCHG)
+NX11:   LD    A,(NPRT)          ; MODE PRT
+        INC   A
+        JR    Z,NX13
+        LD    HL,PRTADR         ; FFh: built without (config.mk PRINTER)
+        LD    DE,LGTNOW
+        LD    BC,1*256+8
+        CALL  CMCALL
+        LD    A,(LGTNOW)
+        INC   A
+        LD    DE,MPNO
+        JR    NZ,NX12P
+        CALL  PSTR
+        JR    NX13
+NX12P:  LD    HL,NPRT
+        LD    DE,PRTADR
+        LD    BC,3*256+7
+        CALL  CMCALL
+NX13:   LD    HL,NSER           ; MODE BAUD, PARITY, CTS
+        LD    A,(HL)
+        INC   HL
+        AND   (HL)
+        INC   HL
+        AND   (HL)
+        INC   A
+        JR    Z,NX14            ; (all FFh)
+        LD    HL,SERADR
+        LD    DE,LGTNOW
+        LD    BC,1*256+8
+        CALL  CMCALL
+        LD    A,(LGTNOW)
+        INC   A
+        LD    DE,MSRNO
+        JR    NZ,NX12S
+        CALL  PSTR
+        JR    NX14
+NX12S:  LD    HL,NSER
+        LD    DE,SERADR
+NX15:   LD    A,(HL)
+        INC   A
+        JR    Z,NX16
+        PUSH  HL
+        PUSH  DE
+        LD    BC,1*256+7
+        CALL  CMCALL
+        POP   DE
+        POP   HL
+NX16:   INC   HL
+        INC   DE
+        LD    A,E
+        CP    07h               ; (SERADR + 3)
+        JR    NZ,NX15
+        CALL  SETCTB
+NX14:   LD    A,(DCHG)
         OR    A
         JR    Z,NX8
         LD    DE,NDRV
@@ -437,6 +490,9 @@ CFDONE: CALL  CFEND
         LD    A,(CFG)           ; another first drive: a warm boot
         CP    2
         JR    NZ,CFRET
+        LD    A,(SHBUF)         ; SHELL
+        OR    A
+        JR    NZ,SHRUN
         LD    A,(CFDRV)
         OR    A
         JP    NZ,0
@@ -445,6 +501,137 @@ CFRET:  LD    DE,0080h          ; else back to the CCP, which is still
         CALL  BDOS
         LD    SP,(CFSP)
         RET
+
+; SHRUN - the command SHELL names, by the CCP: SETUP's USE has the same
+SHRUN:  LD    A,(CFDRV)
+        OR    A
+        JR    Z,SHR1
+        DEC   A
+        LD    E,A
+        JR    Z,SHR0
+        LD    A,(SHBUF+2)       ; START=M: a command without a drive is A:'s,
+        CP    ':'               ; as M: may be empty
+        JR    Z,SHR0
+        PUSH  DE
+        LD    HL,SHBUF+SHLEN+1
+        LD    DE,SHBUF+SHLEN+3
+        LD    BC,SHLEN+1
+        LDDR
+        LD    HL,'A'+':'*256
+        LD    (SHBUF+1),HL
+        LD    HL,SHBUF
+        INC   (HL)
+        INC   (HL)
+        POP   DE
+SHR0:   LD    C,14
+        CALL  BDOS
+SHR1:   LD    A,(CMV3)
+        OR    A
+        JR    Z,SHR3
+        LD    HL,NSZPM          ; ZPM3: its own start first, which the CCP
+        CALL  FOPEN             ; leaves out if there is a command
+        LD    HL,SHBUF+1
+        JP    Z,C3CHN
+        LD    HL,NSZPM
+        LD    DE,LBUF
+        LD    BC,8
+        LDIR
+        LD    A,';'             ; (ZCCP's; CP/M 3's is '!')
+        LD    (DE),A
+        INC   DE
+        LD    HL,SHBUF+1
+        LD    BC,SHLEN+1
+        LDIR
+        LD    HL,LBUF
+        JP    C3CHN
+SHR3:   LD    HL,(0006h)        ; the CCP below the BDOS: its command
+        LD    DE,-0806h         ; buffer
+        ADD   HL,DE
+        LD    A,(HL)
+        CP    0C3h
+        JP    NZ,0
+        PUSH  HL
+        LD    DE,6
+        ADD   HL,DE
+        LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        CP    127
+        JR    NZ,SHR2
+        INC   HL                ; DRI's: its pointer to the text
+        EX    DE,HL
+        LD    HL,128
+        ADD   HL,DE
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+SHR2:   POP   DE
+        LD    HL,SHBUF
+        LD    BC,SHLEN+2
+        LDIR
+        LD    DE,0080h
+        LD    C,26
+        CALL  BDOS
+        LD    A,(0004h)
+        LD    C,A
+        RET                     ; (to the CCP)
+
+CFSHEL: LD    HL,(TP)           ; SHELL command: all of the line
+CSH1:   LD    A,(HL)
+        OR    A
+        JP    Z,NOARG
+        CALL  ISSEP
+        JR    NZ,CSH2
+        INC   HL
+        JR    CSH1
+CSH2:   LD    DE,SHBUF+1
+        LD    BC,(SHLEN-2)*256  ; (room for "A:")
+CSH3:   LD    A,(HL)
+        OR    A
+        JR    Z,CSH4
+        CALL  UPPER
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        INC   C
+        DJNZ  CSH3
+CSH4:   XOR   A
+        LD    (DE),A
+        LD    A,C
+        LD    (SHBUF),A
+        LD    HL,LBNUL
+        LD    (TP),HL
+        RET
+CFPATH: LD    HL,PTHB           ; PATH d,d,d,d (* the current drive)
+        LD    B,4
+CPT1:   PUSH  BC
+        PUSH  HL
+        CALL  GETTOK
+        POP   HL
+        LD    A,0FFh            ; no more
+        JR    Z,CPT3
+        LD    A,(TOK)
+        SUB   '*'
+        JR    Z,CPT3
+        SUB   'A'-'*'
+        CP    16
+        JP    NC,BADTOK
+        LD    C,A
+        LD    A,(TOK+1)
+        OR    A
+        JR    Z,CPT2
+        CP    ':'
+        JP    NZ,BADTOK
+CPT2:   LD    A,C
+        INC   A
+CPT3:   LD    (HL),A
+        INC   HL
+        POP   BC
+        DJNZ  CPT1
+        LD    A,(PTHB)
+        INC   A
+        JP    Z,NOARG
+        RET                     ; (a fifth one: the next word, an error)
 
 CFSCR:  RET                     ; SCREEN CO80: the word is enough
 CFOPEN: LD    HL,LBNUL          ; OPEN: the line is TWFILES's
@@ -477,6 +664,47 @@ CFEND:  LD    A,(FNAME)
         OR    A
         CALL  NZ,CFLOAD
         CALL  USRBK
+        LD    A,(CMV3)          ; PATH: the SCB's drive search chain
+        OR    A
+        JR    Z,CFE2
+        LD    HL,PTHB           ; without the drives that are not there: the
+        LD    B,4               ; CCP would stop at one for good
+        LD    E,4Ch
+CFE1:   LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        PUSH  BC
+        PUSH  DE
+        LD    C,A
+        INC   A
+        JR    Z,CFE1B
+        LD    A,C
+        DEC   C
+        OR    A                 ; (the current drive)
+        PUSH  AF
+        CALL  NZ,SELDC
+        POP   DE
+        LD    A,H
+        OR    L
+        LD    A,D
+        POP   DE
+        JR    Z,CFE1C
+        PUSH  DE
+        CALL  C3SCB
+        POP   DE
+        INC   E
+        JR    CFE1C
+CFE1B:  POP   DE
+CFE1C:  POP   BC
+        POP   HL
+        DJNZ  CFE1
+        LD    A,E               ; the end
+        CP    4Ch
+        JR    Z,CFE2
+        CP    50h
+        LD    A,0FFh
+        CALL  NZ,C3SCB
+CFE2:
         LD    A,(CFG)           ; START: at a cold boot only
         CP    2
         RET   NZ
@@ -486,15 +714,8 @@ CFEND:  LD    A,(FNAME)
         DEC   A
         LD    (0004h),A
         LD    C,A
-        LD    E,0
-        LD    HL,CFSR           ; is there such a drive? SELDSK, BIOS+27
-        PUSH  HL
-        LD    HL,(BIOS)
-        LD    DE,27
-        ADD   HL,DE
-        LD    E,1               ; (no login)
-        JP    (HL)
-CFSR:   LD    A,H
+        CALL  SELDC             ; is there such a drive?
+        LD    A,H
         OR    L
         JR    Z,CFSN
         LD    A,(CMV3)          ; CP/M 3: the CCP's drive is in the SCB
@@ -505,8 +726,14 @@ CFSR:   LD    A,H
         JP    C3SCB
 CFSN:
         LD    (0004h),A         ; no: A:
+        LD    (CFDRV),A
         LD    DE,MNODRV
         JP    PSTR
+SELDC:  LD    HL,(BIOS)         ; drive C: the BIOS's SELDSK, HL = 0 none
+        LD    DE,27
+        ADD   HL,DE
+        LD    E,1               ; (no login)
+        JP    (HL)
 USRBK:  LD    A,(OUSR)
         LD    E,A
         LD    C,32
@@ -1109,6 +1336,147 @@ DOLGT:  LD    A,(VER)
         LD    (NLGT),A
         RET
 
+; DOPRT - PRT OFF | n [CBM | ASCII] [SEC=n]
+PRTADR  EQU   2201h             ; bank 0: bios8502.s popt
+DOPRT:  LD    A,(VER)
+        CP    15
+        JP    C,NOTOUR
+        CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,OOTAB
+        CALL  LOOKUP
+        LD    C,4               ; ON: device 4
+        JR    C,DPR1
+        LD    A,L
+        OR    A
+        JR    NZ,DPR2
+        LD    (NPRT),A
+        RET
+DPR1:   CALL  NUMBER
+        JP    C,BADTOK
+        LD    A,C
+        CP    4
+        JP    C,BADTOK
+        CP    31
+        JP    NC,BADTOK
+DPR2:   LD    A,C
+        LD    (NPRT),A
+DPR3:   LD    HL,(TP)           ; its words
+        PUSH  HL
+        CALL  GETTOK
+        POP   DE
+        JR    Z,DPR9
+        PUSH  DE
+        LD    HL,PRTAB
+        CALL  LOOKUP
+        POP   DE
+        JR    C,DPR9
+        CALL  CURSET            ; (JP (HL))
+        JR    DPR3
+DPR9:   LD    (TP),DE
+        RET
+DPCBM:  LD    HL,0*256+7        ; upper and lower case; PETSCII
+        LD    (NPRT+1),HL
+        RET
+DPASC:  LD    HL,1*256+0
+        LD    (NPRT+1),HL
+        RET
+DPSEC:  CALL  GETTOK
+        JP    Z,NOARG
+        CALL  NUMBER
+        JP    C,BADTOK
+        LD    A,C
+        CP    16
+        JP    NC,BADTOK
+        LD    (NPRT+1),A
+        RET
+PRTAB:  DB    "CBM",0
+        DW    DPCBM
+        DB    "ASCII",0
+        DW    DPASC
+        DB    "SEC",0
+        DW    DPSEC
+        DB    0
+
+; DOBAUD, DOPAR, DOCTS - BAUD n, PARITY NONE | EVEN | ODD, CTS ON | OFF: the
+; user port's RS-232
+SERADR  EQU   2204h             ; bank 0: bios8502.s sopt
+DOBAUD: LD    HL,BAUTAB
+        LD    DE,NSER
+DSER:   LD    A,(VER)
+        CP    15
+        JP    C,NOTOUR
+        PUSH  DE
+        PUSH  HL
+        CALL  GETTOK
+        POP   HL
+        JP    Z,NOARG
+        CALL  LOOKUP
+        JP    C,BADTOK
+        LD    A,L
+        POP   DE
+        LD    (DE),A
+        RET
+DOPAR:  LD    HL,PARTAB
+        LD    DE,NSER+1
+        JR    DSER
+DOCTS:  LD    HL,OOTAB
+        LD    DE,NSER+2
+        JR    DSER
+BAUTAB: DB    "300",0
+        DW    0
+        DB    "600",0
+        DW    1
+        DB    "1200",0
+        DW    2
+        DB    "2400",0
+        DW    3
+        DB    "4800",0
+        DW    4
+        DB    "9600",0
+        DW    5
+        DB    0
+PARTAB: DB    "NONE",0
+        DW    0
+        DB    "EVEN",0
+        DW    1
+        DB    "ODD",0
+        DW    2
+        DB    0
+; SETCTB - CP/M 3: the rate in the BIOS's device table too, for DEVICE
+SETCTB: LD    A,(CMV3)
+        OR    A
+        RET   Z
+        LD    A,(NSER)
+        CP    6
+        RET   NC
+        LD    DE,CTBPB
+        LD    C,50
+        CALL  5
+SCT1:   LD    A,(HL)            ; HL = the table; "RS232"
+        OR    A
+        RET   Z
+        CP    'R'
+        LD    DE,7
+        JR    Z,SCT2
+        INC   DE
+        ADD   HL,DE
+        JR    SCT1
+SCT2:   ADD   HL,DE
+        PUSH  HL
+        LD    A,(NSER)
+        LD    HL,DRIBD
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        LD    A,(HL)
+        POP   HL
+        LD    (HL),A
+        RET
+CTBPB:  DB    20,0              ; BIOS function 20, DEVTBL
+        DW    0,0,0
+DRIBD:  DB    6,7,8,10,12,14
+
 ; DOSMTH - SMOOTH ON | OFF | 1 | 2 | 4
 DOSMTH: LD    A,(VER)
         CP    11
@@ -1577,7 +1945,70 @@ SHS1:   CALL  PSTR
         LD    DE,MCLK
         LD    A,(NEWS+2)
         CALL  SHSND
-SHS9:   LD    HL,(DBLK)         ; drives
+SHS9:   LD    A,(VER)           ; the printer (version 15)
+        CP    15
+        JP    C,SHP9
+        LD    HL,PRTADR
+        LD    DE,NPRT
+        LD    BC,3*256+8
+        CALL  CMCALL
+        LD    DE,MPRT0
+        LD    A,(NPRT)
+        OR    A
+        JR    Z,SHP8
+        LD    DE,MPRTN
+        INC   A
+        JR    Z,SHP8
+        LD    DE,MPRT
+        CALL  PSTR
+        LD    A,(NPRT)
+        CALL  PDEC
+        LD    DE,MPRTC
+        LD    A,(NPRT+2)
+        OR    A
+        JR    Z,SHP8
+        LD    DE,MPRTA
+SHP8:   CALL  PSTR
+        LD    HL,SERADR         ; the serial port
+        LD    DE,NSER
+        LD    BC,3*256+8
+        CALL  CMCALL
+        LD    A,(NSER)
+        CP    6
+        LD    DE,MSERN
+        JR    NC,SHQ9
+        LD    DE,MSER
+        CALL  PSTR
+        LD    A,(NSER)          ; 300 * 2^n
+        LD    HL,300
+        INC   A
+SHQ1:   DEC   A
+        JR    Z,SHQ2
+        ADD   HL,HL
+        JR    SHQ1
+SHQ2:   CALL  PDEC16
+        LD    DE,MSERB
+        CALL  PSTR
+        LD    A,(NSER+1)
+        LD    HL,MSERP          ; the n-th text
+        LD    C,A
+        INC   C
+SHQ3S:  DEC   C
+        JR    Z,SHQ5
+SHQ4:   LD    A,(HL)
+        INC   HL
+        CP    '$'
+        JR    NZ,SHQ4
+        JR    SHQ3S
+SHQ5:   EX    DE,HL
+        CALL  PSTR
+        LD    DE,MSERC
+        LD    A,(NSER+2)
+        OR    A
+        JR    NZ,SHQ9
+        LD    DE,MCRLF
+SHQ9:   CALL  PSTR
+SHP9:   LD    HL,(DBLK)         ; drives
         LD    A,H
         OR    L
         JP    Z,0
@@ -1986,6 +2417,10 @@ CFTAB:  DB    "SCREEN",0
         DW    CFSTRT
         DB    "OPEN",0
         DW    CFOPEN
+        DB    "SHELL",0
+        DW    CFSHEL
+        DB    "PATH",0
+        DW    CFPATH
         DB    0
 ; the sections (docs/CONFIG.md), the word each puts before its lines
 SECTAB: DB    "[DISPLAY]",0
@@ -2000,6 +2435,8 @@ SECTAB: DB    "[DISPLAY]",0
         DW    PFDRV
         DB    "[OPEN]",0
         DW    PFOPN
+        DB    "[SYSTEM]",0
+        DW    NOPFX
 NOPFX:  DB    0
 PFKBD:  DB    "KBD",0
 PFSND:  DB    "SOUND",0
@@ -2012,9 +2449,14 @@ EXTAB:  DB    "BELL",0
         DW    0
         DB    "START",0
         DW    0
+        DB    "SHELL",0
+        DW    0
+        DB    "PATH",0
+        DW    0
         DB    0
 SECP:   DW    NOPFX             ; the section's word; 0: not ours
 NCFG:   DB    "CONFIG.INI",0
+NSZPM:  DB    "STARTZPM.COM",0
 TFNT:   DB    "FNT"
 TFN1:   DB    "FN1"
 OLDSM:  DW    0                 ; the screen's mode and columns before
@@ -2025,6 +2467,10 @@ MSIGNZ: DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128, ",BUILDT,0Dh,0Ah,0Ah,"$"
 CFNO:   DW    0                 ; the line's number
 CFDRV:  DB    0                 ; START's drive + 1
 LBNUL:  DB    0
+PTHB:   DB    0FFh,0FFh,0FFh,0FFh ; PATH: 0 the current drive, 1 A: ...
+SHLEN   EQU   60
+SHBUF:  DB    0                 ; SHELL: length, text, 0
+        DS    SHLEN+3
 FNAME:  DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 MNOCFG: DB    "CONFIG: no CONFIG.INI on A:, user 14 or 0.",0Dh,0Ah,"$"
 MCFERR: DB    "  in A:CONFIG.INI, line $"
@@ -2066,6 +2512,16 @@ CMDTAB: DB    "MONO",0
         DW    DOSMTH
         DB    "LIGHTS",0
         DW    DOLGT
+        DB    "PRT",0
+        DW    DOPRT
+        DB    "PRINTER",0
+        DW    DOPRT
+        DB    "BAUD",0
+        DW    DOBAUD
+        DB    "PARITY",0
+        DW    DOPAR
+        DB    "CTS",0
+        DW    DOCTS
         DB    "MOUSE",0
         DW    DOMOUS
         DB    "DRIVE",0
@@ -2236,6 +2692,9 @@ DCHG:   DB    0                 ; 1: MODE DRIVE changed a device
 VCHG:   DB    0                 ; 1: MODE VIC
 NVIC:   DB    1                 ; its view, FFh off
 MCHG:   DB    0                 ; 1: MODE MOUSE
+NPRT:   DB    0FFh,7,0          ; MODE PRT: the device (FFh not said), the
+                                ; secondary address, 0 Commodore, 1 ASCII
+NSER:   DB    0FFh,0FFh,0FFh    ; MODE BAUD, PARITY, CTS; FFh not said
 NLGT:   DB    2                 ; MODE LIGHTS: 1 on, 0 off, 2 not said
 NSMTH:  DB    0                 ; 30h+n: MODE SMOOTH
 LGTNOW: DB    0                 ; bank 0's switch, as it is
@@ -2256,6 +2715,8 @@ MMOFF0: DB    "Mouse:    built without",0Dh,0Ah,"$"
 MMON:   DB    "Mouse:    on, a 1351 in port 1",0Dh,0Ah,"$"
 MMOFF:  DB    "Mouse:    off (MODE MOUSE ON: a 1351 in port 1)",0Dh,0Ah,"$"
         ENDIF
+MPNO:   DB    "PRT: this system was built without a printer",0Dh,0Ah,"$"
+MSRNO:  DB    "BAUD: this system was built without RS-232",0Dh,0Ah,"$"
 MLNO:   DB    "LIGHTS: this system was built without them",0Dh,0Ah,"$"
 MSMNO:  DB    "SMOOTH: this system was built without it",0Dh,0Ah,"$"
 MMNONE: DB    "MOUSE: this system was built without it",0Dh,0Ah,"$"
@@ -2295,6 +2756,16 @@ MSLOW:  DB    "slow blink$"
 MKBD:   DB    0Dh,0Ah,"Keys:     repeat after $"
 MKBD2:  DB    "/60 s, $"
 MKBD3:  DB    " a second",0Dh,0Ah,"$"
+MPRT:   DB    "Printer:  device $"
+MPRTC:  DB    ", a Commodore one",0Dh,0Ah,"$"
+MPRTA:  DB    ", ASCII",0Dh,0Ah,"$"
+MPRT0:  DB    "Printer:  off (MODE PRT 4)",0Dh,0Ah,"$"
+MPRTN:  DB    "Printer:  built without",0Dh,0Ah,"$"
+MSER:   DB    "Serial:   $"
+MSERB:  DB    " baud, $"
+MSERP:  DB    "8 bits, no parity$7 bits, even parity$7 bits, odd parity$"
+MSERC:  DB    ", CTS",0Dh,0Ah,"$"
+MSERN:  DB    "Serial:   built without",0Dh,0Ah,"$"
 MDRV:   DB    "Drives:   A: device $"
 MDRV2:  DB    ", B: device $"
         ENDIF
@@ -2342,6 +2813,8 @@ MHELP:  DB    "MODE - console settings (C128 CP/M)",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
         DB    "  MODE SMOOTH ON|OFF smooth scrolling; 1, 2 (ON), 4: rows a frame",0Dh,0Ah
         DB    "  MODE LIGHTS ON|OFF the drive lights below the screen",0Dh,0Ah
+        DB    "  MODE PRT 4 [CBM|ASCII] [SEC=n]   the printer; PRT OFF",0Dh,0Ah
+        DB    "  MODE BAUD n   PARITY NONE|EVEN|ODD   CTS ON|OFF   the serial port",0Dh,0Ah
         DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah
         DB    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)",0Dh,0Ah
         DB    "  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1",0Dh,0Ah

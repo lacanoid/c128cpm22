@@ -585,6 +585,15 @@ MRD:    LD   A,(MSFLG)
         CALL MCELL
         LD   H,C
         LD   L,A
+        PUSH HL
+        LD   HL,(MX)            ; and the low-res pixel
+        SRL  H
+        RR   L
+        LD   E,L
+        LD   A,(MY)
+        SRL  A
+        LD   D,A
+        POP  HL
         LD   A,(MBUT)
         RET
 

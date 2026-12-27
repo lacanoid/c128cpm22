@@ -144,13 +144,49 @@ WRITE:  LD   A,(CURDRV)
         RET
 
 ;---------------------------------------------------------------------
-; character devices not written yet
+; character devices. LST: as the IOBYTE says: LPT: the printer on the serial
+; bus (bios8502.s c_prt, MODE PRT; at cold boot), CRT: the screen, TTY: the
+; user port's RS-232 (c_stx, MODE BAUD), as PUN: and RDR: are
 ;---------------------------------------------------------------------
-LIST:
+LIST:   LD   A,(IOBYTE)
+        AND  0C0h
+        CP   40h
+        JP   Z,CONOUT
+        IF   PRINTER
+        JP   NC,PRTOUT          ; (80h LPT:, C0h UL1:)
+        ENDIF
+        IF   RS232
+PUNCH:  LD   A,11
+        JR   B85CHR
+        ELSE
 PUNCH:  RET
-READER: LD   A,1Ah              ; ^Z: end of file
+        ENDIF
+        IF   PRINTER
+PRTOUT: LD   A,10
+        ENDIF
+B85CHR: LD   HL,B85DAT
+        LD   (HL),C
+        JP   B85CALL
+        IF   RS232
+READER: LD   C,1                ; wait for a character; ^C: end of file
+        LD   A,12
+        CALL B85CHR
+        LD   HL,(B85DAT)        ; L = FFh: H is one
+        LD   A,H
+        INC  L
+        RET  Z
+        CALL CONST
+        OR   A
+        JR   Z,READER
+        CALL CONIN
+        CP   3
+        JR   NZ,READER
+        ELSE
+READER:
+        ENDIF
+        LD   A,1Ah              ; ^Z
         RET
-LISTST: XOR  A                  ; not ready
+LISTST: LD   A,0FFh             ; ready
         RET
 
         include "diskdefs.z80"
@@ -299,7 +335,7 @@ CSAV:   PUSH BC
 CNOM:   LD   HL,SIGNEND
         CALL CPUTS
         LD   SP,BIOSSTK
-        XOR  A
+        LD   A,81h              ; CON: = CRT:, LST: = LPT:
         LD   (IOBYTE),A
         LD   A,(BOOTDR)         ; drive A:, or M: (REU BOOT ON); user 0
         LD   (CDISK),A

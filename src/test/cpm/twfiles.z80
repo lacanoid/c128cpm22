@@ -565,11 +565,13 @@ PR2:    LD    HL,DRVS
         LD    A,C
         CP    16
         JR    NZ,PR1
+        CALL  KPROBE            ; CBM MOUNT's
         LD    A,(OLDDRV)
         LD    C,A
         LD    E,1
 SELD:   JP    0                 ; patched: the BIOS's SELDSK
 
+        INCLUDE "kdrive.inc"
 ; SETDRV - drive A, if there is one
 SETDRV: LD    C,A
         LD    HL,DRVS

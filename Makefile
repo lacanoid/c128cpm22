@@ -102,7 +102,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) SMOOTH=$(SMOOTH) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -110,7 +110,7 @@ BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
 $(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -152,7 +152,7 @@ $(B)/drv1581.bin: src/boot/drv1581.s src/boot/drv1581.cfg $(CFG) | $(B)
 	$(LD65) -C src/boot/drv1581.cfg -o $@ $(B)/drv1581.o
 
 $(B)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
 
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg $(CFG)
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
@@ -221,6 +221,7 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 	$(P2BIN) -q -l '$$00' -r '$$C000-$$' $(B)/$*.ap $@
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
+$(B)/twdesk.cp $(B)/twfiles.cp: src/test/cpm/kdrive.inc
 $(addprefix $(B)/,$(addsuffix .cp,cbm cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
@@ -517,7 +518,7 @@ VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
 vdctest: $(VDCTESTS) $(B)/kbdtest.d81
 
 $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 $(CFG) | $(B)
-	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
 
 $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest-attr.lst -i src/bios -D VDCATTR=1 -o $@ $<
@@ -525,7 +526,7 @@ $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 # kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
 # keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
 $(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/kbscan.z80 $(CFG) | $(B)
-	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
 	$(P2BIN) -q -l '$$00' -r '$$-$$' $< $@
@@ -825,7 +826,7 @@ cpm3: $(B3)/cpm3.d81
 $(B3):
 	mkdir -p $@
 $(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B3)
-	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ src/bios/bios3.z80
+	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ src/bios/bios3.z80
 $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
@@ -844,7 +845,7 @@ $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py $(CFG)
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 8800
 $(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B3)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B3)
@@ -861,26 +862,33 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
-	$(foreach f,$(C3OURS),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) \
+	$(foreach f,$(filter-out CBM,$(C3OURS)),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM=$(B)/cpm3/cbm.com \
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
 	$(DATAFILES) $(BBCFILES)
-C3DEPS = $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py | $(B3)
 	$(PYTHON) tools/mkhelp3.py src/help/help.hlp src/help/help3.hlp $@
+# CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
+$(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
+	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
+$(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
+	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
+$(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
+	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) --cpmfile 5:BASIC.COM/S=$(B)/basic.com
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE
-$(B3)/bdsc.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(CDISKDEPS) $(C3CONF)
+$(B3)/bdsc.d81: $(B3)/cbm.com $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(CDISKDEPS) $(C3CONF)
 	$(PYTHON) tools/mkd64.py $@ --boot $(B3)/loader.bin --prg "BIOS8502=$(B3)/bios8502.bin,$(B85_LOAD)" --name "BDS C CPM3" --cpm1581 \
 	--shared CPM3.SYS=$(B3)/cpm3.prg $(C3CCP) --cpmfile README.TXT=$(B)/readmec.txt $(CFILES) \
 	$(foreach f,$(C3BDS),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
-	$(foreach f,vi xdir mode cls reu cbm reboot dump config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
+	$(foreach f,vi xdir mode cls reu reboot dump config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile CBM.COM=$(B3)/cbm.com \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini $(CSRCS)
 # and from cpm3.prg, on a disk of its own in drive 9 (it does not fit the
 # spare tracks of a CP/M disk): RUN"CPM",U9
@@ -933,13 +941,15 @@ $(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
 $(B)/zpm3/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG)
 	mkdir -p $(@D)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=0 -o $@ $<
 $(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 8800
+# (the disk is full: only the tests people look at)
+$(B)/zpm3/zpm3.d81: CKTESTS = ckspeed ckterm ckcur
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \

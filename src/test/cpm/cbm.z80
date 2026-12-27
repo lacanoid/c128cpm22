@@ -7,14 +7,18 @@
 ;   CBM PUT cpmname [cbmname] [opts]  a CP/M file to a CBM SEQ file
 ;   CBM CMD text [opts]             a DOS command (S0:NAME scratch,
 ;                                   R0:NEW=OLD rename, N0:NAME,ID ...)
-;   CBM                             the same commands at a * prompt,
-;                                   one a line (as PIP); empty: the end
+;   CBM MOUNT [d:] [opts]           CP/M 3: the CBM disk as drive K: (or
+;                                   d:), read only; T: SEQ files are text
+;   CBM UNMOUNT                     ... and no more (cbmrsx.z80)
+;   CBM [n]                         the same commands at a prompt, #8>,
+;                                   one a line (as PIP); empty: the end.
+;                                   A number there goes to that drive
 ;   CBM ?                           the help
 ; opts, in brackets, e.g. [T D9]:
 ;   T   text: PETSCII <-> ASCII, CR <-> CR LF, ^Z ends a CP/M text
 ;   P   PUT writes a PRG file instead of SEQ
 ;   O   PUT replaces a CBM file that is there
-;   Dn  the drive (device n, 8-30); else A:'s drive
+;   Dn  the drive (device n, 8-30); else the prompt's, or A:'s
 ; The disk can be CP/M's own: our 1581 disks keep CBM files beside the
 ; CP/M area.
 ;
@@ -49,6 +53,7 @@ START:  LD    SP,STACK
         JP    C,NOTOUR
         LD    A,(BC)
         LD    (DEV0),A
+        LD    (FDDEVP),BC
 
         LD    HL,TAIL           ; the command tail, 0 at its end
         LD    E,(HL)
@@ -71,7 +76,23 @@ RUN:    LD    A,(DEV0)          ; each line starts afresh
         CALL  OPTS              ; [...] out of the line first
         CALL  GETTOK
         JP    Z,DONE
-        LD    HL,CMDTAB
+        LD    HL,TOK            ; a number: another drive (#9 or 9)
+        LD    A,(HL)
+        CP    '#'
+        JR    Z,RU2
+        CP    '9'+1
+        JR    NC,RU3
+        CP    '0'
+        JR    C,RU3
+        DEC   HL
+RU2:    CALL  GNUM
+        OR    A                 ; (nothing after it)
+        JP    NZ,BADDEV
+        CALL  CKDEV
+        LD    (DEV0),A
+        LD    SP,STACK
+        JR    REPL
+RU3:    LD    HL,CMDTAB
         CALL  LOOKUP
         JP    C,USAGE
         JP    (HL)
@@ -83,8 +104,14 @@ DONE:   LD    A,(INTER)
         LD    SP,STACK
 REPL:   LD    A,1
         LD    (INTER),A
-        LD    DE,MPROM          ; "*", a line
-        CALL  PSTR
+        LD    E,'#'             ; "#8>", a line
+        CALL  PUTC
+        LD    A,(DEV0)
+        LD    L,A
+        LD    H,0
+        CALL  PDEC16
+        LD    E,'>'
+        CALL  PUTC
         LD    HL,LINE
         LD    (HL),126
         EX    DE,HL
@@ -109,7 +136,7 @@ RP1:    LD    A,(HL)
 RP2:    INC   HL
         DJNZ  RP1
         LD    (HL),0
-        JR    RUN
+        JP    RUN
 
         INCLUDE "c128.inc"
 
@@ -163,6 +190,105 @@ DIR3:   LD    DE,MCRLF
         JR    NZ,DIR1
 DIR9:   CALL  CCLOSE
         JP    DONE
+
+; CBM MOUNT [d:], CBM UNMOUNT: the RSX that came with this file (CP/M 3's
+; CBM.COM, tools/mkrsx.py) or the one of an earlier MOUNT
+DOMNT:  CALL  FINDRX
+        LD    A,10              ; K:
+        LD    (MDRV),A
+        CALL  GETTOK
+        JR    Z,MT2
+        LD    A,(TOK+1)
+        CP    ':'
+        JR    NZ,MTN            ; CBM MOUNT 9
+        LD    A,(TOK)
+        SUB   'A'
+        CP    16
+        JR    NC,MTBAD
+        CP    2                 ; not A:, B: or M:
+        JR    C,MTBAD
+        CP    12
+        JR    NZ,MT1
+MTBAD:  LD    DE,MBDRV
+        JP    ERRX
+MT1:    LD    (MDRV),A
+        CALL  GETTOK            ; a number: the drive, as D9
+        JR    Z,MT2
+MTN:    LD    HL,TOK-1
+        CALL  GNUM
+        OR    A
+        JP    NZ,USAGE
+        CALL  CKDEV
+        LD    (DEV),A
+MT2:    LD    HL,(RXPB+4)
+        LD    DE,RXACT
+        ADD   HL,DE
+        LD    (HL),1            ; ACT
+        INC   HL
+        LD    A,(MDRV)
+        LD    (HL),A            ; DRV
+        INC   HL
+        LD    A,(DEV)
+        LD    (HL),A            ; DEV
+        INC   HL
+        LD    A,(OPTT)
+        LD    (HL),A            ; TXT
+        INC   HL
+        LD    DE,(FDDEVP)
+        LD    (HL),E            ; FDP
+        INC   HL
+        LD    (HL),D
+        INC   HL
+        LD    (HL),0            ; LOGOK: look at the disk again
+        CALL  RXREM
+        LD    (HL),0            ; it stays
+        LD    A,(MDRV)
+        ADD   A,'A'
+        LD    E,A
+        CALL  PUTC
+        LD    DE,MMNT
+        CALL  PSTR
+        LD    A,(DEV)
+        LD    L,A
+        LD    H,0
+        CALL  PDEC16
+        LD    DE,MMNT2
+        JP    ERRX
+DOUMNT: CALL  FINDRX
+        LD    HL,(RXPB+4)
+        LD    DE,RXACT
+        ADD   HL,DE
+        LD    A,(HL)
+        LD    (HL),0
+        OR    A
+        LD    DE,MNMNT
+        JP    Z,ERRX
+        CALL  RXREM
+        LD    (HL),0FFh         ; it goes at the next warm boot
+        LD    DE,MUMNT
+        JP    ERRX
+RXREM:  LD    HL,(RXPB+4)
+        LD    DE,RXREMO
+        ADD   HL,DE
+        RET
+; FINDRX - RXPB+4 = the RSX's address
+FINDRX: LD    HL,0
+        LD    (RXPB+4),HL
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,FRX1
+        LD    DE,RXPB
+        LD    C,60
+        CALL  BDOS
+        LD    HL,(RXPB+4)
+        LD    A,H
+        OR    L
+        RET   NZ
+FRX1:   LD    DE,MNRSX
+        JP    ERRX
+RXACT   EQU   1Bh               ; cbmrsx.z80 ACT
+RXREMO  EQU   0Eh
+RXPB:   DB    0C8h,2,"KD",0,0
 
 ; PETSCR - PETSCII A as plain ASCII for the screen; Z: leave it out
 PETSCR: CP    0C1h              ; shifted letters: upper case
@@ -895,7 +1021,13 @@ OP5:    CP    'O'
         JR    OP3
 OP6:    CP    'D'
         JR    NZ,OP3            ; (spaces, commas)
-        LD    C,0               ; Dn
+        CALL  GNUM              ; Dn
+        DEC   HL
+        CALL  CKDEV
+        LD    (DEV),A
+        JR    OP3
+; GNUM - C = the number after (HL), blanked; HL -> what follows, A = it
+GNUM:   LD    C,0
 OP7:    INC   HL
         LD    A,(HL)
         SUB   '0'
@@ -913,14 +1045,15 @@ OP7:    INC   HL
         ADD   A,B
         LD    C,A
         JR    OP7
-OP8:    LD    A,C
-        DEC   HL
+OP8:    LD    A,(HL)
+        RET
+; CKDEV - A = C, if it is a drive
+CKDEV:  LD    A,C
         CP    8
         JP    C,BADDEV
         CP    31
         JP    NC,BADDEV
-        LD    (DEV),A
-        JR    OP3
+        RET
 
 ;---------------------------------------------------------------------
 ; errors
@@ -1131,6 +1264,10 @@ CMDTAB: DB    "DIR",0
         DW    DOVAL
         DB    "FORMAT",0
         DW    DOFMT
+        DB    "MOUNT",0
+        DW    DOMNT
+        DB    "UNMOUNT",0
+        DW    DOUMNT
         DB    "?",0
         DW    DOHELP
         DB    "HELP",0
@@ -1181,11 +1318,16 @@ MRECS:  DB    " records",0Dh,0Ah,"$"
 MCRLF:  DB    0Dh,0Ah,"$"
 MNOT:   DB    "CBM: this needs our C128 CP/M's BIOS (CONMODE 7).",0Dh,0Ah,"$"
 MUSE:   DB    "CBM: what? CBM ? lists the commands.",0Dh,0Ah,"$"
-MPROM:  DB    "*$"
 MNEED:  DB    "CBM: a pattern needs a CP/M name: CBM GET A* NAME.TXT",0Dh,0Ah,"$"
 MBADN:  DB    "CBM: not a CP/M file name.",0Dh,0Ah,"$"
-MBADD:  DB    "CBM: the drive is D8 to D30.",0Dh,0Ah,"$"
+MBADD:  DB    "CBM: a drive is 8 to 30.",0Dh,0Ah,"$"
 MNOF:   DB    "CBM: no such CP/M file.",0Dh,0Ah,"$"
+MBDRV:  DB    "CBM: MOUNT takes C: to P:, not M:.",0Dh,0Ah,"$"
+MMNT:   DB    ": is the Commodore disk in drive $"
+MMNT2:  DB    ", read only.",0Dh,0Ah,"$"
+MNMNT:  DB    "CBM: nothing is mounted.",0Dh,0Ah,"$"
+MUMNT:  DB    "Unmounted.",0Dh,0Ah,"$"
+MNRSX:  DB    "CBM: MOUNT is for CP/M 3, with its own CBM.COM.",0Dh,0Ah,"$"
 MSTOP:  DB    "CBM: stopped (^C).",0Dh,0Ah,"$"
 MDFUL:  DB    "CBM: the CP/M directory is full.",0Dh,0Ah,"$"
 MKFUL:  DB    "CBM: the CP/M disk is full.",0Dh,0Ah,"$"
@@ -1195,13 +1337,15 @@ MHELP:  DB    "CBM - files between CP/M and Commodore DOS disks",0Dh,0Ah
         DB    "  CBM PUT cpmname [cbmname]      a CP/M file to CBM (SEQ)",0Dh,0Ah
         DB    "  CBM CMD text                   a DOS command, e.g. I0",0Dh,0Ah
         DB    "  CBM DELETE name...  RENAME old new  VALIDATE  FORMAT name,id",0Dh,0Ah
+        DB    "  CBM MOUNT [d:]   UNMOUNT       CP/M 3: the disk as K:, to read",0Dh,0Ah
         DB    "  (c1541's READ, WRITE and LIST are GET, PUT and DIR)",0Dh,0Ah
         DB    "Options in brackets at the end, e.g. [T D9]:",0Dh,0Ah
         DB    "  T  text: PETSCII <-> ASCII, CR <-> CR LF",0Dh,0Ah
         DB    "  P  PUT writes a PRG file    O  PUT replaces a file",0Dh,0Ah
-        DB    "  Dn drive n (8-30), else A:'s drive",0Dh,0Ah
+        DB    "  Dn drive n (8-30), else the prompt's or A:'s",0Dh,0Ah
         DB    "CBM names may have * and ?: CBM GET READ* README.TXT [T]",0Dh,0Ah
-        DB    "CBM alone takes commands at a * prompt; an empty line ends.",0Dh,0Ah,"$"
+        DB    "CBM alone (or CBM 9) takes commands at a prompt, #8>: a number there"
+        DB    0Dh,0Ah,"goes to that drive, an empty line ends.",0Dh,0Ah,"$"
 
 DEV:    DB    8
 DEV0:   DB    8                 ; A:'s drive
@@ -1217,6 +1361,8 @@ RECP:   DS    2
 NREC:   DS    2
 NLEN:   DS    1
 NLEN0:  DS    1
+FDDEVP: DS    2
+MDRV:   DS    1
 CMDL:   DS    1
 BCNT:   DS    1
 BPOS:   DS    1

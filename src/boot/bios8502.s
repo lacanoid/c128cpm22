@@ -48,6 +48,13 @@
 ;      $FF10, +3 r runs (1-255), +4 1 = each run's attributes too (+5,
 ;      by the VDC's block fill at the address + $0800)
 ;
+;  10  print the character +0 on the serial bus (popt: the device; MODE
+;      PRT). Not kept: a printer has it at once
+;
+;  11  send the character +0 on the user port's RS-232 line (sopt: MODE BAUD)
+;  12  receive: +0 = 1 take a character, 0 only look; out: +0 = FFh one is
+;      there, 0 none; +1 the character
+;
 ; Burst (1571, 1581 manual chapter 9, as CP/M 3's fast8502.asm and
 ; cxdisk.asm): "U0" + command + track + sector + 1 through the KERNAL
 ; on channel 15; if the KERNAL found the drive fast ($0A1C bit 6), the
@@ -238,6 +245,25 @@ ZPM3    = 0
 .else
 .define SYSNAME "CP/M 2.2"
 .endif
+; the settings MODE PRT writes, at 2201 (after the lights'), by CONMODE 7
+.ifndef PRINTER
+PRINTER = 1                     ; the printer (config.mk)
+.endif
+.ifndef RS232
+RS232   = 1                     ; the user port's RS-232 (config.mk)
+.endif
+.macro  prtopt
+.if PRINTER
+popt:   .byte   4, 7, 0         ; the device (0: off), the secondary address,
+.else                           ; 0: a Commodore printer, 1: as it is
+        .byte   $FF, 0, 0
+.endif
+.if RS232                       ; at 2204, MODE BAUD: the baud rate (sbaud's
+sopt:   .byte   2, 0, 1         ; index; 1200), parity (0 none: 8 bits; 1 even,
+.else                           ; 2 odd: 7 bits), 1: wait for CTS
+        .byte   $FF, 0, 0
+.endif
+.endmacro
 vlines: vline   9, .concat(SYSNAME, " for the Commodore 128")
         vline   11, "runs on the 80-column screen:"
         vline   13, "switch the monitor to 80 columns"
@@ -282,6 +308,14 @@ cmds:   .word   c_nop           ; 0
 .endif
 .if VDCTEST
         .word   c_vdct          ; 10
+.elseif PRINTER
+        .word   c_prt           ; 10
+.elseif RS232
+        .word   c_nop           ; 10
+.endif
+.if RS232 && (VDCTEST = 0)
+        .word   c_stx           ; 11
+        .word   c_srx           ; 12
 .endif
 NCMD    = (* - cmds) / 2
 
@@ -1609,6 +1643,295 @@ c_fclose:
         jmp     dok
 @err:   lda     #1
         jmp     dexit
+
+.if PRINTER
+; c_prt - a character to the printer: LISTEN, the secondary address, the
+; character, UNLISTEN (a printer has no name, so no OPEN is sent). Without a
+; printer the character is lost
+LISTEN  = $FFB1
+SECOND  = $FF93
+CIOUT   = $FFA8
+UNLSN   = $FFAE
+ST      = $90
+c_prt:  lda     popt
+        beq     @x
+        lda     B85DAT          ; (hidden once the KERNAL is there)
+        ldx     popt+2
+        bne     @put            ; as it is
+        jsr     ptasc
+        bcs     @x
+@put:   sta     pchr
+        jsr     kon
+        lda     #0
+        sta     ST
+        lda     popt
+        jsr     LISTEN
+        lda     popt+1
+        ora     #$60
+        jsr     SECOND
+        lda     pchr
+        jsr     CIOUT
+        jsr     UNLSN
+        jmp     dok
+@x:     rts
+; ptasc - ASCII A to PETSCII, upper and lower case set (secondary address
+; 7); C = 1: nothing to print. CR is a new line there, so the LF after it goes
+ptasc:  ldx     plast
+        sta     plast
+        cmp     #$0A
+        bne     @1
+        cpx     #$0D
+        beq     @no
+@1:     cmp     #$08            ; (graphics mode there)
+        beq     @no
+        cmp     #$09
+        bne     @2
+        lda     #' '
+@2:     cmp     #'A'
+        bcc     @ok
+        cmp     #'Z'+1
+        bcs     @3
+        ora     #$80
+@ok:    clc
+        rts
+@3:     cmp     #'a'
+        bcc     @tab
+        cmp     #'z'+1
+        bcs     @tab
+        and     #$5F
+        clc
+        rts
+@tab:   ldx     #ptn-1          ; the signs that differ
+@l:     cmp     ptfr,x
+        beq     @f
+        dex
+        bpl     @l
+        clc
+        rts
+@f:     lda     ptto,x
+        clc
+        rts
+@no:    sec
+        rts
+ptfr:   .byte   $5C, $5F, $60, $7B, $7C, $7D, $7E       ; \ _ ` { | } ~
+ptn     = * - ptfr
+ptto:   .byte   $BF, $A4, $AD, $B3, $DD, $AB, $B1       ; the nearest (cc65's)
+pchr:   .byte   0
+plast:  .byte   0
+.endif
+
+.if RS232
+; ===========================================================================
+; RS-232 on the user port, as the KERNAL has it (device 2): TXD PA2 (1 =
+; idle), RXD PB0, RTS PB1, DTR PB2, CTS PB6 (1 = go on, also with nothing
+; connected). Made here bit by bit at 2 MHz, interrupts off, timed by CIA1's
+; timer A (the KERNAL sets it up for each fast serial transfer). A frame is
+; always 10 bits: 8 bits, or 7 and parity.
+; Nobody listens while CP/M does something else, so RTS is on only in here:
+; c_srx turns it on, takes what comes (sbmax characters, then RTS off and
+; what the other side still sends) and keeps it in srbuf for the next calls.
+; ===========================================================================
+UPB     = $DD01
+UDDRB   = $DD03
+srbuf   = $0C00                 ; the KERNAL's RS-232 buffer: free
+C1TA    = CIA1+4
+C1CRA   = CIA1+14
+c_stx:  jsr     sbegin
+        lda     B85DAT
+        ldx     sopt+1
+        beq     @8
+        jsr     spar            ; 7 bits: the parity in bit 7
+@8:     sta     schr
+        lda     sopt+2
+        beq     @go
+        ldy     #0              ; CTS: about half a second at most, then
+        ldx     #0              ; it goes out anyway
+@cts:   bit     UPB
+        bvs     @go
+        lda     #18
+@d:     sec
+        sbc     #1
+        bne     @d
+        inx
+        bne     @cts
+        iny
+        cpy     #40
+        bne     @cts
+@go:    jsr     sbit1           ; the timer: one bit
+        clc                     ; the start bit
+        ldy     #10
+@bit:   lda     D2PRA
+        and     #$FB
+        bcc     @o
+        ora     #$04
+@o:     sta     D2PRA
+        jsr     stick
+        sec                     ; (the stop bit comes in)
+        ror     schr
+        dey
+        bne     @bit
+        jmp     send
+
+; spar - parity in bit 7 of A
+spar:   and     #$7F
+        sta     schr
+        ldy     #0
+        ldx     #7
+@l:     lsr
+        bcc     @n
+        iny
+@n:     dex
+        bne     @l
+        tya                     ; bit 0: the number of ones is odd
+        ldx     sopt+1
+        cpx     #2
+        bne     @e
+        eor     #1
+@e:     lsr
+        lda     schr
+        bcc     @x
+        ora     #$80
+@x:     rts
+
+c_srx:  ldx     srget           ; one left from the last time?
+        cpx     srput
+        bne     @have
+        ldx     #0
+        stx     srget
+        stx     srput
+        jsr     sbegin
+        lda     UPB
+        ora     #$02            ; RTS on
+        sta     UPB
+@next:  ldx     #0              ; wait for a start bit: about 8 ms
+        ldy     #6
+@w:     lda     UPB
+        lsr
+        bcc     @start
+        inx
+        bne     @w
+        dey
+        bne     @w
+        jsr     srts0
+        jsr     send
+        ldx     srget
+        cpx     srput
+        bne     @have
+        lda     #0
+        sta     B85DAT
+        rts
+@have:  lda     srbuf,x
+        ldy     B85DAT
+        beq     @look
+        inc     srget
+@look:  sta     B85DAT+1
+        lda     #$FF
+        sta     B85DAT
+        rts
+@start: jsr     sbit15          ; to the middle of the first bit
+        ldy     #8
+@bit:   jsr     stick
+        lda     UPB
+        lsr
+        ror     schr
+        dey
+        bne     @bit
+        jsr     stick           ; the middle of the stop bit
+        lda     schr
+        ldx     sopt+1
+        beq     @8
+        and     #$7F
+@8:     ldx     srput
+        sta     srbuf,x
+        inx
+        beq     @next           ; (full: the last one is written over)
+        stx     srput
+        txa
+        ldx     sopt
+        cmp     sbmax,x
+        bcc     @next
+        jsr     srts0           ; enough: what is on its way, too
+        jmp     @next
+
+srts0:  lda     UPB
+        and     #$FD
+        sta     UPB
+        rts
+
+; sbegin, send - the port's directions, 2 MHz; and back
+sbegin: lda     #$06
+        sta     UDDRB
+        lda     #1
+        sta     $D030
+        lda     UPB
+        ora     #$04            ; DTR on
+        sta     UPB
+        jmp     sbtab
+send:   lda     #$08            ; the timer off, no serial clock
+        sta     C1CRA
+        lda     #0
+        sta     $D030
+        rts
+
+; sbtab - from sopt: sbl = a bit's cycles, sb15 = one and a half (a little
+; less: the time from the edge to the timer's start)
+sbtab:  lda     sopt
+        asl
+        tax
+        lda     $0A03           ; the KERNAL: FFh PAL, 0 NTSC
+        bne     @p
+        txa
+        adc     #sbntsc-sbpal   ; (C = 0 from the ASL)
+        tax
+@p:     lda     sbpal+1,x
+        sta     sbl+1
+        lsr
+        sta     sb15+1
+        lda     sbpal,x
+        sta     sbl
+        ror
+        clc
+        adc     sbl
+        sta     sb15
+        lda     sb15+1
+        adc     sbl+1
+        sta     sb15+1
+        lda     sb15
+        sec
+        sbc     #12
+        sta     sb15
+        bcs     @x
+        dec     sb15+1
+@x:     rts
+; sbit1, sbit15 - timer A: now one bit, or one and a half; then one
+sbit15: lda     sb15
+        ldx     sb15+1
+        bcc     sbgo            ; (C = 0: the start bit)
+sbit1:  lda     sbl
+        ldx     sbl+1
+sbgo:   sta     C1TA
+        stx     C1TA+1
+        lda     #$11            ; load, start, over and over
+        sta     C1CRA
+        lda     sbl             ; from the next bit on
+        sta     C1TA
+        lda     sbl+1
+        sta     C1TA+1
+        lda     D1ICR           ; (an old end forgotten)
+        rts
+stick:  lda     D1ICR
+        lsr
+        bcc     stick
+        rts
+sbpal:  .word   3283, 1641, 820, 410, 204, 102  ; 300, 600, 1200 .. 9600
+sbntsc: .word   3408, 1704, 851, 425, 212, 106
+sbmax:  .byte   2, 4, 8, 16, 32, 64
+srget:  .byte   0
+srput:  .byte   0
+schr:   .byte   0
+sbl:    .word   0
+sb15:   .word   0
+.endif
         .segment "CODE"
 .endif
 
@@ -1702,8 +2025,10 @@ VREG    = $D600
         .segment "LIGHTS"
 .if LIGHTS = 0
         .byte   $FF             ; at 2200: built without the lights (MODE)
+        prtopt
 .else
 lopt:   .byte   1               ; at 2200: 1 on, 0 off (MODE LIGHTS)
+        prtopt
         .segment "DRVCODE"      ; (room after the drive's code)
 ldv:    .byte   0, 0, 0         ; the devices shown (bit 7: writing), 0: none
 ltm:    .byte   0, 0, 0         ; the time each has left

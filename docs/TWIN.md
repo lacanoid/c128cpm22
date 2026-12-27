@@ -244,6 +244,9 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   most) as 16-byte records in WTAB, so redrawing never reads the disk.
 - **Icons**: 4 x 2 cells, 7 kinds, in the applications' glyphs (font 2's
   60-7F, font 3's E0-F7). Greys only (the user: "go easy on the color").
+  Disks share one body, the diskette; its label is a place for an emblem of 2
+  glyphs that says what kind of disk it is (the user's idea). K:, a CBM disk,
+  has Commodore's mark. F8-FD hold three emblems, one is used (ICDRAW, EM_CBM).
 - **User areas**: the BDOS search with '?' as the drive byte gives the
   entries of all user areas in the one pass LOAD makes; those with files
   become folders in user 0's window. (They were icons on the desktop too

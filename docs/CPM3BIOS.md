@@ -25,6 +25,7 @@ What works, checked in VICE:
   CONFIG HELP DUMP, on the disk with CONFIG.INI, the fonts and sounds.
   The same .COM files run on both systems (c128.inc's CMV3, cpm3.inc).
   Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
+- **K:** a Commodore disk as a drive, through an RSX (CBMDISK.md).
 - DRI's: DIR TYPE ERASE PIP SHOW DATE DEVICE. SET SETDEF SUBMIT RENAME ED
   GET PUT SAVE are on the disk, not tried.
 - CKSPEED: BDOS 743 characters a second (Commodore's 263, our 2.2 1236),
@@ -32,7 +33,6 @@ What works, checked in VICE:
 
 Not there yet, or not tried:
 
-- LIST and AUX devices (output is dropped).
 - Starting from a 1571 (the disk is a .d81). The mouse. A real C128.
 
 images/cpm3.d81 is this disk (`make images`), with its own readme;

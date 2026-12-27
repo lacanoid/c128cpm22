@@ -145,8 +145,8 @@ ST0:    CALL  TWINIT
         LD    C,32
         CALL  TWAPPG
         LD    HL,ICGLY+256
-        LD    E,0E0h
-        LD    C,24
+        LD    E,0E0h            ; and the emblems from F8 (ICDRAW)
+        LD    C,24+2*NEMBL
         CALL  TWAPPG
         LD    C,10              ; the mouse on, no pointer until it moves
         LD    E,0FFh
@@ -171,6 +171,7 @@ ST0:    CALL  TWINIT
         CALL  PRLOAD
         CALL  MKICON
         CALL  DRAWALL
+        CALL  MKDESK
         LD    A,(005Ch)         ; the drive named, 0 none
         LD    B,A
         LD    A,(RETF)
@@ -1079,7 +1080,9 @@ CP0:    LD    HL,(DUSR)
         LD    A,(DRV)
         CP    H
         JP    Z,BOING           ; onto itself
-CP1:    LD    HL,MCOPY          ; "Copy NAME.TYP" "to B0:?"
+CP1:    LD    A,(DDRV)
+        CALL  KRO
+        LD    HL,MCOPY          ; "Copy NAME.TYP" "to B0:?"
         CALL  INTRSH
         JR    NZ,CP1B
         LD    A,(DRV)           ; (from the trash of that drive: moved)
@@ -1543,6 +1546,8 @@ DELI:   CALL  SELLNK
         CALL  SELFIL
         JP    NZ,BOING
 DEL0:   CALL  SELCUR
+        LD    A,(DRV)
+        CALL  KRO
         XOR   A
         LD    (ROSEEN),A
         LD    A,(NMARK)
@@ -2061,8 +2066,12 @@ INFF1:  LD    HL,FTAB
         LD    HL,NFLG
         CP    (HL)
         RET   Z
+        LD    A,(DRV)
+        CALL  KRO
         JR    INA3
-INA1:   LD    HL,NEWN           ; another name: is it free?
+INA1:   LD    A,(DRV)
+        CALL  KRO
+        LD    HL,NEWN           ; another name: is it free?
         LD    C,0
         CALL  ATFCB
         LD    C,15
@@ -3355,8 +3364,17 @@ IKD1B:  LD    A,(IKCOL)         ; text by its colour in TYPES
 IKD2:   LD    A,5
         RET
 
-; ICDRAW - icon A at D, E in colour C, 4 x 2 cells (PTEXT)
-ICDRAW: ADD   A,A
+; ICDRAW - icon A at D, E in colour C, 4 x 2 cells (PTEXT). Bits 4-6 of A:
+; an emblem, two glyphs in place of the middle ones of the bottom row (a
+; diskette's label), 0 none: one body for all kinds of disks
+EM_CBM  EQU   10h               ; Commodore's mark
+NEMBL   EQU   1                 ; (3 at most: F8-FD)
+ICDRAW: LD    B,A
+        AND   70h
+        LD    (IEMB),A
+        LD    A,B
+        AND   7
+        ADD   A,A
         ADD   A,A
         ADD   A,A
         ADD   A,60h             ; kinds 0-3: 60h, 4-6: E0h
@@ -3378,7 +3396,21 @@ ICD3:   LD    (HL),A
         DJNZ  ICD3
         LD    (HL),0
         PUSH  AF
-        PUSH  DE
+        AND   7                 ; (0 after the bottom row's four)
+        LD    A,(IEMB)
+        JR    NZ,ICD4
+        OR    A
+        JR    Z,ICD4
+        RRCA                    ; 10h, 20h..: F8, FA..
+        RRCA
+        RRCA
+        ADD   A,0F6h
+        LD    HL,IBUF+1
+        LD    (HL),A
+        INC   HL
+        INC   A
+        LD    (HL),A
+ICD4:   PUSH  DE
         LD    HL,IBUF
         CALL  PTEXT
         POP   DE
@@ -3535,7 +3567,13 @@ MKI2:   LD    A,C
         CALL  HASDRV
         JR    Z,MKI6
         DEC   A                 ; the RAM disk is a chip
-        LD    (ICKND),A
+        LD    B,A
+        LD    A,(KDRV)          ; CBM MOUNT's: a diskette, Commodore's mark
+        CP    C
+        LD    A,B
+        JR    NZ,MKI3
+        LD    A,EM_CBM
+MKI3:   LD    (ICKND),A
         LD    E,1
         LD    A,C
         CALL  MKIPUT
@@ -4263,6 +4301,8 @@ DOACT:  LD    B,A
         CP    0FFh
         RET   Z
         LD    A,B
+        OR    A
+        JR    Z,DODESK
         LD    HL,MACTS
         ADD   A,A
         CALL  TBYTE
@@ -4277,8 +4317,7 @@ DOACT:  LD    B,A
         LD    L,A
         LD    A,C
         JP    (HL)
-MACTS:  DW    MACT0,MACT1,MACT2,MACT3
-MACT0:  DW    ABOUT,NOACT,ACALC,ACHARM,ANOTE,NOACT,ASETUP,ATWF,NOACT,QUITQ
+MACTS:  DW    0,MACT1,MACT2,MACT3
 MACT1:  DW    OPENI,INFO,VIEWI,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT,NEXTWN,CLOSET
 MACT2:  DW    SETVW,SETVW,NOACT,ASORT,ASORT,ASORT,NOACT,TOGSYS
 MACT3:  DW    PREFS,SAVDSK
@@ -4288,13 +4327,32 @@ ABOUT:  LD    A,1
         LD    HL,AABOUT
         LD    A,1
         JP    ALERT
+; DODESK - item C of the Desk menu (MKDESK): About, -, the accessories and
+; a line if there are any, Settings, TWFILES, -, Quit
+DODESK: LD    A,C
+        OR    A
+        JR    Z,ABOUT
+        SUB   2
+        RET   C
+        LD    HL,ACCNT
+        CP    (HL)
+        JR    C,DDACC
+        SUB   (HL)
+        INC   (HL)
+        DEC   (HL)
+        JR    Z,DD1
+        DEC   A                 ; (the line)
+        RET   M
+DD1:    OR    A
+        JR    Z,ASETUP
+        DEC   A
+        JR    Z,ATWF
+        DEC   A
+        RET   Z
+        JP    QUITQ
 ; a desk accessory: in the viewer's buffer, which nothing uses now
-ACHARM: LD    HL,MCHARM
-        JR    ACALC1
-ANOTE:  LD    HL,MNOTE
-        JR    ACALC1
-ACALC:  LD    HL,MCALC
-ACALC1: CALL  ACCRUN
+DDACC:  CALL  ACCADR
+        CALL  ACCRUN
         OR    A
         RET   Z
         LD    HL,MNOACC
@@ -4305,6 +4363,153 @@ ATWF:   LD    HL,MTWF
         JP    RUNSYS
 ASORT:  SUB   3
         JP    SETSRT
+;---------------------------------------------------------------------
+; MKDESK - the Desk menu: the .ACC files on A:, where ACCRUN finds them (user
+; areas 4 and 0), by their names in the directory alone (the user: opening
+; each is slow)
+;---------------------------------------------------------------------
+MKDESK: XOR   A
+        LD    (ACCNT),A
+        LD    E,4
+        CALL  MKDU
+        LD    E,0
+        CALL  MKDU
+        LD    A,(OLDUSR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    DE,MITB
+        LD    HL,MITMA
+        CALL  MKDCP             ; About
+        CALL  MKDCP             ; a line
+        LD    A,(ACCNT)
+        LD    C,A
+        ADD   A,6
+        LD    (MTAB+1),A
+        LD    A,C
+        OR    A
+        JR    Z,MKD4
+        XOR   A
+MKD1:   PUSH  AF                ; CALC.ACC: "Calc"
+        CALL  ACCADR
+        LD    B,8
+MKD2:   LD    A,(HL)
+        CP    ' '
+        JR    Z,MKD3
+        BIT   3,B               ; (the first letter)
+        JR    NZ,MKD2B
+        CALL  LOWER
+MKD2B:  LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  MKD2
+MKD3:   XOR   A
+        LD    (DE),A
+        INC   DE
+        POP   AF
+        INC   A
+        LD    HL,ACCNT
+        CP    (HL)
+        JR    NZ,MKD1
+        LD    HL,MTAB+1
+        INC   (HL)
+        LD    HL,MITML
+        CALL  MKDCP             ; a line
+MKD4:   LD    HL,MITMB          ; Settings, TWFILES, a line, Quit
+        LD    BC,MITME-MITMB
+        LDIR
+        RET
+; MKDCP - the string at HL to DE, with its 0
+MKDCP:  LD    A,(HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,MKDCP
+        RET
+; MKDU - those of user area E into ACCNM, not twice
+MKDU:   LD    C,32
+        CALL  BDOS
+        CALL  DMADEF
+        LD    DE,FCB
+        PUSH  DE
+        LD    HL,MACC
+        LD    BC,16
+        LDIR
+        POP   DE
+        LD    C,17
+MKU1:   CALL  BDOS
+        INC   A
+        RET   Z
+        DEC   A
+        RRCA                    ; the entry: DBUF + 32 * A
+        RRCA
+        RRCA
+        LD    HL,DBUF+1
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        PUSH  HL
+        LD    B,11              ; without the attributes
+MKU2:   RES   7,(HL)
+        INC   HL
+        DJNZ  MKU2
+        POP   DE
+        LD    A,(ACCNT)
+        LD    C,A
+        OR    A
+        JR    Z,MKU5
+MKU3:   DEC   A
+        PUSH  AF                ; is it there already?
+        CALL  ACCADR
+        PUSH  DE
+        LD    B,11
+MKU4:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,MKU4B
+        INC   HL
+        INC   DE
+        DJNZ  MKU4
+MKU4B:  POP   DE
+        POP   HL                ; H = the number
+        JR    Z,MKU6
+        LD    A,H
+        OR    A
+        JR    NZ,MKU3
+MKU5:   LD    A,C
+        CP    MAXACC
+        RET   Z
+        INC   A
+        LD    (ACCNT),A
+        DEC   A
+        CALL  ACCADR
+        EX    DE,HL
+        LD    BC,11
+        LDIR
+MKU6:   LD    DE,FCB
+        LD    C,18
+        JR    MKU1
+; ACCADR - HL = the name of accessory A; keeps BC, DE
+ACCADR: PUSH  DE
+        LD    E,A
+        LD    D,0
+        LD    HL,0
+        ADD   HL,DE             ; * 11
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        ADD   HL,HL
+        ADD   HL,DE
+        LD    DE,ACCNM
+        ADD   HL,DE
+        POP   DE
+        RET
+LOWER:  CP    'A'
+        RET   C
+        CP    'Z'+1
+        RET   NC
+        ADD   A,20h
+        RET
 ;---------------------------------------------------------------------
 ; PREFS - the preferences (the user: the more obscure options only; how
 ; files are shown is in the View menu), a box: PTAB's first PLN lines,
@@ -5302,6 +5507,7 @@ PRB2:   LD    HL,DRVS
         LD    A,C
         CP    16
         JR    NZ,PRB1
+        CALL  KPROBE            ; CBM MOUNT's
         LD    A,(OLDDRV)
         LD    C,A
         LD    E,1
@@ -5335,6 +5541,15 @@ PRR3:   LD    A,1
         RET
 PRR4:   LD    A,2
         RET
+        INCLUDE "kdrive.inc"
+; KRO - drive A is to be written: if it is CBM MOUNT's, say it can't, and
+; back to the caller's caller
+KRO:    LD    HL,KDRV
+        CP    (HL)
+        RET   NZ
+        POP   HL
+        LD    HL,MKRO
+        JP    ASAY
 HASDRV: LD    HL,DRVS           ; NZ if drive A is there
         CALL  TBYTE
         OR    A
@@ -5406,7 +5621,7 @@ WINS:   DB    2,21,18,55,0,0Fh
 ZORD:   DB    0,1,2,3
 
 MTAB:   DB    1,10,16
-        DW    MITM0
+        DW    MITB              ; (MKDESK)
         DB    7,11,19
         DW    MITM1
         DB    13,8,19
@@ -5415,8 +5630,10 @@ MTAB:   DB    1,10,16
         DW    MITM3
 MTLEN:  DB    6,6,6,9
 MTITS:  DB    " Desk ",0," File ",0," View ",0," Options ",0
-MITM0:  DB    "About TWDESK",0,"-",0,"Calculator",0,"Characters",0,"Notepad",0,"-",0,"Settings...",0,"TWFILES...",0
-        DB    "-",0,"Quit...     Q",0
+MITMA:  DB    "About TWDESK",0
+MITML:  DB    "-",0
+MITMB:  DB    "Settings...",0,"TWFILES...",0,"-",0,"Quit...     Q",0
+MITME:
 MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
         DB    "View           V",0,"Delete       DEL",0
         DB    "Choose all     *",0
@@ -5427,9 +5644,7 @@ MITM2:  DB    "As icons",0,"As text        T",0,"-",0
         DB    "Sort by name",0,"Sort by type",0,"Sort by size",0,"-",0
         DB    "System files   S",0
 MITM3:  DB    "Preferences...",0,"Save desktop",0
-MCALC:  DB    "CALC    ACC"
-MCHARM: DB    "CHARMAP ACC"
-MNOTE:  DB    "NOTEPAD ACC"
+MACC:   DB    1,"????????ACC",0,0,0,0
 MSETUP: DB    "SETUP   COM"
 MTWF:   DB    "TWFILES COM"
 
@@ -5513,6 +5728,7 @@ MOPNW:  DB    "Open ",0
 MWITH:  DB    "with ",0
 MUSRS:  DB    "It must be in user 0, or where the file is.",0
 MNOTH:  DB    "That file is not there now.",0
+MKRO:   DB    "That drive is a CBM disk: read only.",0
 MROST:  DB    "The read-only files stayed.",0
 MLKFUL: DB    "No more: 8 files on the desktop.",0
 MBADN:  DB    "Not a file name: NAME.TYP, 8 and 3.",0
@@ -5651,7 +5867,12 @@ ICGLY:
         DB    000h,000h,019h,019h,000h,000h,0FFh,000h
         DB    000h,000h,099h,099h,000h,000h,0FFh,000h
         DB    030h,030h,0B0h,0B0h,030h,030h,0F0h,000h
+        ; the emblems, 2 glyphs each: the diskette's label, 5 rows, its edge
+        ; 1 Commodore's mark (K:)
+        DB    01Fh,038h,030h,038h,01Fh,0FFh,0FFh,000h
+        DB    000h,07Ch,000h,07Ch,000h,0FFh,0FFh,000h
 ; variables
+IEMB:   DB    0
 DPAT:   DB    0
 DCOL:   DB    01h
 DCOLN:  DB    0
@@ -5834,6 +6055,10 @@ DFCB:   DS    36
 OLDSND: DS    240
 FCB:    DS    36
 DBUF:   DS    128
+MAXACC  EQU   8                 ; accessories in the Desk menu
+ACCNT:  DS    1
+ACCNM:  DS    MAXACC*11
+MITB:   DS    64+MAXACC*9
         DS    192
 STACK:
 FTAB:   DS    MAXF*ESIZE

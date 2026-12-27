@@ -598,10 +598,50 @@ MODE SMOOTH ON|OFF|1|2|4, CONFIG.INI SMOOTH=, SETUP, CONMODE version 11
 TWDESK; "New folder" ("huh?") only if the user wants it. ^S/^C jumping
 the key queue on CP/M 3: dropped by the user.
 
-**The next release is v0.6** (the user, 2026-12-27: no 0.5.1; the CONFIG fix
-ships in it). Its scope, the user's order: CP/M as a single .prg (5h); the PIP
-bug under ZSDOS ("we don't like bugs"); a start on a C compiler ("we can use a
-3rd party compiler"); a start on desk accessories (6).
+**v0.6 released 2026-12-27** (build 77: BDS C with a vi menu, low-res graphics,
+cpm22.prg and cpm3.prg, the desk accessories, CKTERM's loop, the new READMEs).
+**K: reading is done** (2026-12-27, docs/CBMDISK.md; host tests and VICE on
+CP/M 3 and ZPM3; 30K: 1581 5.5 s, 1571 11.0, 1541 86). RSX facts: linked for 0100h
+(tools/mkrsx.py); the CCP writes the current drive into the SCB (3Eh), so keep no
+copy; after a drive error the first INQUIRE fails: ask twice. Writing: not begun. The BIOS
+does not know K:, so programs that ask it for drives need kdrive.inc. CBM's `#8>`
+prompt is done too.
+**v0.7, state (2026-12-27):** built, not released yet: K:, the
+`#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on
+ZPM3 STARTZPM runs first, `;` separates there), TWDESK's disk emblems (the user's
+idea: one body, 2 glyphs of label; ICDRAW, 3 places F8-FD), the printer and
+RS-232 (docs/DEVICES.md; options PRINTER, RS232; CONMODE version 15; settings at
+2201-2206 in bank 0). The whole suite passes,
+images built (2026-12-27). Demo video: VICE has no movie command without its
+menus, so frames come by the monitor's `screenshot` with `sw` cycle times, sound
+with `-sounddev wav` (silent here, in step), ffmpeg cuts; build/video/ (not
+committed). Voices: Isha and Jamie (the user), line by line. RS-232: RTS and real hardware
+untested. Resident CP/M 3 BIOS: 4 bytes free; BIOS8502's LOW: 47.
+Networking later (the user: "we'll need this when we add networking"): the WiC64
+(VICE's user port device 23) does TCP/IP itself and takes requests, so a TCP
+connection could be AUX: and a small program could fetch URLs; also in VICE:
+RS-232 to a TCP address (works now), Ethernet cartridges (we would need a TCP/IP
+stack). Nothing tried yet but RS-232.
+**v0.7 scope (the user, 2026-12-27), in this order:** `K:`, a CBM disk as a
+CP/M 3 drive through an RSX, reading first (src/test/cpm/cbmrsx.z80, CBM
+MOUNT); CBM's `#8>` prompt; low-res graphics in the BASIC samples (MANDEL,
+PAINT); TWDESK's Desk menu built from the .ACC files on the disk (names from the
+directory only: "only if you don't need to open .acc files, because that's slow",
+else the list in the .ini file); printer and
+serial port ("this is kind of expected"; "make it compile optional": config.mk
+and make config, one option each), then PRT, BAUD, PARITY in CONFIG.INI.
+Then a demo video recorded in VICE ("nice video ... demonstrating some of the
+features"; captions added afterwards; VICE "can record video with sound,
+aac i think"; as .avi: "i think mp4 can't find ffmpeg")
+The first one a short example, 1 minute at most, with a voice (the
+Mac's `say`, "a nice voice. i recommend Veena or Markus"; "they
+should alternate a bit");
+others about single features may follow. SHELL= in CONFIG.INI, the user's "preferred
+environment" (TWDESK, TWFILES or any command) at each cold boot, all systems,
+"without the need for profile.sub and setdef.com"; PATH= in CONFIG.INI ("add path from
+setdef to config then"), CP/M 3 only, before the drivers. Printer: programs
+send ASCII, Epson codes mostly: convert to PETSCII for a Commodore printer, or
+send as is (a setting).
 
 **v0.5 released 2026-12-27** (faster 1581 reads, drive lights, smooth
 scrolling, TWDESK 0.2, BBC BASIC, REBOOT, make config; build 69). **v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,
@@ -699,6 +739,16 @@ keep it updated; each release gets a section (the user).
    free) or the slow path in bank 0; a narrow region scrolls a row
    at a time (block copy per row). ESC T/B are taken (Kaypro clear
    EOL ...): a CONMODE call first, a sequence later.
+5k. SETDEF (CP/M 3) and CONFIG.INI (the user asked, 2026-12-27): not in ours:
+   the command search path (up to 4 drives), the temporary drive, .COM or .SUB
+   first, showing the name found, paging. PATH= is in v0.7's scope, for CP/M 3;
+   on 2.2 the CCP has no room for it.
+5j. Screenshot files (the user, 2026-12-27, an idea, not built): a standard,
+   compressed file for a screen dump with its mode (40, 80, low-res) and other
+   metadata; a viewer (TWIN) that TWDESK opens; "perhaps a .rsx for making
+   screenshots". Ours, to weigh: a small header (mode, colours, size, maybe the
+   font), run lengths; the hot key as a small hook in the keyboard driver, as
+   not all programs ask the BDOS for keys (would do for 2.2 too).
 5i. Low-res graphics (the user, 2026-12-27: "apple-2 like", plotting by
    printing, "try it in vice", "as bios routine so they can be faster",
    "include some awesome blocky pixel graphics"): **built** the same day
@@ -809,6 +859,8 @@ keep it updated; each release gets a section (the user).
    - **Desk accessories: a start built 2026-12-27** (docs/TWIN.md: CALC.ACC,
      twacc.inc, accapi.inc; modules at C000), then CHARMAP.ACC and NOTEPAD.ACC
      (the user, same day; accwin.inc, tests/test_notepad.py).
+     TWDESK's Desk menu is made from the directory since then (MKDESK: user 4, 0;
+     8 at most).
      RSXs (the user asked, 2026-12-27: "for desk accessories or other
      things?"): CP/M 3 only; an idea, not built: a pop-up notepad or
      calculator on a hot key over any program. The .ACC files stay. The user's idea:
@@ -864,6 +916,16 @@ keep it updated; each release gets a section (the user).
    read-only drive that shows a plain C64 disk's CBM files as CP/M
    files (CP/M directory entries built from the CBM directory, names
    cut to 8.3, the file read along its sector chain). Needs BIOS room.
+   - Or an **RSX** on CP/M 3 (the user, 2026-12-27: "perhaps this could be
+     useful for reading cbm dos drives?"; not built): it sees the BDOS's file
+     calls for one drive letter and does them with CBM.COM's BIOS8502 commands
+     6-9 (whole files in order), so writing would work too, and no BIOS room is
+     needed. Reading better by sectors: follow the file's chain and
+     remember it, so seeking and several open files work, with the sector
+     cache. The DOS's `P` seeks in REL files only; an SD2IEC's also in plain
+     files on its card (from memory: try it on the user's). To solve: DIR's
+     own calls.
+     On 2.2 the same code would have to stay resident as XSUB does.
 
 ## Conventions
 

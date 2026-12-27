@@ -3,6 +3,30 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+- **Commodore disks as a drive** (CP/M 3 and ZPM3): `CBM MOUNT [D9]` makes the
+  1541, 1571 or 1581 disk in drive 9 `K:`, to read. DIR, TYPE, PIP, VI, TWFILES
+  and all other programs see its files, and programs run from it; `[T]` turns
+  PETSCII text into ASCII. `CBM UNMOUNT` ends it. docs/CBMDISK.md, HELP MOUNT.
+- **CBM's prompt** shows the drive, `#8>`; a number typed there goes to
+  another one, and `CBM 9` starts at drive 9.
+- **BASIC's MANDEL and PAINT** draw in low-res, 160 x 100 in 16 colours, when the
+  C128 has 64K for its 80-column screen. The mouse call (CONMODE 10) gives the
+  low-res pixel too.
+- **TWDESK's Desk menu** lists the .ACC files on the disk (user 4 or 0): copy one
+  there and it is in the menu.
+- **TWDESK**: `K:` has a disk icon of its own, with Commodore's mark on the label.
+- **CONFIG.INI**: `SHELL=TWDESK` starts TWDESK, or any other command, at each cold
+  boot (SETUP: "Start with"). `PATH=M:,A:` is CP/M 3's command search path, without
+  PROFILE.SUB and SETDEF.
+- **Printer**: LST: is a printer on the serial bus, device 4 or another: a Commodore
+  one (ASCII becomes PETSCII) or one that takes ASCII. `MODE PRT`, `PRT=` in
+  CONFIG.INI; a build option. docs/DEVICES.md, HELP PRINTER.
+- **Serial port**: RS-232 on the user port, 300 to 9600 baud: RDR: and PUN:, AUX: on
+  CP/M 3. `MODE BAUD`, `PARITY`, `CTS`, also in CONFIG.INI; a build option.
+- **Fixed**: `USER 5`, `BASIC MANDEL` said "BASIC?" on CP/M 3.
+
 ## v0.6 (2026-12-27): a C compiler, low-res graphics, CP/M as one program
 
 - **Low-res graphics**: 160 x 100 pixels in 16 colours on the 80-column

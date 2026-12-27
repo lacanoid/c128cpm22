@@ -35,6 +35,10 @@ DELAY=20
 | `[MOUSE]` | `MOUSE=ON`, `SHAPE=ARROW`, `COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
 | `[DRIVES]` | `A=8`, `B=10` | the devices of A: and B: |
 | | `START=M:` | the first drive; without it, as `REU BOOT` says |
+| `[SYSTEM]` | `SHELL=TWDESK` | a command to start with, instead of the `A>` prompt (below) |
+| | `PATH=M:,A:` | CP/M 3: the drives where commands are looked for (below) |
+| | `PRT=4` | the printer's device; `PRT=4,ASCII`, `PRT=OFF` ([DEVICES.md](DEVICES.md)) |
+| | `BAUD=1200` | the serial port; `PARITY=EVEN`, `CTS=OFF` too |
 | `[OPEN]` | `TXT=VI` | TWDESK and TWFILES open `.TXT` files with VI |
 
 The lines are MODE's words: a section only puts its word before each of
@@ -44,6 +48,18 @@ its lines (`KBD`, `SOUND`, `MOUSE`, `DRIVE`, `OPEN`), so `DELAY=20` in
 first section are whole MODE settings: an old `CONFIG.SYS` works as it is
 after `REN CONFIG.INI=CONFIG.SYS`. A section with another name is left
 alone.
+
+**SHELL** is the environment you like to work in: `TWDESK`, `TWFILES`, or any
+command with its words (`SHELL=TWDESK M:`). It runs once, after the other
+settings, at each cold boot; when it ends there is the prompt. SETUP has it as
+"Start with". With `START=M:` a command without a drive is A:'s; `SHELL=M:TWDESK`
+takes it from M: (REU INSTALL puts it there). On CP/M 3 a PROFILE.SUB still works, after it; on ZPM3
+STARTZPM runs before it.
+
+**PATH** is what CP/M 3's `SETDEF M:,A:` does, up to four drives, `*` for the
+current one. So neither PROFILE.SUB nor SETDEF.COM is needed for it. Drives
+that are not there (M: without a REU) are left out. CP/M 2.2 ignores the line, as
+its command line has no path; ZPM3 has its own (SETPTH, in STARTZPM).
 
 A line with an error is reported with its number, and the others are
 used. A program in an `OPEN` line is taken from A: (or the drive it

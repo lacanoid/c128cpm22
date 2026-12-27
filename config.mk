@@ -84,6 +84,14 @@ MOUSE     = 1
 # 1 = there, off until MODE SMOOTH ON; 0 = left out
 SMOOTH    = 1
 
+# A printer on the serial bus as LST: (bios8502.s c_prt, docs/DEVICES.md):
+# 1 = yes, device 4 until MODE PRT says another; 0 = left out
+PRINTER   = 1
+
+# RS-232 on the user port as RDR:, PUN: and TTY:, CP/M 3's AUX: (bios8502.s
+# c_stx, c_srx, docs/DEVICES.md): 1 = yes; 0 = left out
+RS232     = 1
+
 # 1581 reads (src/boot/bios8502.s cfill): 0 = logical mode, burst reads
 # of up to 40 256-byte sectors; 1 = physical mode (CP/M 3's), always
 # the whole track: 20 512-byte sectors, both sides, in one command. In

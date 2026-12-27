@@ -155,6 +155,7 @@ is made.
   MANDEL   the Mandelbrot set              TUNE   music on the SID
   SNAKE    a game: I J K M                 SIEVE  BASIC against Z80 code
   PAINT    draw with the mouse (colour)    PHONE  a list kept in a file
+MANDEL and PAINT draw in low-res, 160 x 100, with a 64K video chip.
 In TWDESK or TWFILES open one with RETURN or a double click: it comes
 back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).
 @CPMTRIS
@@ -501,7 +502,8 @@ CBM - files between CP/M and Commodore DOS disks
   CBM PUT cpmname [cbmname]  a CP/M file to a SEQ file (WRITE)
   CBM DELETE name...  RENAME old new  VALIDATE  FORMAT name,id
   CBM CMD text               any DOS command, e.g. CBM CMD I0
-  CBM                        the same commands at a * prompt
+  CBM                        the same commands at a prompt, #8>: type 9
+                             to go to drive 9, an empty line to end
 Options in brackets: [T] text (PETSCII <-> ASCII, CR <-> CR LF),
 [P] PUT a PRG file, [O] replace a CBM file, [Dn] drive n (else A:'s).
 CBM names may have * and ?: CBM GET READ* README.TXT [T]. A PUT that
@@ -530,6 +532,18 @@ keeps it, reversed); the character comes back when it moves. Typing hides
 it, and so does text written into its cell; moving the mouse shows
 it again. Programs read it through the BIOS (CONMODE 10).
 See also TWDEMO.
+@PRINTER
+PRINTER - the printer and the serial port
+
+  MODE PRT 4         LST: is a Commodore printer, device 4
+  MODE PRT 4 ASCII   one that takes ASCII (Epson); SEC=n: its secondary
+                     address; MODE PRT OFF
+  PIP LST:=X.TXT     prints a file; ^P prints what is on the screen, too
+  MODE BAUD 1200     RS-232 on the user port: 300 to 9600
+  MODE PARITY EVEN   or ODD (7 bits), NONE (8); CTS ON|OFF
+CP/M 2.2: PIP PUN:=X.TXT sends, PIP X.TXT=RDR: receives (^Z ends it).
+CP/M 3: AUX: for both; DEVICE LST:=RS232 for a serial printer.
+The other side must obey RTS. In CONFIG.INI: PRT=, BAUD=, PARITY=.
 @CONFIG
 CONFIG.INI - settings for each cold boot (A:, user 14)
 
@@ -543,11 +557,14 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
   [SOUND]      VOL=8, BELL=0, CLICK=OFF
   [MOUSE]      MOUSE=ON, SHAPE=ARROW, COLOR=RED
   [DRIVES]     B=10 (its device), START=M: (the first drive)
+  [SYSTEM]     SHELL=TWDESK: start with it, or any command, at a cold
+               boot; PATH=M:,A: where CP/M 3 looks for commands
+  [SYSTEM]     PRT=4, BAUD=1200, PARITY=NONE (HELP PRINTER)
   [OPEN]       TXT=VI: TWDESK and TWFILES open .TXT files with VI
 Each on a line of its own. An old CONFIG.SYS works after
 REN CONFIG.INI=CONFIG.SYS.
 A line with an error is reported, the others are used. CONFIG
-uses the file again now (not START).
+uses the file again now (not START and SHELL).
 @SETUP
 SETUP - change the settings in A:CONFIG.INI
 
@@ -616,9 +633,10 @@ the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
 the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
 the View settings, the open windows, the folders' names and the files
 on the desktop in DESKTOP.INI on A:, user 14, a text file.
-The Desk menu has small programs that run over the desktop:
-Calculator   whole numbers, decimal and hex
-Characters   the fonts on the screen now, with codes; TAB: the other set
+The Desk menu has small programs that run over the desktop, the .ACC
+files on A: in user 4 or 0 (8 at most):
+Calc         whole numbers, decimal and hex
+Charmap      the fonts on the screen now, with codes; TAB: the other set
 Notepad      8 pages that stay as you left them (NOTEPAD.TXT, user 14).
              TAB next page, ^P the one before, ^Y deletes a line
 Running a program uses $$$.SUB on A:, as TWFILES. After a program only

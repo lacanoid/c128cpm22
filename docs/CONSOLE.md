@@ -489,6 +489,9 @@ works, other characters do nothing.
   from the picture to HL (the two sizes are read, the rows written)
 - 14: A = the colour of the pixel at row D, column E
 
+The mouse: CONMODE 10, E = FFh also gives the pixel it is at, D = row,
+E = column (version 14); it has no pointer in the picture (PAINT.BAS draws one).
+
 They cut off what is outside and answer FFh while the text is on. A sprite:
 read what is under it (B = 2), draw it (1), later put that back (0). To move
 one without flicker put it together in memory first, as CKTERM does

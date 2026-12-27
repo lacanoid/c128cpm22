@@ -28,15 +28,15 @@ A_TXT   EQU   0Eh
 A_VAL   EQU   0Fh
 A_SEL   EQU   4Fh
 A_HELP  EQU   06h
-NFLD    EQU   17                ; fields (FTAB)
-NGRP    EQU   13                ; groups: lines of the file
-GOPEN   EQU   12                ;   the last: OPEN
+NFLD    EQU   18                ; fields (FTAB)
+NGRP    EQU   14                ; groups: lines of the file
+GOPEN   EQU   13                ;   the last: OPEN
 GNONE   EQU   0FFh
 FSIZE   EQU   8
 MAXTYP  EQU   14
 TSIZE   EQU   20                ; a type: 4 (3 + 0), its program 16
-BTOP    EQU   2                 ; the box: rows 2-20, 40 wide
-BROWS   EQU   19
+BTOP    EQU   1                 ; the box: rows 1-20, 40 wide
+BROWS   EQU   20
 MAXCFG  EQU   4096              ; MODE reads no more
 MAXFNT  EQU   24
 
@@ -2048,6 +2048,10 @@ FTAB:   DB    0
         DW    TLGT
         DB    0
         DW    LMOU,0
+        DB    12
+        DW    TSHL
+        DB    0
+        DW    LSHL,0
 PDLY:   DB    1,60,24
 PRAT:   DB    1,60,20
 PVOL:   DB    0,15,8
@@ -2073,6 +2077,7 @@ TFNT:   DB    "Font",0
 TSTA:   DB    "Start on drive",0
 TSMO:   DB    "Smooth scrolling",0
 TLGT:   DB    "Drive lights",0
+TSHL:   DB    "Start with",0
 
 ; the lists: the file's word, then what is shown
 LSCR:   DB    "MONO",0,"80, monochrome",0,"CO80",0,"80, colour",0
@@ -2094,6 +2099,7 @@ LSHP:   DB    "ARROW",0,"arrow",0,"BLOCK",0,"block",0,"LINE",0,"line",0
 LSTA:   DB    "A:",0,"A:, the disk",0,"M:",0,"M:, the REU",0,0
 LSMO:   DB    "OFF",0,"off",0,"ON",0,"on",0,"1",0,"slow",0
         DB    "2",0,"medium",0,"4",0,"fast",0,0
+LSHL:   DB    "TWDESK",0,"TWDESK",0,"TWFILES",0,"TWFILES",0,0
 LOFF:   DB    "OFF",0
 MOFF:   DB    "off",0,0
 
@@ -2111,20 +2117,22 @@ KFNT:   DB    "FONT",0,8
 KSTA:   DB    "START",0,9
 KSMO:   DB    "SMOOTH",0,10
 KLGT:   DB    "LIGHTS",0,11
+KSHL:   DB    "SHELL",0,12
 KOPEN:  DB    "OPEN",0,GOPEN
         DB    0
 ; the sections: the name, the word it puts before its lines
-NSECT   EQU   6
+NSECT   EQU   7
 SECTAB: DB    "[DISPLAY]",0,0
         DB    "[KEYBOARD]",0,"KBD",0
         DB    "[SOUND]",0,"SOUND",0
         DB    "[MOUSE]",0,"MOUSE",0
         DB    "[DRIVES]",0,"DRIVE",0
         DB    "[OPEN]",0,"OPEN",0
+        DB    "[SYSTEM]",0,0
         DB    0
 ; each group's section
-GSECT:  DB    1,1,1,2,3,3,3,4,1,5,1,1,6
-GWORDS: DW    KSCR,KCOL,KCUR,KKBD,KSND,KBEL,KCLK,KMOU,KFNT,KSTA,KSMO,KLGT
+GSECT:  DB    1,1,1,2,3,3,3,4,1,5,1,1,7,6
+GWORDS: DW    KSCR,KCOL,KCUR,KKBD,KSND,KBEL,KCLK,KMOU,KFNT,KSTA,KSMO,KLGT,KSHL
 
 MNOTUS: DB    "SETUP needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
 MTOOB:  DB    "A:CONFIG.INI is longer than 4K: SETUP can't edit it.",0Dh,0Ah,"$"

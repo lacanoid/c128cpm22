@@ -4,12 +4,23 @@ CP/M 3 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
 DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE CLS FONT REU REBOOT SOUND XDIR CBM
-TWFILES TWDEMO SETUP CONFIG. BBC BASIC: BASIC.
+MOUNT TWFILES TWDEMO SETUP CONFIG. BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKHELLO CKWRITE.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
 Topics:
+@MOUNT
+CBM MOUNT - a Commodore disk as a CP/M drive, to read
+
+  CBM MOUNT [D9]        the disk in drive 9 (1541, 1571, 1581) is K:
+  CBM MOUNT E: [D8 T]   another letter; T: its SEQ files are PETSCII text,
+                        read as ASCII
+  CBM UNMOUNT           ends it
+
+Then DIR K:, TYPE K:NAME, PIP A:=K:*.TXT, K: and so on. Disks can be
+changed. Long names are cut: SPACE INVADERS is SPACE~03. Nothing can
+be written to K:; CBM PUT does that (HELP CBM).
 @DIR
 DIR - list the files on a disk
 
@@ -59,6 +70,7 @@ SETDEF - where commands are looked for
   SETDEF           shows it
   SETDEF M:,*      M: first, then the current drive
   SETDEF [NOPAGE]  no "Press RETURN to continue"
+PATH= in CONFIG.INI sets it at each start (HELP CONFIG).
 @DATE
 DATE - the clock
 
@@ -123,5 +135,6 @@ is made.
   MANDEL   the Mandelbrot set              TUNE   music on the SID
   SNAKE    a game: I J K M                 SIEVE  BASIC against Z80 code
   PAINT    draw with the mouse (colour)    PHONE  a list kept in a file
+MANDEL and PAINT draw in low-res, 160 x 100, with a 64K video chip.
 In TWDESK or TWFILES open one with RETURN or a double click: it comes
 back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).
