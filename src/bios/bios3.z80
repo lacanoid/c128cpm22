@@ -50,6 +50,7 @@ SCBMED   EQU SCB+54h            ; FFh: some drive may have a new disk
 SCBDAT   EQU SCB+58h            ; days since 31 Dec 1977
 SCBHR    EQU SCB+5Ah            ; hours, minutes, seconds: BCD
 SCBCDR   EQU SCB+13h            ; the CCP's drive
+SCBERM   EQU SCB+4Bh            ; the BDOS error mode: FFh = only report
 SCBMXT   EQU SCB+62h            ; the BDOS entry, for 0006h
 
 ;=====================================================================
@@ -91,6 +92,7 @@ WBOOTE: JP   WBOOT              ;  1
         JP   0                  ; 31
         JP   0                  ; 32
         DB   'C128',9           ; at BIOS+99: this BIOS (c128.inc)
+PRGFLG: DB   0                  ; at BIOS+104: FFh = the one-file .prg (onefile.s)
 
 ;---------------------------------------------------------------------
 ; the drivers' entries: B0GO runs HL in bank 0 on our stack (the
@@ -322,6 +324,8 @@ BOOT:   DI
 BOOT1:  LD   DE,CCPFCB          ; CCP.COM
         CALL LOADF
         JR   Z,NOCCP
+        XOR  A                  ; the BDOS stops at errors from now on
+        LD   (SCBERM),A
         LD   HL,0100h           ; and a copy for warm boots
         LD   DE,CCPCPY
         CALL CCPMV
@@ -367,17 +371,10 @@ LOADF:  LD   HL,12
         CALL 0005h
         OR   1
         RET
-NOCCP:  LD   HL,MNOCCP
-NOC1:   LD   A,(HL)
-        OR   A
-        JR   Z,NOC2
-        PUSH HL
-        LD   C,A
-        CALL XCONOU
-        POP  HL
-        INC  HL
-        JR   NOC1
-NOC2:   CALL XCONIN
+NOCCP:  LD   DE,MNOCCP
+        LD   C,9
+        CALL 0005h
+        CALL XCONIN
         JR   BOOT1
 
 WBOOT:  LD   SP,BTSTK
@@ -427,7 +424,7 @@ CFGFCB: DB   1,"CONFIG  COM",0,0,0,0
         DB   0
 CFGARG: DB   5," BOOT",0
 CFGARE:
-MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key",0
+MNOCCP: DB   0Dh,0Ah,"No CCP.COM on A: - press a key$"
 
 CURTRK: DW   0
 CURSEC: DW   0
@@ -507,6 +504,8 @@ COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         LD   (SCBAIV),HL
         LD   (SCBAOV),HL
         LD   (SCBLOV),HL
+        LD   A,0FFh             ; no disk, no CCP.COM: BOOT asks for it
+        LD   (SCBERM),A
         CALL CLKINI
         CALL KBINIT
         LD   HL,SIGNON
@@ -523,6 +522,20 @@ COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         LD   A,(BOOTDR)         ; start on M: (REU BOOT ON)
         LD   (SCBCDR),A
 COLD2:  LD   HL,SIGNE
+        CALL CPUTS
+        LD   A,(PRGFLG)         ; the one-file .prg and REU BOOT ON: the RAM
+        LD   HL,BOOTDR          ; disk is A:, drive 8 is M: (bios.z80 COLD)
+        AND  (HL)
+        RET  Z
+        LD   (DSWAP),A
+        XOR  A
+        LD   (HL),A
+        LD   (SCBCDR),A
+        LD   HL,DPHREU          ; the BDOS's table too: it looks there for
+        LD   (DTBL),HL          ; the drives that may have a new disk
+        LD   HL,DPHFD0
+        LD   (DTBL+2*DRVM),HL
+        LD   HL,SIGNSW
 CPUTS:  LD   A,(HL)
         OR   A
         RET  Z
@@ -534,6 +547,7 @@ CPUTS:  LD   A,(HL)
         JR   CPUTS
 SIGNON: DB   "CP/M 3 for the Commodore 128",0
 SIGNM:  DB   ", M: ",0
+SIGNSW: DB   "It is A:, and drive 8 is M:",0Dh,0Ah,0
 SIGNMK: DB   "K",0
         include "buildno.inc"
 SIGNE:  DB   ", ",BUILDT,0Dh,0Ah,0
@@ -689,6 +703,7 @@ CLKD:   LD   A,(HL)             ; HL = the drive's DACT, DE = its flag
         DEC  HL
         RET
 OLDHR:  DB   0
+DSWAP:  DB   0                  ; DRVM: A: is the RAM disk, M: drive 8
 
 CONMD3: LD   HL,(UHL)
         JP   CONMODE
@@ -733,8 +748,16 @@ B0C1:   POP  AF
 ;---------------------------------------------------------------------
 SELDSK: LD   HL,0
         LD   A,C
+        OR   A                  ; A: and M: the other way round (COLD)?
+        JR   Z,SELSW            ; C = the real one
+        CP   DRVM
+        JR   NZ,SELD0
+SELSW:  LD   A,(DSWAP)
+        XOR  C
+        LD   C,A
         CP   DRVM
         JR   Z,SELDM
+SELD0:
         CP   2
         RET  NC
         LD   (CURDRV),A

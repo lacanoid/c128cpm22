@@ -3,7 +3,7 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## v0.6 (2026-12-27): a C compiler, low-res graphics, CP/M as one program
 
 - **Low-res graphics**: 160 x 100 pixels in 16 colours on the 80-column
   screen, drawn by printing (`ESC V 1`, then `0` to `?` are pixels; `ESC V 0`
@@ -11,15 +11,23 @@ released yet is under "Unreleased". Dates are when the work was done.
   blocks, sprites, reading a pixel. For a VDC with 64K. CKTERM has a picture
   with moving sprites; docs/CONSOLE.md "Low-res", HELP LOWRES.
 - **CP/M as one program**: `cpm22.prg` has the whole system in it, `LOAD` and
-  `RUN` it from anything. With the files in the REU (`REU INSTALL`) it needs
+  `RUN` it from anything; `cpm3.prg` is CP/M 3. With the files in the REU (`REU INSTALL`) it needs
   no diskette: the RAM disk is A: then, and drive 8 is M:.
 - **A C compiler**: BDS C 1.60 (public domain) on a disk of its own,
   `bdsc.d81`, which starts CP/M too (`bdsc-cpm3.d81`: CP/M 3), with examples:
   a guessing game, a snake, Life, a Mandelbrot set. **C.COM** makes it work like Turbo
   Pascal: a menu, vi as the editor (ZZ goes back to the menu), R compiles and
   runs, a mistake opens the editor at its line. docs/CLANG.md.
-- **CKTERM** has a menu of its tests, and goes on to the next one or back.
-- **Desk accessories**: a calculator in TWDESK's Desk menu, decimal and hex.
+- **CKTERM** has a menu of its tests, and goes on to the next one or back; `L`
+  (or `CKTERM L`) shows them all over and over, unattended. ESC leaves a test,
+  Q or ^C the program.
+- **Desk accessories** in TWDESK's Desk menu: a calculator, decimal and hex; a
+  character map of the fonts on the screen, with the chosen one enlarged; a
+  notepad of eight pages that remembers what is on them.
+- **Fixed: garbage on the screen for a moment at `MODE CO80`**, most of it in the
+  drive lights' row. The screen is cleared before the mode changes now.
+- **CP/M 3 without a disk** says "No CCP.COM on A: - press a key" and goes on
+  when there is one; it crashed before.
 - **`make config`: drive lights, low-res graphics, the mouse and smooth
   scrolling** can be left out of the system, which gives the BIOS more room.
   They are in by default. MODE says what a system was built without.

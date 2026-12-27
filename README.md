@@ -1,80 +1,150 @@
-# CP/M 2.2 for the Commodore 128
+# CP/M for the Commodore 128
 
-A port of Digital Research's CP/M 2.2 to the Commodore 128, as an
-alternative to Commodore's CP/M 3 (CP/M Plus). The goals:
+A new CP/M for the C128's Z80: **CP/M 2.2** and **CP/M 3** on a BIOS
+written from scratch, with a fast 80-column screen, a desktop, colour
+graphics, compilers and a RAM disk. It boots from a 1581 or 1571 diskette,
+or starts from BASIC as one program.
 
-- **Fast, pleasant console I/O**: a lean 80-column VDC driver (direct
-  register writes, VDC block copy for scrolling) and a buffered keyboard
-- **A simple, flat CP/M 2.2** with the stock DRI CCP and BDOS, for
-  software that wants 2.2's internals
-- **More storage**: an REU RAM disk in the same layout as Commodore's
-  CP/M 3 (files move between the two through a reset), sharing bigger
-  REUs with [sonido64/xdos64](https://github.com/lacanoid/sonido64)'s
-  [EBR](docs/STORAGE.md#reu-ram-disk-m-srcbiosreuz80), and hard-disk
-  partitions of up to 8 MB
+| | |
+| :---: | :---: |
+| ![TWDESK with two windows and the calculator](docs/pictures/twdesk.png) | ![Low-res graphics: a beach at sunset](docs/pictures/lowres.png) |
+| **TWDESK**, a desktop with icons, windows and a mouse | **Low-res graphics**, 160 x 100 in 16 colours |
+| ![Overlapping windows in colour](docs/pictures/twin.png) | ![The Mandelbrot set](docs/pictures/mandel.png) |
+| **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
+| ![The C menu](docs/pictures/cmenu.png) | ![vi with a C program](docs/pictures/vi.png) |
+| **C**: edit, compile and run from one menu | **vi**, the Unix editor |
+| ![The notepad on the desktop](docs/pictures/notepad.png) | ![The character map](docs/pictures/charmap.png) |
+| **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
 
-**Status: boots to `A>` from a 1581 disk, with PIP, STAT, ED, ASM, DDT
-and the rest of DRI's programs, and a HELP of its own** (`make system`, then
-`make run-system`), or from BASIC with `RUN"CPM"`: the 80-column
-console (3.8 times as fast as Commodore's CP/M 3: [docs/SPEED.md](docs/SPEED.md); codes in [docs/CONSOLE.md](docs/CONSOLE.md); settings at boot in [CONFIG.INI](docs/CONFIG.md)), the
-interrupt-driven keyboard, A:/B: on 1581 drives, and the REU RAM disk
-M: in CP/M 3's format. Not yet: the 1571 format, hard disks, the
-printer. See [docs/PLAN.md](docs/PLAN.md).
+## What you get
 
-**To try it without building:** [images/cpm22.d81](images/cpm22.d81)
-(see [images/readme.txt](images/readme.txt)); in VICE,
-`x128 -80col -drive8type 1581 -8 images/cpm22.d81 -reu -reusize 512`.
+**The system**
+- **Five times as fast on the screen** as Commodore's CP/M 3: 1350
+  characters a second against 263 ([measurements](docs/SPEED.md)).
+- **Two systems on one BIOS**: CP/M 2.2 with Digital Research's own CCP and
+  BDOS, and CP/M 3 with 60K for programs. ZSDOS + ZCPR, and ZPM3, too.
+- **No lost keys**: an interrupt-driven keyboard with type-ahead.
+- **A quick 1581**: burst mode, our own code in the drive, and a sector
+  cache in bank 0. 1571 disks and CP/M 3's own disks work as well.
+- **A RAM disk of up to 4 MB** in an REU, in Commodore's CP/M 3 format up
+  to 512K, and still there after a reset.
+- **CP/M as one program**: `cpm22.prg` and `cpm3.prg` start with `RUN`, and
+  from the RAM disk they need no diskette at all.
 
-## Quick start (macOS)
+**The screen**
+- Colour or monochrome, 80 or 40 columns, switched at any time.
+- ADM-3A, ADM-31 and Kaypro codes, line drawing, MouseText, four fonts,
+  smooth scrolling.
+- Low-res graphics a program draws by printing.
+- Drive lights at the bottom of the screen, sounds and key clicks, a 1351
+  mouse with copy and paste in any program.
+- Language sets: Latin-1, -2 and -9, CP437, Greek, Cyrillic, Arabic, APL.
+
+**The programs**
+- **TWDESK**: files as icons, folders, a trash can, and desk accessories: calculator,
+  notepad, character map.
+- **BDS C** with a menu around `vi`, and example programs.
+- **BBC BASIC** with samples, from a drawing program to games.
+- Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), SamaruX (a
+  Unix-like shell), an editor with menus, a calculator, games.
+- **CBM** copies files to and from ordinary Commodore disks.
+- **SETUP** changes the settings for each start; **HELP** explains it all.
+
+**The build**
+- One `make images` turns out every disk; `make config` is a menu of
+  options.
+- Tests that run by themselves, in VICE and on the host.
+
+New in each version: [CHANGELOG.md](CHANGELOG.md).
+
+## Try it
+
+Take a disk from [images/](images/) (its [readme](images/README.md) says
+what each one is), or from the
+[releases](https://github.com/lacanoid/c128cpm22/releases). In VICE:
 
 ```sh
-tools/bootstrap.sh      # cc65 + GNU make via Homebrew, builds asl into tools/bin
-brew install --cask vice   # if you don't have VICE; put x128/c1541 on PATH
-make refs               # reference sources and DRI's CP/M 2.2 programs into refs/ (pinned)
-make test               # host-side tests (Python)
-make config             # optional: choose the build's options in a menu
-make system             # build CP/M 2.2: build/cpm22.d81
-make run-system         # boot it in x128
-make                    # what else there is to make
+x128 -80col -drive8type 1581 -8 images/cpm22.d81 -reu -reusize 512
 ```
 
-The smoke test is the toolchain's end-to-end check. On boot you should see:
+On a real C128: the disk in a 1581 as drive 8, the monitor on the
+80-column output, then reset. At `A>` type `HELP`, `MODE CO80` for colour,
+or `TWDESK`.
 
-1. `BOOTING CP/M 2.2 SMOKE TEST...` (the C128 KERNAL found the boot sector)
-2. a red border and `HELLO FROM THE Z80 - CP/M 2.2 TOOLCHAIN OK` on the
-   80-column screen (the Z80 ran)
-3. `Z80 RAN AND CAME BACK: OK` and `READY.` (control came back to the 8502)
+Most of the testing is done in VICE, so reports from real machines are
+welcome. Not there yet: 1541 disks, hard disks, printers, the serial port.
 
-Linux works the same way (`apt install cc65 vice python3 build-essential`).
-More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
+## Documentation
 
-## Layout
+Using it:
+
+1. [CONSOLE.md](docs/CONSOLE.md): the screen's codes, colours, fonts,
+   low-res graphics, sounds, mouse, copy and paste
+2. [CONFIG.md](docs/CONFIG.md): the settings for each start, and SETUP
+3. [CLANG.md](docs/CLANG.md): C on the C128
+4. [STORAGE.md](docs/STORAGE.md): disk formats, the RAM disk and its
+   partitions
+5. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
+6. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
+7. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
+8. [APL.md](docs/APL.md): the APL character set
+
+Building and changing it:
+
+9. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
+10. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
+    processors share the work
+11. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
+12. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+
+Background:
+
+13. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+14. [REFERENCES.md](docs/REFERENCES.md): sources
+15. [PLAN.md](docs/PLAN.md): the first plan, kept as history
+
+## Build it
+
+On a Mac:
+
+```sh
+tools/bootstrap.sh         # cc65 and GNU make with Homebrew, asl into tools/bin
+brew install --cask vice   # if you don't have VICE; put x128 and c1541 on PATH
+make refs                  # CP/M's sources and the free programs, into refs/
+make config                # optional: choose the options in a menu
+make system                # CP/M 2.2: build/cpm22.d81
+make run-system            # start it in x128
+make cpm3                  # CP/M 3: build/cpm3/cpm3.d81
+make test                  # the tests that need no emulator
+make                       # what else there is to make
+```
+
+Linux works the same way (`apt install cc65 vice python3
+build-essential`). More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
+
+## What is where
 
 | Path | What |
 | --- | --- |
-| `config.mk` | the memory map (CCP, BDOS, BIOS origins) and the options' defaults; `make config` writes your own choices to `local.mk` (not in git) |
-| `src/bios/` | the Z80 BIOS: `diskdefs.z80` (DPBs, DPHs, SELDSK), `reu.z80` (REU RAM disk M:), `vdc.z80` (80-column console), `kbd.z80` (keyboard), `b85.z80` (calls to BIOS8502), `fd1581.z80` (1581 drives, deblocking), `bios.z80` (the top level: jump table, BOOT, cold-boot entry) |
-| `src/boot/` | 8502 code (ca65): `loader.s` (the CP/M boot sector), `cpmprg.s` (the same as a program: `RUN"CPM"`), `startcpm.inc` (their shared part), `bios8502.s` (the 8502 half of the BIOS), `smoke.s`, `kbdboot.s` (keyboard test, reads CAPS LOCK for the Z80), `boot.cfg`, `bios8502.cfg` |
-| `src/test/` | `z80hello.z80`: the Z80 half of the smoke test; `vdctest.z80`: console driver test; `kbdtest.z80`: keyboard test; `cpm/`: CP/M programs for the test disks (CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKSWAP.COM, CKTERM.COM: the console's features; MODE.COM: console settings; FONT.COM: load and save fonts) |
-| `src/help/` | `help.hlp` (HELP.COM's text), `sample.asm`, `readme.txt` (README.TXT on the disk, images/readme.txt) |
-| `src/basic/` | samples for BBC BASIC, as text; `tools/mkbbc.py` makes the .BBC files |
-| `images/` | built system disks (`make images`): `cpm22.d81`, and `zsdos.d81` with ZCPR 1.0 + ZSDOS 1.1 (`make zsys`, docs/ZSYSTEM.md); `bdsc.d81` and `bdsc-cpm3.d81`, CP/M 2.2 and 3 with the BDS C compiler (docs/CLANG.md); `cpm22.prg`, CP/M 2.2 as one program; `cpm3.d81`, CP/M 3 with our BIOS (`make cpm3`, docs/CPM3BIOS.md); and their readmes |
-| `tools/` | `bootstrap.sh`, `fetch-refs.sh`, `mkd64.py` (bootable .d64/.d71/.d81 images, PRG files, CP/M 1581 disks with files and `$$$.SUB`), `vicetest.sh` (unattended x128 runs), `vicetest-swap.py` (the same, changing drive 9's disk mid-run), `cpm3d64.py` (files on Commodore's CP/M 3 1541 disks) |
-| `tests/` | host-side tests; `check_cpmtest.py` checks the disk the CP/M test run wrote |
-| `docs/` | design, plan, storage, console, speed, toolchain, references; [CPM3.md](docs/CPM3.md): how Commodore's C128 CP/M 3 works |
-| `refs/` | fetched reference sources and DRI's programs (not committed) |
+| `images/` | the built disks and programs |
+| `src/bios/` | the BIOS, in Z80 code: `bios.z80` (2.2), `bios3.z80` (CP/M 3) and their shared drivers (screen, keyboard, drives, REU, sound, mouse, low-res) |
+| `src/boot/` | the 8502's half: the loader, `bios8502.s`, the drive code, CP/M as one program |
+| `src/test/cpm/` | our CP/M programs (TWDESK, VI, MODE, SETUP, CBM ...) and the test programs |
+| `src/basic/`, `src/c/` | samples for BBC BASIC and C |
+| `src/help/` | the text of HELP and the disks' readmes |
+| `tools/` | makes disk images, fonts and sounds, fetches the sources, runs VICE unattended; `cpmimg.c` copies files to and from disk images |
+| `tests/` | the tests |
+| `config.mk` | the memory map and the options' defaults; your own go to `local.mk` |
+| `refs/` | sources fetched by `make refs` (not in the repository) |
 | `CLAUDE.md` | working notes for continuing the project with Claude |
 
 ## Licences
 
-The code in this repository is under the MIT licence; see
-[LICENSE](LICENSE).
+The code in this repository is under the MIT licence: [LICENSE](LICENSE).
 
-The DRI CP/M sources (fetched into `refs/`, not committed) are under the
-grant DRDOS, Inc. made in 2022 to use, distribute and modify CP/M and its
-derivatives; see `refs/cpm22/LICENSE.txt`. Commodore's CP/M 3 BIOS sources
-in `refs/c128cpm` are used for reference only. The system disk carries
-DRI's CP/M 2.2 programs (PIP, STAT, ED, ASM, LOAD, DDT, SUBMIT, XSUB),
-fetched by `make refs` from www.cpm.z80.de (`cpm22-b.zip`, pinned
-by its sha256); DRDOS, Inc. allows their use and redistribution
-(http://www.cpm.z80.de/license.html). HELP.COM and its text are ours.
+CP/M 2.2, CP/M 3 and Digital Research's programs are used under the
+permission DRDOS, Inc. gave in 2022 to use, distribute and modify CP/M and
+its derivatives (http://www.cpm.z80.de/license.html). Commodore's CP/M 3
+BIOS sources are a reference only; none of its files are on the disks.
+The other programs on the disks keep their own licences: see
+[images/readme.txt](images/readme.txt), with their sources beside the disks.

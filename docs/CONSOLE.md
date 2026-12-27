@@ -11,7 +11,9 @@ a menu (the user, 2026-12-27): 1 attributes, colours, the cursor, inserting
 and deleting; 2 line drawing, MouseText, sounds; 3 smooth scrolling; 4
 low-res; 5 the console modes (a border at the screen's edges, about 3 s each
 or to a key); 6 the fonts. After a test SPACE goes to the next one, M to the
-menu, and the mode is again what it was. 1 and 2 only use BDOS function 2,
+menu, and the mode is again what it was. L, or `CKTERM L`, runs them all over
+and over, unattended (the user: "for fun displays"). ESC in a test goes to
+the menu, Q or ^C ends the program. 1 and 2 only use BDOS function 6,
 so they run on Commodore's CP/M 3 too.
 
 The screen is 80 x 25, or 40 x 25 (`MODE CO40` / `BW40`). Rows and

@@ -4278,7 +4278,7 @@ DOACT:  LD    B,A
         LD    A,C
         JP    (HL)
 MACTS:  DW    MACT0,MACT1,MACT2,MACT3
-MACT0:  DW    ABOUT,NOACT,ACALC,NOACT,ASETUP,ATWF,NOACT,QUITQ
+MACT0:  DW    ABOUT,NOACT,ACALC,ACHARM,ANOTE,NOACT,ASETUP,ATWF,NOACT,QUITQ
 MACT1:  DW    OPENI,INFO,VIEWI,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT,NEXTWN,CLOSET
 MACT2:  DW    SETVW,SETVW,NOACT,ASORT,ASORT,ASORT,NOACT,TOGSYS
 MACT3:  DW    PREFS,SAVDSK
@@ -4289,8 +4289,12 @@ ABOUT:  LD    A,1
         LD    A,1
         JP    ALERT
 ; a desk accessory: in the viewer's buffer, which nothing uses now
+ACHARM: LD    HL,MCHARM
+        JR    ACALC1
+ANOTE:  LD    HL,MNOTE
+        JR    ACALC1
 ACALC:  LD    HL,MCALC
-        CALL  ACCRUN
+ACALC1: CALL  ACCRUN
         OR    A
         RET   Z
         LD    HL,MNOACC
@@ -5302,21 +5306,19 @@ PRB2:   LD    HL,DRVS
         LD    C,A
         LD    E,1
 SELD:   JP    0                 ; patched: the BIOS's SELDSK
-; PRBR - A = 2 if drive C, its DPH at HL, is the RAM disk, else 1. CP/M 2.2:
-; A: or M:, whichever has no directory checksum (CKS)
+; PRBR - A = 2 if drive C, its DPH at HL, is the RAM disk, else 1:
+; A: or M:, whichever has no directory checksum (CKS: 0; CP/M 3: bit 15)
 PRBR:   LD    A,C
         CP    12
         JR    Z,PRR1
         OR    A
         JR    NZ,PRR3
-PRR1:   LD    A,(CMV3)
+PRR1:   LD    DE,10             ; the DPB
+        LD    A,(CMV3)
         OR    A
-        LD    A,C
         JR    Z,PRR2
-        CP    12                ; CP/M 3: M:
-        JR    NZ,PRR3
-        JR    PRR4
-PRR2:   LD    DE,10             ; the DPB
+        LD    E,12
+PRR2:
         ADD   HL,DE
         LD    E,(HL)
         INC   HL
@@ -5324,6 +5326,9 @@ PRR2:   LD    DE,10             ; the DPB
         LD    HL,11
         ADD   HL,DE
         LD    A,(HL)
+        INC   HL
+        BIT   7,(HL)
+        JR    NZ,PRR4
         OR    A
         JR    Z,PRR4
 PRR3:   LD    A,1
@@ -5400,7 +5405,7 @@ WINS:   DB    2,21,18,55,0,0Fh
         DW    WTT+72
 ZORD:   DB    0,1,2,3
 
-MTAB:   DB    1,8,16
+MTAB:   DB    1,10,16
         DW    MITM0
         DB    7,11,19
         DW    MITM1
@@ -5410,7 +5415,7 @@ MTAB:   DB    1,8,16
         DW    MITM3
 MTLEN:  DB    6,6,6,9
 MTITS:  DB    " Desk ",0," File ",0," View ",0," Options ",0
-MITM0:  DB    "About TWDESK",0,"-",0,"Calculator",0,"-",0,"Settings...",0,"TWFILES...",0
+MITM0:  DB    "About TWDESK",0,"-",0,"Calculator",0,"Characters",0,"Notepad",0,"-",0,"Settings...",0,"TWFILES...",0
         DB    "-",0,"Quit...     Q",0
 MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
         DB    "View           V",0,"Delete       DEL",0
@@ -5423,6 +5428,8 @@ MITM2:  DB    "As icons",0,"As text        T",0,"-",0
         DB    "System files   S",0
 MITM3:  DB    "Preferences...",0,"Save desktop",0
 MCALC:  DB    "CALC    ACC"
+MCHARM: DB    "CHARMAP ACC"
+MNOTE:  DB    "NOTEPAD ACC"
 MSETUP: DB    "SETUP   COM"
 MTWF:   DB    "TWFILES COM"
 
@@ -5491,7 +5498,7 @@ PREC:   DB    0
 MSAVG:  DB    "Saving ",0
 MNSAV:  DB    "Not saved: no room on A:.",0
 
-MNOACC: DB    "CALC.ACC is not on A:, or not this TWDESK's",0
+MNOACC: DB    "It is not on A:, or not this TWDESK's",0
 AABOUT: DB    "TWDESK ",TDVER,0
         DB    "a desktop in GEM's manner",0
         DB    "for CP/M on the Commodore 128",0

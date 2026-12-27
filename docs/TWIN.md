@@ -214,8 +214,21 @@ whole numbers, decimal and hex side by side.
 - Tests: tests/test_calc.py runs CALC.ACC on the host (tests/accrun.c)
   against Python's arithmetic. Seen in VICE on CP/M 2.2 and 3, the mouse
   faked.
-- Not there: a menu made from the .ACC files on the disk (only CALC is in
-  the menu), accessories in TWFILES and SETUP, a clipboard to the program.
+- **CHARMAP.ACC** (the user, 2026-12-27: "charmap, where you can browse loaded
+  fonts"): the two sets of 256 as tables, TAB changes; the chosen character
+  enlarged, from the font in the VDC's memory, with its code. Keys or mouse.
+- **NOTEPAD.ACC** (the user: "a fancy one: notepad, like on classic map, mini
+  editor with few pages, but which remembers stuff written"): 8 pages of 12
+  lines of 40, wrapped at words, black on white. A page is read when it is
+  shown and written when it changed and another is shown, or at the end:
+  NOTEPAD.TXT on A:, user 14 (made when something is written; 4 records a page,
+  text with CR LF and zeros, so TYPE shows it), with the page and the window's
+  place in its last record. A page whose words no longer fit after a deletion
+  hides its last line until there is room; nothing is lost.
+- accwin.inc is the window the three share. tests/test_notepad.py types at
+  random on both and compares with a model.
+- Not there: a menu made from the .ACC files on the disk, accessories in
+  TWFILES and SETUP, a clipboard to the program.
 
 ## TWDESK, a desktop (a prototype, 2026-12-26)
 

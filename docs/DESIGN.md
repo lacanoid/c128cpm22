@@ -244,7 +244,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   (build/cpmrun.d81 has no boot sector; VICE types `run"cpm"`), and by
   hand after FAST, on a JiffyDOS 1581.
 
-- **CP/M as one program** (`cpm22.prg`, src/boot/onefile.s, 2026-12-27; the
+- **CP/M as one program** (`cpm22.prg`, `cpm3.prg`, src/boot/onefile.s, 2026-12-27; the
   user: "it would contain the entire system ... this could then boot from
   drive m:, without a diskette"): 21.6K with BIOS8502 and CPM22.SYS in it,
   so `LOAD` and `RUN` from anything that can load a program is enough. It
@@ -262,7 +262,16 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
     REU and TWDESK do.
   - `make shots` (onefile) runs the CP/M test from it on a disk without
     system files. CP/M 2.2 and ZSDOS (`make ZSYS=1 B=build/zsys
-    build/zsys/cpm22.prg`); CP/M 3 not yet.
+    build/zsys/cpm22.prg`).
+  - **CP/M 3** (`cpm3.prg`, 34K, `-D CPM3=1`): CPM3.SYS's pages go to their
+    places from the last one down, as they overlap the program. The same
+    PRGFLG (BIOS+104) and swap, in bios3.z80; the BDOS's table of drives
+    (DTBL) changes places too, or it would miss changed disks. CCP.COM is
+    read from A:, so without a disk and an REU it asks for one and goes on
+    at a key (the BDOS's error mode, SCB+4Bh, is FFh until then). M:'s CKS
+    has bit 15 set there (GENCPM makes it 8080h), 0 on 2.2. Its test
+    (cpm3/onefile) starts from drive 9: it does not fit a CP/M disk's spare
+    tracks.
 
 Then the loader:
 1. **the VIC screen**: it calls BIOS8502's `vicmsg` (B85ORG+3: the boot
@@ -360,6 +369,9 @@ mailbox read through VICE's monitor holds `01 73`.
     enable) clear; the whole screen in register 26's colour; attribute
     RAM not written. One VDC write per character, half the scrolling
     work. PUTC is a JP that SETMOD points at PUTCM or PUTCA.
+  - SETMOD clears the screen before it changes the registers, and takes the
+    drive lights' 26th row away first: a new mode over the old cells and
+    attributes showed garbage for a moment (the user, 2026-12-27).
   - **colour**: per-cell colour, blink, underline and half
     intensity in attribute RAM at 0800h. A second write per character.
   - Columns are NCOLS (80/40) and SCRSZ (25*NCOLS), not constants.

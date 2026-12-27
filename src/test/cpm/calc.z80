@@ -16,11 +16,8 @@ WIDE    EQU   27
 BROW    EQU   4                 ; the buttons' first row, column, width
 BCOL    EQU   2
 BWID    EQU   5
-A_BOX   EQU   0Eh               ; frame, text: grey
-A_TIT   EQU   4Eh               ; the title: reverse
-A_NUM   EQU   0Fh
+TCOL    EQU   8
 A_BUT   EQU   4Eh
-G_CLOSE EQU   0ADh
 
         JP    START
         DB    "TWAC",ACCVER
@@ -38,13 +35,7 @@ LOOP:   CALL  ATWEVT
         JR    Z,KEY
         CP    2
         JR    NZ,LOOP
-        LD    DE,(WPOS)         ; a button: D = row, E = column here
-        LD    A,L
-        SUB   D
-        LD    D,A
-        LD    A,H
-        SUB   E
-        LD    E,A
+        CALL  WHIT              ; a button: D = row, E = column here
         LD    A,D
         OR    A
         JR    NZ,LP2
@@ -95,84 +86,12 @@ KEY:    LD    A,C
         CALL  NUMS
         CALL  ATWEND
         JP    LOOP
-CLOSE:  CALL  ATWBEG
-        CALL  AVREST
-        CALL  ATWEND
-        RET
-
-UPPER:  CP    'a'
-        RET   C
-        CP    'z'+1
-        RET   NC
-        SUB   20h
-        RET
-
-; DRAG - the title bar follows the pointer until the button is up. E = the
-; column in the window it was taken at
-DRAG:   LD    A,E
-        LD    (DRGX),A
-DRG1:   CALL  ATWEVT
-        CP    3
-        RET   Z
-        CP    4
-        JR    NZ,DRG1
-        LD    A,(DRGX)          ; the new place, inside the screen
-        LD    E,A
-        LD    A,H
-        SUB   E
-        JR    NC,DRG2
-        XOR   A
-DRG2:   CP    80-WIDE+1
-        JR    C,DRG3
-        LD    A,80-WIDE
-DRG3:   LD    E,A
-        LD    A,L
-        OR    A
-        JR    NZ,DRG4
-        INC   A                 ; (not over the menu bar)
-DRG4:   CP    25-HIGH
-        JR    C,DRG5
-        LD    A,24-HIGH
-DRG5:   LD    D,A
-        LD    HL,(WPOS)
-        OR    A
-        SBC   HL,DE
-        JR    Z,DRG1
-        LD    (WPOS),DE
-        CALL  ATWBEG
-        CALL  AVREST
-        CALL  SHOWW
-        CALL  ATWEND
-        JR    DRG1
+CLOSE:  JP    WCLOSE
+        INCLUDE "accwin.inc"
 
 ; SHOWW - keep what is there and draw the window at WPOS; C = 1: no room
-SHOWW:  CALL  ATWBEG
-        LD    DE,(WPOS)
-        LD    BC,HIGH*256+WIDE
-        CALL  AVSAVE
-        JP    C,ATWEND
-        LD    A,1
-        CALL  AFRAME
-        LD    A,' '
-        CALL  AFILL
-        LD    A,A_BOX
-        CALL  AATTR
-        LD    DE,(WPOS)
-        CALL  AVBOX
-        LD    A,A_TIT           ; the title bar
-        CALL  AATTR
-        LD    DE,(WPOS)
-        LD    BC,1*256+WIDE
-        CALL  AVBAR
-        LD    DE,0*256+8
-        LD    HL,TITLE
-        CALL  TEXT
-        LD    A,A_TIT+80h
-        CALL  AATTR
-        LD    DE,(WPOS)
-        INC   E
-        LD    A,G_CLOSE
-        CALL  AVCELL
+SHOWW:  CALL  WBOX
+        RET   C
         LD    A,A_BUT           ; the buttons
         CALL  AATTR
         LD    HL,BTEXT
@@ -200,21 +119,6 @@ SHW2:   PUSH  DE
         OR    A
         RET
 
-; TEXT - HL at row D, column E of the window; HL past its 0
-TEXT:   PUSH  HL
-        LD    HL,(WPOS)
-        ADD   HL,DE
-        EX    DE,HL
-        POP   HL
-        PUSH  HL
-        CALL  AVTEXT
-        POP   HL
-TXT1:   LD    A,(HL)
-        INC   HL
-        OR    A
-        JR    NZ,TXT1
-        RET
-
 ; NUMS - the two numbers, the one typed in brighter; the operation
 NUMS:   LD    A,(ERR)
         OR    A
@@ -239,13 +143,13 @@ NMS1:   LD    A,(BASE16)
 NMS2:   LD    HL,OPSTR
         LD    (HL),A
         LD    DE,1*256+2
-        JR    TEXT
+        JP    TEXT
 NMSL:   LD    A,A_NUM
         JR    Z,NMSL1
         LD    A,A_BOX
 NMSL1:  CALL  AATTR
         LD    E,WIDE-14
-        JR    TEXT
+        JP    TEXT
 
 TITLE:  DB    " Calculator ",0
 TOOBIG: DB    "     too big",0
@@ -707,7 +611,6 @@ HXD:    AND   0Fh
         RET
 
 WPOS:   DW    0
-DRGX:   DB    0
 ENT:    DS    4
 ACC:    DS    4
 TT:     DS    4

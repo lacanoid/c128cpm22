@@ -1,0 +1,346 @@
+;=====================================================================
+; charmap.z80 - CHARMAP.ACC, a desk accessory (accapi.inc): the four fonts
+; on the screen now, 256 characters at a time, the chosen one enlarged with
+; its code
+;
+; Keys: the cursor keys choose, TAB the other set, any other key its own
+; character, ESC closes. Or the mouse: a character, the line with the set's
+; name for the other set, the close box; the title bar drags it.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+HIGH    EQU   21
+WIDE    EQU   58
+TCOL    EQU   23
+GROW    EQU   3                 ; the table's first row, column
+GCOL    EQU   5
+PROW    EQU   4                 ; the enlarged one's
+PCOL    EQU   40
+A_ALT   EQU   80h               ; the second set
+VDCA    EQU   0D600h
+VFONT   EQU   20h               ; the fonts in VDC memory: 2000h, 3000h
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Characters",0
+        INCLUDE "accwin.inc"
+
+START:  LD    HL,2*256+11       ; row, column
+        LD    (WPOS),HL
+        LD    A,'A'
+        LD    (CODE),A
+        XOR   A
+        LD    (SET),A
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    1
+        JP    Z,WCLOSE
+        CP    WIDE
+        JR    NC,LOOP
+        CALL  DRAG
+        JR    LOOP
+LP2:    LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        DEC   A
+        JR    Z,OTHER
+        SUB   GROW-1            ; the table
+        CP    16
+        JR    NC,LOOP
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    C,A
+        LD    A,E
+        SUB   GCOL
+        SRL   A
+        CP    16
+        JR    NC,LOOP
+        OR    C
+        LD    C,A
+        JR    CHOOSE
+KEY:    LD    A,C
+        CP    1Bh
+        JP    Z,WCLOSE
+        CP    9
+        JR    Z,OTHER
+        LD    HL,ARROWS         ; a cursor key: the code + 1, - 1, + 16, - 16
+        LD    B,4
+KEY1:   CP    (HL)
+        INC   HL
+        JR    Z,KEY2
+        INC   HL
+        DJNZ  KEY1
+        CP    ' '
+        JR    C,LOOP
+        JR    CHOOSE
+KEY2:   LD    A,(CODE)
+        ADD   A,(HL)
+        LD    C,A
+CHOOSE: PUSH  BC                ; C: the old one as it was, this one marked
+        CALL  ATWBEG
+        LD    A,(CODE)
+        LD    B,0
+        CALL  GCELL
+        POP   BC
+        LD    A,C
+        LD    (CODE),A
+        CALL  MARK
+        CALL  ATWEND
+        JR    LOOP
+OTHER:  LD    A,(SET)
+        XOR   A_ALT
+        LD    (SET),A
+        CALL  ATWBEG
+        CALL  TABLE
+        CALL  ATWEND
+        JP    LOOP
+ARROWS: DB    04h,1, 13h,-1, 18h,16, 05h,-16
+
+SHOWW:  CALL  WBOX
+        RET   C
+        LD    DE,(GROW-1)*256+GCOL ; 0-F above and on the left
+        LD    B,0
+SHW1:   LD    A,B
+        CALL  HEXD
+        CALL  CELL
+        INC   E
+        INC   E
+        INC   B
+        BIT   4,B
+        JR    Z,SHW1
+        LD    DE,GROW*256+2
+        LD    B,0
+SHW2:   LD    A,B
+        CALL  HEXD
+        CALL  CELL
+        INC   E
+        LD    A,'0'
+        CALL  CELL
+        DEC   E
+        INC   D
+        INC   B
+        BIT   4,B
+        JR    Z,SHW2
+        LD    DE,(HIGH-1)*256+3
+        LD    HL,KEYHLP
+        CALL  TEXT
+        CALL  TABLE
+        CALL  ATWEND
+        OR    A
+        RET
+
+; TABLE - the set's name, its 256 characters, the chosen one
+TABLE:  LD    A,A_NUM
+        CALL  AATTR
+        LD    HL,SETN0
+        LD    A,(SET)
+        OR    A
+        JR    Z,TBL1
+        LD    HL,SETN1
+TBL1:   LD    DE,1*256+2
+        CALL  TEXT
+        XOR   A
+TBL2:   LD    B,0
+        PUSH  AF
+        CALL  GCELL
+        POP   AF
+        INC   A
+        JR    NZ,TBL2
+MARK:   LD    A,(CODE)          ; the chosen one: reverse, enlarged
+        LD    B,40h
+        CALL  GCELL
+        CALL  GLYPH
+        LD    A,A_NUM+A_ALT
+        CALL  AATTR
+        LD    HL,ROWS8
+        LD    D,PROW
+MRK1:   LD    C,(HL)
+        INC   HL
+        PUSH  HL
+        LD    HL,LINE
+        LD    B,8
+MRK2:   LD    A,0B0h            ; a light shade, or full
+        RL    C
+        JR    NC,MRK3
+        LD    A,0DBh
+MRK3:   LD    (HL),A
+        INC   HL
+        LD    (HL),A
+        INC   HL
+        DJNZ  MRK2
+        LD    (HL),B
+        LD    HL,LINE
+        LD    E,PCOL
+        PUSH  DE
+        CALL  TEXT
+        POP   DE
+        POP   HL
+        INC   D
+        LD    A,D
+        CP    PROW+8
+        JR    C,MRK1
+        LD    A,A_NUM
+        CALL  AATTR
+        LD    A,(CODE)          ; its code, in hex and decimal
+        LD    HL,CODEH
+        PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  HEXD
+        LD    (HL),A
+        INC   HL
+        POP   AF
+        CALL  HEXD
+        LD    (HL),A
+        LD    HL,CODED
+        LD    A,(CODE)
+        LD    B,100
+        CALL  DEC1
+        LD    B,10
+        CALL  DEC1
+        ADD   A,'0'
+        LD    (HL),A
+        LD    DE,(PROW+9)*256+PCOL
+        LD    HL,CODET
+        CALL  TEXT
+        LD    A,A_BOX
+        CALL  AATTR
+        LD    A,(SET)           ; its font: 2 * the set + bit 7
+        RLCA
+        RLCA
+        LD    B,A
+        LD    A,(CODE)
+        RLCA
+        AND   1
+        OR    B
+        ADD   A,A               ; (two lines each)
+        LD    B,A
+        LD    HL,FONTN
+        JR    Z,MRK5
+MRK4:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,MRK4
+        DJNZ  MRK4
+MRK5:   LD    DE,(PROW+11)*256+PCOL
+        CALL  TEXT
+        LD    DE,(PROW+12)*256+PCOL
+        JP    TEXT
+
+; GCELL - character A in its place in the table, B = 40h: reverse
+GCELL:  LD    C,A
+        LD    A,(SET)
+        OR    A_NUM
+        OR    B
+        CALL  AATTR
+        LD    A,C
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        ADD   A,GROW
+        LD    D,A
+        LD    A,C
+        AND   0Fh
+        ADD   A,A
+        ADD   A,GCOL
+        LD    E,A
+        LD    A,C
+        JP    CELL
+
+HEXD:   AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        RET
+DEC1:   LD    (HL),'0'
+DEC2:   SUB   B
+        JR    C,DEC3
+        INC   (HL)
+        JR    DEC2
+DEC3:   ADD   A,B
+        INC   HL
+        RET
+
+; GLYPH - ROWS8 = CODE's 8 rows from the font in VDC memory, 16 bytes a
+; character (CONMODE 4 reads the first set only; with the draw lock on the
+; chip is ours, as for twin.z80)
+GLYPH:  LD    A,(CODE)
+        LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    A,(SET)           ; 80h -> 10h
+        RRCA
+        RRCA
+        RRCA
+        ADD   A,VFONT
+        ADD   A,H
+        LD    E,A
+        LD    A,18
+        CALL  VWR
+        LD    E,L
+        LD    A,19
+        CALL  VWR
+        LD    HL,ROWS8
+        LD    E,8
+GLY1:   LD    A,31
+        CALL  VSEL
+        IN    A,(C)
+        LD    (HL),A
+        INC   HL
+        DEC   E
+        JR    NZ,GLY1
+        RET
+VWR:    CALL  VSEL              ; register A = E
+        OUT   (C),E
+        RET
+VSEL:   LD    BC,VDCA           ; choose register A, wait, C = the data's
+        OUT   (C),A
+VSL1:   IN    A,(C)
+        RLA
+        JR    NC,VSL1
+        INC   C
+        RET
+
+TITLE:  DB    " Characters ",0
+SETN0:  DB    "First set  (TAB: the second)",0
+SETN1:  DB    "Second set  (TAB: the first)",0
+KEYHLP: DB    " cursor keys, or type one   TAB set   ESC close ",0
+CODET:  DB    "Code "
+CODEH:  DB    "00h  "
+CODED:  DB    "000",0
+FONTN:  DB    "Font 0          ",0,"text            ",0
+        DB    "Font 1: yours,  ",0,"FONT name       ",0
+        DB    "Font 2: signs,  ",0,"lines, MouseText",0
+        DB    "Font 3: frames, ",0,"shades (TWIN)   ",0
+WPOS:   DW    0
+CODE:   DB    0
+SET:    DB    0                 ; 0 or A_ALT
+ROWS8:  DS    8
+LINE:   DS    17
+        DB    0
+        IF    $ > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

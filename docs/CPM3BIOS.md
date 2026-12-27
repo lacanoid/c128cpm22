@@ -35,7 +35,9 @@ Not there yet, or not tried:
 - LIST and AUX devices (output is dropped).
 - Starting from a 1571 (the disk is a .d81). The mouse. A real C128.
 
-images/cpm3.d81 is this disk (`make images`), with its own readme.
+images/cpm3.d81 is this disk (`make images`), with its own readme;
+images/cpm3.prg is the system as one program (docs/DESIGN.md "CP/M as one
+program"), which starts from the RAM disk without a diskette.
 
 **ZPM3** (`make zpm3`, build/zpm3/zpm3.d81; since 2026-12-26 it works in
 VICE). The same BIOS with ZPM3's BDOS, ZCCP as the CCP and the Z-System
@@ -71,7 +73,7 @@ fills the TPA and ends: the prompt must come back.
 VICE's trace exec does not fire for the Z80: traps (JR $) patched into
 cpm3.prg do.
 
-Room left: 10 bytes of common memory (the resident BIOS may end at FB00 at
+Room left: 6 bytes of common memory (the resident BIOS may end at FB00 at
 most: the data buffer follows it, and FC00 is ours), and in bank 0 what is
 left of the BIOS's last page; the next page down is the sector cache's.
 To make room (2026-12-26, smooth scrolling) the keyboard's and sounds'

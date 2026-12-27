@@ -14,6 +14,8 @@ Starting it
 - Put the disk in drive 8 and switch the C128 on (or reset it).
 - VICE: x128 -80col -drive8type 1581 -8 cpm3.d81
   Add -reu -reusize 512 for the RAM disk M:.
+- cpm3.prg (images/) is all of the system in one program: LOAD and RUN it.
+  After REU INSTALL it needs no disk: the RAM disk is A:, drive 8 is M:.
 It uses the 80-column screen only (RGBI).
 
 What is different from our CP/M 2.2 (cpm22.d81)

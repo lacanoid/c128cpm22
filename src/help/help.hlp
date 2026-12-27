@@ -616,6 +616,11 @@ the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
 the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
 the View settings, the open windows, the folders' names and the files
 on the desktop in DESKTOP.INI on A:, user 14, a text file.
+The Desk menu has small programs that run over the desktop:
+Calculator   whole numbers, decimal and hex
+Characters   the fonts on the screen now, with codes; TAB: the other set
+Notepad      8 pages that stay as you left them (NOTEPAD.TXT, user 14).
+             TAB next page, ^P the one before, ^Y deletes a line
 Running a program uses $$$.SUB on A:, as TWFILES. After a program only
 its drive's window is open again.
 See also TWFILES, SETUP.
@@ -647,6 +652,8 @@ CKTERM - shows what the screen can do
 
 A menu of six tests; a number starts one, SPACE goes through all of them.
 After a test: SPACE the next one, M the menu, Q the end.
+L runs all of them over and over, unattended; CKTERM L does so at once.
+While a test runs: ESC the menu, Q or ^C the end, another key goes on.
 
   1  attributes (reverse, half, blink, underline), the 16 colours, the
      cursor, inserting and deleting characters and lines

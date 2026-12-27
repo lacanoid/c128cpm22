@@ -965,17 +965,20 @@ CPL1:   LD    A,(DE)
 ; the BIOS: SELM - Z: no M:, else HL = its DPH. RDLBL - M:'s record 0
 ; to LBL. LBLIO - READ (39) or WRITE (42) it: A = 0 OK
 ;---------------------------------------------------------------------
-; (CP/M 2.2 from its one-file .prg may have the RAM disk as A:, and drive 8
-; as M: then; a disk has a directory checksum, CKS, the RAM disk has none)
+; (CP/M from its one-file .prg may have the RAM disk as A:, and drive 8
+; as M: then; a disk has a directory checksum, CKS; the RAM disk has 0, or
+; with CP/M 3 bit 15 set)
 SELM:   LD    A,DRVM
         LD    (RDRV),A
         CALL  SELR
         RET   Z
-        LD    A,(CMV3)
-        OR    A
-        JR    NZ,SELM1
         PUSH  HL
         LD    DE,10             ; its DPB
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,SELM0
+        LD    E,12              ; (CP/M 3)
+SELM0:
         ADD   HL,DE
         LD    E,(HL)
         INC   HL
@@ -983,7 +986,10 @@ SELM:   LD    A,DRVM
         LD    HL,11             ; CKS
         ADD   HL,DE
         LD    A,(HL)
+        INC   HL
+        BIT   7,(HL)
         POP   HL
+        JR    NZ,SELM1
         OR    A
         JR    Z,SELM1
         XOR   A                 ; a disk: the RAM disk is A:

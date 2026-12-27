@@ -171,8 +171,9 @@ images: src/help/readme.txt src/help/readme3.txt
 	  if [ -f $(B)/$$d.d81 ]; then mv -f $(B)/$$d.d81 $(B)/$$d-used.d81; fi; done
 	$(MAKE) STOCK=1 $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
 	cp $(B)/cpm22.d81 images/cpm22.d81
-	$(MAKE) STOCK=1 $(B)/cpm22.prg
+	$(MAKE) STOCK=1 $(B)/cpm22.prg $(B)/cpm3.prg
 	cp $(B)/cpm22.prg images/cpm22.prg
+	cp $(B)/cpm3.prg images/cpm3.prg
 	$(MAKE) STOCK=1 $(B)/bdsc.d81 $(B)/cpm3/bdsc.d81
 	cp $(B)/bdsc.d81 images/bdsc.d81
 	cp $(B)/cpm3/bdsc.d81 images/bdsc-cpm3.d81
@@ -214,7 +215,8 @@ CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
 # desk accessories (docs/TWIN.md): code at C000
-$(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc | $(B)
+ACCS = $(B)/calc.acc $(B)/charmap.acc $(B)/notepad.acc
+$(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -o $(B)/$*.ap $<
 	$(P2BIN) -q -l '$$00' -r '$$C000-$$' $(B)/$*.ap $@
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
@@ -257,7 +259,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #  13  TWDESK's trash
 #  14  settings: CONFIG.INI, DESKTOP.INI (the programs try 0 too)
 #  15  kept for programs, as ZPM3's
-DATAFILES = --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
+DATAFILES = --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:CHARMAP.ACC=$(B)/charmap.acc --cpmfile 4:NOTEPAD.ACC=$(B)/notepad.acc --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 # src/basic: BBC BASIC programs as text, NAME.BBC on the disks
 BBCSAMPLES = colours mandel menu paint phone sieve snake tune
@@ -341,7 +343,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(FREEDEPS) $(B)/calc.acc $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -556,7 +558,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
 SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
-SHOTS += $(B)/cpm3/bdsctest.png $(B)/cpmtest.png $(B)/cpmrun.png $(B)/onefile.png $(B)/bdsctest.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS += $(B)/cpm3/onefile.png $(B)/cpm3/bdsctest.png $(B)/cpmtest.png $(B)/cpmrun.png $(B)/onefile.png $(B)/bdsctest.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
 JIFFY1581 := roms/JiffyDOS_1581.bin
@@ -849,6 +851,10 @@ $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B3)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=0 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
 $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
+# cpm3.prg: all of it in one program, as cpm22.prg
+$(B)/cpm3.prg: src/boot/onefile.s src/boot/startcpm.inc src/boot/onefile.cfg $(B3)/bios8502.bin $(B3)/cpm3.prg $(CFG)
+	$(CA65) -t none -I src/boot --bin-include-dir $(B3) -D CPM3=1 -D B85ORG='$$$(B85_ORG)' -D B85LOAD='$$$(B85_LOAD)' -D INITORG='$$$(BIOS3_ORG)' -l $(B3)/onefile.lst -o $(B3)/onefile.o $<
+	$(LD65) -C src/boot/onefile.cfg -o $@ $(B3)/onefile.o
 C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
 C3NAME = CPM3
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
@@ -859,7 +865,7 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
 	$(DATAFILES) $(BBCFILES)
-C3DEPS = $(CPMCOM) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -876,6 +882,16 @@ $(B3)/bdsc.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(CDISKDEPS) 
 	$(foreach f,$(C3BDS),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) \
 	$(foreach f,vi xdir mode cls reu cbm reboot dump config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini $(CSRCS)
+# and from cpm3.prg, on a disk of its own in drive 9 (it does not fit the
+# spare tracks of a CP/M disk): RUN"CPM",U9
+$(B3)/onefile9.d81: $(B)/cpm3.prg tools/mkd64.py
+	tail -c +3 $(B)/cpm3.prg > $(B3)/onefile.bin
+	$(PYTHON) tools/mkd64.py $@ --name "CPM3 ONE" --prg "CPM=$(B3)/onefile.bin,1C01"
+$(B3)/onefile.png: $(B3)/onefile9.d81 $(B3)/bdsctest.d81 tools/vicetest.sh
+	cp $(B3)/bdsctest.d81 $(B3)/onefile-run.d81
+	printf 'no boot sector' | dd of=$(B3)/onefile-run.d81 conv=notrunc 2>/dev/null
+	VICE_OPTS='-drive9type 1581 -9 $(abspath $(B3)/onefile9.d81) -keybuf run"cpm",u9\n' X128=$(X128) tools/vicetest.sh $(B3)/onefile-run.d81 $@ 400000000
+	$(PYTHON) tests/check_bdsc.py $(B3)/onefile-run.d81
 $(B3)/bdsctest.d81: $(B3)/bdsc.d81 $(B)/cpmimg
 	cp $< $@
 	printf 'CC HELLO\nCLINK HELLO\nHELLO\nCC SIEVE\nCLINK SIEVE\nSIEVE\nCC OOPS\n' > $(B3)/profile.sub

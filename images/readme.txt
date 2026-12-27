@@ -6,8 +6,7 @@ with a 1581 as drive 8). It is built from https://github.com/lacanoid/c128cpm22
 (make system; this copy: images/cpm22.d81). The same text is on the
 disk as README.TXT: TYPE README.TXT.
 
-bdsc.d81 has the BDS C compiler with a menu and vi, and starts CP/M too
-(bdsc-cpm3.d81: CP/M 3).
+The other disks and programs in images/: README.md there.
 zsdos.d81 is the same disk with a Z80 CCP and BDOS: ZCPR 1.0 and ZSDOS
 1.1 instead of DRI's (make zsys). Same BIOS, same programs. ZSDOS is
 GPL v2 or later: its source is RomWBW's Source/ZSDOS
@@ -131,10 +130,14 @@ GREEK.FN1 CYRILLIC.FN1 ARABIC.FN1 APL.FN1
                      code page 437, ISO 8859-7, 8859-5, 8859-6 in isolated
                      forms)
 ALARMS.SFX, GAME.SFX sounds for SOUND
+CALC.ACC CHARMAP.ACC NOTEPAD.ACC
+                     the calculator, characters and notepad in TWDESK's
+                     Desk menu
 
 User 13 is TWDESK's trash. User 14 (settings):
 CONFIG.INI           for each start: SETUP changes it
 DESKTOP.INI          TWDESK's: names for the user areas, windows, icons
+NOTEPAD.TXT          TWDESK's notepad, once something is written on it
 
 Keys and screen
 ---------------

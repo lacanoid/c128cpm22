@@ -2,7 +2,10 @@
 ; ckterm.z80 - CKTERM.COM: shows what the console can do
 ;
 ; A menu (the user, 2026-12-27): a number runs a test; after it SPACE goes to
-; the next one, M back to the menu, Q ends.
+; the next one, M back to the menu, Q ends. L (or CKTERM L) runs them all
+; over and over, unattended (the user: "for fun displays"). While a test runs
+; Q or ^C ends the program, ESC goes to the menu (KEYQ); another key cuts a
+; wait short.
 ;   1  attributes, the 16 colours, cursor addressing (a box), clear to end
 ;      of line, insert/delete character and line, slowly enough to watch
 ;   2  line drawing (ESC G 8), MouseText (ESC M 1, colour mode), the sound
@@ -13,7 +16,7 @@
 ;      CONMODE 12-14, with a picture (tools/mkpic.py)
 ;   5  the console modes through CONMODE, about 3 s each (a key skips)
 ;   6  the four fonts, as FONT CHARS (chars.inc), in colour 80
-; 1 and 2 go through BDOS function 2 only, so they run on any CP/M with
+; 1 and 2 go through BDOS function 6 only (2 would keep a key to itself), so they run on any CP/M with
 ; the same terminal: Commodore's CP/M 3 too. The others need our BIOS
 ; ('C128' at BIOS+54). The mode it started in is back after each test. The
 ; monochrome build (VDCATTR = 0) shows reverse video; the rest of 1 needs
@@ -47,8 +50,14 @@ START:  LD    SP,STACK
         LD    C,0
         CALL  CMCALL
 STA1:   LD    (CMVER),A
+        LD    A,(005Dh)         ; CKTERM L: the loop at once
+        CP    'L'
+        JR    Z,MENL
 
-MENU:   LD    HL,MENSCR
+MENU:   XOR   A
+        LD    (LOOPF),A
+        LD    (KEPT),A
+        LD    HL,MENSCR
         CALL  SCRIPT
 MEN1:   CALL  KEYIN
         CP    'Q'
@@ -61,12 +70,29 @@ MEN1:   CALL  KEYIN
         JR    Z,MEN2
         CP    0Dh
         JR    Z,MEN2
+        CP    'L'
+        JR    Z,MENL
         SUB   '1'
         CP    NTEST
         JR    NC,MEN1
         JR    RUNT
+MENL:   LD    A,1
+        LD    (LOOPF),A
 MEN2:   XOR   A
 RUNT:   LD    (TESTN),A         ; test A
+        LD    HL,NOTHF
+        LD    (HL),0
+        LD    HL,LOOPF          ; the loop is in colour (our BIOS)
+        LD    A,(CMVER)
+        AND   A
+        JR    Z,RUNT0
+        LD    A,(HL)
+        OR    A
+        JR    Z,RUNT0
+        CALL  MDSAVE
+        LD    BC,1*256+80
+        CALL  MDSET
+RUNT0:  LD    A,(TESTN)
         ADD   A,A
         LD    E,A
         LD    D,0
@@ -79,7 +105,24 @@ RUNT:   LD    (TESTN),A         ; test A
         PUSH  HL
         PUSH  DE
         RET
-RUNT1:  LD    HL,ASKSCR         ; it is done: next, menu, quit?
+RUNT1:  LD    A,(LOOPF)
+        OR    A
+        JR    Z,RUNTA
+        LD    A,(TESTN)         ; (after low-res only a line of text)
+        CP    3
+        LD    B,10
+        JR    Z,RUNTB
+        LD    B,60
+RUNTB:  LD    A,(NOTHF)         ; the loop: a while to look at it, if this
+        OR    A                 ; system has it, then the next, or the first
+        CALL  Z,WT1
+        CALL  MDBACK
+        LD    A,(TESTN)
+        INC   A
+        CP    NTEST
+        JR    C,RUNT
+        JR    MEN2
+RUNTA:  LD    HL,ASKSCR         ; it is done: next, menu, quit?
         LD    A,(TESTN)
         CP    NTEST-1
         JR    NZ,RUNT2
@@ -106,9 +149,9 @@ RUNT4:  PUSH  BC
         POP   BC
         LD    A,C
         CP    'M'
-        JR    Z,MENU
+        JP    Z,MENU
         CP    ESC
-        JR    Z,MENU
+        JP    Z,MENU
         CP    'Q'
         JR    Z,FIN
         CP    3
@@ -116,24 +159,61 @@ RUNT4:  PUSH  BC
         LD    A,(TESTN)         ; the next; after the last the menu
         INC   A
         CP    NTEST
-        JR    C,RUNT
+        JP    C,RUNT
         JP    MENU
 FIN:    LD    HL,SCREND
         CALL  SCRIPT
         JP    0
 
-; KEYIN - a key, as upper case, not shown
-KEYIN:  LD    C,6
-        LD    E,0FFh
-        CALL  BDOS
+; KEYIN - a key, as upper case, not shown; KEYGET - the same, 0: none
+KEYIN:  LD    A,(KEPT)          ; (one pressed while a test was drawing)
+        LD    HL,KEPT
+        LD    (HL),0
+        OR    A
+        RET   NZ
+        CALL  KEYGET
         OR    A
         JR    Z,KEYIN
+        RET
+KEYGET: LD    C,6
+        LD    E,0FFh
+        CALL  BDOS
         CP    'a'
         RET   C
         CP    'z'+1
         RET   NC
         SUB   20h
         RET
+
+; KEYQ - for the tests: A = a key or 0; Q, ^C and ESC end the test here:
+; the text, the scrolling speed and the mode as they were, then the end, or
+; for ESC the menu
+KEYQ:   CALL  KEYGET
+        CP    'Q'
+        JR    Z,KEYQ1
+        CP    3
+        JR    Z,KEYQ1
+        CP    ESC
+        JR    Z,KEYQ1
+        OR    A
+        RET
+KEYQ1:  LD    SP,STACK
+        PUSH  AF
+        LD    A,(CMVER)
+        CP    13
+        LD    HL,LRSC4
+        CALL  NC,SCRIPT
+        LD    A,(SMON)          ; in the scrolling test
+        OR    A
+        CALL  NZ,SMT6
+        CALL  MDBACK
+        POP   AF
+        CP    ESC
+        JP    Z,MENU
+        JP    FIN
+LOOPF:  DB    0                 ; 1: all the tests, over and over
+KEPT:   DB    0
+NOTHF:  DB    0                 ; 1: this system does not have the test
 
 NTEST   EQU   6
 TESTS:  DW    TATTR,TLINES,TSMOO,TLORES,TOUR,FONTS
@@ -158,9 +238,13 @@ MENSCR: DB    ESC,"G0"
         AT    8,4
         DB    "6  The fonts"
         AT    10,4
+        DB    "L  All of them, over and over"
+        AT    11,4
         DB    "Q  Quit"
-        AT    12,2
-        DB    "1-6: a test. SPACE: from the first on ",0
+        AT    13,2
+        DB    "1-6: a test. SPACE: from the first on."
+        AT    14,2
+        DB    "In a test: ESC the menu, Q or ^C quit ",0
 ASKSCR: DB    ESC,"G0"
         COLR  7
         AT    23,0
@@ -182,7 +266,12 @@ NOTHRE: DB    ESC,"G0"
         DB    1Ah
         AT    3,2
         DB    "This system does not have it.",0
-NOTHER: LD    HL,NOTHRE
+NOTHER: LD    A,1
+        LD    (NOTHF),A
+        LD    A,(LOOPF)         ; (the loop goes on at once)
+        OR    A
+        RET   NZ
+        LD    HL,NOTHRE
         JP    SCRIPT
 
 ; MDSAVE - keep the mode that is on (once a test); MDSET - mode B = VATTR,
@@ -298,6 +387,9 @@ TSMOO:  LD    A,(CMVER)
         OR    A
         JP    NZ,NOTHER
         CALL  SMTEST
+        LD    A,(LOOPF)         ; (the loop is in colour already)
+        OR    A
+        RET   NZ
         CALL  MDSAVE
         LD    A,(SAVED)
         OR    A
@@ -331,16 +423,19 @@ SCR9:   PUSH  HL
         POP   HL
         JR    SCRIPT
 
-; PUTC - A to the console (BDOS 2)
+; PUTC - A to the console (BDOS 6: 2 also looks for a key, and keeps it)
 PUTC:   PUSH  HL
         LD    E,A
-        LD    C,2
+        LD    C,6
         CALL  5
         POP   HL
         RET
 
-; DELAY - about a tenth of a second
-DELAY:  LD    BC,8000
+; DELAY - about a tenth of a second; a key is kept for the question after
+DELAY:  CALL  KEYQ
+        JR    Z,DLY0
+        LD    (KEPT),A
+DLY0:   LD    BC,8000
 DLY1:   DEC   BC
         LD    A,B
         OR    C
@@ -390,6 +485,8 @@ SMTEST: LD    C,0
         CALL  WAIT3
         LD    BC,24*256         ; from the last row on every line scrolls
         CALL  GOTO
+        LD    A,1
+        LD    (SMON),A
         LD    HL,SMTAB
 SMT1:   LD    A,(HL)            ; 30h + the speed, 0: the end
         OR    A
@@ -408,17 +505,16 @@ SMT2:   LD    A,(HL)            ; past the name
         LD    B,SMLINS
 SMT3:   PUSH  BC
         CALL  SMLINE
-        LD    C,11              ; a key?
-        CALL  BDOS
+        CALL  KEYQ              ; a key?
         POP   BC
-        OR    A
         JR    NZ,SMT5
         DJNZ  SMT3
         POP   HL
         JR    SMT1
 SMT5:   POP   HL
-        CALL  WT2               ; the key
-SMT6:   LD    A,(SMSAVE)
+SMT6:   XOR   A
+        LD    (SMON),A
+        LD    A,(SMSAVE)
         OR    30h
         LD    E,A
 SMSET:  LD    C,10
@@ -454,6 +550,7 @@ SML1:   AND   3Fh
         DJNZ  SML1
         RET
 SMSAVE: DB    0
+SMON:   DB    0                 ; 1: the speed is a test's
 SMCNT:  DB    0
 SMNAME: DW    0
 SMTAB:  DB    30h,"SMOOTH OFF     ",0
@@ -576,19 +673,12 @@ GOTO:   PUSH  BC
 ; WAIT3 - about 3 s, or to a key (eaten)
 WAIT3:  LD    B,30
 WT1:    PUSH  BC
-        LD    C,11
-        CALL  5
+        CALL  KEYQ
+        CALL  Z,DLY0
         POP   BC
-        OR    A
-        JR    NZ,WT2
-        PUSH  BC
-        CALL  DELAY
-        POP   BC
+        RET   NZ
         DJNZ  WT1
         RET
-WT2:    LD    C,6               ; the key, without echo
-        LD    E,0FFh
-        JP    5
 
 MODES:  DW    MCO80
         DB    1,80

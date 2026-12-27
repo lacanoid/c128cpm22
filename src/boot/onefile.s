@@ -1,5 +1,5 @@
 ; ===========================================================================
-; onefile.s - CP/M 2.2 as one BASIC program (ca65, 8502): cpm22.prg
+; onefile.s - CP/M as one BASIC program (ca65, 8502): cpm22.prg, cpm3.prg
 ;
 ; LOAD"CPM22.PRG",8 and RUN, from anything that can load a program. The
 ; system disk's CPM (cpmprg.s) loads BIOS8502 and CPM22.SYS; this one has
@@ -10,6 +10,9 @@
 ; In memory after LOAD (bank 0, 1C01 on): this code, BIOS8502 where it
 ; runs (B85LOAD), then CPM22.SYS, which goes to bank 1, INITORG on. -D from
 ; the Makefile: B85ORG, B85LOAD, INITORG; the files by --bin-include-dir.
+;
+; CP/M 3 (-D CPM3): the system file (tools/cpm3sys.py) goes up in bank 0, to
+; its own address (8B00-FAFF now), from its last page down: they overlap.
 ; ===========================================================================
 
         .setcpu "6502"
@@ -30,6 +33,36 @@ MOVER   = $0140                 ; the bottom of the stack: common, 1K is
 
         .assert * = 7181, error, "SYS address"
         sei
+.ifdef CPM3
+        lda     #$3F            ; all RAM, bank 0
+        sta     MMUCR
+        lda     #<sys
+        sta     SRC
+        lda     #>sys + >syslen - 1
+        sta     SRC+1
+        lda     syshdr
+        sta     DST
+        lda     syshdr+1
+        clc
+        adc     #>syslen - 1
+        sta     DST+1
+        ldx     #>syslen
+        ldy     #0
+@c:     lda     (SRC),y
+        sta     (DST),y
+        iny
+        bne     @c
+        dec     SRC+1
+        dec     DST+1
+        dex
+        bne     @c
+        lda     #$FF            ; bios3.z80 PRGFLG
+        sta     INITORG+104
+        lda     #0              ; the KERNAL again
+        sta     MMUCR
+        cli
+        jmp     ldcpm
+.else
         lda     #$FF            ; bios.z80 PRGFLG
         sta     sys+2
         ldx     #movlen-1
@@ -71,12 +104,20 @@ mover:  lda     #$3F            ; all RAM, bank 0
         rts
 movlen  = * - mover
         .assert movlen <= 64, error, "mover"
+.endif
 
         .include "startcpm.inc"
 
         .assert * <= B85LOAD, error, "the code runs into BIOS8502"
         .res    B85LOAD - *, 0
         .incbin "bios8502.bin"
+.ifdef CPM3
+syshdr: .incbin "cpm3.prg", 0, 2
+sys:    .incbin "cpm3.prg", 2
+syslen  = * - sys
+        .assert <syslen = 0, error, "the system is not whole pages"
+.else
 sys:    .incbin "cpm22.sys"
 syslen  = * - sys
         .assert INITORG + syslen <= $FB00, error, "a page too many to the common area"
+.endif

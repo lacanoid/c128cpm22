@@ -138,10 +138,8 @@ LRA3:   PUSH  BC
         CALL  SCRIPT
         LD    BC,1200
         CALL  DLY1
-        LD    C,11
-        CALL  5
-        OR    A
-        JP    NZ,WT2
+        CALL  KEYQ
+        RET   NZ
         LD    HL,LRFRM
         INC   (HL)
         LD    A,(HL)

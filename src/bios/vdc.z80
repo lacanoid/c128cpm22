@@ -1180,8 +1180,13 @@ FNT2:   INC  E
 VICVW:  XOR  A                  ; bank 0 function 0
         JP   B0CALL
 
-; SETMOD - program the VDC for MODEBLK
-SETMOD: LD   HL,MODEBLK         ; colour mode or columns changed?
+; SETMOD - program the VDC for MODEBLK. The screen is cleared before the
+; registers change: the old mode's cells and attributes mean nothing in the
+; new one. The drive lights' row goes first (their next one draws it again)
+SETMOD: LD   A,6
+        LD   E,25
+        CALL VDCW
+        LD   HL,MODEBLK         ; colour mode or columns changed?
         LD   A,(LASTMD)
         SUB  (HL)
         LD   (VCHG),A           ; colour mode: font 80-FF (FNTHI)
@@ -1191,18 +1196,11 @@ SETMOD: LD   HL,MODEBLK         ; colour mode or columns changed?
         LD   A,(LASTMD+1)
         JR   NZ,SMD0
         CP   (HL)
-SMD0:   PUSH AF                 ; NZ: clear the screen at the end
+SMD0:   PUSH AF                 ; NZ: clear the screen
         LD   A,(VATTR)
         LD   (LASTMD),A
         LD   A,(NCOLS)
         LD   (LASTMD+1),A
-        CP   40
-        LD   HL,H80TAB
-        LD   A,(HP80)
-        JR   NZ,SMD1
-        LD   HL,H40TAB
-        LD   A,(HP40)
-SMD1:   CALL HSET
         JR   SMDV
 ; HSET - the horizontal registers from table HL, A = R2
 HSET:   LD   (HPOS),A
@@ -1225,20 +1223,7 @@ SMD3:   PUSH DE
         DEC  D
         JR   NZ,SMD2
         RET
-SMDV:   LD   A,25               ; R25: attributes (bit 6), pixel double (4)
-        CALL VDCR
-        AND  0AFh
-        LD   E,A
-        LD   A,(VATTR)
-        OR   A
-        JR   Z,SMD4
-        SET  6,E
-SMD4:   LD   A,(NCOLS)
-        CP   40
-        JR   NZ,SMD5
-        SET  4,E
-SMD5:   LD   A,25
-        CALL VDCW
+SMDV:
         LD   A,20               ; attribute RAM at VDCATRB
         LD   E,VDCATRB>>8
         CALL VDCW
@@ -1276,6 +1261,8 @@ SMD8:   LD   E,A
         CALL VDCW
         CALL MKATR
         CALL SETR26
+        POP  AF
+        CALL NZ,CLRSCR
         IFDEF FNTHI             ; (bios.z80; not in the test programs)
         LD   A,(VDTICK)         ; running (not VDCINIT at cold boot)
         OR   A
@@ -1285,8 +1272,28 @@ SMD8:   LD   E,A
         CALL NZ,FNTHI           ; 80-FF: MouseText or the reverse set
 SMD9:
         ENDIF
-        POP  AF
-        JP   NZ,CLRSCR
+        LD   A,(NCOLS)
+        CP   40
+        LD   HL,H80TAB
+        LD   A,(HP80)
+        JR   NZ,SMD1
+        LD   HL,H40TAB
+        LD   A,(HP40)
+SMD1:   CALL HSET
+        LD   A,25               ; R25: attributes (bit 6), pixel double (4)
+        CALL VDCR
+        AND  0AFh
+        LD   E,A
+        LD   A,(VATTR)
+        OR   A
+        JR   Z,SMD4
+        SET  6,E
+SMD4:   LD   A,(NCOLS)
+        CP   40
+        JR   NZ,SMD5
+        SET  4,E
+SMD5:   LD   A,25
+        CALL VDCW
         JP   VDCCUR
 
 ; R0 R1 R2 R22 R34 R35 for 80 and 40 columns. 80: the KERNAL's. 40:

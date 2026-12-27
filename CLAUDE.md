@@ -80,6 +80,9 @@ hard-disk and REU support.
   monochrome (R25 bit 6 clear, colour from R26, no attribute RAM);
   1 = per-cell colour, blink, underline, half intensity. 40 columns:
   rgb64's horizontal values (the user's run64 repo), KERNAL's vertical.
+- **CKTERM L** (the user, 2026-12-27: "in a loop, unattended, for fun
+  displays"): all tests in colour, over and over; Q or ^C ends the program, ESC
+  goes to the menu, in any test (KEYQ).
 - **Fonts**: FONT.COM (src/test/cpm/font.z80) loads/saves the VDC font
   through CONMODE 3/4 (8 bytes a glyph; 1K file = 00-7F + reverse,
   2K = all 256); FONT DEFAULT = CONMODE 5, from a copy of 00-7F
@@ -397,6 +400,9 @@ hard-disk and REU support.
   changes it assembles to the author's .COM (tests/test_mktris.py).
 - **Mouse hidden until it moves**: CONMODE 10 E = 4 (TWFILES, the
   user; TWDEMO stays with E = 1: "twdemo is fine").
+- **README.md** (the user, 2026-12-27): features first, with screenshots
+  (docs/pictures, taken in VICE), docs listed most important first;
+  images/README.md says what each image is. Keep both up to date.
 - **images/**: a built system disk (`make images`) and readme.txt are
   committed (the user asked); README.TXT is on the disk too.
 - **Test disk**: `mkd64.py --cpm1581 --cpmfile ... --sub ...` writes CP/M
@@ -778,7 +784,7 @@ keep it updated; each release gets a section (the user).
 5h. CP/M as one .prg (the user, 2026-12-25): **built 2026-12-27**
    (cpm22.prg, src/boot/onefile.s, docs/DESIGN.md): with M: the start drive,
    A: is the RAM disk and M: drive 8 (SELDSK's DSWAP; our choice, so that all
-   that wants A: works). CP/M 3: not yet. VICE's -autostart hangs before
+   that wants A: works). CP/M 3 too (cpm3.prg, same day; seen in VICE). VICE's -autostart hangs before
    READY. with a disk in the drive: test with RUN"CPM" from a disk.
 6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
    draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a
@@ -801,7 +807,11 @@ keep it updated; each release gets a section (the user).
      evnt_multi (one call waits for keys, mouse, messages, a timer).
    - Maybe a viewport, so a plain CP/M program runs inside a window.
    - **Desk accessories: a start built 2026-12-27** (docs/TWIN.md: CALC.ACC,
-     twacc.inc, accapi.inc; modules at C000). The user's idea:
+     twacc.inc, accapi.inc; modules at C000), then CHARMAP.ACC and NOTEPAD.ACC
+     (the user, same day; accwin.inc, tests/test_notepad.py).
+     RSXs (the user asked, 2026-12-27: "for desk accessories or other
+     things?"): CP/M 3 only; an idea, not built: a pop-up notepad or
+     calculator on a hot key over any program. The .ACC files stay. The user's idea:
      run from within a TWIN program, in a window on top of it. The main
      program does not run meanwhile: a screenshot is the background, so the
      accessory's window can be dragged over it; closing it returns to the

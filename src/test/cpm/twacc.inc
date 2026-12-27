@@ -72,7 +72,11 @@ ACR3:   LD    A,(DE)
         PUSH  AF
         LD    HL,(TWCH)         ; (TWAT too)
         PUSH  HL
+        PUSH  IX
+        PUSH  IY
         CALL  ACCORG
+        POP   IY
+        POP   IX
         POP   HL
         LD    (TWCH),HL
         POP   AF
