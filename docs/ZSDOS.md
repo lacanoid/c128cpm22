@@ -29,9 +29,14 @@ find gives `FOO?`.
 
 ZCPR reads `$$$.SUB` in the current user area (on A:), so a `USER`
 command inside a submit file ends the submit; our DRI CCP reads it in
-user 0. And `PIP X=X[G1]` (a copy from another user area) fails under
-ZSDOS with "CANNOT CLOSE DESTINATION FILE": not looked into yet; ZSDOS's
-`COPY` is the way across user areas here.
+user 0.
+
+**PIP from another user area** (`PIP X=X[G1]`) works since v0.6. It ended in
+"CANNOT CLOSE DESTINATION FILE": PIP copies byte S1 of the source's FCB into
+the destination's before it closes it, and ZSDOS keeps the file's user number
+in that byte, so it looked for `X.$$$` in user 1. Our ZSDOS
+(tools/zsys2asl.py, CLOSU) looks in the current user area too when a close
+does not find the file. tests/test_bdos.py runs PIP on it.
 
 **Built-in commands:**
 

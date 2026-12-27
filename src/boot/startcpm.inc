@@ -36,7 +36,9 @@ RCR     = $D506
 
 ; ldcpm: load CPM22.SYS from device FA (8 if 0) into bank 1 and start
 ; CP/M; returns (with a message printed) only if the load fails.
-ldcpm:  lda     #0              ; BIOS8502: to bank 0
+ldcpm:
+.ifndef ONEFILE                 ; (onefile.s has both in it)
+        lda     #0              ; BIOS8502: to bank 0
         ldx     #<b85nam
         ldy     #b85nln
         jsr     ldfile
@@ -50,6 +52,7 @@ ldcpm:  lda     #0              ; BIOS8502: to bank 0
         ldy     #namelen
         jsr     ldfile
         bcs     fail
+.endif
         jsr     B85ORG+3        ; BIOS8502's vicmsg: a note on the
         sei                     ; 40-column screen, its low part to 0400
         lda     $D011           ; the VIC blank from now on: CP/M uses
@@ -81,6 +84,7 @@ ldcpm:  lda     #0              ; BIOS8502: to bank 0
         bpl     @cp
         jmp     $FFD0           ; enable_z80
 
+.ifndef ONEFILE
 ; ldfile: load the file named at (page of name) X, Y bytes, to bank A at
 ; its own address. C = 1: an error
 ldfile: stx     @n+1
@@ -107,9 +111,11 @@ fail:   ldy     #0
         iny
         bne     @f
 @fd:    rts
+.endif
 
 pcrs:   .byte   $3F, $7F, $3E, $7E
 
+.ifndef ONEFILE
 .ifdef CPM3
 .define SYSFILE "CPM3.SYS"
 .else
@@ -122,6 +128,7 @@ b85nln  = * - b85nam
         .assert >b85nam = >name, error, "the names are in two pages"
 
 failmsg: .byte  13, "CP/M NOT LOADED", 13, 0
+.endif
 
 ; FFD0-FFFF, as CP/M 3's (cxequ.lib: enable$z80 FFD0, return$z80 FFDC,
 ; enable$6502 FFE0, return$6502 FFEE). The Z80 bytes are hand-assembled.

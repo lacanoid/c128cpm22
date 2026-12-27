@@ -635,6 +635,10 @@ BT2:    LD    A,(NBOOT)
 INST:   CALL  SELM
         LD    DE,MNOM
         JP    Z,DONE
+        LD    A,(RDRV)
+        OR    A
+        LD    DE,MISA
+        JP    Z,DONE
         LD    C,13              ; the disks as they are now
         CALL  BDOS
         LD    E,0               ; A:
@@ -961,9 +965,37 @@ CPL1:   LD    A,(DE)
 ; the BIOS: SELM - Z: no M:, else HL = its DPH. RDLBL - M:'s record 0
 ; to LBL. LBLIO - READ (39) or WRITE (42) it: A = 0 OK
 ;---------------------------------------------------------------------
-SELM:   LD    C,DRVM
+; (CP/M 2.2 from its one-file .prg may have the RAM disk as A:, and drive 8
+; as M: then; a disk has a directory checksum, CKS, the RAM disk has none)
+SELM:   LD    A,DRVM
+        LD    (RDRV),A
+        CALL  SELR
+        RET   Z
+        LD    A,(CMV3)
+        OR    A
+        JR    NZ,SELM1
+        PUSH  HL
+        LD    DE,10             ; its DPB
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,11             ; CKS
+        ADD   HL,DE
+        LD    A,(HL)
+        POP   HL
+        OR    A
+        JR    Z,SELM1
+        XOR   A                 ; a disk: the RAM disk is A:
+        LD    (RDRV),A
+        JR    SELR
+SELM1:  LD    A,H
+        OR    L
+        RET
+SELR:   LD    A,(RDRV)          ; SELDSK
+        LD    C,A
         LD    E,1
-        LD    A,27              ; SELDSK
+        LD    A,27
         CALL  BIOSC
         LD    A,H
         OR    L
@@ -971,10 +1003,7 @@ SELM:   LD    C,DRVM
 RDLBL:  LD    A,39
 LBLIO:  PUSH  BC
         PUSH  AF
-        LD    C,DRVM
-        LD    E,1
-        LD    A,27
-        CALL  BIOSC
+        CALL  SELR
         LD    BC,0
         LD    A,30              ; SETTRK
         CALL  BIOSC
@@ -1300,7 +1329,9 @@ MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
         DB    "Over 512K CP/M 3 cannot read M: (and clears it).",0Dh,0Ah,"$"
 
 EBROK:  DB    0
+MISA:   DB    "The RAM disk is A: now, drive 8 is M:. PIP A:=M:*.* copies.",0Dh,0Ah,"$"
 NBOOT:  DB    0
+RDRV:   DB    0                 ; the RAM disk's drive (SELM)
 PAD:    DB    0
 ONEB:   DB    0
 TAG:    DB    0

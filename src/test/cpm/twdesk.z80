@@ -3534,12 +3534,8 @@ MKI1:   LD    (ICSTP),A
 MKI2:   LD    A,C
         CALL  HASDRV
         JR    Z,MKI6
-        LD    A,C
-        CP    'M'-'A'           ; M: is a chip
-        LD    A,0
-        JR    NZ,MKI3
-        INC   A
-MKI3:   LD    (ICKND),A
+        DEC   A                 ; the RAM disk is a chip
+        LD    (ICKND),A
         LD    E,1
         LD    A,C
         CALL  MKIPUT
@@ -4282,7 +4278,7 @@ DOACT:  LD    B,A
         LD    A,C
         JP    (HL)
 MACTS:  DW    MACT0,MACT1,MACT2,MACT3
-MACT0:  DW    ABOUT,NOACT,ASETUP,ATWF,NOACT,QUITQ
+MACT0:  DW    ABOUT,NOACT,ACALC,NOACT,ASETUP,ATWF,NOACT,QUITQ
 MACT1:  DW    OPENI,INFO,VIEWI,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT,NEXTWN,CLOSET
 MACT2:  DW    SETVW,SETVW,NOACT,ASORT,ASORT,ASORT,NOACT,TOGSYS
 MACT3:  DW    PREFS,SAVDSK
@@ -4292,6 +4288,13 @@ ABOUT:  LD    A,1
         LD    HL,AABOUT
         LD    A,1
         JP    ALERT
+; a desk accessory: in the viewer's buffer, which nothing uses now
+ACALC:  LD    HL,MCALC
+        CALL  ACCRUN
+        OR    A
+        RET   Z
+        LD    HL,MNOACC
+        JP    ASAY
 ASETUP: LD    HL,MSETUP
         JP    RUNSYS
 ATWF:   LD    HL,MTWF
@@ -5277,7 +5280,8 @@ MMK2:   RET                     ; (NZ: the others have none)
 ;---------------------------------------------------------------------
 ; drives (as TWFILES)
 ;---------------------------------------------------------------------
-; PROBE - DRVS[n] = 1 for the drives the BIOS has (SELDSK, no login)
+; PROBE - DRVS[n] = 1 for the drives the BIOS has (SELDSK, no login), 2:
+; the RAM disk (M:, or A: when CP/M came from its one-file .prg)
 PROBE:  LD    C,0
 PRB1:   PUSH  BC
         LD    E,1
@@ -5285,8 +5289,7 @@ PRB1:   PUSH  BC
         POP   BC
         LD    A,H
         OR    L
-        JR    Z,PRB2
-        LD    A,1
+        CALL  NZ,PRBR
 PRB2:   LD    HL,DRVS
         LD    B,0
         ADD   HL,BC
@@ -5299,6 +5302,34 @@ PRB2:   LD    HL,DRVS
         LD    C,A
         LD    E,1
 SELD:   JP    0                 ; patched: the BIOS's SELDSK
+; PRBR - A = 2 if drive C, its DPH at HL, is the RAM disk, else 1. CP/M 2.2:
+; A: or M:, whichever has no directory checksum (CKS)
+PRBR:   LD    A,C
+        CP    12
+        JR    Z,PRR1
+        OR    A
+        JR    NZ,PRR3
+PRR1:   LD    A,(CMV3)
+        OR    A
+        LD    A,C
+        JR    Z,PRR2
+        CP    12                ; CP/M 3: M:
+        JR    NZ,PRR3
+        JR    PRR4
+PRR2:   LD    DE,10             ; the DPB
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,11
+        ADD   HL,DE
+        LD    A,(HL)
+        OR    A
+        JR    Z,PRR4
+PRR3:   LD    A,1
+        RET
+PRR4:   LD    A,2
+        RET
 HASDRV: LD    HL,DRVS           ; NZ if drive A is there
         CALL  TBYTE
         OR    A
@@ -5346,6 +5377,8 @@ MSGOUT: LD    C,9
         JP    0
         INCLUDE "twin.z80"
         INCLUDE "cpm3.inc"
+        INCLUDE "sysopen.inc"
+        INCLUDE "twacc.inc"       ; desk accessories
 
 ;---------------------------------------------------------------------
 ; data
@@ -5367,7 +5400,7 @@ WINS:   DB    2,21,18,55,0,0Fh
         DW    WTT+72
 ZORD:   DB    0,1,2,3
 
-MTAB:   DB    1,6,16
+MTAB:   DB    1,8,16
         DW    MITM0
         DB    7,11,19
         DW    MITM1
@@ -5377,7 +5410,7 @@ MTAB:   DB    1,6,16
         DW    MITM3
 MTLEN:  DB    6,6,6,9
 MTITS:  DB    " Desk ",0," File ",0," View ",0," Options ",0
-MITM0:  DB    "About TWDESK",0,"-",0,"Settings...",0,"TWFILES...",0
+MITM0:  DB    "About TWDESK",0,"-",0,"Calculator",0,"-",0,"Settings...",0,"TWFILES...",0
         DB    "-",0,"Quit...     Q",0
 MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
         DB    "View           V",0,"Delete       DEL",0
@@ -5389,6 +5422,7 @@ MITM2:  DB    "As icons",0,"As text        T",0,"-",0
         DB    "Sort by name",0,"Sort by type",0,"Sort by size",0,"-",0
         DB    "System files   S",0
 MITM3:  DB    "Preferences...",0,"Save desktop",0
+MCALC:  DB    "CALC    ACC"
 MSETUP: DB    "SETUP   COM"
 MTWF:   DB    "TWFILES COM"
 
@@ -5457,6 +5491,7 @@ PREC:   DB    0
 MSAVG:  DB    "Saving ",0
 MNSAV:  DB    "Not saved: no room on A:.",0
 
+MNOACC: DB    "CALC.ACC is not on A:, or not this TWDESK's",0
 AABOUT: DB    "TWDESK ",TDVER,0
         DB    "a desktop in GEM's manner",0
         DB    "for CP/M on the Commodore 128",0
@@ -5797,3 +5832,6 @@ STACK:
 FTAB:   DS    MAXF*ESIZE
 WTAB:   DS    NWIN*WTSIZE
 VBUF:                           ; the viewer's file, copies: to the BDOS
+        IF    VBUF > ACCTAB
+          ERROR "VBUF, where accessories go, starts above ACCTAB"
+        ENDIF

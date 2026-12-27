@@ -105,9 +105,10 @@ hard-disk and REU support.
   - ZCPR 1.0 (make zsys) runs commands from user 0 itself (DEFUSR 0)
     but reads $$$.SUB in the current user area: USER in a submit file
     ends it there (17 bytes free in ZCPR; not patched for the release).
-  - **ZSDOS bug found** (2026-12-19): PIP X=X[G1] fails under ZSDOS
-    ("CANNOT CLOSE DESTINATION FILE"). Not looked into yet; the ZSDOS
-    utiltest puts its own ASM/LOAD/SAMPLE.ASM in user 0 instead.
+  - **ZSDOS's PIP bug fixed** (2026-12-27): PIP copies FCB byte S1, where
+    ZSDOS has the user number; close now tries the current user area too
+    (tools/zsys2asl.py CLOSU; 1 byte left in ZSDOS). tests/bdosrun.c runs a
+    program on a real BDOS on the host (TR=1 traces the calls): use it first.
   - HELP looks for HELP.HLP in user 0 too.
   - **User 4 = the system's data files** (the user, 2026-12-26: "put
     fonts and similar system files in it's own user"): *.FN1, *.SFX, on
@@ -459,8 +460,9 @@ Verified:
   2.2..."). Wait for a test run before building. A build that
   failed (exit 2) and worked when run again made a disk that hung at
   "BOOTING" (2026-12-25): p2bin left bios-init.bin all zeros and make
-  then took it as done. .DELETE_ON_ERROR now deletes such files; why
-  p2bin fails now and then is not known (0 of 800 runs in a loop).
+  then took it as done. .DELETE_ON_ERROR now deletes such files; p2bin
+  failed because its output went to /dev/null ("Not a typewriter"; found
+  2026-12-27): the Makefile now calls it with -q.
 - **Latent bug, not understood**: with no 8502 call in the tick at all
   the boot or CKSPEED crashes (Z80 halted in bank 0, SP near FF01).
   Some regular B85CALL (even command 0) prevents it; CAPS LOCK every
@@ -591,7 +593,9 @@ TWDESK; "New folder" ("huh?") only if the user wants it. ^S/^C jumping
 the key queue on CP/M 3: dropped by the user.
 
 **The next release is v0.6** (the user, 2026-12-27: no 0.5.1; the CONFIG fix
-ships in it).
+ships in it). Its scope, the user's order: CP/M as a single .prg (5h); the PIP
+bug under ZSDOS ("we don't like bugs"); a start on a C compiler ("we can use a
+3rd party compiler"); a start on desk accessories (6).
 
 **v0.5 released 2026-12-27** (faster 1581 reads, drive lights, smooth
 scrolling, TWDESK 0.2, BBC BASIC, REBOOT, make config; build 69). **v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,
@@ -771,14 +775,11 @@ keep it updated; each release gets a section (the user).
    the sector cache (cpm3sys.py now fails the build below that).
    CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.
-5h. CP/M as one .prg (the user, 2026-12-25; not started): "bootable as
-   a normal c128 program (.prg). it would contain the entire system
-   (bdos) which it would copy to place and start it. this could then
-   boot from drive m:, without a diskette". RUN"CPM" (cpmprg.s) carries
-   only BIOS8502 and loads CPM22.SYS; the new one carries both (~17K).
-   For no diskette at all: the BDOS logs in A: at each warm boot, and
-   CONFIG BOOT / CONFIG.INI come from A:; both must use M: then (M:
-   filled by REU INSTALL and still intact in the REU).
+5h. CP/M as one .prg (the user, 2026-12-25): **built 2026-12-27**
+   (cpm22.prg, src/boot/onefile.s, docs/DESIGN.md): with M: the start drive,
+   A: is the RAM disk and M: drive 8 (SELDSK's DSWAP; our choice, so that all
+   that wants A: works). CP/M 3: not yet. VICE's -autostart hangs before
+   READY. with a disk in the drive: test with RUN"CPM" from a disk.
 6. TWIN (design and state: docs/TWIN.md; first part done 2026-12-20:
    draw lock CONMODE 10 E=2/3 v9, twin.z80, TWDEMO.COM, FILES.COM (a
    file browser, the user asked); their mouse and keys not tested by
@@ -799,7 +800,8 @@ keep it updated; each release gets a section (the user).
    - AES-like layer: windows, menus, dialogs, an event loop as GEM's
      evnt_multi (one call waits for keys, mouse, messages, a timer).
    - Maybe a viewport, so a plain CP/M program runs inside a window.
-   - **Desk accessories** (the user, 2026-12-27; an idea, nothing built):
+   - **Desk accessories: a start built 2026-12-27** (docs/TWIN.md: CALC.ACC,
+     twacc.inc, accapi.inc; modules at C000). The user's idea:
      run from within a TWIN program, in a window on top of it. The main
      program does not run meanwhile: a screenshot is the background, so the
      accessory's window can be dragged over it; closing it returns to the
@@ -815,6 +817,11 @@ keep it updated; each release gets a section (the user).
      source), Lighthouse of Doom (GPL), Kevin Boone's kcalc, cal,
      cwordle, life (GPL), NSWP 2.07 (PD, never sold). The user said yes
      to these downloads.
+   - **C compiler: BDS C 1.60 chosen** (2026-12-27; public domain, 40K
+     system, its guide: errors to PROGERRS.$$$ for an editor, option -w;
+     the library's user area can be set; bdsoft.com bdsc-all.zip 1.5 MB, not
+     downloaded: the user's OK needed). HI-TECH C 3.09 (free, near ANSI) is
+     the second; MESCC (GPL) has no structs; Aztec's licence is not clear.
    - A C environment like Turbo Pascal's (the user, 2026-12-27; an idea,
      nothing built): "but with vi as editor", "perhaps a special version
      of vi": a second build of vi.z80 with :make and :run that compiles,
@@ -843,6 +850,10 @@ keep it updated; each release gets a section (the user).
    HD / native-partition IEC driver maybe after that: the user has a
    CMD HD ROM (not in roms/ yet) but no images; how to make one for
    VICE was researched (report only).
+   - An SD2IEC with a big file (the user, 2026-12-27: real hardware, probably
+     no REU): a .DNP image through U1/U2, JiffyDOS for speed; docs/STORAGE.md
+     "SD2IEC". Not built. The user's: firmware 1.0.0atentdead0, no JiffyDOS
+     in the C128, so its protocol from BIOS8502 (our own code).
 9. Later, after some of the bugs are fixed (the user, 2026-12-19): a
    read-only drive that shows a plain C64 disk's CBM files as CP/M
    files (CP/M directory entries built from the CBM directory, names

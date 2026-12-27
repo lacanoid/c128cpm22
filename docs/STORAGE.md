@@ -131,6 +131,28 @@ Device options: IEC devices (CMD HD, SD2IEC, the Ultimate's drive
 emulation) reuse the 8502 serial path with block commands; expansion-port
 storage is faster but must be checked for C128-mode support.
 
+**SD2IEC** (the user, 2026-12-27: a hard disk in a big file, on real
+hardware, probably without a REU; not built). From the firmware's README,
+nothing tried:
+- A **.DNP image** (up to 16 MB, so an 8 MB partition fits) is the best fit:
+  U1/U2 work on mounted images, 256 bytes at a time (the README says it of
+  D64 and means all image types unless noted), as our 1581 path before burst.
+- A plain file: `P` seeks in one, but the README does not say that one can
+  be both read and written at random. REL files are partial. Avoid.
+- Raw sectors of the card (`DR`/`DW`, 512 bytes): possible, dangerous to
+  the FAT file system on it.
+- **Speed**: no burst in the standard firmware; a fork has C128 fast serial
+  patches (state unknown). It does not run drive code, it only imitates
+  loaders it knows, so our drv1581.s can't work there. That leaves JiffyDOS
+  (in the C128's KERNAL, or its protocol in BIOS8502) and the sector cache,
+  which is in the C128's own memory.
+- **The user's**: firmware 1.0.0atentdead0, no JiffyDOS in the C128
+  (2026-12-27). So the KERNAL would be slow; the plan is to speak JiffyDOS's
+  serial protocol from BIOS8502 ourselves, no ROM needed. It can be tested in
+  VICE against a drive with a JiffyDOS ROM (roms/JiffyDOS_1581.bin).
+- VICE has no SD2IEC, as far as we know: the image and the U1/U2 code can be
+  tried there on a CMD HD, the speed only on the real thing.
+
 ## REU RAM disk M: (src/bios/reu.z80)
 
 Up to 512K, M: uses **Commodore's CP/M 3 layout** (`refs/c128cpm/cpm/cxramdsk.asm`),

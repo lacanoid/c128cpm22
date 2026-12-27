@@ -1,0 +1,727 @@
+;=====================================================================
+; calc.z80 - CALC.ACC, a desk accessory (accapi.inc): a calculator for
+; whole numbers of 32 bits, decimal and hexadecimal side by side
+;
+; Keys: 0-9 (A-F in hex), + - * / %, = or RETURN, DEL the last digit,
+; N the sign, H decimal or hex, Z clear, ESC or Q close. Or the mouse: the
+; buttons, the close box; the title bar drags it. A result that does not
+; fit says "too big".
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+HIGH    EQU   10
+WIDE    EQU   27
+BROW    EQU   4                 ; the buttons' first row, column, width
+BCOL    EQU   2
+BWID    EQU   5
+A_BOX   EQU   0Eh               ; frame, text: grey
+A_TIT   EQU   4Eh               ; the title: reverse
+A_NUM   EQU   0Fh
+A_BUT   EQU   4Eh
+G_CLOSE EQU   0ADh
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Calculator",0
+
+START:  CALL  CLEAR
+        XOR   A
+        LD    (BASE16),A
+        LD    HL,8*256+26       ; row, column
+        LD    (WPOS),HL
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        LD    DE,(WPOS)         ; a button: D = row, E = column here
+        LD    A,L
+        SUB   D
+        LD    D,A
+        LD    A,H
+        SUB   E
+        LD    E,A
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    1
+        JR    Z,CLOSE
+        CP    WIDE
+        JR    NC,LOOP
+        CALL  DRAG
+        JR    LOOP
+LP2:    SUB   BROW              ; the keys: every other row has one
+        JR    C,LOOP
+        CP    4
+        JR    NC,LOOP
+        LD    B,A
+        LD    A,E
+        SUB   BCOL
+        JR    C,LOOP
+        LD    C,0
+LP3:    CP    BWID
+        JR    C,LP4
+        SUB   BWID
+        INC   C
+        JR    LP3
+LP4:    CP    BWID-1            ; (the gap)
+        JR    Z,LOOP
+        LD    A,C
+        CP    5
+        JR    NC,LOOP
+        LD    A,B               ; 5 * row + column
+        ADD   A,A
+        ADD   A,A
+        ADD   A,B
+        ADD   A,C
+        LD    E,A
+        LD    D,0
+        LD    HL,BKEYS
+        ADD   HL,DE
+        LD    C,(HL)
+KEY:    LD    A,C
+        CP    1Bh
+        JR    Z,CLOSE
+        CALL  UPPER
+        CP    'Q'
+        JR    Z,CLOSE
+        CALL  DOKEY
+        CALL  ATWBEG
+        CALL  NUMS
+        CALL  ATWEND
+        JP    LOOP
+CLOSE:  CALL  ATWBEG
+        CALL  AVREST
+        CALL  ATWEND
+        RET
+
+UPPER:  CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+; DRAG - the title bar follows the pointer until the button is up. E = the
+; column in the window it was taken at
+DRAG:   LD    A,E
+        LD    (DRGX),A
+DRG1:   CALL  ATWEVT
+        CP    3
+        RET   Z
+        CP    4
+        JR    NZ,DRG1
+        LD    A,(DRGX)          ; the new place, inside the screen
+        LD    E,A
+        LD    A,H
+        SUB   E
+        JR    NC,DRG2
+        XOR   A
+DRG2:   CP    80-WIDE+1
+        JR    C,DRG3
+        LD    A,80-WIDE
+DRG3:   LD    E,A
+        LD    A,L
+        OR    A
+        JR    NZ,DRG4
+        INC   A                 ; (not over the menu bar)
+DRG4:   CP    25-HIGH
+        JR    C,DRG5
+        LD    A,24-HIGH
+DRG5:   LD    D,A
+        LD    HL,(WPOS)
+        OR    A
+        SBC   HL,DE
+        JR    Z,DRG1
+        LD    (WPOS),DE
+        CALL  ATWBEG
+        CALL  AVREST
+        CALL  SHOWW
+        CALL  ATWEND
+        JR    DRG1
+
+; SHOWW - keep what is there and draw the window at WPOS; C = 1: no room
+SHOWW:  CALL  ATWBEG
+        LD    DE,(WPOS)
+        LD    BC,HIGH*256+WIDE
+        CALL  AVSAVE
+        JP    C,ATWEND
+        LD    A,1
+        CALL  AFRAME
+        LD    A,' '
+        CALL  AFILL
+        LD    A,A_BOX
+        CALL  AATTR
+        LD    DE,(WPOS)
+        CALL  AVBOX
+        LD    A,A_TIT           ; the title bar
+        CALL  AATTR
+        LD    DE,(WPOS)
+        LD    BC,1*256+WIDE
+        CALL  AVBAR
+        LD    DE,0*256+8
+        LD    HL,TITLE
+        CALL  TEXT
+        LD    A,A_TIT+80h
+        CALL  AATTR
+        LD    DE,(WPOS)
+        INC   E
+        LD    A,G_CLOSE
+        CALL  AVCELL
+        LD    A,A_BUT           ; the buttons
+        CALL  AATTR
+        LD    HL,BTEXT
+        LD    D,BROW
+SHW1:   LD    E,BCOL
+SHW2:   PUSH  DE
+        CALL  TEXT              ; (HL past the 0)
+        POP   DE
+        LD    A,E
+        ADD   A,BWID
+        LD    E,A
+        CP    BCOL+5*BWID
+        JR    C,SHW2
+        INC   D
+        LD    A,D
+        CP    BROW+4
+        JR    C,SHW1
+        LD    A,A_BOX
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+2
+        LD    HL,KEYHLP
+        CALL  TEXT
+        CALL  NUMS
+        CALL  ATWEND
+        OR    A
+        RET
+
+; TEXT - HL at row D, column E of the window; HL past its 0
+TEXT:   PUSH  HL
+        LD    HL,(WPOS)
+        ADD   HL,DE
+        EX    DE,HL
+        POP   HL
+        PUSH  HL
+        CALL  AVTEXT
+        POP   HL
+TXT1:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,TXT1
+        RET
+
+; NUMS - the two numbers, the one typed in brighter; the operation
+NUMS:   LD    A,(ERR)
+        OR    A
+        LD    HL,TOOBIG
+        JR    NZ,NMS1
+        CALL  DECSTR
+NMS1:   LD    A,(BASE16)
+        OR    A
+        LD    D,1
+        CALL  NMSL
+        CALL  HEXSTR
+        LD    A,(BASE16)
+        XOR   1
+        LD    D,2
+        CALL  NMSL
+        LD    A,A_NUM
+        CALL  AATTR
+        LD    A,(OP)
+        OR    A
+        JR    NZ,NMS2
+        LD    A,' '
+NMS2:   LD    HL,OPSTR
+        LD    (HL),A
+        LD    DE,1*256+2
+        JR    TEXT
+NMSL:   LD    A,A_NUM
+        JR    Z,NMSL1
+        LD    A,A_BOX
+NMSL1:  CALL  AATTR
+        LD    E,WIDE-14
+        JR    TEXT
+
+TITLE:  DB    " Calculator ",0
+TOOBIG: DB    "     too big",0
+KEYHLP: DB    " N +/-  H hex  Z clear ",0
+OPSTR:  DB    " ",0
+BTEXT:  DB    " 7  ",0," 8  ",0," 9  ",0," /  ",0,"Clr ",0
+        DB    " 4  ",0," 5  ",0," 6  ",0," *  ",0,"Del ",0
+        DB    " 1  ",0," 2  ",0," 3  ",0," -  ",0,"+/- ",0
+        DB    " 0  ",0,"Hex ",0," =  ",0," +  ",0," %  ",0
+BKEYS:  DB    "789/Z456*",7Fh,"123-N0H=+%"
+
+;---------------------------------------------------------------------
+; the calculator: ENT is shown, ACC waits for OP
+;---------------------------------------------------------------------
+CLEAR:  XOR   A
+        LD    (OP),A
+        LD    (ERR),A
+        LD    H,A
+        LD    L,A
+        LD    D,A
+        LD    E,A
+        LD    (ACC),HL
+        LD    (ACC+2),HL
+        INC   A
+        LD    (FRESH),A
+SETENT: LD    (ENT),HL          ; ENT = DEHL
+        LD    (ENT+2),DE
+        RET
+GETENT: LD    HL,(ENT)
+        LD    DE,(ENT+2)
+        RET
+
+DOKEY:  LD    C,A
+        CP    'Z'
+        JR    Z,CLEAR
+        LD    A,(ERR)           ; after "too big" only Z, or a new number
+        OR    A
+        JR    Z,DK1
+        LD    A,C
+        PUSH  BC
+        CALL  DIGIT
+        POP   BC
+        RET   C
+        PUSH  BC
+        CALL  CLEAR
+        POP   BC
+DK1:    LD    A,C
+        CALL  DIGIT
+        JP    NC,ADDDIG
+        LD    A,C
+        CP    'H'
+        JR    NZ,DK2
+        LD    A,(BASE16)
+        XOR   1
+        LD    (BASE16),A
+        LD    A,1
+        LD    (FRESH),A
+        RET
+DK2:    CP    'N'
+        JR    NZ,DK3
+        CALL  GETENT
+        CALL  NEG32
+        JR    SETENT
+DK3:    CP    7Fh
+        JP    Z,DELDIG
+        CP    8
+        JP    Z,DELDIG
+        CP    0Dh
+        JR    Z,EQUALS
+        CP    '='
+        JR    Z,EQUALS
+        LD    HL,OPS
+        LD    B,5
+DK4:    CP    (HL)
+        JR    Z,DK5
+        INC   HL
+        DJNZ  DK4
+        RET
+DK5:    PUSH  AF                ; an operation: the waiting one first
+        LD    A,(FRESH)
+        OR    A
+        CALL  Z,EVAL
+        CALL  GETENT
+        LD    (ACC),HL
+        LD    (ACC+2),DE
+        POP   AF
+        LD    HL,ERR
+        BIT   0,(HL)
+        RET   NZ
+        LD    (OP),A
+DKF:    LD    A,1
+        LD    (FRESH),A
+        RET
+EQUALS: CALL  EVAL
+        XOR   A
+        LD    (OP),A
+        JR    DKF
+OPS:    DB    "+-*/%"
+
+; DIGIT - A = a digit's value, C = 1: not one (in this base)
+DIGIT:  SUB   '0'
+        RET   C
+        CP    10
+        CCF
+        RET   NC
+        SUB   'A'-'0'
+        RET   C
+        CP    6
+        CCF
+        RET   C
+        ADD   A,10
+        LD    B,A
+        LD    A,(BASE16)
+        SUB   1                 ; decimal: C = 1
+        LD    A,B
+        RET
+
+ADDDIG: LD    (DIG),A
+        LD    A,(FRESH)
+        OR    A
+        JR    Z,AD1
+        LD    HL,0
+        LD    D,H
+        LD    E,L
+        CALL  SETENT
+        XOR   A
+        LD    (FRESH),A
+AD1:    CALL  GETENT
+        LD    A,(BASE16)
+        OR    A
+        JR    Z,AD2
+        LD    A,D               ; hex: 8 digits
+        AND   0F0h
+        RET   NZ
+        LD    B,4
+AD1L:   ADD   HL,HL
+        EX    DE,HL
+        ADC   HL,HL
+        EX    DE,HL
+        DJNZ  AD1L
+        LD    A,(DIG)
+        OR    L
+        LD    L,A
+        JP    SETENT
+AD2:    LD    A,D               ; decimal: the size, then the sign again
+        PUSH  AF
+        CALL  ABS32
+        CALL  SETT
+        LD    HL,10
+        LD    DE,0
+        CALL  MULU
+        JR    C,AD9
+        LD    BC,(DIG)
+        LD    B,0
+        ADD   HL,BC
+        JR    NC,AD3
+        INC   DE
+AD3:    BIT   7,D               ; no room for one more
+        JR    NZ,AD9
+        POP   AF
+        OR    A
+        CALL  M,NEG32
+        JP    SETENT
+AD9:    POP   AF
+        RET
+
+DELDIG: CALL  GETENT
+        LD    A,(BASE16)
+        OR    A
+        JR    Z,DD2
+        LD    B,4
+DD1:    SRL   D
+        RR    E
+        RR    H
+        RR    L
+        DJNZ  DD1
+        JP    SETENT
+DD2:    LD    A,D
+        PUSH  AF
+        CALL  ABS32
+        LD    (QUO),HL
+        LD    (QUO+2),DE
+        LD    HL,10
+        LD    DE,0
+        CALL  SETT
+        CALL  DIVU
+        LD    HL,(QUO)
+        LD    DE,(QUO+2)
+        POP   AF
+        OR    A
+        CALL  M,NEG32
+        JP    SETENT
+
+; EVAL - ENT = ACC OP ENT; ERR = 1: it does not fit, or / 0
+EVAL:   LD    A,(OP)
+        OR    A
+        RET   Z
+        CP    '+'
+        JR    Z,EADD
+        CP    '-'
+        JR    Z,ESUB
+        CP    '*'
+        JP    Z,EMUL
+        CALL  GETENT            ; / and %: the sizes, the sign after
+        LD    A,H
+        OR    L
+        OR    D
+        OR    E
+        JP    Z,EERR
+        LD    A,D
+        LD    (SGNB),A
+        CALL  ABS32
+        CALL  SETT
+        LD    HL,(ACC)
+        LD    DE,(ACC+2)
+        LD    A,D
+        LD    (SGNA),A
+        CALL  ABS32
+        LD    (QUO),HL
+        LD    (QUO+2),DE
+        CALL  DIVU              ; DEHL = the rest
+        LD    A,(OP)
+        CP    '%'
+        LD    A,(SGNA)
+        JR    Z,ESIGN           ; (its sign: the first number's, as C's)
+        LD    HL,(QUO)
+        LD    DE,(QUO+2)
+ESGN2:  LD    BC,(SGNA)         ; (C = SGNA, B = SGNB)
+        LD    A,B
+        XOR   C
+ESIGN:  OR    A
+        JP    M,ESG1
+        BIT   7,D               ; 80000000h only as a negative number
+        JR    NZ,EERR
+        JP    SETENT
+ESG1:   CALL  NEG32
+        LD    A,H               ; (the size was over 80000000h?)
+        OR    L
+        OR    D
+        OR    E
+        JP    Z,SETENT
+        BIT   7,D
+        JR    Z,EERR
+        JP    SETENT
+EADD:   CALL  GETENT
+        LD    BC,(ACC)
+        ADD   HL,BC
+        EX    DE,HL
+        LD    BC,(ACC+2)
+        ADC   HL,BC
+        JR    EAS
+ESUB:   LD    BC,(ENT)
+        LD    HL,(ACC)
+        OR    A
+        SBC   HL,BC
+        EX    DE,HL
+        LD    BC,(ENT+2)
+        LD    HL,(ACC+2)
+        SBC   HL,BC
+EAS:    EX    DE,HL
+        JP    PO,SETENT
+EERR:   LD    A,1
+        LD    (ERR),A
+        LD    HL,0
+        LD    D,H
+        LD    E,L
+        JP    SETENT
+EMUL:   CALL  GETENT
+        LD    A,D
+        LD    (SGNB),A
+        CALL  ABS32
+        CALL  SETT
+        LD    HL,(ACC)
+        LD    DE,(ACC+2)
+        LD    A,D
+        LD    (SGNA),A
+        CALL  ABS32
+        CALL  MULU
+        JR    C,EERR
+        JR    ESGN2
+
+SETT:   LD    (TT),HL
+        LD    (TT+2),DE
+        RET
+ABS32:  BIT   7,D
+        RET   Z
+NEG32:  LD    A,L
+        CPL
+        LD    L,A
+        LD    A,H
+        CPL
+        LD    H,A
+        LD    A,E
+        CPL
+        LD    E,A
+        LD    A,D
+        CPL
+        LD    D,A
+        INC   L
+        RET   NZ
+        INC   H
+        RET   NZ
+        INC   DE
+        RET
+
+; MULU - DEHL = DEHL * TT, C = 1: over 32 bits
+MULU:   LD    (QUO),HL
+        LD    (QUO+2),DE
+        LD    HL,0
+        LD    D,H
+        LD    E,L
+        XOR   A
+        LD    (OVF),A
+        LD    B,32
+MU1:    ADD   HL,HL
+        EX    DE,HL
+        ADC   HL,HL
+        EX    DE,HL
+        CALL  C,MUO
+        PUSH  HL
+        LD    HL,QUO
+        SLA   (HL)
+        INC   HL
+        RL    (HL)
+        INC   HL
+        RL    (HL)
+        INC   HL
+        RL    (HL)
+        POP   HL
+        JR    NC,MU2
+        PUSH  BC
+        LD    BC,(TT)
+        ADD   HL,BC
+        EX    DE,HL
+        LD    BC,(TT+2)
+        ADC   HL,BC
+        EX    DE,HL
+        POP   BC
+        CALL  C,MUO
+MU2:    DJNZ  MU1
+        LD    A,(OVF)
+        RRA
+        RET
+MUO:    LD    A,1
+        LD    (OVF),A
+        RET
+
+; DIVU - QUO = QUO / TT, DEHL = the rest (TT 1 .. 80000000h)
+DIVU:   LD    HL,0
+        LD    D,H
+        LD    E,L
+        LD    B,32
+DV1:    PUSH  HL
+        LD    HL,QUO
+        SLA   (HL)
+        INC   HL
+        RL    (HL)
+        INC   HL
+        RL    (HL)
+        INC   HL
+        RL    (HL)
+        POP   HL
+        ADC   HL,HL
+        EX    DE,HL
+        ADC   HL,HL
+        EX    DE,HL
+        PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    BC,(TT)
+        OR    A
+        SBC   HL,BC
+        EX    DE,HL
+        LD    BC,(TT+2)
+        SBC   HL,BC
+        EX    DE,HL
+        JR    C,DV2
+        POP   BC                ; it fits: keep the difference
+        POP   BC
+        PUSH  HL
+        LD    HL,QUO
+        INC   (HL)
+        POP   HL
+        POP   BC
+        DJNZ  DV1
+        RET
+DV2:    POP   HL
+        POP   DE
+        POP   BC
+        DJNZ  DV1
+        RET
+
+; DECSTR - HL = ENT in decimal, right in 12 columns
+DECSTR: LD    HL,NBUF
+        LD    B,12
+DS1:    LD    (HL),' '
+        INC   HL
+        DJNZ  DS1
+        LD    (HL),0
+        PUSH  HL
+        CALL  GETENT
+        CALL  ABS32
+        LD    (QUO),HL
+        LD    (QUO+2),DE
+        LD    HL,10
+        LD    DE,0
+        CALL  SETT
+        POP   HL
+DS2:    PUSH  HL
+        CALL  DIVU
+        LD    A,L
+        ADD   A,'0'
+        POP   HL
+        DEC   HL
+        LD    (HL),A
+        LD    BC,(QUO)
+        LD    DE,(QUO+2)
+        LD    A,B
+        OR    C
+        OR    D
+        OR    E
+        JR    NZ,DS2
+        LD    A,(ENT+3)
+        OR    A
+        JP    P,DS3
+        DEC   HL
+        LD    (HL),'-'
+DS3:    LD    HL,NBUF
+        RET
+
+; HEXSTR - HL = ENT in hex, the same way
+HEXSTR: LD    HL,NBUF
+        LD    B,4
+HX1:    LD    (HL),' '
+        INC   HL
+        DJNZ  HX1
+        LD    DE,ENT+3
+        LD    B,4
+HX2:    LD    A,(DE)
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  HXD
+        LD    A,(DE)
+        CALL  HXD
+        DEC   DE
+        DJNZ  HX2
+        LD    (HL),0
+        LD    HL,NBUF
+        RET
+HXD:    AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        LD    (HL),A
+        INC   HL
+        RET
+
+WPOS:   DW    0
+DRGX:   DB    0
+ENT:    DS    4
+ACC:    DS    4
+TT:     DS    4
+QUO:    DS    4
+OP:     DB    0
+ERR:    DB    0
+FRESH:  DB    0
+BASE16: DB    0
+DIG:    DB    0,0
+OVF:    DB    0
+SGNA:   DB    0
+SGNB:   DB    0
+NBUF:   DS    13
+        DB    0
+        IF    $ > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

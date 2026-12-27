@@ -244,6 +244,26 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   (build/cpmrun.d81 has no boot sector; VICE types `run"cpm"`), and by
   hand after FAST, on a JiffyDOS 1581.
 
+- **CP/M as one program** (`cpm22.prg`, src/boot/onefile.s, 2026-12-27; the
+  user: "it would contain the entire system ... this could then boot from
+  drive m:, without a diskette"): 21.6K with BIOS8502 and CPM22.SYS in it,
+  so `LOAD` and `RUN` from anything that can load a program is enough. It
+  copies CPM22.SYS to bank 1 and goes on as `CPM` does.
+  - **Without a diskette**: if the REU's M: is the start drive (`REU
+    INSTALL`, or `REU BOOT ON`), the two drives change places: **A: is the RAM
+    disk, M: is drive 8**, and the sign-on says so. The BDOS logs in A: at
+    each warm boot, and CONFIG.INI, `$$$.SUB`, HELP and ZSDOS's path are on
+    A:, so none of them had to change. SELDSK does it (diskdefs.z80 DSWAP);
+    COLD decides (PRGFLG, set by the program). A start from the system disk
+    never swaps.
+  - Otherwise A: is drive 8 as ever; with no disk in it the BDOS says "Bad
+    Sector" until there is one.
+  - Programs tell the RAM disk by its DPB: no directory checksum (CKS 0).
+    REU and TWDESK do.
+  - `make shots` (onefile) runs the CP/M test from it on a disk without
+    system files. CP/M 2.2 and ZSDOS (`make ZSYS=1 B=build/zsys
+    build/zsys/cpm22.prg`); CP/M 3 not yet.
+
 Then the loader:
 1. **the VIC screen**: it calls BIOS8502's `vicmsg` (B85ORG+3: the boot
    sector has no room), which at its end copies BIOS8502's low part over

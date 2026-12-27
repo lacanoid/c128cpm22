@@ -10,9 +10,15 @@ released yet is under "Unreleased". Dates are when the work was done.
   brings the text back untouched), and faster by CONMODE 12-14: boxes,
   blocks, sprites, reading a pixel. For a VDC with 64K. CKTERM has a picture
   with moving sprites; docs/CONSOLE.md "Low-res", HELP LOWRES.
+- **CP/M as one program**: `cpm22.prg` has the whole system in it, `LOAD` and
+  `RUN` it from anything. With the files in the REU (`REU INSTALL`) it needs
+  no diskette: the RAM disk is A: then, and drive 8 is M:.
+- **Desk accessories**: a calculator in TWDESK's Desk menu, decimal and hex.
 - **`make config`: drive lights, low-res graphics, the mouse and smooth
   scrolling** can be left out of the system, which gives the BIOS more room.
   They are in by default. MODE says what a system was built without.
+- **Fixed: `PIP X=X[G1]` on ZSDOS** (a copy from another user area) ended in
+  "CANNOT CLOSE DESTINATION FILE".
 - **`CLS`** clears the screen; it also ends low-res and leftover attributes.
 - **Fixed: CP/M could hang at a later command after boot**, now and then.
   CONFIG, which runs at cold boot, switched the screen mode on the CCP's

@@ -72,6 +72,8 @@ static u8 rot(int op, u8 v) {
     }
     F = sz(v) | par(v) | o; return v;
 }
+static void ddfd(u16 *);
+static u16 IX, IY;
 static void step(void) {
     u8 op = M[PC++]; int x = op >> 6, y = op >> 3 & 7, z = op & 7, p = y >> 1, q = y & 1; u16 a, b; uint32_t t; u8 v;
     cyc += 7;
@@ -133,7 +135,7 @@ static void step(void) {
     case 5:
         if (!q) { push(p == 3 ? r[7] << 8 | F : g16(p)); return; }
         if (p == 0) { a = imm(); push(PC); PC = a; return; }
-        if (p != 2) die("IX/IY");
+        if (p != 2) { ddfd(p == 1 ? &IX : &IY); return; }
         op = M[PC++]; y = op >> 3 & 7; z = op & 7; p = y >> 1; q = y & 1;
         if ((op >> 6) == 1) {
             if (z == 2) { a = HL; b = g16(p); t = q ? a + b + (F & CF) : a - b - (F & CF);
@@ -157,6 +159,20 @@ static void step(void) {
     case 6: alu(y, M[PC++]); return;
     case 7: die("RST");
     }
+}
+/* DD/FD: IX or IY for HL */
+static void ddfd(u16 *ix) {
+    u8 op = M[PC], v; int x = op >> 6, y = op >> 3 & 7, z = op & 7; u16 a, h;
+    if (op == 0xCB) { a = *ix + (int8_t)M[PC + 1]; op = M[PC + 2]; PC += 3; x = op >> 6; y = op >> 3 & 7; v = M[a];
+        if (x == 0) M[a] = rot(y, v); else if (x == 1) F = (F & CF) | HF | ((v >> y & 1) ? 0 : ZF | PF);
+        else M[a] = x == 2 ? v & ~(1 << y) : v | 1 << y; return; }
+    if ((x == 1 && (y == 6 || z == 6)) || (x == 2 && z == 6) || op == 0x34 || op == 0x35 || op == 0x36) {
+        a = *ix + (int8_t)M[PC + 1]; PC += 2;
+        if (x == 1) { if (y == 6) M[a] = r[z]; else r[y] = M[a]; return; }
+        if (x == 2) { alu(y, M[a]); return; }
+        if (op == 0x36) { M[a] = M[PC++]; return; }
+        v = M[a] + (op == 0x34 ? 1 : -1); M[a] = v; F = (F & CF) | sz(v) | (op == 0x35 ? NF : 0); return; }
+    h = HL; s16(2, *ix); step(); *ix = HL; s16(2, h);
 }
 /* the screen */
 static char scr[25][81]; static int row, col, est, cols = 80, bells;

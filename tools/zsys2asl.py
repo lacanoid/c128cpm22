@@ -18,6 +18,8 @@ assembles the converted copy in build/. What changes, line by line:
     more than one character in single quotes to double quotes
   - ZSDOS's flag byte (FLGBITS) without the relaxed path, bit 6 (PIP to
     another drive goes wrong with it: see below)
+  - ZSDOS's close looks in the current user area too (PIP X=X[G1]: see
+    CLOSU below); 9 bytes of the 10 that ZSDOS has free
   - a "*** ... TOO BIG ***" line (meant to stop the assembler) to ERROR
 
 Only the Python standard library is used.
@@ -79,12 +81,23 @@ ZMAC = {"JR": "JR\t{}", "JRC": "JR\tC,{}", "JRNC": "JR\tNC,{}",
         "SDED": "LD\t({}),DE", "SBCD": "LD\t({}),BC"}
 
 
+# PIP copies byte S1 of the source's FCB into the destination's before it
+# closes it. ZSDOS keeps the file's user number there, so PIP X=X[G1] had
+# X.$$$ closed in user 1: "CANNOT CLOSE DESTINATION FILE". A close that does
+# not find the file looks again in the current user area. The block maps are
+# compared as ever, so another file of that name is not harmed.
+CLOSU = """; (C128: tools/zsys2asl.py) not found in the FCB's user area: the current one
+CLOSU:\tLD\tA,(USER)
+\tCALL\tRESUSR""".split("\n")
+
+
 def convert(lines, lib=None, org=None, kind="zsdos"):
     if kind == "zcpr":
         return zcpr(lines, org)
     out = ["; converted by tools/zsys2asl.py - do not edit", "\tCPU\tZ80"]
     if org:
         out.append("\tORG\t%s" % org)
+    prev, inclose, done = "", False, False
     for raw in lines:
         line = raw.rstrip("\r\n").replace("\x1a", "")
         if re.match(r"^\s*\*\*\*", line):          # *** too big ***
@@ -97,6 +110,17 @@ def convert(lines, lib=None, org=None, kind="zsdos"):
         if label.upper() in ("TRUE", "FALSE"):
             label = "Z" + label
         u = op.upper()
+        if kind == "zsdos" and label == "SRCT15:":
+            if not re.match(r"\s*(RET|JP|JR)\s*(;|$|\w+\s*(;|$))", prev):
+                raise SystemExit("zsys2asl: the code runs into SRCT15")
+            out.extend(CLOSU)
+        if kind == "zsdos" and label == "CLOSE:":
+            inclose = True
+        if inclose and u == "RET" and rest == "Z":
+            out.append("\tCALL\tZ,CLOSU")
+            inclose = False
+            done = True
+        prev = line
         if u == "MACLIB" and lib is not None:
             out.extend(convert(lib, kind=kind)[2:])
             continue
@@ -121,6 +145,8 @@ def convert(lines, lib=None, org=None, kind="zsdos"):
             # through the path now; ZCPR finds .COM files on A: itself.
             rest = "00101101B"
         out.append(label + sp1 + op + sp2 + rest + ("\t" + comment if comment else ""))
+    if kind == "zsdos" and org and not done:
+        raise SystemExit("zsys2asl: CLOSE not found")
     return out
 
 

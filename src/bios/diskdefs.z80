@@ -167,7 +167,14 @@ SELDSK:
         LD   A,C
         CP   16
         RET  NC                 ; bad drive -> HL=0
-        LD   (CURDRV),A
+        OR   A                  ; A: and M: the other way round (COLD:
+        JR   Z,SELSW            ; the one-file .prg)? C = the real one
+        CP   DRVM
+        JR   NZ,SELD1
+SELSW:  LD   A,(DSWAP)
+        XOR  C
+        LD   C,A
+SELD1:  LD   (CURDRV),A
         LD   B,E                ; bit 0: logged in already (DE is lost)
         LD   L,A
         ADD  HL,HL              ; *2
@@ -206,6 +213,7 @@ SECTR1: EX   DE,HL
 ; RAM (uninitialised) - put above the BIOS code, keep clear of $FF00-$FF04
 ;=====================================================================
 CURDRV:   DS 1
+DSWAP:    DS 1                  ; DRVM: A: is the RAM disk, M: drive 8
 CURTRK:   DS 2
 CURSEC:   DS 2
 DIRBUF:   DS 128                ; shared directory buffer

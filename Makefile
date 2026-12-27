@@ -118,10 +118,10 @@ system: $(B)/cpm22.d81 $(B)/cpmtest.d81 $(B)/cpmrun.d81 $(B)/utiltest.d81 \
 	$(B)/drivetest.d81 $(B)/drivetest-b.d81 $(B)/swaptest.d81 $(B)/swaptest-2.d81
 
 $(B)/bios-init.bin: $(B)/bios.p
-	$(P2BIN) -l '$$00' -r '$$$(INIT_ORG)-$$$(INIT_END)' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$$(INIT_ORG)-$$$(INIT_END)' $< $@
 
 $(B)/bios-res.bin: $(B)/bios.p
-	$(P2BIN) -l '$$00' -r '$$$(BIOS_ORG)-$$' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$$(BIOS_ORG)-$$' $< $@
 
 $(B)/cpm22.sys: $(B)/bios-init.bin $(B)/ccp.bin $(B)/bdos.bin $(B)/bios-res.bin
 	cat $^ > $@
@@ -132,6 +132,11 @@ $(B)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B)
 # CPM: the same as a program, LOAD"CPM",8 and RUN (src/boot/cpmprg.s)
 $(B)/cpmprg.o: src/boot/cpmprg.s src/boot/startcpm.inc $(CFG) | $(B)
 	$(CA65) -t none -I src/boot -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(INIT_ORG)' -l $(B)/cpmprg.lst -o $@ $<
+
+# cpm22.prg: all of CP/M in one program (src/boot/onefile.s)
+$(B)/cpm22.prg: src/boot/onefile.s src/boot/startcpm.inc src/boot/onefile.cfg $(B)/bios8502.bin $(B)/cpm22.sys $(CFG)
+	$(CA65) -t none -I src/boot --bin-include-dir $(B) -D B85ORG='$$$(B85_ORG)' -D B85LOAD='$$$(B85_LOAD)' -D INITORG='$$$(INIT_ORG)' -l $(B)/onefile.lst -o $(B)/onefile.o $<
+	$(LD65) -C src/boot/onefile.cfg -o $@ $(B)/onefile.o
 
 $(B)/cpmprg.bin: $(B)/cpmprg.o src/boot/cpmprg.cfg
 	$(LD65) -C src/boot/cpmprg.cfg -o $@ $<
@@ -165,6 +170,8 @@ images: src/help/readme.txt src/help/readme3.txt
 	  if [ -f $(B)/$$d.d81 ]; then mv -f $(B)/$$d.d81 $(B)/$$d-used.d81; fi; done
 	$(MAKE) STOCK=1 $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
 	cp $(B)/cpm22.d81 images/cpm22.d81
+	$(MAKE) STOCK=1 $(B)/cpm22.prg
+	cp $(B)/cpm22.prg images/cpm22.prg
 	cp src/help/readme.txt images/readme.txt
 	cp $(B)/cpm3/cpm3.d81 images/cpm3.d81
 	cp src/help/readme3.txt images/readme-cpm3.txt
@@ -201,6 +208,11 @@ uc = $(shell echo $(1) | tr a-z A-Z)
 CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
+$(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
+# desk accessories (docs/TWIN.md): code at C000
+$(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc | $(B)
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -o $(B)/$*.ap $<
+	$(P2BIN) -q -l '$$00' -r '$$C000-$$' $(B)/$*.ap $@
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(addprefix $(B)/,$(addsuffix .cp,cbm cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
@@ -220,7 +232,7 @@ $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i $(B) -o $@ $<
 
 $(B)/%.com: $(B)/%.cp
-	$(P2BIN) -l '$$00' -r '$$0100-$$' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $@
 
 # sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
 $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
@@ -241,7 +253,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #  13  TWDESK's trash
 #  14  settings: CONFIG.INI, DESKTOP.INI (the programs try 0 too)
 #  15  kept for programs, as ZPM3's
-DATAFILES = --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
+DATAFILES = --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 # src/basic: BBC BASIC programs as text, NAME.BBC on the disks
 BBCSAMPLES = colours mandel menu paint phone sieve snake tune
@@ -325,7 +337,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(FREEDEPS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(FREEDEPS) $(B)/calc.acc $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -346,12 +358,13 @@ $(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckz
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py
 # utiltest: in user 1 (our CCP reads $$$.SUB in user 0, so USER works
 # in it, and runs PIP and HELP from user 0). ZCPR 1.0 (ZSYS) reads
-# $$$.SUB in the current user area, and PIP [G1] fails under ZSDOS
-# ("cannot close destination file"): there the test disk gets ASM, LOAD
-# and SAMPLE.ASM in user 0 too.
+# $$$.SUB in the current user area: there PIP copies ASM, LOAD and
+# SAMPLE.ASM to user 0 first ([G1]: tools/zsys2asl.py CLOSU), with room
+# made for them.
 ifeq ($(ZSYS),1)
-UTILSUB = --cpmfile ASM.COM=$(DRIBIN)/ASM.COM --cpmfile LOAD.COM=$(DRIBIN)/LOAD.COM \
-	  --cpmfile SAMPLE.ASM=src/help/sample.asm \
+UTILROOM = --sub "ERA TW*.COM"
+UTILSUB = --sub "PIP ASM.COM=ASM.COM[G1]" --sub "PIP LOAD.COM=LOAD.COM[G1V]" \
+	  --sub "PIP SAMPLE.ASM=SAMPLE.ASM[G1]" \
 	  --sub "ASM SAMPLE" --sub "LOAD SAMPLE" --sub SAMPLE --sub "HELP ASM"
 UTILUSER = 0
 else
@@ -361,12 +374,12 @@ UTILUSER = 1
 endif
 $(B)/utiltest.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 UTIL" \
-	  --sub HELP --sub "HELP PIP" --sub STAT --sub "PIP X.TXT=HELP.HLP[V]" \
+	  $(UTILROOM) --sub HELP --sub "HELP PIP" --sub STAT --sub "PIP X.TXT=HELP.HLP[V]" \
 	  $(UTILSUB)
 
 $(B)/utiltest.png: $(B)/utiltest.d81 tools/vicetest.sh
 	cp $< $(B)/utiltest-run.d81
-	X128=$(X128) tools/vicetest.sh $(B)/utiltest-run.d81 $@ 200000000
+	X128=$(X128) tools/vicetest.sh $(B)/utiltest-run.d81 $@ 300000000
 	$(PYTHON) tests/check_utiltest.py $(B)/utiltest-run.d81 $(UTILUSER)
 
 # drivetest: a second 1581 as B: (device 9). drivetest-b.d81 is B:'s
@@ -430,7 +443,7 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 	  Z.TXT src/help/sample.asm TWO.TXT src/test/cpm/two.txt
 
 # cpmrun.d81: the same without a boot sector, started by RUN"CPM"
-$(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt
+$(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com
 	$(PYTHON) tools/mkd64.py $@ $(SYSFILES) --name "CPM22 RUN" $(CPMTEST)
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
@@ -440,7 +453,7 @@ $(B)/z80hello.p: src/test/z80hello.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/z80hello.lst -o $@ $<
 
 $(B)/z80hello.bin: $(B)/z80hello.p
-	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$-$$' $< $@
 
 $(B)/smoke.o: src/boot/smoke.s | $(B)
 	$(CA65) -t none -l $(B)/smoke.lst -o $@ $<
@@ -469,7 +482,7 @@ $(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/
 	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
-	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$-$$' $< $@
 
 $(B)/kbdboot.o: src/boot/kbdboot.s | $(B)
 	$(CA65) -t none -l $(B)/kbdboot.lst -o $@ $<
@@ -481,7 +494,7 @@ $(B)/kbdtest.d81: $(B)/kbdboot.bin $(B)/kbdtest.bin tools/mkd64.py
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/kbdboot.bin --extra $(B)/kbdtest.bin --name "CPM22 KBDTEST"
 
 $(VDCTESTS:.d81=.bin): $(B)/%.bin: $(B)/%.p
-	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$-$$' $< $@
 
 $(VDCTESTS): $(B)/%.d81: $(B)/smoke-boot.bin $(B)/%.bin tools/mkd64.py
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/smoke-boot.bin --extra $(B)/$*.bin --name "CPM22 $*"
@@ -499,7 +512,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
 SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
-SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
+SHOTS += $(B)/cpmtest.png $(B)/cpmrun.png $(B)/onefile.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
 JIFFY1581 := roms/JiffyDOS_1581.bin
@@ -669,6 +682,16 @@ $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh
 	VICE_OPTS='-keybuf run"cpm"\n' X128=$(X128) tools/vicetest.sh $(B)/cpmrun-run.d81 $@ 400000000
 	$(PYTHON) tests/check_cpmtest.py $(B)/cpmrun-run.d81 $(LOWRES)
 
+# onefile: and from cpm22.prg, on a disk without the system's files (VICE's
+# -autostart stops at BASIC's sign-on when a disk is in the drive)
+$(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com
+	tail -c +3 $(B)/cpm22.prg > $(B)/onefile.bin
+	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(SYSFILES)) --name "CPM22 ONE" $(CPMTEST)
+$(B)/onefile.png: $(B)/onefile.d81 tools/vicetest.sh
+	cp $< $(B)/onefile-run.d81
+	VICE_OPTS='-keybuf run"cpm"\n' X128=$(X128) tools/vicetest.sh $(B)/onefile-run.d81 $@ 400000000
+	$(PYTHON) tests/check_cpmtest.py $(B)/onefile-run.d81 $(LOWRES)
+
 # the CCP writes to the test disk: boot a copy, and give it time
 $(B)/cpmtest.png: $(B)/cpmtest.d81 tools/vicetest.sh
 	cp $< $(B)/cpmtest-run.d81
@@ -716,20 +739,20 @@ $(B)/bdos.p: $(B)/zsdos.asm
 	$(ASL) -q -L -OLIST $(B)/bdos.lst -o $@ $<
 
 $(B)/ccp.bin: $(B)/ccp.p
-	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
 else
 $(B)/ccp.p: $(B)/ccp.asm $(CFG)
 	$(ASL) -q -L -OLIST $(B)/ccp.lst -D origin=0$(CCP_ORG)h -o $@ $<
 
 $(B)/ccp.bin: $(B)/ccp.p
-	$(P2BIN) -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$$(CCP_ORG)-$$$(CCP_END)' $< $@
 
 $(B)/bdos.p: $(B)/bdos.asm $(CFG)
 	$(ASL) -q -L -OLIST $(B)/bdos.lst -D origin=0$(BDOS_ORG)h -o $@ $<
 endif
 
 $(B)/bdos.bin: $(B)/bdos.p
-	$(P2BIN) -l '$$00' -r '$$$(BDOS_ORG)-$$$(BDOS_END)' $< $@
+	$(P2BIN) -q -l '$$00' -r '$$$(BDOS_ORG)-$$$(BDOS_END)' $< $@
 
 # --- running and checking ----------------------------------------------
 run: $(B)/smoke.d81

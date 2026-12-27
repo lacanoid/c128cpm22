@@ -186,7 +186,9 @@ BIOSPART eval 2
 ; COLD - the Z80 starts here (loader: return_6502 -> JP INITORG), in
 ; bank 1 with CR = 7Fh, interrupts off.
 ;---------------------------------------------------------------------
-COLD:   DI
+COLD:   JR   COLD1
+PRGFLG: DB   0                  ; FFh: the one-file .prg (onefile.s sets it)
+COLD1:  DI
         LD   SP,INITORG         ; below this code, in the TPA
         CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         LD   HL,B0IMG           ; the bank 0 part to bank 0 (bank0.z80)
@@ -286,6 +288,14 @@ CSAV:   PUSH BC
         CALL C,CPUTS
         LD   HL,SIGNEND
         CALL CPUTS
+        LD   A,(PRGFLG)         ; the one-file .prg and REU BOOT ON: no
+        LD   HL,BOOTDR          ; diskette is needed. The RAM disk is A:, as
+        AND  (HL)               ; the BDOS, CONFIG and $$$.SUB want it, and
+        JR   Z,CNOM             ; drive 8 is M: (SELDSK)
+        LD   (DSWAP),A
+        LD   (HL),0
+        LD   HL,SIGNSW
+        CALL CPUTS
 CNOM:   LD   HL,SIGNEND
         CALL CPUTS
         LD   SP,BIOSSTK
@@ -358,6 +368,7 @@ CDGNZ:  DB   0
 
 SIGNM:  DB   "M: ",0
 SIGNMK: DB   "K RAM disk",0
+SIGNSW: DB   "It is A:, and drive 8 is M:",0Dh,0Ah,0
 SIGNM3: DB   " (CP/M 3 format)",0
         IFNDEF ZSYS
 ZSYS    EQU  0

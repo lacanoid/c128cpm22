@@ -191,6 +191,32 @@ Next: fewer register accesses per cell (VCELL sets the address twice),
 a .REL for RMAC/LINK, dialogs with
 fields.
 
+## Desk accessories (a start, 2026-12-27)
+
+The user: small programs run "from within" a TWIN program, in a window over
+it; the program waits, and is there again when the window closes; "perhaps
+accessories could be made as small loadable modules inside the main twin
+apps". The first is **CALC.ACC**, a calculator (TWDESK's Desk menu): 32-bit
+whole numbers, decimal and hex side by side.
+
+- **A module** is NAME.ACC, code at C000 (accapi.inc), 4.5K at most, in user
+  area 4 (system data). A fixed address, so no relocation: TWDESK has its
+  viewer's buffer there, which is free when no file is shown. It starts with
+  a `JP`, "TWAC", the version, its name.
+- **It draws with the program's TWIN**, through a table of jumps at BFC0
+  (twacc.inc fills it): the draw lock, bars, boxes, text, VSAVE and VREST,
+  events, sounds. So CALC.ACC is 1.5K.
+- **No picture of the whole screen** is needed: VSAVE keeps what is under
+  the window (in spare VDC memory, so a 16K VDC will do), dragging puts it
+  back and keeps the next place. The window is at most about 1960 cells.
+- **A program that wants them** includes sysopen.inc and twacc.inc, keeps
+  BFC0-D1FF free at that moment and calls ACCRUN with a name.
+- Tests: tests/test_calc.py runs CALC.ACC on the host (tests/accrun.c)
+  against Python's arithmetic. Seen in VICE on CP/M 2.2 and 3, the mouse
+  faked.
+- Not there: a menu made from the .ACC files on the disk (only CALC is in
+  the menu), accessories in TWFILES and SETUP, a clipboard to the program.
+
 ## TWDESK, a desktop (a prototype, 2026-12-26)
 
 The user: "a GEM desktop-like environment (shell). use good stuff from
