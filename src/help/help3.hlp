@@ -3,7 +3,7 @@ CP/M 3 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
-DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE FONT REU REBOOT SOUND XDIR CBM
+DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE CLS FONT REU REBOOT SOUND XDIR CBM
 TWFILES TWDEMO SETUP CONFIG. BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKHELLO CKWRITE.
@@ -106,10 +106,20 @@ Disks can be changed at the A> prompt; no ^C is needed.
 @BASIC
 BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
-  BASIC [NAME]     NAME.BBC is loaded and run. *BYE ends it
+  BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it. It works in
+                  every user area; USER 5 for the samples
 SAVE "NAME", LOAD "NAME", RUN, LIST, NEW; ESC stops a program. *DIR,
 *TYPE and *ERA work as in CP/M. CLS, TAB(x,y), POS, VPOS, TIME and
 INKEY work; graphics, sound and COLOUR do not. In a line: the cursor
 keys, DEL, ^A and ^F its ends, ^V insert or overwrite; EDIT 10 changes
 line 10. While it prints it keeps only one key, so text pasted with the
 mouse loses characters. The language: www.bbcbasic.co.uk
+
+Samples, in user area 5; ESC ends each. LOAD "MENU", then LIST: how it
+is made.
+  COLOURS  the colours, underline, blink   MENU   a menu in a frame
+  MANDEL   the Mandelbrot set              TUNE   music on the SID
+  SNAKE    a game: I J K M                 SIEVE  BASIC against Z80 code
+  PAINT    draw with the mouse (colour)    PHONE  a list kept in a file
+In TWDESK or TWFILES open one with RETURN or a double click: it comes
+back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).

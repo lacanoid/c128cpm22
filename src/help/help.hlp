@@ -3,8 +3,8 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE FONT REU REBOOT SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1: ASM
-LOAD DDT MAC RMAC LINK XREF ZSID; BASIC; user area 2: SX TE KCALC CAL; 3: CWORDLE
+MODE CLS FONT REU REBOOT SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1:
+ASM LOAD DDT MAC RMAC LINK XREF ZSID; BASIC; user area 2: SX TE KCALC CAL; 3: CWORDLE
 CPMTRIS.
 Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
@@ -85,9 +85,8 @@ USERS - what is in each user area of the system disk
      README.TXT; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
-  1  programming: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
-     XREF, ZSID (Z80), and SAMPLE.ASM to try them on; BASIC, which
-     is BBC BASIC: HELP BASIC.
+  1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
+     XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
   2  applications: SamaruX, a Unix-like shell (SX.COM, its commands
      as .X files, SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX;
      TE, a text editor (TE.TXT), KCALC, a calculator (KCALC.TXT), CAL,
@@ -96,6 +95,8 @@ USERS - what is in each user area of the system disk
      CPMTRIS, falling blocks: HELP CPMTRIS.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
+  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
+     HELP BASIC.
  13  TWDESK's trash
  14  settings: CONFIG.INI (HELP CONFIG), DESKTOP.INI (HELP TWDESK)
 Programs in user 0 run from every user area; the others run only
@@ -137,15 +138,25 @@ CAL - a month's calendar (user area 2, by Kevin Boone)
 
   CAL 12 2026        /S: weeks from Sunday. It needs month and year
 @BASIC
-BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell (user area 1)
+BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
-  USER 1, then BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it
+  BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it. It works in
+                  every user area; USER 5 for the samples
 SAVE "NAME", LOAD "NAME", RUN, LIST, NEW; ESC stops a program. *DIR,
 *TYPE and *ERA work as in CP/M. CLS, TAB(x,y), POS, VPOS, TIME and
 INKEY work; graphics, sound and COLOUR do not. In a line: the cursor
 keys, DEL, ^A and ^F its ends, ^V insert or overwrite; EDIT 10 changes
 line 10. While it prints it keeps only one key, so text pasted with the
 mouse loses characters. The language: www.bbcbasic.co.uk
+
+Samples, in user area 5; ESC ends each. LOAD "MENU", then LIST: how it
+is made.
+  COLOURS  the colours, underline, blink   MENU   a menu in a frame
+  MANDEL   the Mandelbrot set              TUNE   music on the SID
+  SNAKE    a game: I J K M                 SIEVE  BASIC against Z80 code
+  PAINT    draw with the mouse (colour)    PHONE  a list kept in a file
+In TWDESK or TWFILES open one with RETURN or a double click: it comes
+back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).
 @CPMTRIS
 CPMTRIS - falling blocks (user area 3, by Russell Marks)
 
@@ -376,6 +387,7 @@ The screen: 80 or 40 columns (MODE), codes for programs
            lines and corners (ESC G 8 on, ESC G 0 off)
   ESC M 1 / ESC M 0  MouseText on / off (colour mode): @ to _ print
            as the Apple II's MouseText symbols
+  ESC V 1  low-res picture, 160 x 100 (HELP LOWRES)
   ESC S n  play sound slot n-20h (HELP SOUND)
   ESC B n / ESC C n  on / off: 0 reverse 1 half 2 blink 3 underline
   ^_  new line (CR LF)       ^G  bell
@@ -386,6 +398,19 @@ CKTERM shows these features on the screen, then each console mode in
 turn. In colour mode (MODE CO80)
 there are also blink, underline, half intensity and a colour for each
 character; monochrome (MODE MONO) is faster and shows reverse only.
+@LOWRES
+Low-res - 160 x 100 pixels in 16 colours, drawn by printing
+
+  ESC V 1  the picture, cleared     ESC V 2  as it was left
+  ESC V 0  the text again, as it was
+In the picture:
+  0 to ?   a pixel in colour 0-15, then one to the right
+  space    one to the right
+  ESC = r c   to row r-20h (0-99), column c-20h (0-159)
+  ESC ESC ESC c   c = 20h+n a pixel in colour n; 30h+n all of it
+  CR, LF, cursor keys' codes move; ^Z clears
+In BBC BASIC: VDU 27,86,49 then PRINT "9999"; and VDU 27,86,48.
+It needs a VDC with 64K (a C128D has it). CKTERM shows it.
 @FONT
 FONT - load or save the screen's character set
 
@@ -441,6 +466,11 @@ one is ours: CP/M 3 clears it, and what follows it up to 512K.
 M: keeps its files through a reset, not without power. The C128 still
 boots from the disk in drive 8; BOOT ON only changes the drive CP/M
 starts on.
+@CLS
+CLS - clears the screen
+
+  CLS                the text screen, empty; also ends low-res and the
+                     attributes a program left on
 @REBOOT
 REBOOT - start the C128 again
 
@@ -618,7 +648,8 @@ The console's features, slowly enough to watch: attributes (reverse,
 underline, blink, half intensity), the 16 colours, cursor addressing,
 insert and delete of characters and lines, ESC G 8 line drawing,
 MouseText and the sounds (ESC S). Then smooth scrolling (MODE SMOOTH):
-the same lines at each speed, and each console mode for about 3 s; a
+the same lines at each speed, a low-res picture that moves (HELP
+LOWRES), and each console mode for about 3 s; a
 key skips. A test program: the SYS attribute hides it from
 DIR.
 @CKSPEED

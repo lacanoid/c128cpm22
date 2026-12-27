@@ -42,8 +42,9 @@ from all of these disk images.
 On the disk
 -----------
 User area 0 holds the everyday programs, user area 1 (USER 1) the
-programming tools, user area 2 SamaruX. A program not in the current
-user area runs from user 0, so PIP, STAT and HELP work in every one.
+assemblers, user area 2 SamaruX, user area 5 BBC BASIC's samples. A
+program not in the current user area runs from user 0, so PIP, STAT,
+HELP and BASIC work in every one.
 HELP USERS lists them.
 
 User 0:
@@ -60,6 +61,8 @@ FONT.COM             loads or saves the screen font: FONT name,
 REU.COM              the REU's partitions and M:'s size; REU INSTALL
                      copies A: to M: and starts CP/M there from then on
                      (all of this disk needs a REU over 512K)
+BASIC.COM            BBC BASIC (Z80) 5.00: BASIC [name]. HELP BASIC
+CLS.COM              clears the screen, back from low-res graphics too
 REBOOT.COM           starts the C128 again, as its reset button
 MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      (40 columns), MODE COLOR, CURSOR, KBD, DRIVE,
@@ -80,7 +83,8 @@ TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
 CKTERM.COM           shows the screen's features: attributes, colours,
                      cursor addressing, insert/delete character and
-                     line, smooth scrolling, then each console mode
+                     line, smooth scrolling, a moving low-res
+                     picture, then each console mode
 CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKCUR.COM, CKBELL.COM
                      test programs (SYS: DIR leaves them out, XDIR S
                      shows them); CKSPEED times console output,
@@ -94,8 +98,6 @@ MAC.COM, Z80.LIB, RMAC.COM, LINK.COM, XREF.COM, ZSID.COM
                      Digital Research's macro assembler (Z80.LIB: Z80
                      instructions as macros), relocating assembler,
                      linker, cross-reference and Z80 debugger
-BASIC.COM, BBCBASIC.COM
-                     BBC BASIC (Z80) 5.00: BASIC [name]. HELP BASIC
 SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 
 User 2:
@@ -110,6 +112,13 @@ User 3:
 CWORDLE.COM, .LST, .TXT
                      guess the five-letter word
 CPMTRIS.COM          falling blocks; the cursor keys
+
+User 5:
+BBCBASIC.COM         BBC BASIC itself (SYS: DIR leaves it out); the command
+                     BASIC, in user 0, starts it
+COLOURS MANDEL MENU PAINT PHONE SIEVE SNAKE TUNE (.BBC)
+                     samples for it: BASIC MENU, or open one in TWDESK.
+                     Their source as text: src/basic
 
 User 4 (data files; FONT, SOUND and CONFIG.INI find them there):
 LATIN1.FN1 LATIN2.FN1 LATIN9.FN1 CP437.FN1

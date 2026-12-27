@@ -97,7 +97,7 @@ VDCATTR  EQU 0          ; the mode at cold boot: 0 monochrome, 1 colour
 CONOUT: LD   A,1
         LD   (VDCBSY),A
         CALL CONOT1
-        XOR  A
+        LD   A,(LORES)          ; (1 or 2: the VDC is not the tick's)
         LD   (VDCBSY),A
         RET
 CONOT1:                         ; the fast path (docs/SPEED.md): 20-7E,
@@ -132,6 +132,9 @@ CFAST:  LD   B,CONSL-CFAST-2    ; not in the last column, into the cell
         LD   A,31
         JP   VDCW
 CONSL:
+        LD   A,(LORES)          ; the low-res picture (ESC V 1): bank 0
+        OR   A
+        JP   NZ,LRCON
         LD   A,(ESCST)
         OR   A
         JR   NZ,ESCSEQ
@@ -272,7 +275,9 @@ ESC10:  DJNZ ESC11
         RET  NZ
         SET  1,(HL)
         RET
-ESC11:  SUB  20h                ; ESC S n: sound slot n-20h
+ESC11:  DEC  B
+        JP   NZ,LRON            ; ESC V n: low-res
+        SUB  20h                ; ESC S n: sound slot n-20h
         JP   SNDESC
 
 
@@ -527,6 +532,8 @@ ESCTAB: DB   '='
         DW   ESCST10
         DB   'S'                ; ESC S n: a sound (ours)
         DW   ESCST11
+        DB   'V'                ; ESC V n: low-res (ours)
+        DW   ESCST12
         DB   0
 
 ; RDCUR - ESC ?: the ADM-31's read cursor. The answer comes back as
@@ -560,9 +567,60 @@ ESCST7: LD   A,7
         JR   SETST
 ESCST11: LD  A,11
         JR   SETST
+ESCST12: LD  A,12
+        JR   SETST
 ESCST10: LD  A,10
 SETST:  LD   (ESCST),A
         RET
+
+; LRCON - low-res: C to bank 0 (LRCHR0), which draws or says what to do
+LRCON:  LD   A,11
+        CALL MSB0
+        CP   2
+        JP   Z,SNDBEL
+        CP   4
+        JP   Z,RDCUR            ; (the text's cursor)
+        CP   3
+        RET  NZ
+; LROFF - back to the text, untouched meanwhile; nothing if it is there
+; (also at each warm boot)
+LROFF:  LD   A,(LORES)
+        OR   A
+        RET  Z
+        LD   A,13               ; bank 0 LROFF0
+        CALL MSB0
+        XOR  A
+        LD   (LORES),A
+        CALL SETMOD             ; the registers it knows
+        XOR  A
+        LD   (VDCBSY),A
+        RET
+; LRON - ESC V n: '1' the picture, cleared; '2' as it was left. It
+; stays text without a 64K VDC. VDCBSY stays 1 while it is on, so the
+; tick, the mouse pointer and the drive lights keep off
+LRON:   SUB  '0'
+        RET  Z
+        CP   3
+        RET  NC
+        PUSH AF
+        LD   A,28
+        CALL VDCR
+        POP  BC
+        AND  10h
+        RET  Z
+        PUSH BC
+        CALL ATRFL
+        CALL MSHC
+        LD   HL,H80TAB          ; 80 columns wide in either text mode
+        LD   A,(HP80)
+        CALL HSET
+        POP  AF
+        LD   C,A
+        LD   (LORES),A
+        LD   A,18h              ; CONOUT's fast path off (SETMOD)
+        LD   (CFAST),A
+        LD   A,12               ; bank 0 LRON0
+        JP   MSB0
 
 ;---------------------------------------------------------------------
 ; cursor movement and screen editing
@@ -812,7 +870,7 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (12)
+;      devices of A: and B:, fd1581.z80); A = version (13)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
@@ -840,6 +898,15 @@ CHRN:   LD   A,(CURCOL)
 ;      clip.z80's hook)
 ;      30h+n: smooth scrolling, n pixel rows a frame (1-7; 0 off:
 ;      the lines jump); 3Fh: A = n now (version 11)
+;  11  the low-res picture (ESC V): A = 0 text now, 1 or 2 the picture,
+;      FFh there is none, the VDC has 16K (version 13)
+; 12-14 draw in it without printing; A = FFh: the text is on. D = row
+; (0-99), E = column (0-159); what is outside is cut off (version 13):
+;  12  a filled box: H = height, L = width, B = colour (1, 1: a pixel)
+;  13  a block: HL = its width in bytes (1-80; a byte is 2 pixels, the
+;      left one the low half), its height, then the rows. E even. B = 0
+;      as it is, 1 colour 0 is see-through, 2 from the picture to HL
+;  14  A = the colour of a pixel
 ; MODEBLK, in this order (MODE.COM changes it, then calls function 1):
 ;   +0 VATTR   0 monochrome, 1 colour (attributes)
 ;   +1 NCOLS   80 or 40
@@ -870,28 +937,28 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,12               ; version 12: the drive lights (2200)
+        LD   A,13               ; version 13: low-res (12: drive lights, 2200)
         RET
 CMD1:   DEC  A
-        JP   Z,SETMOD
+        JR   Z,SMDC
         DEC  A
         JP   Z,FDSETD
         DEC  A
-        JR   Z,FNTPUT
+        JP   Z,FNTPUT
         DEC  A
-        JR   Z,FNTGET
+        JP   Z,FNTGET
         DEC  A
         JP   Z,FNTDEF
         DEC  A
         JP   Z,VICVW
         DEC  A
-        JR   Z,CM7
+        JP   Z,CM7
         DEC  A
-        JR   Z,CM8
+        JP   Z,CM8
         DEC  A
         JP   Z,SNDCPL
         DEC  A
-        RET  NZ
+        JP   NZ,CM11
         LD   A,E                ; 10: E = 2, 3 the draw lock
         SUB  2
         JR   Z,DLBEG
@@ -913,6 +980,86 @@ CM10X:  PUSH AF                 ; (MSB0 forgets VDUA only if A <> 0:
         LD   (VDUA),HL
         POP  HL
         POP  AF
+        RET
+SMDC:   CALL LROFF              ; (VDCBSY: CONMODE takes 1 off)
+        LD   A,1
+        LD   (VDCBSY),A
+        JP   SETMOD
+CM12:   LD   A,(LORES)          ; 12-14: draw in low-res
+        OR   A
+        LD   A,0FFh
+        RET  Z
+        LD   A,C
+        CP   15
+        RET  NC
+        CP   13
+        JR   Z,CMBLK
+        ADD  A,2                ; bank 0 LRBOX0, LRGET0
+        JP   B0CALL
+CMBLK:  LD   A,B
+        LD   (LBMOD),A
+        PUSH DE
+        LD   DE,BKBUF           ; its size
+        LD   BC,2
+        CALL LBMOV
+        POP  DE
+        LD   BC,(BKBUF)         ; C = bytes a row, B = rows
+        LD   A,C
+        DEC  A
+        CP   80
+        RET  NC
+        LD   A,B
+        OR   A
+        RET  Z
+CMB1:   PUSH BC                 ; a row at a time through BKBUF
+        PUSH DE
+        LD   A,(LBMOD)
+        CP   2
+        JR   Z,CMB2
+        PUSH BC
+        PUSH DE
+        LD   DE,BKBUF
+        LD   B,0
+        CALL LBMOV
+        POP  DE
+        POP  BC
+CMB2:   PUSH BC
+        PUSH HL
+        LD   A,(LBMOD)
+        LD   B,A
+        LD   A,15               ; LRROW0
+        CALL B0CALL
+        POP  DE
+        POP  BC
+        LD   A,(LBMOD)
+        CP   2
+        JR   NZ,CMB3
+        LD   HL,BKBUF
+        LD   B,0
+        CALL LBMOV
+CMB3:   EX   DE,HL
+        POP  DE
+        POP  BC
+        INC  D
+        DJNZ CMB1
+        XOR  A
+        RET
+LBMOV:
+        IFDEF BANKED
+        LD   A,(FNBNK)          ; the program's bank
+        JP   BKMOVE
+        ELSE
+        LDIR
+        RET
+        ENDIF
+CM11:   DEC  A                  ; 11: low-res?
+        JR   NZ,CM12
+        LD   A,28
+        CALL VDCR
+        AND  10h
+        LD   A,0FFh
+        RET  Z
+        LD   A,(LORES)
         RET
 CM7:    LD   C,B                ; (C was the function)
         LD   B,A
@@ -1018,7 +1165,10 @@ SMD0:   PUSH AF                 ; NZ: clear the screen at the end
         JR   NZ,SMD1
         LD   HL,H40TAB
         LD   A,(HP40)
-SMD1:   LD   (HPOS),A
+SMD1:   CALL HSET
+        JR   SMDV
+; HSET - the horizontal registers from table HL, A = R2
+HSET:   LD   (HPOS),A
         LD   D,6                ; R0 R1 R2 R22 R34 R35 from the table
 SMD2:   LD   A,(HL)
         INC  HL
@@ -1037,7 +1187,8 @@ SMD3:   PUSH DE
         POP  DE
         DEC  D
         JR   NZ,SMD2
-        LD   A,25               ; R25: attributes (bit 6), pixel double (4)
+        RET
+SMDV:   LD   A,25               ; R25: attributes (bit 6), pixel double (4)
         CALL VDCR
         AND  0AFh
         LD   E,A
@@ -1385,6 +1536,8 @@ CURATR:  DS  1                  ; attribute byte for new characters
 SCRSZ:   DS  2                  ; 25 * NCOLS
 LASTMD:  DS  2                  ; VATTR, NCOLS as SETMOD last set them
 HPOS:    DS  1
+LBMOD:   DS  1
+LORES:   DS  1                  ; low-res: 0 text, 1 or 2 the picture (VDCBSY then too)
         ENDIF                   ; ---- end of part ----
 
         IF   BIOSPART<>1        ; ---- cold boot only ----
@@ -1396,7 +1549,11 @@ VDCINIT:
         CALL VDCR
         AND  7Fh
         LD   (VDR24),A
+        IFDEF FNTHI
+        CALL VDC64
+        ENDIF
         XOR  A
+        LD   (LORES),A
         LD   (ESCST),A
         LD   (REVMSK),A
         LD   (REVF),A
@@ -1407,6 +1564,66 @@ VDCINIT:
         CALL SETMOD             ; MODEBLK's settings (VDCATTR, 80 columns)
         CALL MKFONT
         JP   VDCCUR
+
+        IFDEF FNTHI
+; VDC64 - a VDC with 64K: address all of it from now on (R28 bit 4, for
+; low-res). That moves what is in its memory, so the KERNAL's font goes
+; through ours. With 16K the bit goes back off. The next reset loads the
+; KERNAL's own again.
+V64BUF  EQU  4000h              ; 4K, free at cold boot on 2.2 and 3
+VDC64:  CALL V64UA
+V641:   LD   A,31
+        CALL VDCR
+        LD   (HL),A
+        INC  HL
+        DEC  DE
+        LD   A,D
+        OR   E
+        JR   NZ,V641
+        LD   A,28
+        CALL VDCR
+        AND  0E0h
+        LD   D,A
+        OR   10h
+        LD   E,A
+        LD   A,28
+        CALL VDCW
+        LD   HL,1FFFh           ; is 9FFFh the same byte as 1FFFh?
+        CALL VDCUA
+        LD   E,55h
+        LD   A,31
+        CALL VDCW
+        LD   HL,9FFFh
+        CALL VDCUA
+        LD   E,0AAh
+        LD   A,31
+        CALL VDCW
+        LD   HL,1FFFh
+        CALL VDCUA
+        LD   A,31
+        CALL VDCR
+        CP   55h
+        LD   E,D
+        LD   A,28
+        CALL NZ,VDCW            ; 16K
+        CALL V64UA
+V642:   PUSH DE
+        LD   E,(HL)
+        LD   A,31
+        CALL VDCW
+        POP  DE
+        INC  HL
+        DEC  DE
+        LD   A,D
+        OR   E
+        JR   NZ,V642
+        RET
+V64UA:  LD   HL,VDCSRC
+        CALL VDCUA
+        LD   HL,V64BUF
+        LD   DE,1000h
+        RET
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; MKFONT - build the ASCII font at VDCFONT (cold boot only)

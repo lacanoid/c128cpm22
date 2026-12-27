@@ -205,6 +205,7 @@ scrolls the screen, in all three.
 | --- | --- | --- | --- | --- |
 | ESC G n | attributes, n a hex mask: 1 underline (or blank, by a switch), 2 blink, 4 reverse; 8 the alternate set (on the ADM-31 with the line-drawing option: limited graphics, its figure 4-2) | yes; 1 and 2: colour mode; 8: the 11 line-drawing characters, below | part: G0, G2, G4 as the ADM-31; G1 is its alternate set, G3 underline only | yes |
 | ESC M n | MouseText: n = 1 on, 0 off (ours) | yes, colour mode | - | - |
+| ESC V n | low-res picture: n = 1 on, cleared; 2 on, as it was; 0 the text again (ours; below) | yes, 64K VDC | - | - |
 | ESC S n | play sound slot n-20h (ours; the ADM-31: send) | yes | - | other meaning |
 | ESC ) , ESC ( | half intensity on / off. On the ADM-31: write protect on / off, and protected text shows at reduced intensity | part: colour build | yes | yes |
 | ESC & , ESC ' | protect mode on / off | - | - | yes |
@@ -442,6 +443,76 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   without a bank switch; the rest of the state is in bank 0.
 - **VICE**: `-controlport1device 3` (the 1351) and `-mouse` (grab the
   host's mouse; the menu toggles it too).
+
+## Low-res
+
+The user, 2026-12-27: "apple-2 like low-res graphics mode ... two colors for
+two pixels", "plot with printing". 160 x 100 pixels, each in any of the 16
+colours, on the 80-column screen, from the colour, 40-column and monochrome
+modes alike. `ESC V 1` switches it on, cleared to black; `ESC V 0` brings the
+text back as it was (it has its own memory); `ESC V 2` shows the picture
+again. A warm boot, MODE and CLS.COM end it.
+
+It needs a VDC with 64K (every C128D with the metal case; a C128 if it was
+upgraded). With 16K ESC V does nothing and CONMODE 11 says FFh.
+
+Printing draws, and what positions the cursor in the text positions the next
+pixel:
+
+| Printed | Does |
+| --- | --- |
+| `0` to `?` (30h+n) | a pixel in colour n, then one to the right |
+| ESC ESC ESC 20h+n | the same: setting a colour plots |
+| space | one to the right |
+| ESC = r c | to row r-20h (0-99), column c-20h (0-159) |
+| CR, LF, ^H, ^K, ^L, ^_, ^^ | as in the text, a pixel at a time; no scrolling |
+| ^Z, ESC *, ESC : | clear to black |
+| ESC ESC ESC 30h+n | clear to colour n |
+
+A row's end goes on in the next row, the last row's in the first. The bell
+works, other characters do nothing.
+
+**From programs**, faster: CONMODE (c128.inc's `CMCALL`; version 13), C =
+
+- 11: A = 0 the text is on, 1 or 2 the picture, FFh no low-res here
+- 12: a filled box: D = row, E = column, H = height, L = width, B = colour
+  (H = L = 1: a pixel)
+- 13: a block of pixels: D = row, E = column (even), HL = its width in bytes
+  (1-80; a byte is two pixels, the left one the low half), its height, then
+  the rows. B = 0: as it is; 1: colour 0 is see-through; 2: the other way,
+  from the picture to HL (the two sizes are read, the rows written)
+- 14: A = the colour of the pixel at row D, column E
+
+They cut off what is outside and answer FFh while the text is on. A sprite:
+read what is under it (B = 2), draw it (1), later put that back (0). To move
+one without flicker put it together in memory first, as CKTERM does
+(src/test/cpm/lores.inc).
+
+Measured in VICE (2.2, 2026-12-27), all 16000 pixels:
+
+| How | Time |
+| --- | ---: |
+| printed, BDOS function 2 | 22.7 s |
+| printed, the BIOS's CONOUT | 16.8 s |
+| CONMODE 12, one pixel a call | 18.7 s |
+| CONMODE 13, one block | 0.58 s |
+| CONMODE 12, one box | 0.04 s |
+
+So one pixel a call is no faster than printing a row of them; it saves the
+ESC = when each is somewhere else.
+
+**How**: the VDC's bitmap mode, where an attribute byte is a cell's two
+colours. The bitmap is F0h everywhere (VDC 4000-7E7F), so a cell is two
+pixels, and with rows of two lines there are 100: the picture is the
+attributes alone, 8000 bytes at 8000h. The code is in bank 0
+(src/bios/lores.z80). A VDC with 64K must be told so (R28 bit 4), which
+moves what is in its memory: cold boot does it before it makes the fonts
+(vdc.z80 VDC64). While the picture is on the cursor, the mouse pointer and
+the drive lights keep off it. CKTERM shows it; CKLORES (the test disk) checks
+it against a copy in memory.
+
+Not used: 80 x 50 over the text's own bytes (seen in VICE too), where the
+text itself would turn into pixels, as on the Apple II.
 
 ## Drive lights
 

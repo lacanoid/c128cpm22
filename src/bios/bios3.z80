@@ -382,6 +382,8 @@ NOC2:   CALL XCONIN
 
 WBOOT:  LD   SP,BTSTK
         CALL SETPG0
+        LD   HL,LROFF           ; the text screen, if a program left low-res on
+        CALL B0GO
         LD   HL,CCPCPY
         LD   DE,0100h
         CALL CCPMV
@@ -841,6 +843,7 @@ FDFLUSH: RET                    ; nothing is held back
         include "reu.z80"
 B0DISP:
         include "bank0.z80"
+        include "lores.z80"
 
         DS   64
 B0STKT:

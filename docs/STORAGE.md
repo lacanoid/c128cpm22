@@ -32,7 +32,7 @@ files), and CP/M has the rest. Made by `tools/mkd64.py --cpm1581`.
 | --- | --- |
 | 1-2 | CP/M's system tracks (OFF 4): boot sector, then the files `CPM`, `BIOS8502`, `CPM22.SYS` (and later a CCP+BDOS image for warm boot) |
 | 3-39, 41-80 | the CP/M data area: 154 CP/M tracks |
-| 40 | CBM-DOS header, BAM, directory: skipped by CP/M |
+| 40 | CBM-DOS header, BAM, directory: skipped by CP/M. `CPM22.SYS` goes on in sectors 20-39 when tracks 1-2 are full |
 
 The data area is marked used in the BAM and covered by two 1581
 partition entries (type CBM, "CP/M AREA 1" = tracks 3-39, "CP/M AREA 2"

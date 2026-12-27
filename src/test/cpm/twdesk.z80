@@ -101,6 +101,11 @@ SNONE   EQU   0FFh              ;   nothing chosen
         LD    (SHSYS),A
 RT1:    LD    A,1
         LD    (RETF),A
+        LD    HL,(0065h)        ; NAME.BBC: BASIC was left by hand, so it
+        LD    DE,"BB"           ; has been read
+        OR    A
+        SBC   HL,DE
+        JR    Z,ST0
         LD    DE,MRETK          ; what it printed stays until a key
         LD    C,9
         CALL  BDOS
@@ -3336,6 +3341,10 @@ IKD1:   LD    A,C               ; not a program: grey
         JR    Z,IKD1B
         LD    C,A_FRM
 IKD1B:  LD    A,(IKCOL)         ; text by its colour in TYPES
+        CP    05h               ; BASIC's programs: as programs
+        LD    A,4
+        RET   Z
+        LD    A,(IKCOL)
         CP    0Fh
         JR    Z,IKD2
         CP    03h
@@ -5526,6 +5535,7 @@ MREAD:  DB    "Reading ",0
 TYPES:  DB    "COM",05h, "SUB",0Dh, "TXT",0Fh, "DOC",0Fh, "HLP",0Fh
         DB    "ASM",03h, "Z80",03h, "MAC",03h, "LIB",03h, "REL",0Bh
         DB    "PRN",0Eh, "SYM",0Eh, "HEX",0Bh, "SFX",09h, "BAS",0Dh
+        DB    "BBC",05h
         DB    "INI",0Fh, 0
 
 ; the desktop's patterns (character, attribute) and colours

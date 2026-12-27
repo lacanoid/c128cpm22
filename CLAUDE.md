@@ -91,7 +91,7 @@ hard-disk and REU support.
   (docs/CONSOLE.md "No wider screen").
 - **User areas on the system disk** (the user: "arrange all these
   nicely in users"; option 1 chosen): 0 everyday programs + HELP, the
-  CK* tests there with the SYS attribute; 1 programming (ASM, LOAD,
+  CK* tests there with the SYS attribute; 1 assemblers (ASM, LOAD,
   DDT, MAC, RMAC, LINK, XREF, ZSID, Z80.LIB, SAMPLE.ASM); 2 applications
   and 3 games later (Makefile SYSFILES; mkd64 `U:NAME.EXT`, `/S`).
   - So the **DRI CCP is no longer stock**: tools/ccppatch.py makes the
@@ -138,7 +138,7 @@ hard-disk and REU support.
 - **Cold boot** (docs/DESIGN.md): each BIOS module has a resident part
   and a cold-boot part (`BIOSPART` 1 / 2; undefined = both, for the test
   programs). The cold-boot part (VDCINIT, the font, KBINIT, REUINIT and
-  its buffers) is assembled at INIT_ORG = C000 (config.mk), below the CCP,
+  its buffers) is assembled at INIT_ORG = BC00 (config.mk), below the CCP,
   runs once, then programs overwrite it. New cold-boot-only code goes
   in the cold-boot part.
 - **Loader** (src/boot/loader.s, docs/DESIGN.md "The CP/M loader"): the
@@ -373,6 +373,14 @@ hard-disk and REU support.
   Doom dropped (the user): ANSI codes, and it writes D000-F75D (our
   CCP, BDOS, BIOS). All files now need ~600K: REU INSTALL copies user
   0 and 1 first and leaves out what does not fit of 2 and up.
+- **Each language in its own user area** (the user, 2026-12-27: "put
+  languages in separate users"): 1 assemblers, 5 BBC BASIC with samples,
+  C later in another. BBCBASIC.COM is SYS there: TWDESK shows only the
+  samples. BASIC.COM (ours) is in 0 and finds BBCBASIC.COM in
+  the current area, 5, or 5 on A:, so TWDESK opens .BBC files anywhere.
+- **BASIC samples** (src/basic/*.bas, the user, 2026-12-27): text without
+  line numbers; tools/mkbbc.py tokenises (checked against the author's
+  own test programs). A sample ends with QUIT, back to TWDESK.
 - **BBC BASIC and cpmtris** (the user, 2026-12-26: "Download both";
   refs/bbcbasic, refs/cpmtris): BBCBASIC.COM is the author's file
   unchanged (the name "BBC BASIC" is not for forks); our BASIC.COM
@@ -455,6 +463,13 @@ Verified:
   Some regular B85CALL (even command 0) prevents it; CAPS LOCK every
   8th tick (and 30th, tried) is enough. Don't remove the tick's 8502 call before this
   is found.
+- **The CCP's stack is 8 words, right after its code** (JMP CCP is its last
+  instruction). A program that goes back to the CCP by RET, without a warm
+  boot, must not call the BIOS on it: CONFIG BOOT did (SETMOD 8 deep + the
+  timer tick's return address = the JMP overwritten), a hang at a later
+  command that came and went with the timing (found 2026-12-27, there since
+  v0.4). VICE's monitor: its watchpoints and `chis` don't see the Z80;
+  `break exec` on Z80 addresses and `r` do.
 - **Sounds** (src/bios/sound.z80, docs/CONSOLE.md "Sounds"; the user
   asked for sonido64's KLING format): 48 slots of 12-byte effect rows
   in bank 0 (DC00, names DE40), the player ported from sonido64's
@@ -485,7 +500,7 @@ Verified:
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
 - **Room (2026-12-27, the user: "Free up space first")**: resident BIOS
-  560 bytes free (to F9D0), bank 0 part now at 1300-1BFF (292 free),
+  about 300 bytes free after low-res (560 before), bank 0 part now at 1300-1BFF (292 free),
   BIOS8502 ~390 free at 2600 + 624 in its LOW segment (0400: the 8502
   only, the Z80 reads its ROM below 1000 in bank 0), CP/M 3's banked BIOS
   1.8 KB (limit 8800). The keyboard scan is kbscan.z80 in bank 0 (KBDB0).
@@ -668,6 +683,20 @@ keep it updated; each release gets a section (the user).
    free) or the slow path in bank 0; a narrow region scrolls a row
    at a time (block copy per row). ESC T/B are taken (Kaypro clear
    EOL ...): a CONMODE call first, a sequence later.
+5i. Low-res graphics (the user, 2026-12-27: "apple-2 like", plotting by
+   printing, "try it in vice", "as bios routine so they can be faster",
+   "include some awesome blocky pixel graphics"): **built** the same day
+   (docs/CONSOLE.md "Low-res"): ESC V n, CONMODE 11-14 (version 13),
+   src/bios/lores.z80 (bank 0 F600), 160 x 100 in 16 colours, all four
+   systems, 64K VDC only. CKTERM's page: lores.inc + tools/mkpic.py;
+   CKLORES (cpmtest.d81) checks it against a copy. Seen in VICE only.
+   - Cold boot sets R28 bit 4 on a 64K VDC before the fonts are made (VDC64):
+     changing it later scrambles the VDC's memory.
+   - LORES <> 0: VDCBSY stays 1, so tick, mouse and lights keep off.
+   - INIT_ORG BC00; CPM22.SYS goes on on DOS track 40, sectors 20-39.
+   - Not wider than 80 text columns (VICE). BASIC's MANDEL and PAINT could
+     use it (not done). A 16K VDC: nothing (a one-colour-a-cell 80 x 50 was
+     only an idea).
 5c. A build number in the boot or sign-on message (the user,
    2026-12-20; queued after the TWIN/FILES work): the version + git
    commit or a build count, set by the Makefile; the text in the
@@ -764,6 +793,15 @@ keep it updated; each release gets a section (the user).
    - AES-like layer: windows, menus, dialogs, an event loop as GEM's
      evnt_multi (one call waits for keys, mouse, messages, a timer).
    - Maybe a viewport, so a plain CP/M program runs inside a window.
+   - **Desk accessories** (the user, 2026-12-27; an idea, nothing built):
+     run from within a TWIN program, in a window on top of it. The main
+     program does not run meanwhile: a screenshot is the background, so the
+     accessory's window can be dragged over it; closing it returns to the
+     main program. "perhaps ... small loadable modules inside the main twin
+     apps". Ours, to weigh: the program keeps a few KB free, loads the
+     module from disk (a menu), a small table of calls into the program's
+     TWIN code; modules need relocation (or one fixed address); a screen is
+     4 KB, kept in spare VDC RAM on a 64K VDC.
 7. After the release (the user: "start with extra programs after the
    release"): free programs for the disk, user 2 applications, user 3
    games. Licences researched 2026-12-19:
@@ -771,6 +809,11 @@ keep it updated; each release gets a section (the user).
      source), Lighthouse of Doom (GPL), Kevin Boone's kcalc, cal,
      cwordle, life (GPL), NSWP 2.07 (PD, never sold). The user said yes
      to these downloads.
+   - A C environment like Turbo Pascal's (the user, 2026-12-27; an idea,
+     nothing built): "but with vi as editor", "perhaps a special version
+     of vi": a second build of vi.z80 with :make and :run that compiles,
+     comes back and goes to the error's line. Needs a compiler first (BDS
+     C, PD, looks the best fit: not downloaded), in its own user area.
    - Unix-like tools (researched 2026-12-19, web pages only): ls
      (Kevin Boone's cpm-ls, GPLv3), cat/cp/mv/find/du (his cpmbox,
      GPLv3), grep/more/head/sort + a shell with pipes and redirection

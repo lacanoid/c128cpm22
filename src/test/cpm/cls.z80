@@ -1,0 +1,13 @@
+;=====================================================================
+; cls.z80 - CLS.COM: the text screen, cleared (the user, 2026-12-27).
+; Ends low-res (ESC V 0), MouseText, line drawing and the attributes.
+; Printed by BDOS 9, then back to the CCP without a warm boot.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+ESC     EQU   1Bh
+        LD    DE,CLS
+        LD    C,9
+        JP    5
+CLS:    DB    ESC,"V0",ESC,"M0",ESC,"G0",ESC,"(",1Ah,'$'
+        END

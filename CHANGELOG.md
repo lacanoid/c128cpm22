@@ -5,7 +5,25 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
-- **Room for new drivers**: the resident BIOS has 560 bytes free (19 before),
+- **Low-res graphics**: 160 x 100 pixels in 16 colours on the 80-column
+  screen, drawn by printing (`ESC V 1`, then `0` to `?` are pixels; `ESC V 0`
+  brings the text back untouched), and faster by CONMODE 12-14: boxes,
+  blocks, sprites, reading a pixel. For a VDC with 64K. CKTERM has a picture
+  with moving sprites; docs/CONSOLE.md "Low-res", HELP LOWRES.
+- **`CLS`** clears the screen; it also ends low-res and leftover attributes.
+- **Fixed: CP/M could hang at a later command after boot**, now and then.
+  CONFIG, which runs at cold boot, switched the screen mode on the CCP's
+  small stack; a timer tick at the wrong moment then wrote over the CCP's
+  code. It has a stack of its own now. v0.4 and v0.5 have this bug too.
+- **Samples for BBC BASIC**: colours, a menu, the Mandelbrot set, music on
+  the SID, snake, painting with the mouse, a sieve in BASIC and Z80 code, a
+  phone list (src/basic, as text; tools/mkbbc.py makes the .BBC files).
+  TWDESK and TWFILES open .BBC files with BASIC and come back after
+  (`BBC=BASIC` in CONFIG.INI: add it to a CONFIG.INI of your own).
+- **Each language has its own user area**: 1 the assemblers, 5 BBC BASIC.
+  The command `BASIC` is in user 0, so it works everywhere.
+- **Room for new drivers**: the resident BIOS had 560 bytes free after this
+  (19 before; about 300 now, with low-res graphics),
   the 8502's part about 390 more, CP/M 3's banked BIOS about 1.8 KB. The
   keyboard's scan and its tables are in bank 0, the CBM file commands at
   0400, and only half of the built-in font is kept (docs/DESIGN.md "Room").

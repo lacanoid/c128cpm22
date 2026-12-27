@@ -72,7 +72,11 @@ MHP80   EQU   5
 MHP40   EQU   6
 MBLKSZ  EQU   7
 
-START:  CALL  CMFIND            ; our BIOS (c128.inc)
+START:  IF    CFGPGM            ; CONFIG goes back into the CCP, which is not
+        LD    (CFSP),SP         ;   loaded again: not on its stack of 8
+        LD    SP,CFSTK          ;   words, right after its code. A mode
+        ENDIF                   ;   switch and the timer tick need more
+        CALL  CMFIND            ; our BIOS (c128.inc)
         JP    NZ,NOTOUR
         LD    (BIOS),HL
         LD    C,0
@@ -255,7 +259,6 @@ DOBOOT: LD    A,2
         JR    CF1
 DOCONF: LD    A,1
 CF1:    LD    (CFG),A
-        LD    (CFSP),SP
         LD    E,0FFh            ; in user 14, else in 0 (up to v0.4)
         LD    C,32
         CALL  BDOS
@@ -289,7 +292,7 @@ CF2:    LD    HL,FBUF           ; read it, at most 4K
         LD    (OLDSM),HL
 
 ; CFLINE - the next line to LBUF, to CMD
-CFLINE: LD    SP,(CFSP)
+CFLINE: LD    SP,CFSTK
         LD    HL,(CFNO)
         INC   HL
         LD    (CFNO),HL
@@ -2330,7 +2333,9 @@ SHB:    DS    12
 CLTAB:  DS    MXLEN             ; the mouse driver's variables and table
 TOK:    DS    16
         IF    CFGPGM
-CFSP:   DS    2
+CFSP:   DS    2                 ; the CCP's stack
+        DS    128
+CFSTK:
 CFP:    DS    2                 ; in FBUF: the next line
 OUSR:   DS    1
 FCB:    DS    36

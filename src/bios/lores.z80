@@ -1,0 +1,474 @@
+;=====================================================================
+; lores.z80 - the console's low-res picture, bank 0 (functions 11-13 of
+; bank0.z80, called by vdc.z80 LRCON, LRON, LROFF). On CP/M 2.2 it is
+; copied to B0ORG2 (F600, bios.z80), on CP/M 3 part of the banked BIOS.
+;=====================================================================
+
+;---------------------------------------------------------------------
+; Low-res (docs/CONSOLE.md "Low-res"): 160 x 100 pixels in 16 colours,
+; drawn by printing. The VDC's bitmap mode with 100 rows of 2 lines: an
+; attribute byte is a cell's two colours, the low half where the bitmap
+; has 1s. The bitmap (4000h) is F0h all over, so a cell is two pixels,
+; left = low half, and the picture is the attributes alone, at 8000h.
+; The text's memory (0000-3FFF) is not touched.
+;---------------------------------------------------------------------
+LRBMP   EQU  4000h
+LRPIC   EQU  8000h
+LRCHR0: LD   HL,LRST
+        LD   B,(HL)
+        LD   (HL),0
+        LD   A,C
+        INC  B
+        DEC  B
+        JP   NZ,LRE1
+        CP   40h
+        JP   NC,LRX
+        SUB  30h
+        JR   NC,LRPLT           ; 0-?: a pixel
+        ADD  A,10h
+        JP   Z,LRADV            ; space: past one
+        JP   C,LRX
+        ADD  A,20h
+        LD   HL,LRY
+        CP   0Ah
+        JR   Z,LRDN
+        CP   0Bh
+        JR   Z,LRUP
+        INC  HL                 ; LRX0
+        CP   08h
+        JR   Z,LRUP
+        CP   0Ch
+        JP   Z,LRADV
+        CP   0Dh
+        JR   Z,LRCR
+        CP   1Ah
+        JP   Z,LRCLS
+        CP   1Bh
+        JP   Z,LRESC
+        CP   1Eh
+        JP   Z,LRHOM
+        SUB  05h                ; ^G: A = 2, the bell
+        CP   2
+        RET  Z
+        CP   1Fh-05h
+        JP   NZ,LRX
+        LD   (HL),0             ; ^_: CR and LF
+        DEC  HL
+LRDN:   LD   A,(HL)             ; down; stays in the last row
+        CP   99
+        JP   NC,LRX
+        INC  (HL)
+LRX:    XOR  A
+        RET
+LRUP:   LD   A,(HL)             ; up, left
+        OR   A
+        RET  Z
+        DEC  (HL)
+        JP   LRX
+LRCLS:  XOR  A
+LRCLR:  CALL LRCLC              ; all in colour A
+LRHOM:  LD   HL,0
+        LD   (LRY),HL
+        INC  L
+        LD   A,L
+        RET
+LRCR:   LD   (HL),0
+        JP   LRX
+; LRPLT - the pixel in colour A, then one to the right
+LRPLT:  CALL LRDUP
+        LD   DE,(LRY)           ; E = row, D = column
+        LD   A,D
+        LD   D,E
+        LD   E,A
+        CALL LRPUT
+LRADV:  LD   HL,LRX0            ; at a row's end the next, at the last
+        INC  (HL)               ; row's the first
+        LD   A,(HL)
+        CP   160
+        JR   C,LRA1
+        LD   (HL),0
+        DEC  HL
+        INC  (HL)
+        LD   A,(HL)
+        CP   100
+        JR   C,LRA1
+        LD   (HL),0
+LRA1:   LD   A,1
+        RET
+LRESC:  LD   A,1
+LRSET:  LD   (LRST),A
+        JP   LRX
+; after ESC: B = LRST: 1 ESC, 2 ESC =, 3 the row was read, 4 ESC ESC,
+; 5 ESC ESC ESC, 6 ESC V, 7 a sequence of the text's with one more byte
+LRE1:   DJNZ LRE2
+        LD   C,2
+        CP   '='
+        JR   Z,LRE1S
+        LD   C,4
+        CP   1Bh
+        JR   Z,LRE1S
+        LD   C,6
+        CP   'V'
+        JR   Z,LRE1S
+        CP   '*'
+        JP   Z,LRCLS
+        CP   ':'
+        JP   Z,LRCLS
+        CP   '?'
+        LD   A,4
+        RET  Z
+        LD   A,C
+        LD   HL,LRONE           ; the text's, with one more byte: past it
+        LD   BC,5
+        CPIR
+        LD   A,7
+        JP   Z,LRSET
+        JP   LRX
+LRE1S:  LD   A,C
+        JP   LRSET
+LRE2:   DJNZ LRE3
+        SUB  20h
+        LD   (LRROW),A
+        LD   A,3
+        JP   LRSET
+LRE3:   DJNZ LRE4
+        SUB  20h
+        CP   160
+        JR   C,LRE3A
+        LD   A,159
+LRE3A:  LD   H,A
+        LD   A,(LRROW)
+        CP   100
+        JR   C,LRE3B
+        LD   A,99
+LRE3B:  LD   L,A
+        LD   (LRY),HL
+        JP   LRX
+LRE4:   DJNZ LRE5
+        CP   1Bh
+        JP   NZ,LRX
+        LD   A,5
+        JP   LRSET
+LRE5:   DJNZ LRE6
+        SUB  20h                ; the colour: a pixel; background: all
+        CP   20h
+        JP   NC,LRX
+        CP   10h
+        JP   C,LRPLT
+        SUB  10h
+        JP   LRCLR
+LRE6:   DJNZ LRE6X
+        SUB  '0'
+        LD   A,3
+        RET  Z
+        LD   A,C
+        CP   '1'
+        JP   Z,LRCLS
+        JP   LRX
+LRE6X:  XOR  A
+        RET
+LRONE:  DB   "GMBCS"
+
+LRON0:  PUSH BC
+        LD   HL,LRBMP
+        LD   DE,40F0h
+        CALL LRFIL
+        POP  BC
+        DEC  C
+        CALL Z,LRCLS
+        LD   A,4                ; the text's rows: 8 lines, now 4 times as
+        CALL B0R                ; many of 2
+        LD   (LROTAB+1),A
+        INC  A
+        ADD  A,A
+        ADD  A,A
+        DEC  A
+        LD   (LRTAB+1),A
+        LD   A,7
+        CALL B0R
+        LD   (LROTAB+3),A
+        ADD  A,A
+        ADD  A,A
+        LD   (LRTAB+3),A
+        LD   A,25
+        CALL B0R
+        AND  0Fh
+        OR   0C0h
+        LD   (LRTAB+5),A
+        LD   HL,LRTAB
+LRREG:  LD   A,(HL)             ; registers: number, value; FFh ends
+        INC  A
+        JR   Z,LRRG9
+        DEC  A
+        INC  HL
+        LD   E,(HL)
+        INC  HL
+        CALL B0W
+        JR   LRREG
+LRRG9:  INC  A                  ; 1: used
+        RET
+LROFF0: LD   A,25
+        CALL B0R
+        AND  7Fh
+        LD   E,A
+        LD   A,25
+        CALL B0W
+        LD   HL,LROTAB
+        JR   LRREG
+; LRADR - HL = the byte of row D, column E; carry: E is odd, its right
+; pixel (the high half). Changes A, BC
+LRADR:  LD   L,D                ; LRPIC + D * 80 + E / 2
+        LD   H,0
+        LD   B,H
+        LD   C,L
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,BC
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        ADD  HL,HL
+        LD   A,E
+        SRL  A
+        LD   C,A
+        LD   B,LRPIC>>8
+        PUSH AF
+        ADD  HL,BC
+        POP  AF
+        RET
+; LRDUP - LRC, E = colour A in both halves
+LRDUP:  AND  0Fh
+        LD   E,A
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        ADD  A,A
+        OR   E
+        LD   (LRC),A
+        LD   E,A
+        RET
+; LRRD - A = the byte at HL
+LRRD:   CALL B0UA
+        LD   A,31
+        JP   B0R
+; LRPUT - the pixel in row D, column E in LRC's colour
+LRPUT:  CALL LRADR
+        LD   D,0F0h             ; what stays
+        JR   NC,LRP1
+        LD   D,0Fh
+LRP1:   LD   A,D
+        CPL
+        LD   E,A
+        LD   A,(LRC)
+        AND  E
+        LD   E,A
+        PUSH DE
+        CALL LRRD
+        POP  DE
+        AND  D
+        OR   E
+        PUSH AF
+        CALL B0UA
+        POP  AF
+        LD   E,A
+        LD   A,31
+        JP   B0W
+; LRGET0 - A = the colour of the pixel in row D, column E, FFh outside
+LRGET0: CALL LROUT
+        LD   A,0FFh
+        RET  NC
+        CALL LRADR
+        PUSH AF
+        CALL LRRD
+        POP  BC
+        BIT  0,C                ; carry
+        JR   Z,LRG1
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+LRG1:   AND  0Fh
+        RET
+; LROUT - carry: row D, column E is in the picture
+LROUT:  LD   A,D
+        CP   100
+        RET  NC
+        LD   A,E
+        CP   160
+        RET
+; LRBOX0 - H rows of L pixels of colour B from row D, column E, cut off
+; at the edges
+LRBOX0: CALL LROUT
+        RET  NC
+        LD   A,H
+        OR   A
+        RET  Z
+        LD   A,L
+        OR   A
+        RET  Z
+        LD   A,160
+        SUB  E
+        CP   L
+        JR   NC,LRB1
+        LD   L,A
+LRB1:   LD   A,100
+        SUB  D
+        CP   H
+        JR   NC,LRB2
+        LD   H,A
+LRB2:   LD   A,B
+        PUSH DE
+        CALL LRDUP
+        POP  DE
+LRB3:   PUSH HL                 ; a row
+        PUSH DE
+        BIT  0,E
+        JR   Z,LRB4
+        PUSH HL                 ; starts with a right pixel
+        PUSH DE
+        CALL LRPUT
+        POP  DE
+        POP  HL
+        INC  E
+        DEC  L
+LRB4:   LD   A,L
+        SRL  A
+        JR   Z,LRB5
+        PUSH HL                 ; whole bytes
+        PUSH DE
+        PUSH AF
+        CALL LRADR
+        CALL B0UA
+        LD   A,(LRC)
+        LD   E,A
+        LD   A,31
+        CALL B0W
+        POP  AF
+        DEC  A
+        LD   E,A
+        LD   A,30
+        CALL NZ,B0W             ; (R30 repeats it)
+        POP  DE
+        POP  HL
+LRB5:   BIT  0,L
+        JR   Z,LRB6
+        LD   A,E                ; ends with a left pixel
+        ADD  A,L
+        DEC  A
+        LD   E,A
+        CALL LRPUT
+LRB6:   POP  DE
+        POP  HL
+        INC  D
+        DEC  H
+        JR   NZ,LRB3
+        RET
+; LRROW0 - see bank0.z80, function 15
+LRROW0: CALL LROUT
+        RET  NC
+        LD   A,E
+        SRL  A
+        LD   L,A
+        LD   A,80               ; what fits
+        SUB  L
+        CP   C
+        JR   NC,LRR1
+        LD   C,A
+LRR1:   LD   A,B
+        LD   (LRMOD),A
+        LD   A,C
+        LD   (LRN),A
+        CALL LRADR
+        LD   A,(LRMOD)
+        OR   A
+        JR   Z,LRR5
+        PUSH HL                 ; read the picture's row
+        CALL LRR8
+LRR2:   IN   A,(C)
+        RLA
+        JR   NC,LRR2
+        INC  C
+        IN   A,(C)
+        DEC  C
+        LD   L,A
+        LD   A,(LRMOD)
+        CP   2
+        LD   A,L
+        JR   Z,LRR4
+        LD   A,(DE)             ; under the see-through pixels
+        AND  0Fh
+        JR   Z,LRR3
+        LD   A,L
+        AND  0F0h
+        LD   L,A
+LRR3:   LD   A,(DE)
+        AND  0F0h
+        LD   A,(DE)
+        JR   Z,LRR3A
+        PUSH AF
+        LD   A,L
+        AND  0Fh
+        LD   L,A
+        POP  AF
+LRR3A:  OR   L
+LRR4:   LD   (DE),A
+        INC  DE
+        DEC  H
+        JR   NZ,LRR2
+        POP  HL
+        LD   A,(LRMOD)
+        CP   2
+        RET  Z
+LRR5:   CALL LRR8               ; write it
+LRR6:   IN   A,(C)
+        RLA
+        JR   NC,LRR6
+        INC  C
+        LD   A,(DE)
+        INC  DE
+        OUT  (C),A
+        DEC  C
+        DEC  H
+        JR   NZ,LRR6
+        RET
+LRR8:   CALL B0UA               ; from HL: R31 chosen, H = bytes, DE = BKBUF
+        LD   A,(LRN)
+        LD   H,A
+        LD   DE,BKBUF
+        LD   BC,VDCADR
+        LD   A,31
+        OUT  (C),A
+        RET
+; LRCLC - the picture in colour A; LRFIL - D times 250 bytes of E from HL
+LRCLC:  CALL LRDUP
+        LD   D,32
+        LD   HL,LRPIC
+LRFIL:  PUSH DE
+        LD   A,24               ; block write
+        CALL B0R
+        AND  7Fh
+        LD   E,A
+        LD   A,24
+        CALL B0W
+        CALL B0UA
+        POP  DE
+LRF1:   PUSH DE
+        LD   A,31
+        CALL B0W
+        LD   E,249
+        LD   A,30
+        CALL B0W
+        POP  DE
+        DEC  D
+        JR   NZ,LRF1
+        RET
+LRTAB:  DB   4,0, 7,0, 25,0, 6,100, 9,1, 12,LRBMP>>8, 13,0
+        DB   20,LRPIC>>8, 21,0, 10,20h, 0FFh
+LROTAB: DB   4,0, 7,0, 6,25, 9,7, 12,0, 13,0, 0FFh
+LRST:   DB   0                  ; where in an ESC sequence
+LRROW:  DB   0
+LRY:    DB   0                  ; the next pixel's row, then its column
+LRX0:   DB   0
+LRC:    DB   0
+LRMOD:  DB   0
+LRN:    DB   0

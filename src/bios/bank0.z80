@@ -41,6 +41,14 @@
 ;      copy the lines up (or it is off), else call again; B = NCOLS, D =
 ;      VATTR. CONMODE 10 with E = 30h+n sets its speed (MCTL0)
 ;  10  KSCN0 (kbscan.z80; 2.2 only): the keyboard's scan and decoding
+;  11  LRCHR0 (vdc.z80 LRCON): the character C in low-res; A = 0, 1 the
+;      VDC was used, 2 the bell, 3 back to text, 4 read the cursor
+;  12  LRON0: low-res on, C = 1 cleared, 2 as it was
+;  13  LROFF0: the text's registers back (SETMOD does the rest)
+;  14  LRBOX0: a box, D = row, E = column, H = height, L = width, B = colour
+;  15  LRROW0: C bytes (2 pixels each) in BKBUF to row D from column E;
+;      B = 1: colour 0 is see-through; 2: from the picture to BKBUF
+;  16  LRGET0: A = the colour of the pixel in row D, column E
 ;=====================================================================
 
 B0ENT:  OR   A
@@ -63,10 +71,22 @@ B0ENT:  OR   A
         JR   Z,FNTGT0
         DEC  A
         JP   Z,SMTH0
-        IFDEF KBDB0
         DEC  A
+        IFDEF KBDB0
         JP   Z,KSCN0
         ENDIF
+        DEC  A
+        JP   Z,LRCHR0
+        DEC  A
+        JP   Z,LRON0
+        DEC  A
+        JP   Z,LROFF0
+        DEC  A
+        JP   Z,LRBOX0
+        DEC  A
+        JP   Z,LRROW0
+        DEC  A
+        JP   Z,LRGET0
         RET
 
 ; FNTPT0, FNTGT0 - functions 7 and 8 (see above)

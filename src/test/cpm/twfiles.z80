@@ -77,6 +77,11 @@ S_BOING EQU   47
         LD    (SHSYS),A
 RT1:    LD    A,1
         LD    (RETF),A
+        LD    HL,(0065h)        ; NAME.BBC: BASIC was left by hand, so it
+        LD    DE,"BB"           ; has been read
+        OR    A
+        SBC   HL,DE
+        JR    Z,RT2
         LD    DE,MRETK          ; what it printed stays until a key
         LD    C,9
         CALL  BDOS
@@ -1213,6 +1218,7 @@ BOK:    DB    "[  OK  ]",0
 TYPES:  DB    "COM",05h, "SUB",0Dh, "TXT",0Fh, "DOC",0Fh, "HLP",0Fh
         DB    "ASM",03h, "Z80",03h, "MAC",03h, "LIB",03h, "REL",0Bh
         DB    "PRN",0Eh, "SYM",0Eh, "HEX",0Bh, "SFX",09h, "BAS",0Dh
+        DB    "BBC",05h
         DB    0
 
 ; variables

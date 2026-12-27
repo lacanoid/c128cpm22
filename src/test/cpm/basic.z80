@@ -4,6 +4,10 @@
 ;
 ;   BASIC [NAME]    NAME.BBC is loaded and run
 ;
+; BASIC.COM is in user area 0, so it runs from every other; BBCBASIC.COM
+; is in 5 (BBUSR), with the samples: looked for in the current area, in 5,
+; then in 5 on A:.
+;
 ; BBCBASIC.COM (the author's own file, not changed: refs/bbcbasic) keeps
 ; all it needs from the machine in its first 256 bytes, "which allows the
 ; user to adapt" it (its src/DIST.Z80). BASIC.COM loads it, puts our 256
@@ -24,10 +28,11 @@ BDOS    EQU   5
 HIGH    EQU   8000h             ; our loader, out of BBCBASIC's way
 COLD    EQU   0200h             ; BBCBASIC's start, after its first page
 CIA2    EQU   0DD00h
+BBUSR   EQU   5                 ; BBCBASIC.COM's user area
 
         CALL  CMFIND
         LD    DE,MNOT
-        JR    NZ,QUIT
+        JP    NZ,QUIT
 ; PAL or NTSC: does the VIC count past line 256 + 16 (PAL: to 311, NTSC:
 ; 262)? Twice through the picture
         LD    BC,0D011h
@@ -78,19 +83,37 @@ TIMER:  LD    BC,CIA2+14        ; stop both
         LD    DE,HIGH
         LD    BC,LOADLN
         LDIR
-        LD    DE,FCB            ; (in the copy)
-        LD    C,15              ; open
-        CALL  BDOS
-        INC   A
+        LD    E,0FFh
+        CALL  USER
+        LD    (USR0),A          ; (in the copy)
+        CALL  OPEN
+        JP    NZ,HIGH
+        LD    E,BBUSR
+        CALL  USER
+        CALL  OPEN
+        JP    NZ,HIGH
+        LD    A,1               ; A:
+        LD    (FCB),A
+        CALL  OPEN
+        JP    NZ,HIGH
+        LD    A,(USR0)
+        LD    E,A
+        CALL  USER
         LD    DE,MNOF
-        JR    Z,QUIT
-        JP    HIGH
 QUIT:   LD    C,9
         CALL  BDOS
         JP    0
 
+USER:   LD    C,32
+        JP    BDOS
+OPEN:   LD    DE,FCB            ; NZ: it is open
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        RET
+
 MNOT:   DB    "BASIC: not this CP/M's console.",0Dh,0Ah,"$"
-MNOF:   DB    "BASIC: BBCBASIC.COM is not here.",0Dh,0Ah,"$"
+MNOF:   DB    "BASIC: BBCBASIC.COM is not here (user area 5).",0Dh,0Ah,"$"
 
         INCLUDE "c128.inc"
 
@@ -112,12 +135,17 @@ L1:     LD    (DMA),DE
         LD    DE,0080h
         LD    C,26
         CALL  BDOS
+        LD    A,(USR0)          ; back to the program's user area
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
         LD    HL,PAGE
         LD    DE,0100h
         LD    BC,256
         LDIR
         JP    0100h
 DMA:    DW    0
+USR0:   DB    0
 FCB:    DB    0,"BBCBASICCOM",0,0,0,0
         DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
         DB    0

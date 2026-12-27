@@ -211,6 +211,9 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   for a day; the user: "not needed".) The start reads only DESKTOP.INI.
 - **Clicks**: a click on what is chosen already opens it (no double-click
   timing), so a drag can start on the first click.
+- **BBC BASIC programs** (.BBC, 2026-12-27) have a program's icon and open
+  with BASIC (`BBC=BASIC` in CONFIG.INI), in any user area. No "a key: back
+  to TWDESK" after them: BASIC ends only when told to. TWFILES the same.
 - **Copying** reads as much as fits below the BDOS (about 18K), then
   writes; the bar counts records read and written. It gives the copy no
   attributes. A copy that runs out of room is deleted again.
@@ -246,8 +249,8 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **Coming back from a program** opens only that drive's window, at its
   usual place; the settings are the saved ones.
 - **Names for user areas** (the user): `[USERS]` in DESKTOP.INI,
-  `1=Programming`, 12 characters; under the folder, and in the title after
-  the number (`A1: Programming`). Info on a folder changes its name.
+  `1=Assemblers`, 12 characters; under the folder, and in the title after
+  the number (`A1: Assemblers`). Info on a folder changes its name.
 - **Several files** (the user): a bit in the item's flags (MARK), NMARK of
   them, always of one window. The right button, a frame drawn with the left
   button from an empty place, `+` and `*`. MFST / MNXT give them one by one

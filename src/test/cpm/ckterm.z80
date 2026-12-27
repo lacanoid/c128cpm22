@@ -16,6 +16,8 @@
 ; (chars.inc), until a key.
 ; Smooth scrolling (SMOOTH below) comes before the tour, in the mode it
 ; started in, and once more in the tour's colour 80: lines at each speed.
+; Before the tour also low-res (LRES, lores.inc): 160 x 100 pixels by
+; printing (ESC V) and by CONMODE 12-14, with a picture (tools/mkpic.py).
 ; Ends with the screen cleared and attributes off.
 ; docs/CONSOLE.md lists the codes.
 ;=====================================================================
@@ -38,7 +40,8 @@ ATOFF   MACRO n
         ENDM
 PAUSE   EQU   0FFh              ; in a script: wait a moment
 
-START:  LD    HL,SCR1
+START:  LD    SP,STACK
+        LD    HL,SCR1
         CALL  SCRIPT
         XOR   A                 ; the 16 colours
 COL1:   PUSH  AF
@@ -100,6 +103,7 @@ RAW1:   PUSH  AF
         CALL  5
         CALL  CMFIND            ; smooth scrolling, on our BIOS
         CALL  Z,SMTEST
+        CALL  LRES              ; low-res, on our BIOS with a 64K VDC
         CALL  TOUR              ; the console modes, on our BIOS
         LD    HL,SCREND
         CALL  SCRIPT
@@ -657,5 +661,15 @@ SCREND: DB    ESC,"G0"          ; all attributes off
         COLR  7
         DB    ESC,ESC,ESC,30h   ; black background
         DB    1Ah,0
+
+        INCLUDE "lores.inc"
+        INCLUDE "lrpic.inc"
+; after the file: low-res's picture, what is under the boat, a sprite with
+; its surroundings, and the stack
+LRPICH: EQU   $
+LRPIC:  EQU   LRPICH+2
+LRSV:   EQU   LRPIC+8000
+LRCMP:  EQU   LRSV+260
+STACK:  EQU   LRCMP+2+13*11+128
 
         END

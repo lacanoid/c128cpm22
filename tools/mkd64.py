@@ -209,9 +209,11 @@ class Image:
                     s = (s + step) % n
 
     def _sys_sectors(self, tracks):
-        """Free sectors of the given tracks, in order (system tracks)."""
+        """Free sectors of the given tracks, in order (system tracks).
+        Of a 1581's directory track (40) the upper half: CP/M doesn't use
+        that track, and the directory keeps 40/3-19."""
         for t in tracks:
-            for s in range(self.spt(t)):
+            for s in range(20 if t == 40 else 0, self.spt(t)):
                 if (t, s) not in self.used:
                     yield t, s
 
@@ -463,7 +465,7 @@ def build(out: str, boot: bytes, extra: bytes, name: str, disk_id: str,
             img.write(1, 1 + i, extra[i * SECTOR:(i + 1) * SECTOR])
     if cpm1581:
         for fname, data in prgs:    # first in the directory: RUN"*" finds them
-            img.add_prg(fname, data, tracks=(1, 2))   # the system tracks
+            img.add_prg(fname, data, tracks=(1, 2, 40))   # the system tracks
         cpm = Cpm1581(img)
         for fname, data in shared:
             cpm.add_shared_prg(fname, data)

@@ -1,0 +1,363 @@
+;=====================================================================
+; cklores.z80 - CKLORES.COM: checks low-res (docs/CONSOLE.md "Low-res")
+;
+; 400 random boxes, blocks (plain, see-through), pixels printed and
+; pixels read, each also done in a copy in memory, some cut off at the
+; edges. At the end the picture is read back (CONMODE 13, B = 2) and
+; compared with the copy. "LOW-RES OK", "NO 64K VDC" or what is wrong.
+; OK also leaves the file LORES.OK, for tests/check_cpmtest.py. On the test
+; disk only (cpmtest.d81).
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+ESC     EQU   1Bh
+
+        LD    SP,STACK
+        CALL  CMFIND
+        LD    DE,MNOT
+        JP    NZ,TELL
+        LD    C,11
+        CALL  CMCALL
+        INC   A
+        LD    DE,MNOVDC
+        JP    Z,TELL
+        LD    DE,MON
+        LD    C,9
+        CALL  5
+        LD    HL,COPY           ; black, as ESC V 1 left it
+        LD    DE,COPY+1
+        LD    BC,7999
+        LD    (HL),0
+        LDIR
+        LD    HL,400
+NEXT:   LD    (COUNT),HL
+        CALL  RND
+        LD    (COL),A           ; 0-255: some outside
+        CALL  RND
+        AND   7Fh
+        LD    (ROW),A
+        CALL  RND
+        AND   3Fh
+        LD    (WID),A
+        CALL  RND
+        AND   0Fh
+        LD    (HGT),A
+        CALL  RND
+        AND   0Fh
+        LD    (CLR),A
+        CALL  RND
+        AND   3
+        JR    Z,TBOX
+        DEC   A
+        JP    Z,TPRT
+        DEC   A
+        JP    Z,TGET
+        JP    TBLK
+CONT:   LD    HL,(COUNT)
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,NEXT
+        LD    HL,SCREEN         ; the picture back
+        LD    (HL),80
+        INC   HL
+        LD    (HL),100
+        DEC   HL
+        LD    DE,0
+        LD    BC,020Dh
+        CALL  CMCALL
+        LD    HL,SCREEN+2
+        LD    DE,COPY
+        LD    BC,8000
+CMP1:   LD    A,(DE)
+        INC   DE
+        CPI                     ; HL + 1, BC - 1
+        JR    NZ,BAD
+        JP    PE,CMP1
+        LD    DE,FCB            ; the file
+        LD    C,22
+        CALL  5
+        LD    DE,FCB
+        LD    C,16
+        CALL  5
+        LD    DE,MOK
+        JR    DONE
+BADGET: LD    DE,MGET
+        JR    DONE
+BAD:    LD    DE,MBAD
+DONE:   PUSH  DE
+        LD    DE,MOFF
+        LD    C,9
+        CALL  5
+        POP   DE
+TELL:   LD    C,9
+        CALL  5
+        JP    0
+
+; a box
+TBOX:   LD    A,(ROW)
+        LD    D,A
+        LD    A,(COL)
+        LD    E,A
+        LD    A,(HGT)
+        LD    H,A
+        LD    A,(WID)
+        LD    L,A
+        LD    A,(CLR)
+        LD    B,A
+        LD    C,12
+        CALL  CMCALL
+        LD    A,(HGT)
+        OR    A
+        JR    Z,CONT
+        LD    B,A
+        LD    A,(ROW)
+        LD    D,A
+TB1:    LD    A,(WID)
+        OR    A
+        JP    Z,CONT
+        LD    C,A
+        LD    A,(COL)
+        LD    E,A
+TB2:    CALL  PLOT
+        INC   E
+        JR    Z,TB3             ; past 255
+        DEC   C
+        JR    NZ,TB2
+TB3:    INC   D
+        DJNZ  TB1
+        JP    CONT
+
+; a pixel by ESC = and a character, two after it
+TPRT:   LD    A,(COL)
+        CP    157
+        JP    NC,CONT
+        LD    A,(ROW)
+        CP    100
+        JP    NC,CONT
+        ADD   A,20h
+        LD    (PSEQ+2),A
+        LD    A,(COL)
+        ADD   A,20h
+        LD    (PSEQ+3),A
+        LD    A,(CLR)
+        ADD   A,30h
+        LD    (PSEQ+4),A
+        SUB   10h
+        LD    (PSEQ+9),A        ; ESC ESC ESC 20h+n, past a space
+        LD    HL,PSEQ
+        LD    B,PSEQL
+TP1:    PUSH  BC
+        PUSH  HL
+        LD    E,(HL)
+        LD    C,2
+        CALL  5
+        POP   HL
+        POP   BC
+        INC   HL
+        DJNZ  TP1
+        LD    A,(ROW)
+        LD    D,A
+        LD    A,(COL)
+        LD    E,A
+        CALL  PLOT
+        INC   E
+        INC   E
+        CALL  PLOT
+        JP    CONT
+
+; read a pixel
+TGET:   LD    A,(ROW)
+        LD    D,A
+        LD    A,(COL)
+        LD    E,A
+        PUSH  DE
+        LD    C,14
+        CALL  CMCALL
+        POP   DE
+        LD    C,A
+        CALL  WHERE
+        LD    A,0FFh
+        JR    NC,TG1            ; outside: FFh
+        LD    A,(HL)
+        BIT   0,E
+        JR    Z,TG2
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+TG2:    AND   0Fh
+TG1:    CP    C
+        JP    Z,CONT
+        JP    BADGET
+
+; a block of random pixels, B = 0 or 1
+TBLK:   LD    A,(COL)
+        AND   0FEh
+        LD    (COL),A
+        LD    A,(WID)
+        AND   1Fh
+        INC   A
+        LD    (WID),A
+        LD    C,A
+        LD    A,(HGT)
+        INC   A
+        LD    (HGT),A
+        LD    B,A
+        LD    HL,BLK
+        LD    (HL),C
+        INC   HL
+        LD    (HL),B
+        INC   HL
+TK1:    PUSH  BC
+TK2:    CALL  RND
+        LD    B,A               ; half of them 0
+        CALL  RND
+        AND   B
+        LD    (HL),A
+        INC   HL
+        DEC   C
+        JR    NZ,TK2
+        POP   BC
+        DJNZ  TK1
+        CALL  RND
+        AND   1
+        LD    (KIND),A
+        LD    B,A
+        LD    C,13
+        LD    HL,BLK
+        LD    A,(ROW)
+        LD    D,A
+        LD    A,(COL)
+        LD    E,A
+        CALL  CMCALL
+        LD    HL,BLK+2
+        LD    A,(HGT)
+        LD    B,A
+        LD    A,(ROW)
+        LD    D,A
+TK3:    LD    A,(WID)
+        LD    C,A
+        LD    A,(COL)
+        LD    E,A
+TK4:    LD    A,(HL)
+        AND   0Fh
+        CALL  TKP
+        LD    A,(HL)
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        CALL  TKP
+        INC   HL
+        DEC   C
+        JR    NZ,TK4
+        INC   D
+        DJNZ  TK3
+        JP    CONT
+TKP:    LD    (CLR),A
+        OR    A
+        JR    NZ,TKP1
+        LD    A,(KIND)
+        OR    A
+        JR    NZ,TKP2
+TKP1:   CALL  PLOT
+TKP2:   INC   E
+        RET   NZ
+        DEC   E                 ; stay at 255: outside
+        RET
+
+; PLOT - colour CLR at row D, column E of the copy; keeps BC, DE, HL
+PLOT:   PUSH  HL
+        PUSH  BC
+        CALL  WHERE
+        JR    NC,PL9
+        LD    A,(CLR)
+        LD    B,A
+        BIT   0,E
+        LD    C,0F0h
+        JR    Z,PL1
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        LD    B,A
+        LD    C,0Fh
+PL1:    LD    A,(HL)
+        AND   C
+        OR    B
+        LD    (HL),A
+PL9:    POP   BC
+        POP   HL
+        RET
+; WHERE - HL = the copy's byte, carry: inside
+WHERE:  LD    A,D
+        CP    100
+        RET   NC
+        LD    A,E
+        CP    160
+        RET   NC
+        PUSH  BC
+        PUSH  DE
+        LD    HL,COPY
+        SRL   E
+        LD    A,D
+        LD    D,0
+        ADD   HL,DE
+        LD    DE,80
+        OR    A
+        JR    Z,WH2
+WH1:    ADD   HL,DE
+        DEC   A
+        JR    NZ,WH1
+WH2:    POP   DE
+        POP   BC
+        SCF
+        RET
+
+; RND - A = a random byte; keeps the rest (x = 5x + 1 mod 65536, high)
+RND:    PUSH  HL
+        PUSH  DE
+        LD    HL,(SEED)
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        INC   HL
+        LD    (SEED),HL
+        LD    A,H
+        RRCA
+        XOR   L
+        POP   DE
+        POP   HL
+        RET
+
+FCB:    DB    0,"LORES   OK "
+        DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+SEED:   DW    128
+COUNT:  DW    0
+COL:    DB    0
+ROW:    DB    0
+WID:    DB    0
+HGT:    DB    0
+CLR:    DB    0
+KIND:   DB    0
+PSEQ:   DB    ESC,"=   ",' ',ESC,ESC,ESC,20h
+PSEQL   EQU   $-PSEQ
+MON:    DB    ESC,"V1$"
+MOFF:   DB    ESC,"V0",0Dh,0Ah,'$'
+MOK:    DB    "LOW-RES OK$"
+MNOVDC: DB    "NO 64K VDC$"
+MNOT:   DB    "NOT THIS BIOS$"
+MGET:   DB    "LOW-RES: WRONG PIXEL READ$"
+MBAD:   DB    "LOW-RES: THE PICTURE DIFFERS$"
+
+        INCLUDE "c128.inc"
+        DB    0
+COPY    EQU   $
+SCREEN  EQU   COPY+8000
+BLK     EQU   SCREEN+8002
+STACK   EQU   BLK+2+32*16+128
+        END

@@ -29,6 +29,8 @@ GFXCPY   EQU 0D400h             ; bank 0: MouseText (256 bytes), for
 SYSCPY   EQU 0E000h             ; bank 0: the copy of CCP + BDOS, in
                                 ; RAM under the KERNAL ROM (3000-CFFF:
                                 ; BIOS8502's track cache)
+B0ORG2   EQU 0F600h             ; bank 0: the BIOS's second part, to FB7F
+                                ; (its stack is above)
 SYSLEN   EQU BIOSORG-CCPORG     ; CCP + BDOS, 5.5 KB (a multiple of 128)
 CDISK    EQU 0004h              ; current drive (low nibble), user (high)
 TBUFF    EQU 0080h
@@ -68,6 +70,7 @@ WBOOTE: JP   WBOOT
 ; CCP at CCP+3, "clear the command buffer" (CCP+0 would run what is
 ; left in it).
 WBOOT:  LD   SP,BIOSSTK
+        CALL LROFF              ; the text screen, if a program left low-res on
         CALL FDFLUSH
         LD   HL,SYSCPY
         LD   DE,CCPORG
@@ -156,15 +159,15 @@ LISTST: XOR  A                  ; not ready
         include "b85.z80"
         include "fd1581.z80"
 
-        ds    32
-BIOSSTK:                        ; BOOT/WBOOT stack (the CCP has its own)
-; One byte assembled after every DS of the resident part, so that p2bin
+; One byte assembled after the DSs of the resident part's variables, so that p2bin
 ; (-l 00) writes them all into CPM22.SYS as zeros: the BIOS's variables
 ; start at 0 at cold boot, as a C program's .bss. Without it the file
 ; ended at the first DS, and those bytes were whatever was in RAM: in
 ; the attribute build HSTWRT came up non-zero, the first read wrote a
 ; garbage sector back, and the CCP stopped at "Bdos Err On A: Bad Sector".
         db    0
+        ds    32                ; (not in the file: a block of the system tracks)
+BIOSSTK:                        ; BOOT/WBOOT stack (the CCP has its own)
 
 biosend:
         if    biosend > 0FC00h
@@ -192,6 +195,14 @@ CB0:    PUSH BC
         CALL BK0PUT
         POP  BC
         DJNZ CB0
+        LD   HL,B0IM2           ; and its second part (lores.z80)
+        LD   DE,B0ORG2
+        LD   B,(B0LEN2+127)/128
+CB0B:   PUSH BC
+        LD   BC,128
+        CALL BK0PUT
+        POP  BC
+        DJNZ CB0B
         XOR  A                  ; the mouse off (MSFLG is in the common
         LD   (MSFLG),A          ; area: whatever was there)
         CALL VDCINIT
@@ -374,6 +385,15 @@ B0IMG:
 B0LEN   EQU  $-B0IMG
         if    B0ORG+B0LEN > 1C00h
           error "the bank 0 part runs into copy and paste (clip.z80)"
+        endif
+
+B0IM2:
+        PHASE B0ORG2
+        include "lores.z80"
+        DEPHASE
+B0LEN2  EQU  $-B0IM2
+        if    B0ORG2+B0LEN2 > 0FB80h
+          error "lores.z80 is too long for bank 0's F600-FB7F"
         endif
 
 initend:
