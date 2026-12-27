@@ -3,7 +3,7 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## v0.5 (2026-12-27): faster 1581 reads, drive lights, smooth scrolling
 
 - **`make config`**: a menu of the build's options (screen at boot, a light
   for M:, how the 1581 is read, VICE's path); docs/TOOLCHAIN.md. `make`

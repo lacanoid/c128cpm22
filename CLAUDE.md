@@ -565,7 +565,8 @@ MODE SMOOTH ON|OFF|1|2|4, CONFIG.INI SMOOTH=, SETUP, CONMODE version 11
 TWDESK; "New folder" ("huh?") only if the user wants it. ^S/^C jumping
 the key queue on CP/M 3: dropped by the user.
 
-**v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,
+**v0.5 released 2026-12-27** (faster 1581 reads, drive lights, smooth
+scrolling, TWDESK 0.2, BBC BASIC, REBOOT, make config; build 69). **v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,
 CONFIG.INI, M: and the EBR, sector cache). **v0.3 released 2026-12-20** (TWIN keys, sounds, less flicker, the CONOUT fast path, c128.inc, speed charts). **v0.2 released 2026-12-20** (TWIN, FILES, SamaruX, font 3 glyphs,
 language sets, MODE CHARS); the rest of this list is what was planned
 for it. **Release 0.2 (the user, 2026-12-19):** console speed (colour mode:
