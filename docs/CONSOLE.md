@@ -52,7 +52,7 @@ console's settings block, `DE` = the keyboard's, `BC` = the drives'
 devices and `A` = CONMODE's version (5); `C=1` programs the VDC from
 the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`
 load / read glyphs (FONT.COM), `C=5` (version 4) puts the built-in font
-back (FONT DEFAULT; cold boot keeps a 2K copy at D000 in bank 0),
+back (FONT DEFAULT; cold boot keeps a copy of 00-7F at D000 in bank 0),
 `C=6` (version 5) sets MODE VIC's view. `src/bios/vdc.z80` documents
 them.
 

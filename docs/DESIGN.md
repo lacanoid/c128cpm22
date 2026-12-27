@@ -95,9 +95,12 @@ colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, nearly
 full; bios8502.cfg), the sector cache 3000-CFFF, the
-font copies D000-DBFF, the sound slots DC00-DFFF, the CCP+BDOS copy
-E000-F5FF, **the BIOS's bank 0 part F600-FBFF** (src/bios/bank0.z80,
-its stack the top 64 bytes). The cache's tables are at 1F20-20FF,
+font copy D000-D4FF (00-7F, whose inverse is 80-FF, and MouseText;
+D500-DBFF free), the sound slots DC00-DFFF, the CCP+BDOS copy
+E000-F5FF, **the BIOS's bank 0 part 1300-1BFF** (src/bios/bank0.z80; its
+stack is under FC00, F600-FB7F free). 0400-07FF is the rest of BIOS8502
+(segment LOW: the CBM file commands): only the 8502 can use bank 0
+below 1000, the Z80 reads its ROM there. The cache's tables are at 1F20-20FF,
 some of BIOS8502's variables at 2100-213F, the drive lights at 2200, its code for the 1581 at 2400 and its
 write buffer at 2500 (at boot: the 40-column note). 1C00-1F1F (the
 KERNAL does not use it once CP/M runs) has the mouse's copy and paste
@@ -108,7 +111,7 @@ KERNAL does not use it once CP/M runs) has the mouse's copy and paste
 Rarely used BIOS code lives in bank 0 (2026-12-19), to free the
 resident BIOS for drivers (the mouse next):
 
-- **Built:** src/bios/bank0.z80 is assembled for B0_ORG (F600, config.mk)
+- **Built:** src/bios/bank0.z80 is assembled for B0_ORG (1300, config.mk)
   inside the cold-boot part of CPM22.SYS (PHASE). COLD copies it to
   bank 0 with BK0PUT before it calls any of it.
 - **Called:** through B0CALL in the common area (b85.z80). A = the
@@ -136,6 +139,25 @@ resident BIOS for drivers (the mouse next):
   lower and only about 70 more bytes can move to bank 0.
   Smooth scrolling (SMTH0, 2026-12-26; 7 CBM blocks are free by now): the bank 0 part is 578h bytes, up to FB77,
   INIT_ORG C200, 102 bytes left in the cold-boot part, 18 in the resident.
+- **Room (2026-12-27, the user: "free up space first"):** the keyboard's
+  matrix scan, decoding and tables went to bank 0 (kbscan.z80, function
+  10; the tick calls it only while a key is down, so the idle tick costs
+  the same), and the bank 0 part from F600 to 1300-1BFF:
+
+  | Part | Free before | Free now |
+  | --- | ---: | ---: |
+  | resident BIOS, to FBFF | 19 | 560 |
+  | bank 0 part, to 1BFF | 0 | 292 |
+  | BIOS8502 at 2600 (2.2 / CP/M 3) | 28 / 1 | 417 / 390 |
+  | BIOS8502's low part, 0400 | - | 624 |
+  | CP/M 3's banked BIOS, down to 8800 | about 16 | 1.8 KB |
+
+  INIT_ORG is C000 (31 bytes left in the cold-boot part; it can go lower,
+  a page a CBM block: 3 are free on the system tracks). BIOS8502's low
+  part is loaded at 3000 and copied by vicmsg, which the boot now always
+  calls. CP/M 3's room came from the font copy (1K instead of 2K, and
+  256 bytes of MouseText at 1000 instead of 1K mostly zeros): its sector
+  cache, as big as before, is at 3800-87FF.
 - **Cost:** INIT_ORG went down 1.25 KB (C800 to C300), 5 blocks more
   of CPM22.SYS. No TPA: programs overwrite the cold-boot part anyway.
 
@@ -188,7 +210,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   0 (`B85_LOAD`): the drive lights, the 1581's drive code, the 40-column note, and from 2600
   (`B85_ORG`) BIOS8502. Until v0.4 it was in the boot sector's extra
   sectors and in `CPM` too.
-- **`CPM22.SYS`**: a PRG file, INIT_ORG (C200) to the end of the
+- **`CPM22.SYS`**: a PRG file, INIT_ORG (C000) to the end of the
   resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
   It is one range because the cold-boot part sits just below the CCP.
   The loader loads it with the KERNAL's LOAD straight into bank 1
@@ -206,9 +228,10 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   hand after FAST, on a JiffyDOS 1581.
 
 Then the loader:
-1. **the VIC screen**: booted on the 40-column screen (the KERNAL's
-   `$D7` bit 7 clear), it calls BIOS8502's `vicmsg` (B85ORG+3: the boot
-   sector has no room). That clears the VIC screen and writes a note
+1. **the VIC screen**: it calls BIOS8502's `vicmsg` (B85ORG+3: the boot
+   sector has no room), which at its end copies BIOS8502's low part over
+   the VIC's screen (0400). Booted on the 40-column screen (the KERNAL's
+   `$D7` bit 7 clear), it first clears the VIC screen and writes a note
    that CP/M runs on the 80-column screen and to switch the monitor to
    the RGBI output, for about 2 s (120 of the KERNAL's ticks). Then,
    either way, the VIC is blanked (D011 bit 4) with a black border:
@@ -260,7 +283,7 @@ The BIOS comes in two parts (`BIOSPART` in each module, assembled
 together by src/bios/bios.z80):
 
 - **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
-- **Cold-boot code** at INIT_ORG (C200, in the TPA below the CCP):
+- **Cold-boot code** at INIT_ORG (C000, in the TPA below the CCP):
   B85INIT, VDCINIT and the font
   builder with its tables, KBINIT, REUINIT with the REU detection, EBR
   handling, geometry and directory format, and their buffers (EBRBUF,

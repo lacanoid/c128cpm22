@@ -21,10 +21,11 @@
         cpu   z80
 
 IOBYTE   EQU 0003h
-FONTCPY  EQU 0D000h             ; bank 0: the built-in font (2K), for
+KBDB0    EQU 1                  ; the keyboard's scan is in bank 0 (kbd.z80)
+FONTCPY  EQU 0D000h             ; bank 0: the built-in font (1K), for
                                 ; CONMODE 5 (MODE, FONT DEFAULT)
-GFXCPY   EQU 0D800h             ; bank 0: font codes 80-FF for colour
-                                ; mode (MouseText), 1K (FNTHI)
+GFXCPY   EQU 0D400h             ; bank 0: MouseText (256 bytes), for
+                                ; colour mode (FNTHI); D500-DBFF free
 SYSCPY   EQU 0E000h             ; bank 0: the copy of CCP + BDOS, in
                                 ; RAM under the KERNAL ROM (3000-CFFF:
                                 ; BIOS8502's track cache)
@@ -205,28 +206,19 @@ CB0:    PUSH BC
         POP  AF
         LD   (VATTR),A
         LD   HL,0100h           ; the built-in font to bank 0 (FNTDEF),
-        LD   DE,0               ; through the TPA: all 256 codes
+        LD   DE,8000h           ; through the TPA: codes 00-7F
         CALL FNTGET
         LD   HL,0100h
         LD   DE,FONTCPY
-        LD   B,16
+        LD   B,8
 CFNT:   PUSH BC
         LD   BC,128
         CALL BK0PUT
         POP  BC
         DJNZ CFNT
-        LD   HL,0100h           ; colour mode's codes 80-FF to bank 0:
-        LD   DE,0101h           ; MouseText 80-9F, A0-FF blank
-        LD   BC,1023
-        LD   (HL),0
-        LDIR
-        LD   HL,MTEXT
-        LD   DE,0100h
-        LD   BC,32*8
-        LDIR
-        LD   HL,0100h
+        LD   HL,MTEXT           ; colour mode's MouseText to bank 0
         LD   DE,GFXCPY
-        LD   B,8
+        LD   B,2
 CGFX:   PUSH BC
         LD   BC,128
         CALL BK0PUT
@@ -380,8 +372,8 @@ B0IMG:
         include "bank0.z80"
         DEPHASE
 B0LEN   EQU  $-B0IMG
-        if    B0ORG+B0LEN > B0STK-64
-          error "the bank 0 part runs into its stack"
+        if    B0ORG+B0LEN > 1C00h
+          error "the bank 0 part runs into copy and paste (clip.z80)"
         endif
 
 initend:

@@ -2,11 +2,11 @@
 ; bank0.z80 - the BIOS's bank 0 part: rarely used code, out of the
 ; resident BIOS (bank 1, E800-FBFF)
 ;
-; Assembled for B0ORG (F600 in bank 0, config.mk B0_ORG) inside the
+; Assembled for B0ORG (1300 in bank 0, config.mk B0_ORG) inside the
 ; cold-boot part of CPM22.SYS (bios.z80, PHASE); COLD copies it to
 ; bank 0 before it calls any of it. Called through B0CALL (b85.z80,
 ; the common area): A = the function, the rest in registers; bank 0
-; mapped, interrupts off, the stack at B0STK (the top of the 1.5K).
+; mapped, interrupts off, the stack at B0STK (under FC00).
 ;
 ; Code here sees bank 0 below FC00 and the common area FC00-FFFF; page
 ; 0 and 1 are bank 1's. Not the resident BIOS's variables (bank 1):
@@ -40,6 +40,7 @@
 ;   9  SMTH0 (vdc.z80 SCROLL): a step of the smooth scroll; A = 0: now
 ;      copy the lines up (or it is off), else call again; B = NCOLS, D =
 ;      VATTR. CONMODE 10 with E = 30h+n sets its speed (MCTL0)
+;  10  KSCN0 (kbscan.z80; 2.2 only): the keyboard's scan and decoding
 ;=====================================================================
 
 B0ENT:  OR   A
@@ -62,6 +63,10 @@ B0ENT:  OR   A
         JR   Z,FNTGT0
         DEC  A
         JP   Z,SMTH0
+        IFDEF KBDB0
+        DEC  A
+        JP   Z,KSCN0
+        ENDIF
         RET
 
 ; FNTPT0, FNTGT0 - functions 7 and 8 (see above)
@@ -563,8 +568,11 @@ MVAT:   DB   0
 MTCH:   DB   0                  ; 1: the VDC was used
 MBUSY:  DB   0                  ; 1: CONOUT had the VDC at this tick
 MOWN:   DB   0                  ; ticks the buttons are a program's
-        DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
+MXTAB0: DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
                                 ; offsets from MBUT, all of these)
+        if   MXTAB0-MBUT <> 13
+          error "MXTAB moved: clip.z80's offsets from MBUT"
+        endif
         DB   0
 
 ;---------------------------------------------------------------------
@@ -731,6 +739,8 @@ CPMAREA: DB  "CP/M AREA"
 ; FNTDF0 - the built-in font back from FONTCPY: 00-7F, then 80-FF for
 ; the mode (FNTHI0)
 ;---------------------------------------------------------------------
+B0FX:   DB   0                  ; B0FNT: XOR
+B0FA:   DB   0FFh               ; and AND, in this order
 FNTDF0: PUSH BC
         LD   HL,FONTCPY
         LD   DE,8000h           ; 128 glyphs from code 0
@@ -739,20 +749,29 @@ FNTDF0: PUSH BC
         ; (falls into FNTHI0)
 
 ; FNTHI0 - font codes 80-FF: in monochrome (C = 0) the built-in font's
-; reverse glyphs from FONTCPY; in colour mode (reverse is an attribute
+; reverse glyphs (FONTCPY's 00-7F inverted); in colour mode (reverse is an attribute
 ; bit) blanks, free for fonts (the user), and MouseText from GFXCPY to
 ; the alternate set's 40-5F (attribute bit 7, vdc.z80 GFXMAP)
-FNTHI0: LD   HL,FONTCPY+400h
-        LD   DE,8080h           ; 128 glyphs from code 80h
+FNTHI0: LD   HL,B0FX            ; monochrome: 00-7F again, inverted
         LD   A,C
         OR   A
-        JR   Z,B0FNT
-        LD   HL,GFXCPY+100h     ; 80-BF, C0-FF: GFXCPY's 512 zeros
-        LD   DE,4080h
+        JR   Z,FNH1
+        INC  HL                 ; B0FA: all zeros
+FNH1:   LD   A,(HL)
+        CPL
+        LD   (HL),A
+        PUSH AF
+        PUSH HL
+        LD   HL,FONTCPY
+        LD   DE,8080h           ; 128 glyphs from code 80h
         CALL B0FNT
-        LD   HL,GFXCPY+100h
-        LD   DE,40C0h
-        CALL B0FNT
+        POP  HL
+        POP  AF
+        CPL
+        LD   (HL),A
+        LD   A,L                ; (B0FX: monochrome, done)
+        CP   B0FX & 0FFh
+        RET  Z
         LD   HL,VDCFONT+1000h   ; MouseText, alternate set
         LD   (B0FB),HL
         LD   HL,GFXCPY
@@ -763,13 +782,18 @@ FNTHI0: LD   HL,FONTCPY+400h
         RET
 
 ; B0FNT - D glyphs (0 = 256) of 8 bytes from HL to the VDC font, from
-; code E (VDCFONT: 16 bytes a code, the first 8 shown)
+; code E (VDCFONT: 16 bytes a code, the first 8 shown); each byte ANDed
+; with B0FA, then XORed with B0FX
 B0FNT:  PUSH DE
         PUSH HL
         CALL B0GA
         POP  HL
         LD   D,8
-B0F1:   LD   E,(HL)
+B0F1:   LD   BC,(B0FX)          ; C = B0FX, B = B0FA
+        LD   A,(HL)
+        AND  B
+        XOR  C
+        LD   E,A
         LD   A,31
         CALL B0W
         INC  HL
@@ -896,3 +920,7 @@ VICTAB: DB   3, 18h             ; 0: 2000-3FFF (BIOS8502, slot 0's start)
         DB   0, 80h             ; 4: C000-DFFF (slot 3's end, the font)
         DB   0, 08h             ; 5: E000-FFFF (CCP+BDOS, FE00 buffer)
 VICN     EQU ($-VICTAB)/2
+
+        IFDEF KBDB0
+        include "kbscan.z80"
+        ENDIF

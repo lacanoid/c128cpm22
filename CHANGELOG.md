@@ -3,6 +3,13 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+- **Room for new drivers**: the resident BIOS has 560 bytes free (19 before),
+  the 8502's part about 390 more, CP/M 3's banked BIOS about 1.8 KB. The
+  keyboard's scan and its tables are in bank 0, the CBM file commands at
+  0400, and only half of the built-in font is kept (docs/DESIGN.md "Room").
+
 ## v0.5 (2026-12-27): faster 1581 reads, drive lights, smooth scrolling
 
 - **`make config`**: a menu of the build's options (screen at boot, a light

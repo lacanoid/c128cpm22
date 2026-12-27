@@ -31,7 +31,7 @@ COMMON    = FC00
 # which cold boot copies to B0_ORG in bank 0. Lower it in 256-byte
 # steps as the cold-boot part grows: each costs a block of CPM22.SYS
 # on the system disk's CBM side, which has little room left.
-INIT_ORG  = C200
+INIT_ORG  = C000
 INIT_END  = D1FF
 # BIOS8502 (src/boot/bios8502.s) in RAM bank 0, as CP/M 3's
 B85_ORG   = 2600
@@ -42,10 +42,10 @@ B85_LOAD  = 2200
 # BIOS; tools/cpm3sys.py says so if it changes
 BIOS3_ORG = F700
 # The BIOS's bank 0 part (src/bios/bank0.z80): rarely used code, called
-# through B0CALL (b85.z80). F600-FBFF in bank 0, above the copy of
-# CCP + BDOS (E000-F5FF) that WBOOT reloads; its stack is the top 64
-# bytes.
-B0_ORG    = F600
+# through B0CALL (b85.z80). 1300-1BFF in bank 0 (BASIC's, free here); its
+# stack is under FC00. Bank 0's F600-FB7F is free, above the copy of CCP +
+# BDOS (E000-F5FF) that WBOOT reloads.
+B0_ORG    = 1300
 
 # Hard-disk partitions C:, D:, ... (src/bios/diskdefs.z80): 8 MB each,
 # each costs 256 bytes of BIOS RAM for its allocation vector. 0-4.

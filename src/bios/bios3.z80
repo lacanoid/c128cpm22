@@ -14,8 +14,11 @@
 ; Memory (RCR 0Ah: E000-FFFF is common, and is bank 0's RAM):
 ;   bank 1  0000 page zero, 0100 up the TPA; its own E000-EFFF, hidden
 ;           under the common area: the CCP's copy for warm boots
-;   bank 0  1F20 cache tables, 2200 BIOS8502, 3000 the font copies, 3C00
-;           the sounds, 4000 the sector cache, then BDOS and BIOS
+;   bank 0  0400 BIOS8502's low part, (only the 8502
+;           reads bank 0 below 1000: the Z80 sees its ROM), 1000
+;           MouseText, 1300 the BDOS's directory buffers, 1C00 copy and
+;           paste, 1F20 cache tables, 2200 BIOS8502, 3000 the font copy,
+;           3400 the sounds, 3800 the sector cache, from 8800 BDOS and BIOS
 ;   FC00 up as in the 2.2 system (b85.z80)
 ; The MMU's page 0 and 1 stay pointed at bank 1's, also in bank 0.
 ;
@@ -29,9 +32,9 @@
 BANKED   EQU 1
 BIOSPART EVAL 0                 ; the modules whole
 
-FONTCPY  EQU 3000h              ; bank 0: the built-in font (2K)
-GFXCPY   EQU 3800h              ; bank 0: font codes 80-FF, colour mode
-SFXTAB   EQU 3C00h              ; bank 0: the sounds (sound.z80), 1K
+FONTCPY  EQU 3000h              ; bank 0: the built-in font (1K)
+GFXCPY   EQU 1000h              ; bank 0: MouseText, for colour mode
+SFXTAB   EQU 3400h              ; bank 0: the sounds (sound.z80), 1K
 CCPCPY   EQU 0E000h             ; bank 1's hidden RAM: the CCP
 CCPLEN   EQU 1000h              ; (CCP.COM is 0C80h)
 
@@ -485,13 +488,8 @@ COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         POP  AF
         LD   (VATTR),A
         LD   HL,FONTCPY
-        LD   DE,0
+        LD   DE,8000h
         CALL FNTGET
-        LD   HL,GFXCPY
-        LD   DE,GFXCPY+1
-        LD   BC,1023
-        LD   (HL),0
-        LDIR
         LD   HL,MTEXT
         LD   DE,GFXCPY
         LD   BC,32*8

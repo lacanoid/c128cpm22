@@ -50,10 +50,8 @@ ldcpm:  lda     #0              ; BIOS8502: to bank 0
         ldy     #namelen
         jsr     ldfile
         bcs     fail
-@ok:    lda     $D7             ; booted on the 40-column screen?
-        bmi     @blank          ; (KERNAL: bit 7 set = 80 columns)
-        jsr     B85ORG+3        ; yes: BIOS8502's vicmsg, the note there
-@blank: sei
+        jsr     B85ORG+3        ; BIOS8502's vicmsg: a note on the
+        sei                     ; 40-column screen, its low part to 0400
         lda     $D011           ; the VIC blank from now on: CP/M uses
         and     #$EF            ; the VDC only, and BIOS8502's 2 MHz
         sta     $D011           ; would show garbage on it

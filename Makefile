@@ -453,7 +453,7 @@ $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 
 # kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
 # keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
-$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 $(CFG) | $(B)
+$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/kbscan.z80 $(CFG) | $(B)
 	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
@@ -761,7 +761,7 @@ endef
 $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)/z80run
 	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py $(CFG)
-	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 9000
+	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 8800
 $(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B3)
 	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
@@ -829,7 +829,7 @@ $(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
-	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 9000
+	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 8800
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \

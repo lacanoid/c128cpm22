@@ -79,8 +79,8 @@ hard-disk and REU support.
   rgb64's horizontal values (the user's run64 repo), KERNAL's vertical.
 - **Fonts**: FONT.COM (src/test/cpm/font.z80) loads/saves the VDC font
   through CONMODE 3/4 (8 bytes a glyph; 1K file = 00-7F + reverse,
-  2K = all 256); FONT DEFAULT = CONMODE 5, from a 2K copy cold boot
-  keeps at D000 in bank 0 (bios.z80 FONTCPY). CONMODE version 4.
+  2K = all 256); FONT DEFAULT = CONMODE 5, from a copy of 00-7F
+  cold boot keeps at D000 in bank 0 (bios.z80 FONTCPY; 80-FF = its inverse). CONMODE version 4.
   Checked in VICE. Planned next (the user's idea): in colour mode
   reverse from the attribute bit so 80-FF are free glyphs (done: MouseText
   is in the second set).
@@ -138,7 +138,7 @@ hard-disk and REU support.
 - **Cold boot** (docs/DESIGN.md): each BIOS module has a resident part
   and a cold-boot part (`BIOSPART` 1 / 2; undefined = both, for the test
   programs). The cold-boot part (VDCINIT, the font, KBINIT, REUINIT and
-  its buffers) is assembled at INIT_ORG = C200 (config.mk), below the CCP,
+  its buffers) is assembled at INIT_ORG = C000 (config.mk), below the CCP,
   runs once, then programs overwrite it. New cold-boot-only code goes
   in the cold-boot part.
 - **Loader** (src/boot/loader.s, docs/DESIGN.md "The CP/M loader"): the
@@ -484,6 +484,13 @@ Verified:
   blank and free, the user's idea, 2026-12-19), colour-mode reverse from the
   attribute bit: CKTERM's second screen, checked in VICE on both builds
   and across MODE MONO / CO80 (2026-12-19). GFXCPY D800 in bank 0.
+- **Room (2026-12-27, the user: "Free up space first")**: resident BIOS
+  560 bytes free (to F9D0), bank 0 part now at 1300-1BFF (292 free),
+  BIOS8502 ~390 free at 2600 + 624 in its LOW segment (0400: the 8502
+  only, the Z80 reads its ROM below 1000 in bank 0), CP/M 3's banked BIOS
+  1.8 KB (limit 8800). The keyboard scan is kbscan.z80 in bank 0 (KBDB0).
+  MXTAB must stay 13 bytes after MBUT (clip.z80; checked at build). Table:
+  docs/DESIGN.md "Room". The older numbers below are history.
 - BIOS size (2026-12-19, after the mouse; 2026-12-20: 1 byte free again after the CONOUT fast path; bank 0 part 4D3h with the copy/paste hook (2026-12-26), cold-boot part to D1EA: 22 bytes left below D1FF; after smooth scrolling 2026-12-26: 18 bytes free, bank 0 part 578h, INIT_ORG C200 with 102 left, 7 CBM blocks free): resident E800-FB79,
   **133 bytes free** (`NHDPART` 0); the cold-boot part C300-D128
   (limit D1FF), the bank 0 part 1000 bytes at F600 in bank 0 (limit
@@ -492,7 +499,7 @@ Verified:
   tick 2.1%, BDOS 1236 chars/s mono, 858 colour (docs/SPEED.md).
   Anything new in the BIOS needs rarely used code moved to bank 0 first.
 - **Bank 0 part** (src/bios/bank0.z80, docs/DESIGN.md "The BIOS's bank
-  0 part"): assembled for B0_ORG F600 inside the cold-boot part, copied
+  0 part"): assembled for B0_ORG (1300) inside the cold-boot part, copied
   to bank 0 by COLD, called through B0CALL (common area, A = function,
   interrupts off, stack in bank 0). B85CALL now restores the caller's
   CR (B85CR FD1B), so bank 0 code may call BIOS8502. Bank 0 code can't
@@ -725,7 +732,7 @@ keep it updated; each release gets a section (the user).
    bytes; docs/CPM3BIOS.md). Next: LIST/AUX.
    1581 reads sped up 2026-12-26 (48.7 -> 45.2 s for 200K, 2.2 42.2:
    docs/SPEED.md "Why CP/M 3 reads a 1581 slower"). The banked BIOS is
-   within ~16 bytes of its limit: the banked part must start at 9000, above
+   roomy again (2026-12-27): the banked part must start at 8800, above
    the sector cache (cpm3sys.py now fails the build below that).
    CP/M 3 may be redistributed (DRDOS 2022); ZPM3 only in its
    original form, so no ZPM3 image in the repo: `make zpm3` locally.

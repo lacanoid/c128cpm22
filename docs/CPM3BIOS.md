@@ -140,11 +140,13 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | Common, F100-F6FF | the resident BDOS and the SCB |
 | Common, F700-FAF5 | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
 | Common, FC00-FFFF | our common area, as in 2.2 (RCR 0Ah: E000 up is common) |
-| Bank 0, 9000-DFFF | the banked BDOS and the banked BIOS |
+| Bank 0, 8800-DFFF | the banked BDOS and the banked BIOS (from 8F00 now: 1.8 KB to grow) |
+| Bank 0, 0400-07FF | BIOS8502's low part (only the 8502 can: the Z80 sees its ROM below 1000) |
+| Bank 0, 1000-10FF | MouseText, for colour mode |
 | Bank 0, 1300-1BFF | the BDOS's directory buffers (GENCPM's MEMSEG00) |
 | Bank 0, 1C00-1F1F | the mouse's copy and paste (docs/CONSOLE.md) |
-| Bank 0, 4000-8FFF | the sector cache, 80 sectors (160 in 2.2) |
-| Bank 0, 1F20-3FFF | the cache's tables, the drive lights (2200), BIOS8502, font copies, sounds |
+| Bank 0, 3800-87FF | the sector cache, 80 sectors (160 in 2.2) |
+| Bank 0, 1F20-37FF | the cache's tables, the drive lights (2200), BIOS8502 (2600), the font copy (3000), sounds (3400) |
 | Bank 1, E000-EFFF | hidden: the CCP copy for warm boots (RCR 09h while it is copied) |
 
 What has to change from the 2.2 BIOS:

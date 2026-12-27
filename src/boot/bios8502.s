@@ -96,8 +96,8 @@ B85BTR  = $FD0E                 ; burst track
 B85TN   = $FD0F                 ; sectors on the burst track
 B85TP   = $FD10                 ; the sector's position on the track
 B85ADR  = $FD11                 ; CP/M 3: the read's address
-.ifdef CPM3                     ; (banked CP/M 3: BDOS and BIOS from 9000)
-CPAGE   = $40
+.ifdef CPM3                     ; (banked CP/M 3: BDOS and BIOS from 8800)
+CPAGE   = $38
 NLINE   = 80
 .else
 CPAGE   = $30                   ; the sector cache: first page,
@@ -138,7 +138,7 @@ SETBNK  = $FF68
         jmp     entry           ; B85ORG: the Z80's calls (return_z80)
                                 ; B85ORG+3: vicmsg, for the boot
 ; vicmsg (B85ORG+3, called once by the boot, startcpm.inc, under the
-; KERNAL's map): booted on the 40-column screen, the VIC's (bank 0 0400,
+; KERNAL's map) copies the LOW segment to 0400. Before that, booted on the 40-column screen, the VIC's (bank 0 0400,
 ; colour D800) gets a note that CP/M is on the 80-column one, shown for
 ; about 2 s (TIME's low byte counts the KERNAL's 60 Hz ticks), then
 ; ldcpm blanks the VIC. Lower/upper case set (VM1 is what the KERNAL's
@@ -153,7 +153,9 @@ ZPD     = $FD
 
         jmp     vicmsg
         .segment "VICMSG"       ; at wbuf: gone after the first write
-vicmsg: lda     #$16            ; screen 0400, lower/upper case set
+vicmsg: lda     MODE40          ; the 80-column screen: no note
+        bmi     lowcp
+        lda     #$16            ; screen 0400, lower/upper case set
         sta     VM1
         sta     $D018
         ldx     #0
@@ -208,7 +210,8 @@ vicmsg: lda     #$16            ; screen 0400, lower/upper case set
         adc     #120
 @wait:  cmp     TIMELO
         bne     @wait
-        rts
+lowcp:  jmp     __LOW_LOAD__    ; its first lines
+        .import __LOW_LOAD__, __LOW_RUN__
 
 .macro  vline row, str
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
@@ -1412,6 +1415,21 @@ fin:    lda     FSA
         bne     @l
 @e:     rts
 
+        .segment "LOW"          ; at 0400
+; run once where it was loaded (no address of its own in it): the segment
+; to its place, the VIC's screen, not used from here on
+        ldx     #0
+@lc:    lda     __LOW_LOAD__,x
+        sta     __LOW_RUN__,x
+        lda     __LOW_LOAD__+$100,x
+        sta     __LOW_RUN__+$100,x
+        lda     __LOW_LOAD__+$200,x
+        sta     __LOW_RUN__+$200,x
+        lda     __LOW_LOAD__+$300,x
+        sta     __LOW_RUN__+$300,x
+        inx
+        bne     @lc
+        rts
 c_fopen:
         lda     B85DEV
         sta     adev
@@ -1574,6 +1592,7 @@ c_fclose:
         jmp     dok
 @err:   lda     #1
         jmp     dexit
+        .segment "CODE"
 .endif
 
 hash:   .byte   "#"
