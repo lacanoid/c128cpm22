@@ -606,7 +606,8 @@ CP/M 3 and ZPM3; 30K: 1581 5.5 s, 1571 11.0, 1541 86). RSX facts: linked for 010
 copy; after a drive error the first INQUIRE fails: ask twice. Writing: not begun. The BIOS
 does not know K:, so programs that ask it for drives need kdrive.inc. CBM's `#8>`
 prompt is done too.
-**v0.7, state (2026-12-27):** built, not released yet: K:, the
+**v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
+cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on
 ZPM3 STARTZPM runs first, `;` separates there), TWDESK's disk emblems (the user's
 idea: one body, 2 glyphs of label; ICDRAW, 3 places F8-FD), the printer and

@@ -3,7 +3,7 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## v0.7 (2026-12-27): Commodore disks as a drive, a printer, a serial port
 
 - **Commodore disks as a drive** (CP/M 3 and ZPM3): `CBM MOUNT [D9]` makes the
   1541, 1571 or 1581 disk in drive 9 `K:`, to read. DIR, TYPE, PIP, VI, TWFILES
