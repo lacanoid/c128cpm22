@@ -102,7 +102,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -116,7 +116,7 @@ $(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
 # CPM22.SYS = cold-boot part (INIT_ORG..INIT_END), CCP, BDOS, resident BIOS
 system: $(B)/cpm22.d81 $(B)/cpmtest.d81 $(B)/cpmrun.d81 $(B)/utiltest.d81 \
-	$(B)/drivetest.d81 $(B)/drivetest-b.d81 $(B)/swaptest.d81 $(B)/swaptest-2.d81
+	$(B)/drivetest.d81 $(B)/drivetest-b.d81 $(B)/swaptest.d81 $(B)/swaptest-2.d81 $(if $(filter 1$(ZSYS),$(BDSC)),$(B)/bdsc.d81)
 
 $(B)/bios-init.bin: $(B)/bios.p
 	$(P2BIN) -q -l '$$00' -r '$$$(INIT_ORG)-$$$(INIT_END)' $< $@
@@ -182,8 +182,6 @@ images: src/help/readme.txt src/help/readme3.txt
 	cp src/help/readme3.txt images/readme-cpm3.txt
 	$(MAKE) STOCK=1 B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
-	rm -f images/samarux-3.01.zip
-	cd refs/samarux && zip -qrX ../../images/samarux-3.01.zip $(SXVER)
 	rm -rf images/free-src.zip $(B)/free-src && mkdir -p $(B)/free-src
 	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(BBDIR) refs/cpmtris $(B)/free-src/
 	cp tools/mktris.py $(B)/free-src/cpmtris/ && cp src/test/cpm/basic.z80 src/test/cpm/c128.inc $(B)/free-src/$(notdir $(BBDIR))/
@@ -210,7 +208,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
@@ -222,7 +220,7 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp $(B)/twfiles.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi)): src/test/cpm/c128.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
 $(B)/config.cp: src/test/cpm/mode.z80
@@ -251,7 +249,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #   0  everyday programs, HELP, README; the CK* tests with the SYS
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
-#   2  applications: SamaruX, TE, KCALC, CAL
+#   2  applications: TE, KCALC, CAL; SamaruX (config.mk SAMARUX)
 #   3  games: CWORDLE, CPMTRIS
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
@@ -266,26 +264,31 @@ DATAFILES = --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:CHARMAP.ACC=$(B)/char
 BBCSAMPLES = colours mandel menu paint phone sieve snake tune
 $(B)/%.bbc: src/basic/%.bas tools/mkbbc.py | $(B)
 	$(PYTHON) tools/mkbbc.py $< $@
+ifeq ($(BBCBASIC),1)
 BBCDEPS = $(B)/basic.com $(BBDIR)/bin/cpm/BBCBASIC.COM $(addprefix $(B)/,$(addsuffix .bbc,$(BBCSAMPLES)))
 BBCFILES = --cpmfile BASIC.COM=$(B)/basic.com --cpmfile 5:BBCBASIC.COM/S=$(BBDIR)/bin/cpm/BBCBASIC.COM \
 	$(foreach f,$(BBCSAMPLES),--cpmfile 5:$(call uc,$(f)).BBC=$(B)/$(f).bbc)
+BBC3FILES = --cpmfile 5:BASIC.COM/S=$(B)/basic.com
+endif
 CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
-	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=src/help/help.hlp \
+	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=$(HELPHLP) \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile REBOOT.COM=$(B)/reboot.com --cpmfile CLS.COM=$(B)/cls.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
 	$(foreach f,$(DEVTOOLS),--cpmfile 1:$(notdir $(f))=$(f)) \
-	--cpmfile 1:SAMPLE.ASM=src/help/sample.asm \
-	--cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
+	--cpmfile 1:SAMPLE.ASM=src/help/sample.asm
+ifeq ($(SAMARUX),1)
+SYSFILES += --cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
 	$(foreach f,$(SXCMDS),--cpmfile 2:$(call uc,$(f)).X=$(SXDIR)/$(f).x) --cpmfile 2:SAMARUX.MAN=$(SXDIR)/samarux.man \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt \
 	--cpmfile 2:COPYING.TXT=$(B)/sxcopy.txt
+endif
 SYSFILES += $(FREEFILES)
 SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
@@ -295,8 +298,8 @@ DEVTOOLS = refs/macbin/MAC.COM refs/macbin/Z80.LIB refs/zsidbin/ZSID.COM \
 	refs/drilink/RMAC.COM refs/drilink/LINK.COM refs/drilink/XREF.COM
 # SamaruX 3.01 (tools/fetch-refs.sh), user 2: SX.COM with its external
 # commands (.X; SX2.COM, all built in, leaves too little memory in our
-# TPA: fortune and man hang); its C source goes beside the image
-# (images/samarux-3.01.zip)
+# TPA: fortune and man hang). Only with SAMARUX = 1 (config.mk); who gives
+# such a disk away gives its C source too (GPL): $(SXDIR)
 SXVER = samarux-4ce8d5f812faa023cced0595b38e8970bd130340
 SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
@@ -348,7 +351,15 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
-SYSDEPS = $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) src/help/help.hlp src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+ifeq ($(SAMARUX),1)
+SXDEPS = $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt
+endif
+# HELP.HLP without the topics of what is left out
+HELPHLP = $(B)/help22.hlp
+HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
+$(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
+	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $< $@
+SYSDEPS = $(CFG) $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -410,10 +421,10 @@ $(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckz
 # utiltest: in user 1 (our CCP reads $$$.SUB in user 0, so USER works
 # in it, and runs PIP and HELP from user 0). ZCPR 1.0 (ZSYS) reads
 # $$$.SUB in the current user area: there PIP copies ASM, LOAD and
-# SAMPLE.ASM to user 0 first ([G1]: tools/zsys2asl.py CLOSU), with room
-# made for them.
-ifeq ($(ZSYS),1)
+# SAMPLE.ASM to user 0 first ([G1]: tools/zsys2asl.py CLOSU). UTILROOM
+# makes room on the disk for what the test writes.
 UTILROOM = --sub "ERA TW*.COM"
+ifeq ($(ZSYS),1)
 UTILSUB = --sub "PIP ASM.COM=ASM.COM[G1]" --sub "PIP LOAD.COM=LOAD.COM[G1V]" \
 	  --sub "PIP SAMPLE.ASM=SAMPLE.ASM[G1]" \
 	  --sub "ASM SAMPLE" --sub "LOAD SAMPLE" --sub SAMPLE --sub "HELP ASM"
@@ -431,7 +442,7 @@ $(B)/utiltest.d81: $(SYSDEPS)
 $(B)/utiltest.png: $(B)/utiltest.d81 tools/vicetest.sh
 	cp $< $(B)/utiltest-run.d81
 	X128=$(X128) tools/vicetest.sh $(B)/utiltest-run.d81 $@ 300000000
-	$(PYTHON) tests/check_utiltest.py $(B)/utiltest-run.d81 $(UTILUSER)
+	$(PYTHON) tests/check_utiltest.py $(B)/utiltest-run.d81 $(UTILUSER) $(HELPHLP)
 
 # drivetest: a second 1581 as B: (device 9). drivetest-b.d81 is B:'s
 # disk; PIP copies to it, then the drive changes inside $$$.SUB.
@@ -461,7 +472,7 @@ $(B)/cpm3disk.png: $(B)/cpm3disk.d81 $(B)/cpm3disk-b.d81 tools/vicetest.sh
 	X128=$(X128) VICE_OPTS="-drive9type 1581 -9 $(abspath $(B)/cpm3disk-b-run.d81)" \
 	  tools/vicetest.sh $(B)/cpm3disk-run.d81 $@ 250000000
 	cd $(B) && ./cpmimg cpm3disk-b-run.d81 get HELP.HLP
-	head -c $$(wc -c < src/help/help.hlp) $(B)/help.hlp | cmp - src/help/help.hlp
+	head -c $$(wc -c < $(HELPHLP)) $(B)/help.hlp | cmp - $(HELPHLP)
 
 $(B)/drivetest.png: $(B)/drivetest.d81 $(B)/drivetest-b.d81 tools/vicetest.sh
 	cp $(B)/drivetest.d81 $(B)/drivetest-run.d81
@@ -469,7 +480,7 @@ $(B)/drivetest.png: $(B)/drivetest.d81 $(B)/drivetest-b.d81 tools/vicetest.sh
 	X128=$(X128) VICE_OPTS="-drive9type 1581 -9 $(abspath $(B)/drivetest-b-run.d81)" \
 	  tools/vicetest.sh $(B)/drivetest-run.d81 $@ 250000000
 	$(PYTHON) tests/check_cpmfile.py $(B)/drivetest-b-run.d81 \
-	  HELP.HLP src/help/help.hlp ONB.TXT src/test/cpm/onb.txt
+	  HELP.HLP $(HELPHLP) ONB.TXT src/test/cpm/onb.txt
 
 # swaptest: CKSWAP.COM waits while tools/vicetest-swap.py puts another
 # disk in drive 9; then DIR, TYPE and PIP must see the new disk
@@ -570,6 +581,9 @@ JIFFY1581 := roms/JiffyDOS_1581.bin
 ifneq ($(wildcard $(JIFFY1581)),)
 SHOTS += $(B)/cpmtest-jiffy.png
 endif
+ifneq ($(BDSC),1)
+SHOTS := $(filter-out %bdsctest.png $(B)/cpm3/onefile.png,$(SHOTS))
+endif
 shots: $(SHOTS) cpmtest-attr
 
 # the CP/M test on the attribute build too (VDCATTR = 1, in $(B)/attr)
@@ -655,7 +669,7 @@ $(B)/reutest.png: $(B)/reutest.d81 tools/vicetest.sh
 	VICE_OPTS="$(REUVICE) $(abspath $(B)/reutest.reu)" X128=$(X128) \
 	  tools/vicetest.sh $(B)/reutest-run.d81 $@ 200000000
 	$(PYTHON) tests/check_reu.py $(B)/reutest.reu SAMPLE.ASM src/help/sample.asm \
-	  HELP.HLP src/help/help.hlp
+	  HELP.HLP $(HELPHLP)
 
 # reuebr1-3: REUs with an EBR (docs/STORAGE.md), every other page filled
 # with its number, which must stay: 1 = 512K, XDOS in the top bank, no
@@ -667,7 +681,7 @@ $(B)/reuebr.d81: $(SYSDEPS)
 REUEBR1 = 512 XDOS=0700-07FE
 REUEBR2 = 2048 XDOS=1F00-1FFE
 REUEBR3 = 2048 XDOS=1F00-1FFE CPM=0400-13FF
-REUEBR2F = SAMPLE.ASM src/help/sample.asm HELP.HLP src/help/help.hlp
+REUEBR2F = SAMPLE.ASM src/help/sample.asm HELP.HLP $(HELPHLP)
 $(B)/reuebr%.png: $(B)/reuebr.d81 $(B)/reutest.png tools/vicetest.sh
 	cp $< $(B)/reuebr$*-run.d81
 	rm -f $(B)/reuebr$*.reu.base
@@ -823,9 +837,9 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
+C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
 C3CONF = $(B)/config.com
-cpm3: $(B3)/cpm3.d81
+cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
 
 $(B3):
 	mkdir -p $@
@@ -870,12 +884,12 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
 	$(DATAFILES) $(BBCFILES)
-C3DEPS = $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CFG) $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
-$(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py | $(B3)
-	$(PYTHON) tools/mkhelp3.py src/help/help.hlp src/help/help3.hlp $@
+$(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG) | $(B3)
+	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX src/help/help.hlp src/help/help3.hlp $@
 # CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
 $(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
 	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
@@ -884,7 +898,7 @@ $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
 $(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
 	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK) --cpmfile 5:BASIC.COM/S=$(B)/basic.com
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES)
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE

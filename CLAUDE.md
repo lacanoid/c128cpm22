@@ -250,6 +250,9 @@ hard-disk and REU support.
   (src/test/cpm/help.z80) shows src/help/help.hlp: an introduction,
   then "@TOPIC" lines. Long topics page after 22 lines (not tested: no
   topic is that long yet).
+- **SamaruX, BBC BASIC, C as build options** (the user, 2026-12-27): SAMARUX (0: not on
+  the images), BBCBASIC, BDSC (whether make builds the C disks). help.hlp's lines and
+  topics marked {SX}, {BBC} go with them (tools/mkhelp3.py -o).
 - **SamaruX** (2026-12-20, the user: "add SamaruX to 0.2"): user 2,
   SX.COM + .X commands, our src/samarux/profile.sx / profcpm.sx (TERM
   adm, BINDIR/MANPATH a2:), source zip in images/. SX2.COM (all built
@@ -613,6 +616,12 @@ BAM in memory, everything on the disk at FCLOSE; DROP (functions 13, 37, 98) for
 what was not closed. TWDESK's trash there = type DEL (the user's idea), user area
 13, BDOS call 96 (ours). Tests: tests/test_cbmrsx.py `check` looks at every block; VICE:
 all three drives, VALIDATE changes nothing.
+**NET.COM** (2026-12-27; net.z80, docs/NETWORK.md, tests/test_net.py with a WiC64 in
+z80run.c -n): all in the TPA, CIA2 by the Z80, nothing in the BIOS. VICE: -userportdevice
+23, only one device there. Not tried: a real WiC64. Not there: setting the
+clock, uploading, the WiFi's password.
+**LIGHTS=KEY** (2026-12-27): lopt 2; CONIN keeps 0 in KWAIT (FD07) while it waits; `Ready.`
+first in the row (columns 0-7), then the even drive (9), the odd one (19), the REU (29).
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
 cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on

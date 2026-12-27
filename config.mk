@@ -92,6 +92,15 @@ PRINTER   = 1
 # c_stx, c_srx, docs/DEVICES.md): 1 = yes; 0 = left out
 RS232     = 1
 
+# What goes on the disks: 1 = yes, 0 = left out
+# BBC BASIC with its samples (user area 5), CP/M 2.2 and CP/M 3
+BBCBASIC  = 1
+# the C disks, bdsc.d81 for CP/M 2.2 and cpm3/bdsc.d81, with make system and
+# make cpm3 (docs/CLANG.md)
+BDSC      = 1
+# SamaruX, a Unix-like shell with its commands (GPL), user area 2, CP/M 2.2
+SAMARUX   = 0
+
 # 1581 reads (src/boot/bios8502.s cfill): 0 = logical mode, burst reads
 # of up to 40 256-byte sectors; 1 = physical mode (CP/M 3's), always
 # the whole track: 20 512-byte sectors, both sides, in one command. In

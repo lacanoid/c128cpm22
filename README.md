@@ -45,12 +45,14 @@ or starts from BASIC as one program.
   notepad, character map.
 - **BDS C** with a menu around `vi`, and example programs.
 - **BBC BASIC** with samples, from a drawing program to games.
-- Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), SamaruX (a
-  Unix-like shell), an editor with menus, a calculator, games.
+- Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), an
+  editor with menus, a calculator, games.
 - **CBM** copies files to and from ordinary Commodore disks; on CP/M 3 such a
   disk can be a drive of its own, `K:`, to read and write ([how](docs/CBMDISK.md)).
 - A **printer** on the serial bus and **RS-232** on the user port
   ([how](docs/DEVICES.md)).
+- **NET**, with a WiC64: files from the web, telnet and BBSs in colour
+  ([how](docs/NETWORK.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 
 **The build**
@@ -75,7 +77,7 @@ On a real C128: the disk in a 1581 as drive 8, the monitor on the
 or `TWDESK`.
 
 Most of the testing is done in VICE, so reports from real machines are
-welcome. Not there yet: 1541 disks, hard disks, printers, the serial port.
+welcome. Not there yet: hard disks.
 
 ## Documentation
 
@@ -89,24 +91,25 @@ Using it:
    partitions
 5. [CBMDISK.md](docs/CBMDISK.md): files on ordinary Commodore disks, `K:`
 6. [DEVICES.md](docs/DEVICES.md): the printer and the serial port
-7. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
-8. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
-9. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
-10. [APL.md](docs/APL.md): the APL character set
+7. [NETWORK.md](docs/NETWORK.md): files from the web and BBSs with a WiC64
+8. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
+9. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
+10. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
+11. [APL.md](docs/APL.md): the APL character set
 
 Building and changing it:
 
-11. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
-12. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
+12. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
+13. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
     processors share the work
-13. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
-14. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+14. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
+15. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
 
 Background:
 
-15. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-16. [REFERENCES.md](docs/REFERENCES.md): sources
-17. [PLAN.md](docs/PLAN.md): the first plan, kept as history
+16. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+17. [REFERENCES.md](docs/REFERENCES.md): sources
+18. [PLAN.md](docs/PLAN.md): the first plan, kept as history
 
 ## Build it
 

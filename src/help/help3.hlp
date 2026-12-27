@@ -4,7 +4,8 @@ CP/M 3 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
 DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE CLS FONT REU REBOOT SOUND XDIR CBM
-MOUNT TWFILES TWDEMO SETUP CONFIG. BBC BASIC: BASIC.
+NET MOUNT TWFILES TWDEMO SETUP CONFIG.
+{BBC}BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKHELLO CKWRITE.
 Long topics stop after a screen: press a key for more, ^C to stop.
@@ -85,8 +86,8 @@ turning the computer off sets it to 1 January 1978.
 @DEVICE
 DEVICE - the console and the other devices
 
-  DEVICE           shows them. This BIOS has one, CRT: the screen and
-                   the keyboard. No printer yet.
+  DEVICE           shows them: CRT, the screen and the keyboard, the
+                   printer (LST:) and RS232 (AUX:)
 @GET
 GET, PUT - input from a file, output to a file
 
@@ -118,7 +119,7 @@ Disks
 Commodore's CP/M 3's double-sided format (340K). Which one it is is
 found when the disk is first used.
 Disks can be changed at the A> prompt; no ^C is needed.
-@BASIC
+{BBC}@BASIC
 BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
   BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it. It works in

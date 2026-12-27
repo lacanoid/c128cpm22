@@ -3,9 +3,11 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND XDIR CBM TWDESK TWFILES TWDEMO; user area 1:
-ASM LOAD DDT MAC RMAC LINK XREF ZSID; BASIC; user area 2: SX TE KCALC CAL; 3: CWORDLE
+MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWDESK TWFILES TWDEMO; user area 1:
+ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC CAL; 3: CWORDLE
 CPMTRIS.
+{BBC}Languages: BASIC.
+{SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
 CKBELL CKHELLO CKWRITE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
@@ -81,22 +83,22 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
-     XDIR CBM TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP,
+     XDIR CBM NET TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP,
      README.TXT; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
-  2  applications: SamaruX, a Unix-like shell (SX.COM, its commands
-     as .X files, SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX;
-     TE, a text editor (TE.TXT), KCALC, a calculator (KCALC.TXT), CAL,
-     a calendar (CAL.TXT): HELP TE, HELP KCALC, HELP CAL.
+  2  applications: TE, a text editor (TE.TXT), KCALC, a calculator
+     (KCALC.TXT), CAL, a calendar (CAL.TXT): HELP TE, HELP KCALC, HELP CAL.
+{SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
+{SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
   3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
      CPMTRIS, falling blocks: HELP CPMTRIS.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
-  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
-     HELP BASIC.
+{BBC}  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
+{BBC}     HELP BASIC.
  13  TWDESK's trash
  14  settings: CONFIG.INI (HELP CONFIG), DESKTOP.INI (HELP TWDESK)
 Programs in user 0 run from every user area; the others run only
@@ -137,7 +139,7 @@ KCALC - a scientific calculator (user area 2, by Kevin Boone)
 CAL - a month's calendar (user area 2, by Kevin Boone)
 
   CAL 12 2026        /S: weeks from Sunday. It needs month and year
-@BASIC
+{BBC}@BASIC
 BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
   BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it. It works in
@@ -167,7 +169,7 @@ CPMTRIS - falling blocks (user area 3, by Russell Marks)
 CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
 
   USER 3, then CWORDLE    !X!: right letter and place. ^C stops
-@SX
+{SX}@SX
 SX - SamaruX, a Unix-like shell (user area 2)
 
   USER 2, then SX  the shell: ls cat cp mv rm grep more sort head
@@ -508,6 +510,21 @@ Options in brackets: [T] text (PETSCII <-> ASCII, CR <-> CR LF),
 [P] PUT a PRG file, [O] replace a CBM file, [Dn] drive n (else A:'s).
 CBM names may have * and ?: CBM GET READ* README.TXT [T]. A PUT that
 fails or is stopped (^C) scratches its CBM file: no splat file stays.
+@NET
+NET - the Internet, through a WiC64 on the user port
+
+  NET                  what the WiC64 says, then commands at NET>
+  NET GET url [name]   a file from the web to the disk; a drive (M:)
+                       instead of the name; [T] at the end: a text file
+  NET TYPE url         show it
+  NET TERM host port   a terminal: telnet and BBSs (23 if no port)
+  NET TIME             the network's time
+
+After NET letters become small; ^ before one keeps it big. At NET>
+they stay as typed. ^C stops, and an unfinished file goes.
+In the terminal ^A Q leaves and ^A E shows what you type; [E] at the end
+is for servers that want whole lines, [R] leaves ANSI codes alone. FONT CP437
+gives the frames of BBSs, MODE CO80 the colours.
 @MOUSE
 MOUSE - a 1351 mouse in port 1
 

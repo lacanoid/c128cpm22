@@ -14,6 +14,10 @@
  * printed, then "exit" or "keys" and the cursor. -f: the disk is full
  * after so many records written. CONST says "no key" when the KEYFILE's
  * next byte is to be typed after a redraw: always.
+ * -n WEB: a WiC64 on the user port (tests/test_net.py): the files of WEB are
+ * the web server's; a TCP connection sends the file TCPIN, then takes the
+ * keys of KEYFILE (CONST says so from then on), what the program sends goes
+ * to the file TCPOUT.
  */
 #include <ctype.h>
 #include <stdint.h>
@@ -72,7 +76,7 @@ static u8 rot(int op, u8 v) {
     }
     F = sz(v) | par(v) | o; return v;
 }
-static void ddfd(u16 *);
+static void ddfd(u16 *); static void ioout(u16, u8); static u8 ioin(u16);
 static u16 IX, IY;
 static void step(void) {
     u8 op = M[PC++]; int x = op >> 6, y = op >> 3 & 7, z = op & 7, p = y >> 1, q = y & 1; u16 a, b; uint32_t t; u8 v;
@@ -154,6 +158,8 @@ static void step(void) {
             } while (rep && BC && !(z == 1 && (F & ZF)));
             return;
         }
+        if (op >> 6 == 1 && z == 0) { v = ioin(BC); if (y != 6) r[y] = v; F = (F & CF) | sz(v) | par(v); return; }
+        if (op >> 6 == 1 && z == 1) { ioout(BC, r[y]); return; }
         PC -= 2; die("ED");
         return;
     case 6: alu(y, M[PC++]); return;
@@ -174,6 +180,59 @@ static void ddfd(u16 *ix) {
         v = M[a] + (op == 0x34 ? 1 : -1); M[a] = v; F = (F & CF) | sz(v) | (op == 0x35 ? NF : 0); return; }
     h = HL; s16(2, *ix); step(); *ix = HL; s16(2, h);
 }
+/* -n: the WiC64. A request: header, data; the answer after PA2 goes low */
+static const char *web; static u8 *wq, *wa; static size_t wqn, wan, wap; static int wflag, wpa2, wdummy, wtcp;
+static long wtpos; static char werr[80] = "No error";
+static void wanswer(int st, const void *d, size_t n) {
+    int h = wq[0] == 'E' ? 5 : 3;
+    wa = realloc(wa, n + 8); wa[0] = st; wa[1] = n; wa[2] = n >> 8; if (h == 5) { wa[3] = n >> 16; wa[4] = n >> 24; }
+    memcpy(wa + h, d, n); wan = n + h; wap = 0;
+}
+static void wfail(int st, const char *s) { snprintf(werr, sizeof werr, "%s", s); wanswer(st, "", 0); }
+static void wrun(const u8 *d, size_t n) {
+    char p[600], s[400]; FILE *h; static u8 b[1 << 21]; size_t k; const char *q;
+    snprintf(s, sizeof s, "%.*s", (int)n, d);
+    switch (wq[1]) {
+    case 0x00: wanswer(0, "2.1.0", 6); break;
+    case 0x06: wanswer(0, "10.0.0.2", 9); break;
+    case 0x10: wanswer(0, "net", 4); break;
+    case 0x15: wanswer(0, "12:00:00 27-12-2026", 20); break;
+    case 0x2D: if (n != 1 || !d[0]) die("timeout"); wanswer(0, "", 0); break;
+    case 0x2A: for (k = 0; werr[k]; k++) p[k] = isupper((u8)werr[k]) ? werr[k] + 128 : islower((u8)werr[k]) ? werr[k] - 32 : werr[k]; p[k++] = 0; wanswer(0, p, k); break;
+    case 0x01:
+        q = strstr(s, "://"); if (!q) { wfail(2, "Malformed URL"); break; }
+        q = strchr(q + 3, '/'); snprintf(p, sizeof p, "%s%s", web, q && q[1] ? q : "/index"); if (strchr(p, '?')) *strchr(p, '?') = 0;
+        if (!(h = fopen(p, "rb"))) { wfail(5, "http response: 404"); break; }
+        k = fread(b, 1, sizeof b, h); fclose(h); wanswer(0, b, k); break;
+    case 0x21: snprintf(p, sizeof p, "%s/TCPOUT", web); if ((h = fopen(p, "wb"))) { fprintf(h, "%s\n", s); fclose(h); } wtcp = 1; wtpos = 0; wanswer(0, "", 0); break;
+    case 0x22:
+        snprintf(p, sizeof p, "%s/TCPIN", web); if (!wtcp || !(h = fopen(p, "rb"))) { wfail(4, "TCP connection closed"); break; }
+        fseek(h, wtpos, SEEK_SET); k = fread(b, 1, 240, h); fclose(h); wtpos += k; if (!k) wtcp = 2; wanswer(0, b, k); break;
+    case 0x23: snprintf(p, sizeof p, "%s/TCPOUT", web); h = fopen(p, "ab"); fwrite(d, 1, n, h); fclose(h); wanswer(0, "", 0); break;
+    case 0x2E: wtcp = 0; wanswer(0, "", 0); break;
+    default: die("WiC64 command");
+    }
+}
+static void ioout(u16 a, u8 v) {
+    if (!web) die("OUT");
+    if (a == 0xDD00) { int n = v >> 2 & 1; if (wpa2 && !n) { if (!wa) die("no request"); wflag = 1; wdummy = 1; } if (!wpa2 && n) wqn = 0; wpa2 = n; }
+    else if (a == 0xDD01) {
+        size_t hl, n; if (!wpa2) die("sending while receiving");
+        wq = realloc(wq, wqn + 8); wq[wqn++] = v; wflag = 1;
+        hl = wq[0] == 'E' ? 6 : 4; if (wqn < hl) return;
+        n = wq[2] | wq[3] << 8; if (hl == 6) n |= wq[4] << 16 | (size_t)wq[5] << 24;
+        if (wqn == hl + n) wrun(wq + hl, n); else if (wqn > hl + n) die("request too long");
+    } else if (a != 0xDD02 && a != 0xDD03) die("OUT port");
+}
+static u8 ioin(u16 a) {
+    u8 v = 0;
+    if (!web) die("IN");
+    if (a == 0xDD0D) { v = wflag ? 0x10 : 0; wflag = 0; }
+    else if (a == 0xDD00) v = wpa2 << 2;
+    else if (a == 0xDD01) { if (wdummy) wdummy = 0; else { if (wap >= wan) die("read past the answer"); v = wa[wap++]; } wflag = wap < wan; }
+    else if (a != 0xDD02) die("IN port");
+    return v;
+}
 /* the screen */
 static char scr[25][81]; static int row, col, est, cols = 80, bells;
 static void scroll(void) { memmove(scr[0], scr[1], 24 * 81); memset(scr[24], ' ', 80); }
@@ -184,19 +243,26 @@ static void out(u8 c) {
         else if (c == 'T') memset(scr[row] + col, ' ', cols - col);
         else if (c == 'R') { memmove(scr[row], scr[row + 1], (24 - row) * 81); memset(scr[24], ' ', 80); }
         else if (c == 'E') { memmove(scr[row + 1], scr[row], (24 - row) * 81); memset(scr[row], ' ', 80); }
+        else if (c == 'Y') { memset(scr[row] + col, ' ', cols - col); for (int i = row + 1; i < 25; i++) memset(scr[i], ' ', 80); }
+        else if (c == 'G') est = 4;
+        else if (c == 27) est = 5;
         else if (c != '(' && c != ')') die("escape sequence");
         return;
     }
     if (est == 2) { row = c - 32; est = 3; if (row < 0 || row > 24) die("row"); return; }
     if (est == 3) { col = c - 32; est = 0; if (col < 0 || col >= cols) die("column"); return; }
+    if (est == 4) { est = 0; return; }
+    if (est == 5) { est = c == 27 ? 4 : 0; return; }
     if (c == 27) est = 1;
     else if (c == 26) { memset(scr, ' ', sizeof scr); row = col = 0; }
     else if (c == 7) bells++;
     else if (c == 8) { if (col) col--; }
+    else if (c == 11) { if (row) row--; }
+    else if (c == 12) { if (col < cols - 1) col++; }
     else if (c == 13) col = 0;
     else if (c == 10) { if (row < 24) row++; else scroll(); }
     else if (c < 32) die("control code to the screen");
-    else { scr[row][col++] = c; if (col == cols) { col = 0; if (row < 24) row++; else die("scrolled"); } }
+    else { scr[row][col++] = c; if (col == cols) { col = 0; if (row < 24) row++; else if (web) scroll(); else die("scrolled"); } }
 }
 /* the files */
 static const char *dir; static long full = -1; static int tty;
@@ -205,13 +271,17 @@ static void fname(u16 f, char *o) {
     for (i = 1; i < 12; i++) { char c = M[f + i] & 127; if (i == 9 && c != ' ') o[n++] = '.'; if (c != ' ') o[n++] = c; }
     o[n] = 0;
 }
-static void ttybdos(void);
+static void ttybdos(void); static u8 nextkey(void);
 static int cpm3;       /* -3: as CP/M 3; a chained command line goes to the file CHAIN */
 static void bdos(void) {
     if (tty) { ttybdos(); return; }
     char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
     fname(f, n);
     switch (r[1]) {
+    case 2: out(r[3]); break;
+    case 9: while (M[f] != '$') out(M[f++]); break;
+    case 10: res = nextkey(); for (pos = 0; res != 13; res = nextkey()) { M[f + 2 + pos++] = res; out(res); } M[f + 1] = pos; out(13); res = 0; break;
+    case 11: break;
     case 12: res = cpm3 ? 0x31 : 0x22; break;
     case 47: snprintf(n, sizeof n, "%s/CHAIN", dir); h = fopen(n, "wb"); if (!h) die("chain"); fwrite(M + dma, 1, strlen((char *)M + dma), h); fclose(h); break;
     case 13: case 14: case 25: case 29: case 32: break;
@@ -303,13 +373,16 @@ static void show(const char *why) {
     for (int i = 0; i < 25; i++) { fwrite(scr[i], 1, cols, stdout); putchar('\n'); }
     printf("%s %d %d bells %d cycles %llu\n", why, row, col, bells, cyc); exit(0);
 }
+static u8 keys[1 << 20]; static size_t nk, k;
+static u8 nextkey(void) { if (k == nk) show("keys"); return keys[k++]; }
 int main(int argc, char **argv) {
-    static u8 keys[1 << 20]; size_t nk, k = 0; FILE *h; char args[128] = "";
+    FILE *h; char args[128] = "";
     if (argc > 1 && !strcmp(argv[1], "-t")) { tty = 1; argv[1] = argv[2]; argv[2] = argv[3]; argv[3] = "/dev/null"; }
     if (argc < 4) return 2;
     dir = argv[2];
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "-c")) cols = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-n")) web = argv[++i];
         else if (!strcmp(argv[i], "-3")) cpm3 = 1;
         else if (!strcmp(argv[i], "-f")) full = atol(argv[++i]);
         else { strcat(args, " "); strcat(args, argv[i]); }
@@ -330,8 +403,8 @@ int main(int argc, char **argv) {
         switch (PC) {
         case 0: if (tty) return 0; show("exit"); break;
         case 0xDA06: case 5: bdos(); PC = pop(); break;
-        case 0xE806: r[7] = 0; PC = pop(); break;
-        case 0xE809: if (k == nk) show("keys"); r[7] = keys[k++]; PC = pop(); break;
+        case 0xE806: r[7] = wtcp == 2 && k < nk ? 255 : 0; PC = pop(); break;
+        case 0xE809: r[7] = nextkey(); PC = pop(); break;
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
         case 0xE833: s16(2, 0xF000); PC = pop(); break;
         default: if (PC >= 0xD000) die("ran off"); step();

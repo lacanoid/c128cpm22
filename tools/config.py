@@ -73,6 +73,21 @@ OPTIONS = [
      "RS-232 on the user port, 300 to 9600 baud (MODE BAUD): RDR: and PUN:, "
      "or AUX: on CP/M 3. A user port adapter is needed, as for the KERNAL's "
      "device 2."),
+    ("BBC BASIC", [
+        ("yes", {"BBCBASIC": "1"}),
+        ("no", {"BBCBASIC": "0"})],
+     "BBC BASIC with eight sample programs in user area 5 of the system disks "
+     "(HELP BASIC)."),
+    ("C compiler", [
+        ("yes", {"BDSC": "1"}),
+        ("no", {"BDSC": "0"})],
+     "BDS C with its menu around vi, on a disk of its own beside each system "
+     "disk: build/bdsc.d81 and build/cpm3/bdsc.d81."),
+    ("SamaruX", [
+        ("yes", {"SAMARUX": "1"}),
+        ("no", {"SAMARUX": "0"})],
+     "A Unix-like shell with ls, grep, sort, man and pipes in user area 2 of "
+     "the CP/M 2.2 disk (HELP SX)."),
     ("1581 reads", [
         ("our drive code", {"FD81CODE": "1", "FD81PHYS": "0"}),
         ("the ROM's burst", {"FD81CODE": "0", "FD81PHYS": "0"}),

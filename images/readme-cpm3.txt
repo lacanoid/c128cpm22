@@ -33,7 +33,7 @@ What is different from our CP/M 2.2 (cpm22.d81)
 
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
 the screen modes, and our programs MODE FONT REU REBOOT SOUND XDIR CBM
-VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP. (TWRUN helps TWFILES and
+NET VI TWFILES TWDESK TWDEMO SETUP CONFIG HELP DUMP. (TWRUN helps TWFILES and
 TWDESK.) User areas: 4 fonts and sounds, 13 TWDESK's trash, 14 settings
 (CONFIG.INI, DESKTOP.INI).
 M: is shared: files put there by one system are seen by the other after a

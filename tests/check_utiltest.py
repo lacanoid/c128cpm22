@@ -1,7 +1,7 @@
 """Check the disk the utilities test wrote to in `make shots`
 (build/utiltest-run.d81: PIP with verify, ASM, LOAD in user 1, PIP
 run from user 1 though it is in user 0 (the CCP's fallback); Makefile).
-Usage: python3 tests/check_utiltest.py [IMAGE [USER]]  (USER: where
+Usage: python3 tests/check_utiltest.py [IMAGE [USER [HELP.HLP]]]  (USER: where
 ASM ran, 1; 0 in the ZSDOS build, whose ZCPR has no USER in $$$.SUB)
 """
 
@@ -14,12 +14,12 @@ import mkd64  # noqa: E402
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 
-def main(path="build/utiltest-run.d81", user="1") -> int:
+def main(path="build/utiltest-run.d81", user="1", hlp="build/help22.hlp") -> int:
     img = mkd64.Image("d81")
     img.data = bytearray(open(path, "rb").read())
     cpm = mkd64.Cpm1581.load(img)
     bad = []
-    hlp = open(os.path.join(ROOT, "src/help/help.hlp"), "rb").read()
+    hlp = open(hlp, "rb").read()
     if cpm.read_file("X.TXT")[:len(hlp)] != hlp:
         bad.append("X.TXT is not a copy of HELP.HLP (PIP)")
     com = cpm.read_file(f"{user}:SAMPLE.COM")

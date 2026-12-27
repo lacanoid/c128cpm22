@@ -8,8 +8,8 @@ one program.
 
 | File | What it is |
 | --- | --- |
-| [cpm22.d81](cpm22.d81) | **CP/M 2.2**, the main disk: the fastest screen, and all the programs (TWDESK, vi, BBC BASIC, assemblers, SamaruX, games) |
-| [cpm3.d81](cpm3.d81) | **CP/M 3**: 60K for programs instead of 52K, a clock, disks changed without ^C; without the assemblers, SamaruX and games |
+| [cpm22.d81](cpm22.d81) | **CP/M 2.2**, the main disk: the fastest screen, and all the programs (TWDESK, vi, BBC BASIC, assemblers, games) |
+| [cpm3.d81](cpm3.d81) | **CP/M 3**: 60K for programs instead of 52K, a clock, disks changed without ^C; without the assemblers and games |
 | [zsdos.d81](zsdos.d81) | as cpm22.d81, but with ZSDOS 1.1 and ZCPR 1.0 in place of Digital Research's BDOS and CCP, and with ZSDOS's tools |
 | [bdsc.d81](bdsc.d81) | **the C compiler** BDS C with a menu, vi and examples, on CP/M 2.2. It starts CP/M itself: type `C` |
 | [bdsc-cpm3.d81](bdsc-cpm3.d81) | the same on CP/M 3 |
@@ -26,7 +26,6 @@ More to read, and sources:
 | --- | --- |
 | [readme.txt](readme.txt) | what is on cpm22.d81 and zsdos.d81, how to use it, whose programs they are; README.TXT on the disk |
 | [readme-cpm3.txt](readme-cpm3.txt) | the same for cpm3.d81 |
-| [samarux-3.01.zip](samarux-3.01.zip) | the source of SamaruX |
 | [free-src.zip](free-src.zip) | the sources of TE, KCALC, CAL, CWORDLE, BBC BASIC and CPMTRIS |
 | [fonts-src.zip](fonts-src.zip) | the fonts the language sets were made from |
 

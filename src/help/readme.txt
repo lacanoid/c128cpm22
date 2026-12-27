@@ -45,7 +45,7 @@ from all of these disk images.
 On the disk
 -----------
 User area 0 holds the everyday programs, user area 1 (USER 1) the
-assemblers, user area 2 SamaruX, user area 5 BBC BASIC's samples. A
+assemblers, user area 2 applications, user area 5 BBC BASIC's samples. A
 program not in the current user area runs from user 0, so PIP, STAT,
 HELP and BASIC work in every one.
 HELP USERS lists them.
@@ -79,6 +79,7 @@ SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
+NET.COM              the Internet with a WiC64: NET GET address, NET TERM
 TWFILES.COM          a file browser with windows and the mouse:
                      drives, user areas, details, a text and hex viewer;
                      RETURN runs a program, or opens a file with one
@@ -103,9 +104,6 @@ MAC.COM, Z80.LIB, RMAC.COM, LINK.COM, XREF.COM, ZSID.COM
 SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 
 User 2:
-SX.COM and its .X commands
-                     SamaruX 3.01, a Unix-like shell (ls, grep, sort,
-                     more, man, pipes): USER 2, then SX. HELP SX
 TE.COM, TE.TXT       TE 1.73, a text editor with menus
 KCALC.COM, KCALC.TXT a scientific calculator
 CAL.COM, CAL.TXT     a calendar: CAL 12 2026
@@ -152,9 +150,6 @@ Licences
 - CP/M 2.2 (CCP, BDOS) and the DRI programs: Digital Research, Inc.;
   DRDOS, Inc. allows their use and redistribution
   (http://www.cpm.z80.de/license.html).
-- SamaruX 3.01: Miguel Garcia / FloppySoftware, GPL v2 or later
-  (COPYING.TXT in user 2); its source: samarux-3.01.zip beside the
-  disk images (https://github.com/MiguelVis/samarux).
 - TE 1.73: Miguel Garcia / FloppySoftware, GPL v2 or later
   (COPYING.TXT in user 2; https://github.com/MiguelVis/te).
 - KCALC, CAL, CWORDLE: Kevin Boone, GPL v3 (GPL3.TXT in user 2;

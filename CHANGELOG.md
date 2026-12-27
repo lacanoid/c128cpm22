@@ -5,10 +5,16 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+- **NET.COM, the Internet with a WiC64** on the user port: `NET GET address` fetches a
+  file from the web, `NET TYPE` shows it, `NET TERM host port` is a terminal for
+  telnet and BBSs with ANSI colours. In VICE it uses the computer's own network
+  (`-userportdevice 23`). docs/NETWORK.md, HELP NET.
 - **`K:` can be written to** (CP/M 3 and ZPM3): PIP, VI, ERASE, RENAME, SET, TWDESK
   and all other programs make, change and delete files on a 1541, 1571 or 1581
   disk. New files are PRG, with `[T]` SEQ text in PETSCII; `CBM MOUNT [R]` is read
   only as before. docs/CBMDISK.md, HELP MOUNT.
+- **BBC BASIC, the C disks and SamaruX are build options** (`make config`). SamaruX is
+  off, so it is no longer on the CP/M 2.2 and ZSDOS disks: more room for your files.
 - **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in
   CONFIG.INI, as on our disks; an older CONFIG.INI needs that line (SETUP: "Drive
   lights"). M:'s light says `REU`.

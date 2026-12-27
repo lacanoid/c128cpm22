@@ -1,0 +1,1735 @@
+;=====================================================================
+; NET.COM - the Internet through a WiC64 (docs/NETWORK.md)
+;
+;   NET                       what is there: firmware, address, network
+;   NET GET url [name|d:] [T] a file from a web server; [T] text: LF
+;                             becomes CR LF
+;   NET TYPE url              the same on the screen
+;   NET TERM host[:port] [E R]  a terminal over TCP (port 23): telnet
+;                             and BBSs. [E] shows what is typed and ends
+;                             lines with CR LF; [R] no ANSI translation
+;   NET TIME                  the network's time
+;
+; NET> takes the same lines: NET alone shows the status and asks. There
+; upper and lower case stay as typed; the CCP makes everything upper case,
+; so on its line letters become lower case here (^ before one: upper).
+;
+; The WiC64 is an ESP32 on the user port that does TCP/IP itself and
+; answers requests. All of it is done here, by the Z80, with CIA2; the BIOS
+; knows nothing of it. The wires (the WiC64 team's wic64-library, BSD):
+;   PB0-7 data; PA2 1 = we send, 0 = we receive; each access to DD01 pulses
+;   PC2 (we took or gave a byte); FLAG2 (DD0D bit 4): it did.
+;   Request  'R' command length(2) data, 'E' with length(4); the answer:
+;   status, length(2 or 4), data.
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+TAIL    EQU   0080h
+CIA2    EQU   0DD00h
+CR      EQU   0Dh
+LF      EQU   0Ah
+ESC     EQU   1Bh
+CTRLC   EQU   3
+
+; the WiC64's commands
+WHTTP   EQU   01h
+WGETIP  EQU   06h
+WSSID   EQU   10h
+WTIME   EQU   15h
+WOPEN   EQU   21h
+WREAD   EQU   22h
+WWRITE  EQU   23h
+WVER    EQU   00h
+WMSG    EQU   2Ah
+WTTMO   EQU   2Dh
+WCLOSE  EQU   2Eh
+
+CHUNK   EQU   2000h             ; to disk so much at a time
+
+START:  LD    SP,STACK
+        LD    HL,VARS
+        LD    DE,VARS+1
+        LD    BC,STACK-VARS-1
+        LD    (HL),0
+        LDIR
+        LD    HL,(0001h)        ; the BIOS's CONST, CONIN, CONOUT
+        LD    DE,3
+        ADD   HL,DE
+        LD    (BCONST+1),HL
+        ADD   HL,DE
+        LD    (BCONIN+1),HL
+        ADD   HL,DE
+        LD    (BCONOU+1),HL
+        LD    HL,TAIL
+        LD    E,(HL)
+        LD    D,0
+        INC   HL
+        LD    (TP),HL
+        ADD   HL,DE
+        LD    (HL),0
+        CALL  LOWER             ; the CCP's upper case
+        CALL  GETTOK
+        JR    NZ,ST1
+        LD    A,1               ; nothing: the status, then NET>
+        LD    (INTER),A
+        JP    DOSTAT
+ST1:    LD    HL,TAIL+1
+        LD    (TP),HL
+
+RUN:    XOR   A
+        LD    (OPTT),A
+        LD    (OPTE),A
+        LD    (OPTR),A
+        CALL  OPTS
+        CALL  GETTOK
+        JR    Z,DONE
+        LD    HL,TOK            ; the command: upper case
+        CALL  UPPER
+        LD    HL,CMDTAB
+RU1:    LD    A,(HL)
+        OR    A
+        JP    Z,USAGE
+        LD    DE,TOK
+RU2:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,RU3
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,RU2
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        EX    DE,HL
+        JP    (HL)
+RU3:    LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,RU3
+        INC   HL
+        INC   HL
+        JR    RU1
+
+; DONE - every command ends here
+DONE:   LD    SP,STACK
+        CALL  WIDLE
+        LD    A,(INTER)
+        OR    A
+        JP    Z,0
+        LD    DE,MPROM
+        CALL  PSTR
+        LD    DE,LINE
+        LD    A,126
+        LD    (DE),A
+        LD    C,10
+        CALL  BDOS
+        LD    E,LF
+        CALL  PUTC
+        LD    HL,LINE+1
+        LD    E,(HL)
+        LD    D,0
+        INC   HL
+        LD    (TP),HL
+        ADD   HL,DE
+        LD    (HL),0
+        LD    A,E
+        OR    A
+        JP    Z,0               ; an empty line: back to CP/M
+        JR    RUN
+
+;---------------------------------------------------------------------
+; NET, NET STATUS
+;---------------------------------------------------------------------
+DOSTAT: LD    HL,STATAB
+DS1:    LD    A,(HL)
+        CP    0FFh
+        JR    Z,DONE
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        PUSH  HL
+        PUSH  DE
+        CALL  WSIMP
+        POP   DE
+        CALL  PSTR
+        CALL  PANSW
+        POP   HL
+        JR    DS1
+
+DOTIME: LD    A,WTIME
+        CALL  WSIMP
+        CALL  PANSW
+        JR    DONE
+
+; WSIMP - command A without data
+WSIMP:  LD    BC,0
+        LD    DE,0
+        CALL  WREQ
+        CALL  WANSW
+        JP    NZ,NETERR
+        RET
+
+; PANSW - the answer's text and a new line
+PANSW:  CALL  WLEFT
+        JR    Z,PCRLF
+        CALL  WGETB
+        CP    ' '
+        JR    C,PANSW
+        CP    7Fh
+        JR    NC,PANSW
+        LD    E,A
+        CALL  PUTC
+        JR    PANSW
+PCRLF:  LD    DE,MCRLF
+        JP    PSTR
+
+;---------------------------------------------------------------------
+; NET GET url [name], NET TYPE url
+;---------------------------------------------------------------------
+DOTYPE: LD    A,1
+        JR    GE0
+DOGET:  XOR   A
+GE0:    LD    (TYPING),A
+        CALL  GETTOK
+        JP    Z,USAGE
+        CALL  MKURL             ; TOK -> URL, URLLEN; http:// if missing
+        LD    A,(TYPING)
+        OR    A
+        JR    NZ,GE2
+        CALL  GETTOK            ; the CP/M name: given, or the URL's
+        LD    A,0
+        JR    Z,GE1
+        LD    HL,TOK+1          ; "M:" alone: the URL's name there
+        LD    A,(HL)
+        CP    ':'
+        JR    NZ,GE1B
+        INC   HL
+        LD    A,(HL)
+        OR    A
+        JR    NZ,GE1B
+        LD    A,(TOK)
+        CALL  UPC
+        SUB   'A'-1
+        CP    17
+        LD    DE,MBADN
+        JP    NC,ERRX
+GE1:    LD    (GDRV),A
+        CALL  URLNAM
+        JR    GE1C
+GE1B:   XOR   A                 ; a whole name, with its own drive
+        LD    (GDRV),A
+GE1C:   LD    HL,TOK
+        CALL  UPPER
+        CALL  MKFCB
+        LD    DE,MBADN
+        JP    C,ERRX
+        LD    A,(GDRV)
+        OR    A
+        JR    Z,GE2
+        LD    (FCB),A
+GE2:    LD    A,60              ; our disk may take so many seconds. (For
+        LD    B,WTTMO           ; one request: a second timeout command
+        CALL  WSETT             ; would be that one)
+        LD    A,'E'             ; lengths of 4 bytes
+        LD    (WPROT),A
+        LD    A,WHTTP
+        LD    DE,URL
+        LD    BC,(URLLEN)
+        CALL  WREQ
+        CALL  WANSW
+        JP    NZ,NETERR
+        LD    A,(TYPING)
+        OR    A
+        JP    NZ,TYPE1
+        CALL  FMAKE
+        LD    HL,BUF
+        LD    (BUFP),HL
+        LD    HL,0
+        LD    (NREC),HL
+        LD    A,(OPTT)
+        OR    A
+        JR    NZ,GT1
+
+; a binary file: blocks as they come
+GB1:    LD    HL,(WSIZE)        ; BC = what is left, CHUNK at most
+        LD    DE,(WSIZE+2)
+        LD    A,D
+        OR    E
+        JR    NZ,GB2
+        LD    A,H
+        OR    L
+        JR    Z,GEND
+        LD    DE,CHUNK
+        SBC   HL,DE             ; (C = 0)
+        JR    NC,GB2
+        ADD   HL,DE
+        LD    B,H
+        LD    C,L
+        JR    GB3
+GB2:    LD    BC,CHUNK
+GB3:    LD    HL,(WSIZE)
+        OR    A
+        SBC   HL,BC
+        LD    (WSIZE),HL
+        JR    NC,GB4
+        LD    HL,(WSIZE+2)
+        DEC   HL
+        LD    (WSIZE+2),HL
+GB4:    LD    HL,BUF
+        CALL  WBLK
+        LD    (BUFP),HL
+        CALL  FLUSH             ; (only the last can be a part)
+        CALL  CKSTOP
+        JR    GB1
+
+; text: LF alone becomes CR LF
+GT1:    CALL  WLEFT
+        JR    Z,GEND
+        CALL  WGETB
+        CP    LF
+        JR    NZ,GT2
+        LD    A,(LASTC)
+        CP    CR
+        LD    A,LF
+        JR    Z,GT2
+        LD    A,CR
+        CALL  BPUT
+        LD    A,LF
+GT2:    LD    (LASTC),A
+        CALL  BPUT
+        JR    GT1
+; BPUT - A into the buffer; a full one is written
+BPUT:   LD    HL,(BUFP)
+        LD    (HL),A
+        INC   HL
+        LD    (BUFP),HL
+        LD    A,H
+        CP    (BUF+CHUNK)>>8
+        RET   NZ                ; (BUF is at a page's start)
+        CALL  FLUSH
+        JP    CKSTOP
+
+GEND:   CALL  FLUSH
+        CALL  FCLOSE
+        LD    HL,FCB+1          ; "NAME.TYP: n records"
+        LD    B,8
+        CALL  PNAM
+        LD    A,(FCB+9)
+        CP    ' '
+        JR    Z,GE9
+        LD    E,'.'
+        CALL  PUTC
+        LD    HL,FCB+9
+        LD    B,3
+        CALL  PNAM
+GE9:    LD    DE,MCOLON
+        CALL  PSTR
+        LD    HL,(NREC)
+        CALL  PDEC16
+        LD    DE,MRECS
+        CALL  PSTR
+        JP    DONE
+PNAM:   LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,PNA1
+        PUSH  HL
+        PUSH  BC
+        LD    E,A
+        CALL  PUTC
+        POP   BC
+        POP   HL
+PNA1:   DJNZ  PNAM
+        RET
+
+TYPE1:  CALL  WLEFT
+        JR    Z,TYPE9
+        CALL  WGETB
+        LD    C,A
+        CP    LF
+        JR    NZ,TY2
+        LD    A,(LASTC)
+        CP    CR
+        JR    Z,TY3
+        LD    E,CR
+        PUSH  BC
+        CALL  PUTC              ; (the BDOS: ^S waits, ^P prints)
+        LD    C,11              ; ^C stops, once a line
+        CALL  BDOS
+        POP   BC
+        OR    A
+        JR    Z,TY3
+        PUSH  BC
+        LD    C,1
+        CALL  BDOS
+        POP   BC
+        CP    CTRLC
+        JP    Z,TYSTOP
+        JR    TY3
+TY2:    CP    CR
+        JR    Z,TY3
+        CP    9
+        JR    Z,TY3
+        CP    ' '
+        JR    C,TYPE1           ; no control codes
+TY3:    LD    A,C
+        LD    (LASTC),A
+        LD    E,C
+        CALL  PUTC
+        JR    TYPE1
+TYPE9:  CALL  PCRLF
+        JP    DONE
+TYSTOP: CALL  DRAIN
+        LD    DE,MSTOP
+        JP    ERRX
+
+; CKSTOP - ^C between two blocks: the file goes
+CKSTOP: CALL  BCONST            ; (the BIOS: no echo)
+        OR    A
+        RET   Z
+        CALL  BCONIN
+        CP    CTRLC
+        RET   NZ
+        CALL  DRAIN
+        CALL  FKILL
+        LD    DE,MSTOP
+        JP    ERRX
+
+; DRAIN - take the rest of an answer, so the WiC64 is free again; not if
+; it is long: it gives up by itself
+DRAIN:  LD    HL,(WSIZE+2)
+        LD    A,H
+        OR    L
+        RET   NZ
+DR1:    CALL  WLEFT
+        RET   Z
+        CALL  WGETB
+        JR    DR1
+
+;---------------------------------------------------------------------
+; the file
+;---------------------------------------------------------------------
+FMAKE:  LD    DE,FCB
+        LD    C,19
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        RET   NZ
+        CALL  DRAIN
+        LD    DE,MDFUL
+        JP    ERRX
+; FLUSH - BUF up to (BUFP) to the disk, ^Z after the end; BUFP = BUF
+FLUSH:  LD    HL,(BUFP)
+FL1:    LD    A,L
+        AND   7Fh
+        JR    Z,FL2
+        LD    (HL),1Ah
+        INC   HL
+        JR    FL1
+FL2:    LD    (BUFE),HL
+        LD    HL,BUF
+FL3:    LD    (BUFP),HL
+        LD    DE,(BUFE)
+        OR    A
+        SBC   HL,DE
+        JR    Z,FL4
+        LD    DE,(BUFP)
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,21
+        CALL  BDOS
+        OR    A
+        JR    NZ,FULL
+        LD    HL,(NREC)
+        INC   HL
+        LD    (NREC),HL
+        LD    HL,(BUFP)
+        LD    DE,128
+        ADD   HL,DE
+        JR    FL3
+FL4:    LD    HL,BUF
+        LD    (BUFP),HL
+        RET
+FULL:   CALL  DRAIN
+        CALL  FKILL
+        LD    DE,MKFUL
+        JP    ERRX
+FCLOSE: LD    DE,FCB
+        LD    C,16
+        JP    BDOS
+FKILL:  CALL  FCLOSE
+        LD    DE,FCB
+        LD    C,19
+        JP    BDOS
+
+;---------------------------------------------------------------------
+; NET TERM host[:port]
+;---------------------------------------------------------------------
+DOTERM: CALL  GETTOK
+        JP    Z,USAGE
+        LD    HL,TOK            ; the port after a ':' or a space, or 23
+        LD    DE,URL
+        LD    BC,0
+TM1:    LD    A,(HL)
+        LD    (DE),A
+        OR    A
+        JR    Z,TM2
+        CP    ':'
+        JR    NZ,TM1A
+        LD    B,1
+TM1A:   INC   HL
+        INC   DE
+        INC   C
+        JR    TM1
+TM2:    LD    A,B
+        OR    A
+        JR    NZ,TM5
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+        INC   C
+        PUSH  DE
+        PUSH  BC
+        CALL  GETTOK
+        POP   BC
+        POP   DE
+        LD    HL,TOK
+        JR    NZ,TM3
+        LD    HL,M23
+TM3:    LD    A,(HL)
+        OR    A
+        JR    Z,TM5
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        INC   C
+        JR    TM3
+TM5:    LD    B,0
+        LD    DE,URL
+        LD    A,WOPEN
+        CALL  WREQ
+        CALL  WANSW
+        JP    NZ,NETERR
+        CALL  DRAIN
+        CALL  CMFIND            ; our BIOS: the text colour, for the end
+        LD    A,0FFh
+        JR    NZ,TM6
+        LD    C,0
+        CALL  CMCALL
+        INC   HL                ; MODEBLK+3 (docs/CONSOLE.md)
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+TM6:    LD    (MYCOL),A
+        LD    DE,MCONN
+        CALL  PSTR
+        XOR   A
+        LD    (TNST),A
+        LD    (ANST),A
+        LD    A,(OPTE)
+        LD    (ECHO),A
+        LD    HL,2020h
+        LD    (CPR),HL
+        LD    HL,0
+        LD    (OUTN),HL
+
+; ask for what came; show it; between characters the keys
+TL1:    CALL  KEYS
+        LD    BC,0
+        LD    A,WREAD
+        CALL  WREQ
+        CALL  WANSW
+        JR    NZ,TCLOSD
+        LD    BC,(WSIZE)
+        LD    A,B
+        CP    (CHUNK>>8)+1      ; (8K at most, as it says)
+        JR    NC,TCLOSD
+        LD    HL,BUF
+        LD    (BUFP),HL
+        CALL  WBLK
+        LD    (BUFE),HL
+TL2:    LD    HL,(BUFP)
+        LD    DE,(BUFE)
+        OR    A
+        SBC   HL,DE
+        JR    Z,TL1
+        LD    HL,(BUFP)
+        LD    A,(HL)
+        INC   HL
+        LD    (BUFP),HL
+        CALL  TELNET
+        CALL  KEYS
+        JR    TL2
+TCLOSD: CALL  MYTEXT
+        LD    DE,MCLOSD
+        CALL  PSTR
+        CALL  TCLOSE
+        JP    DONE
+TCLOSE: LD    A,WCLOSE
+        LD    BC,0
+        CALL  WREQ
+        CALL  WANSW
+        JP    DRAIN
+
+; MYTEXT - the text as it was before
+MYTEXT: LD    A,'G'
+        CALL  AESC
+        LD    A,'0'
+        CALL  CON
+        LD    A,(MYCOL)
+        CP    16
+        RET   NC
+        LD    C,A
+        JP    ACOL
+
+; KEYS - what was typed, and the telnet answers, go out
+KEYS:   CALL  BCONST
+        OR    A
+        JR    Z,KY8
+        CALL  BCONIN
+        LD    B,A
+        LD    A,(CTLA)
+        OR    A
+        LD    A,B
+        JR    NZ,KYA
+        CP    1                 ; ^A: ours
+        JR    NZ,KY1
+        LD    (CTLA),A
+        RET
+KYA:    XOR   A
+        LD    (CTLA),A
+        LD    A,B
+        CP    1                 ; ^A ^A, ^A A: ^A itself
+        JR    Z,KY1
+        AND   5Fh
+        CP    'A'
+        LD    B,1
+        LD    A,B
+        JR    Z,KY1
+        LD    A,(KEYC)
+        AND   5Fh
+        CP    'E'
+        JR    NZ,KYQ
+        LD    A,(ECHO)
+        XOR   1
+        LD    (ECHO),A
+        RET
+KYQ:    CP    'Q'
+        RET   NZ
+        CALL  TCLOSE
+        CALL  MYTEXT
+        LD    DE,MLEFT
+        CALL  PSTR
+        JP    DONE
+KY1:    LD    B,A
+        CALL  OUTB
+        LD    A,(ECHO)
+        OR    A
+        JR    Z,KY8
+        LD    A,B
+        CP    CR
+        JR    NZ,KY2
+        PUSH  BC
+        CALL  CON
+        LD    A,LF
+        CALL  OUTB
+        LD    A,LF
+        POP   BC
+        JR    KY3
+KY2:    CP    ' '
+        JR    NC,KY3
+        CP    8
+        JR    NZ,KY8
+KY3:    CALL  CON
+KY8:    LD    BC,(OUTN)         ; send it
+        LD    A,B
+        OR    C
+        RET   Z
+        LD    HL,0
+        LD    (OUTN),HL
+        LD    DE,OUTBUF
+        LD    A,WWRITE
+        CALL  WREQ
+        CALL  WANSW
+        JP    NZ,TCLOSD
+        JP    DRAIN
+; OUTB - A to be sent; keeps B
+OUTB:   LD    HL,(OUTN)
+        LD    DE,OUTBUF
+        ADD   HL,DE
+        LD    (HL),A
+        LD    HL,(OUTN)
+        INC   L                 ; (OUTBUF: 256 bytes)
+        LD    (OUTN),HL
+        RET
+
+; TELNET - a character from the net: IAC commands out of it
+TELNET: LD    C,A
+        LD    A,(TNST)
+        OR    A
+        JR    NZ,TN1
+        LD    A,C
+        CP    0FFh
+        JP    NZ,ANSI
+        LD    A,1
+        JR    TNSET
+TN1:    DEC   A
+        JR    NZ,TN2
+        LD    A,C               ; IAC c
+        CP    0FFh              ; IAC IAC: the character
+        JR    NZ,TN1A
+        XOR   A
+        LD    (TNST),A
+        LD    A,C
+        JP    ANSI
+TN1A:   CP    0FAh              ; SB: until IAC SE
+        LD    B,3
+        JR    Z,TNB
+        CP    0FBh              ; WILL WONT DO DONT: one more
+        LD    B,0
+        JR    C,TNB
+        LD    (TNCMD),A
+        LD    B,2
+TNB:    LD    A,B
+TNSET:  LD    (TNST),A
+        RET
+TN2:    DEC   A
+        JR    NZ,TN3
+        LD    (TNST),A          ; the option of WILL ... DONT
+        LD    A,(TNCMD)
+        CP    0FBh              ; WILL: DO echo and go-ahead off, DONT the
+        JR    Z,TNW             ; rest
+        CP    0FDh              ; DO: WILL go-ahead off, WONT the rest
+        RET   NZ
+        LD    B,0FCh
+        LD    A,C
+        CP    3
+        JR    NZ,TNANS
+        LD    B,0FBh
+        JR    TNANS
+TNW:    LD    B,0FEh
+        LD    A,C
+        CP    3
+        JR    Z,TNW1
+        CP    1
+        JR    NZ,TNANS
+        XOR   A                 ; it echoes: we do not
+        LD    (ECHO),A
+TNW1:   LD    B,0FDh
+TNANS:  LD    A,0FFh
+        CALL  OUTB
+        LD    A,B
+        CALL  OUTB
+        LD    A,C
+        JP    OUTB
+TN3:    DEC   A
+        JR    NZ,TN4
+        LD    A,C               ; in SB
+        CP    0FFh
+        RET   NZ
+        LD    A,4
+        JR    TNSET
+TN4:    LD    A,C               ; IAC in SB
+        CP    0F0h
+        LD    A,0
+        JR    Z,TNSET
+        LD    A,3
+        JR    TNSET
+
+;---------------------------------------------------------------------
+; ANSI (what BBSs and Unix send) to this terminal's sequences
+;---------------------------------------------------------------------
+ANSI:   LD    C,A
+        LD    A,(OPTR)
+        OR    A
+        LD    A,C
+        JP    NZ,CON
+        LD    A,(ANST)
+        OR    A
+        JR    NZ,AN1
+        LD    A,C
+        CP    ESC
+        JR    NZ,AN0
+        LD    A,1
+        JP    ANSET
+AN0:    CP    0Ch               ; form feed: clear
+        JR    NZ,AN0A
+        LD    A,1Ah
+AN0A:   CP    ' '
+        JP    NC,CON
+        CP    1Ah
+        JP    Z,CON
+        CP    0Eh               ; 0Bh, 0Eh ...: not for the screen
+        RET   NC
+        CP    7
+        RET   C
+        CP    0Bh
+        RET   Z
+        JP    CON
+AN1:    DEC   A
+        JR    NZ,AN2
+        LD    A,C               ; ESC c
+        CP    '['
+        JR    Z,AN1A
+        CP    '('
+        LD    A,3
+        JP    Z,ANSET
+        XOR   A
+        LD    (ANST),A
+        LD    A,C
+        CP    '='               ; ESC = and the rest: this terminal's own
+        JR    Z,AN1C            ; (ESC = alone is ANSI too: keypad mode)
+        CP    '>'
+        RET   Z
+        CP    '7'               ; save, restore the cursor: not here
+        RET   Z
+        CP    '8'
+        RET   Z
+AN1C:   LD    A,ESC
+        CALL  CON
+        LD    A,C
+        JP    CON
+AN1A:   LD    HL,PAR            ; ESC [
+        LD    B,NPAR
+AN1B:   LD    (HL),0
+        INC   HL
+        DJNZ  AN1B
+        XOR   A
+        LD    (NPAR0),A
+        LD    A,2
+        JP    ANSET
+AN2:    DEC   A
+        JR    NZ,AN3
+        LD    A,C               ; parameters
+        CP    ';'
+        JR    NZ,AN2A
+        LD    A,(NPAR0)
+        CP    NPAR-1
+        RET   NC
+        INC   A
+        LD    (NPAR0),A
+        RET
+AN2A:   CP    '0'
+        JR    C,AN2C            ; intermediates: ignored
+        CP    '9'+1
+        JR    NC,AN2C
+        SUB   '0'
+        LD    C,A
+        CALL  PARP              ; HL -> this parameter
+        LD    A,(HL)
+        ADD   A,A
+        LD    B,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,B
+        ADD   A,C
+        LD    (HL),A
+        RET
+AN2C:   CP    40h
+        RET   C                 ; '?' and the like: go on
+        XOR   A
+        LD    (ANST),A
+        JR    ANFIN
+AN3:    XOR   A                 ; ESC ( c: B and 0 are character sets
+        LD    (ANST),A
+        LD    A,C
+        CP    'B'
+        RET   Z
+        CP    '0'
+        RET   Z
+        LD    A,ESC
+        CALL  CON
+        LD    A,'('
+        CALL  CON
+        LD    A,C
+        JP    CON
+ANSET:  LD    (ANST),A
+        RET
+PARP:   LD    A,(NPAR0)
+        LD    E,A
+        LD    D,0
+        LD    HL,PAR
+        ADD   HL,DE
+        RET
+
+; the last character, C
+ANFIN:  LD    A,C
+        CP    'm'
+        JP    Z,ASGR
+        CP    'H'
+        JR    Z,ACUP
+        CP    'f'
+        JR    Z,ACUP
+        CP    'J'
+        JR    Z,AED
+        CP    'K'
+        JR    Z,AEL
+        CP    'n'
+        JP    Z,ADSR
+        LD    HL,ONETAB         ; once: insert and delete a line ...
+        LD    B,NONE1
+AF1:    CP    (HL)
+        INC   HL
+        JR    Z,AF2
+        INC   HL
+        DJNZ  AF1
+        RET
+AF2:    LD    C,(HL)            ; n times this terminal's
+        LD    A,(PAR)
+        OR    A
+        JR    NZ,AF3
+        INC   A
+AF3:    LD    B,A
+AF4:    BIT   7,C
+        JR    Z,AF5
+        LD    A,ESC
+        CALL  CON
+AF5:    LD    A,C
+        AND   7Fh
+        CALL  CON
+        DJNZ  AF4
+        RET
+AEL:    LD    A,(PAR)           ; to the end of the line; (1 and 2: a
+        OR    A                 ; whole line: from column 0, left there)
+        JR    Z,AEL1
+        LD    A,CR
+        CALL  CON
+AEL1:   LD    A,'T'
+AESC:   LD    B,A
+        LD    A,ESC
+        CALL  CON
+        LD    A,B
+        JP    CON
+AED:    LD    A,(PAR)
+        CP    2
+        LD    A,'Y'
+        JR    NZ,AESC
+        LD    A,1Ah
+        LD    HL,2020h
+        LD    (CPR),HL
+        JP    CON
+ACUP:   LD    A,(PAR)           ; row, column from 1
+        LD    B,25
+        CALL  ACLIP
+        LD    (CPR),A
+        LD    A,(PAR+1)
+        LD    B,80
+        CALL  ACLIP
+        LD    (CPR+1),A
+        LD    A,'='
+        CALL  AESC
+        LD    A,(CPR)
+        CALL  CON
+        LD    A,(CPR+1)
+        JP    CON
+ACLIP:  OR    A
+        JR    NZ,AC1
+        INC   A
+AC1:    CP    B
+        JR    C,AC2
+        LD    A,B
+AC2:    ADD   A,1Fh
+        RET
+; ESC [ 6 n: where is the cursor? The last ESC [ H's place: BBSs ask to
+; find an ANSI terminal, or its size after going to 255,255
+ADSR:   LD    A,(PAR)
+        CP    6
+        RET   NZ
+        LD    A,ESC
+        CALL  OUTB
+        LD    A,'['
+        CALL  OUTB
+        LD    A,(CPR)
+        CALL  AD2
+        LD    A,';'
+        CALL  OUTB
+        LD    A,(CPR+1)
+        CALL  AD2
+        LD    A,'R'
+        JP    OUTB
+AD2:    SUB   1Fh
+        LD    B,'0'-1
+AD3:    INC   B
+        SUB   10
+        JR    NC,AD3
+        ADD   A,'0'+10
+        PUSH  AF
+        LD    A,B
+        CALL  OUTB
+        POP   AF
+        JP    OUTB
+
+; ESC [ ... m: colours, bold (the bright colours), underline, reverse
+ASGR:   LD    HL,PAR
+        LD    A,(NPAR0)
+        INC   A
+        LD    B,A
+AS1:    LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        PUSH  BC
+        CALL  ASG1
+        POP   BC
+        POP   HL
+        DJNZ  AS1
+        LD    A,(SGRM)          ; the mask as ESC G n
+        ADD   A,'0'
+        LD    C,A
+        LD    A,'G'
+        CALL  AESC
+        LD    A,C
+        CALL  CON
+        LD    A,(SGRC)
+        OR    A
+        RET   Z                 ; no colour said yet: leave ours
+        LD    A,(SGRF)
+        LD    E,A
+        LD    D,0
+        LD    HL,COLTAB
+        ADD   HL,DE
+        LD    A,(SGRB)
+        OR    (HL)
+        LD    C,A
+ACOL:   LD    B,3
+AS2:    LD    A,ESC
+        CALL  CON
+        DJNZ  AS2
+        LD    A,C
+        ADD   A,20h
+        JP    CON
+ASG1:   OR    A
+        JR    NZ,AS3
+        LD    (SGRM),A          ; 0: all off
+        LD    (SGRB),A
+        LD    A,7
+        LD    (SGRF),A
+        RET
+AS3:    LD    HL,SGRB
+        CP    1
+        JR    NZ,AS4
+        LD    (HL),A            ; bright
+        LD    (SGRC),A
+        RET
+AS4:    CP    22
+        JR    NZ,AS5
+        LD    (HL),0
+        RET
+AS5:    LD    HL,SGRM
+        CP    4
+        JR    NZ,AS6
+        SET   0,(HL)
+        RET
+AS6:    CP    7
+        JR    NZ,AS7
+        SET   2,(HL)
+        RET
+AS7:    CP    24
+        JR    NZ,AS8
+        RES   0,(HL)
+        RET
+AS8:    CP    27
+        JR    NZ,AS9
+        RES   2,(HL)
+        RET
+AS9:    CP    39
+        JR    NZ,AS10
+        LD    A,37
+AS10:   SUB   30
+        CP    8
+        RET   NC                ; (backgrounds: the VDC has one)
+        LD    (SGRF),A
+        LD    A,1
+        LD    (SGRC),A
+        RET
+; ANSI colour (1 red, 2 green, 4 blue) -> the VDC's (8 red, 4 green, 2
+; blue, 1 bright); black would not be seen: dark grey
+COLTAB: DB    1,8,4,12,2,10,6,14
+; ESC [ n c -> this terminal's; bit 7: with ESC
+ONETAB: DB    'A',0Bh, 'B',LF, 'C',0Ch, 'D',8
+        DB    'L','E'|80h, 'M','R'|80h, '@','Q'|80h, 'P','W'|80h
+NONE1   EQU   ($-ONETAB)/2
+
+; CON - A to the screen; keeps BC
+CON:    PUSH  BC
+        LD    C,A
+        CALL  BCONOU
+        POP   BC
+        RET
+BCONST: JP    0
+BCONIN: CALL  0                 ; (the address patched)
+        LD    (KEYC),A
+        RET
+BCONOU: JP    0
+
+;---------------------------------------------------------------------
+; the WiC64
+;---------------------------------------------------------------------
+; WSETT - the timeout command B with A seconds; for the next request
+WSETT:  LD    (WARG),A
+        LD    A,B
+        LD    DE,WARG
+        LD    BC,1
+        CALL  WREQ
+        CALL  WANSW
+        JP    NZ,NETERR
+        JP    DRAIN
+
+; WREQ - send command A with the BC bytes at DE. WPROT is 'R' again
+; afterwards. No WiC64: a message, and the command ends
+WREQ:   LD    (WHDR+1),A
+        LD    (WHDR+2),BC
+        LD    A,(WPROT)
+        LD    (WHDR),A
+        PUSH  DE
+        PUSH  BC
+        LD    BC,CIA2+2         ; PA2 out, high: we send
+        DI
+        IN    A,(C)
+        OR    4
+        OUT   (C),A
+        LD    C,0
+        IN    A,(C)
+        OR    4
+        OUT   (C),A
+        EI
+        LD    C,3
+        LD    A,0FFh
+        OUT   (C),A
+        LD    C,0Dh
+        IN    A,(C)             ; forget an old FLAG2
+        LD    HL,WHDR
+        LD    DE,4
+        LD    A,(HL)
+        CP    'E'
+        JR    NZ,WQ1
+        LD    E,6
+WQ1:    CALL  WPUT
+        POP   DE
+        POP   HL
+        LD    A,D
+        OR    E
+        RET   Z
+; WPUT - the DE bytes at HL out
+WPUT:   LD    BC,CIA2+1
+        LD    A,(HL)
+        OUT   (C),A
+        CALL  WAITB
+        INC   HL
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,WPUT
+        RET
+
+; WANSW - the answer's first bytes: WSTAT (Z: 0, all right), WSIZE = its
+; length, 4 bytes. ^C while it is slow stops the program
+WANSW:  LD    BC,CIA2+3         ; port B in
+        XOR   A
+        OUT   (C),A
+        LD    C,A
+        DI
+        IN    A,(C)             ; PA2 low: we receive
+        AND   0FBh
+        OUT   (C),A
+        EI
+        LD    C,0Dh
+WA1:    CALL  WFLAG             ; the direction changed: soon
+        JP    C,NOWIC
+        LD    C,1
+        IN    A,(C)             ; (a dummy byte)
+        LD    A,(WPROT)
+        CP    'E'
+        LD    A,'R'
+        LD    (WPROT),A
+        LD    E,2
+        JR    NZ,WA2
+        LD    E,4
+WA2:    LD    D,45              ; the status: when the work is done
+WA3:    LD    C,0Dh
+        CALL  WFLAG
+        JR    NC,WA4
+        PUSH  DE
+        CALL  BCONST
+        OR    A
+        CALL  NZ,BCONIN
+        POP   DE
+        CP    CTRLC
+        LD    BC,CIA2+0Dh
+        JR    Z,WSTOP
+        DEC   D
+        JR    NZ,WA3
+        JP    NOWIC
+WSTOP:  LD    DE,MSTOP
+        JP    ERRX
+WA4:    LD    C,1
+        IN    A,(C)
+        LD    (WSTAT),A
+        LD    HL,0
+        LD    (WSIZE+2),HL
+        LD    HL,WSIZE
+WA5:    CALL  WBYTE
+        LD    (HL),A
+        INC   HL
+        DEC   E
+        JR    NZ,WA5
+        LD    A,(WSTAT)
+        OR    A
+        RET
+
+; WLEFT - Z: nothing left of the answer
+WLEFT:  LD    HL,(WSIZE)
+        LD    A,H
+        OR    L
+        RET   NZ
+        LD    HL,(WSIZE+2)
+        LD    A,H
+        OR    L
+        RET
+; WGETB - A = the answer's next byte, counted
+WGETB:  LD    HL,(WSIZE)
+        LD    A,H
+        OR    L
+        DEC   HL
+        LD    (WSIZE),HL
+        JR    NZ,WBYTE
+        LD    HL,(WSIZE+2)
+        DEC   HL
+        LD    (WSIZE+2),HL
+; WBYTE - the next byte, as it comes; keeps DE, HL
+WBYTE:  CALL  WAITB
+        LD    C,1
+        IN    A,(C)
+        RET
+; WBLK - BC bytes to HL (0: none); HL = behind them
+WBLK:   LD    D,B
+        LD    E,C
+        LD    B,CIA2>>8
+WB1:    LD    A,D
+        OR    E
+        RET   Z
+        LD    C,0Dh
+        IN    A,(C)
+        AND   10h
+        CALL  Z,WAITB
+        LD    C,1
+        IN    A,(C)
+        LD    (HL),A
+        INC   HL
+        DEC   DE
+        JR    WB1
+; WAITB - wait until it took or gave a byte; keeps DE, HL
+WAITB:  LD    BC,CIA2+0Dh
+        IN    A,(C)
+        AND   10h
+        RET   NZ
+        CALL  WFLAG
+        RET   NC
+NOWIC:  LD    DE,MNOWIC
+        JP    ERRX
+; WFLAG - the same for 1.7 s at most: C = 1, nothing came. BC = CIA2+0Dh
+WFLAG:  PUSH  DE
+        LD    DE,0
+WF1:    IN    A,(C)
+        AND   10h               ; (C = 0)
+        JR    NZ,WF2
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,WF1
+        SCF
+WF2:    POP   DE
+        RET
+; WIDLE - port B in: nobody drives it
+WIDLE:  LD    BC,CIA2+3
+        XOR   A
+        OUT   (C),A
+        RET
+
+; NETERR - the WiC64 says what went wrong
+NETERR: CALL  DRAIN
+        LD    DE,MERR
+        CALL  PSTR
+        XOR   A
+        LD    (WARG),A          ; upper and lower case, PETSCII
+        LD    DE,WARG
+        LD    BC,1
+        LD    A,WMSG
+        CALL  WREQ
+        CALL  WANSW
+NE1:    CALL  WLEFT
+        JR    Z,NE3
+        CALL  WGETB
+        CP    41h
+        JR    C,NE2
+        CP    5Bh
+        JR    NC,NE1A
+        ADD   A,20h             ; 41-5A: lower case
+        JR    NE2
+NE1A:   CP    0C1h
+        JR    C,NE2
+        CP    0DBh
+        JR    NC,NE2
+        SUB   80h
+NE2:    CP    ' '
+        JR    C,NE1
+        CP    7Fh
+        JR    NC,NE1
+        LD    E,A
+        CALL  PUTC
+        JR    NE1
+NE3:    CALL  PCRLF
+        JP    DONE
+
+;---------------------------------------------------------------------
+; words, names, messages
+;---------------------------------------------------------------------
+USAGE:  LD    DE,MUSE
+ERRX:   CALL  PSTR
+        JP    DONE
+
+; LOWER - the line at TAIL+1: letters lower case, ^A upper case
+LOWER:  LD    HL,TAIL+1
+        LD    D,H
+        LD    E,L
+LW1:    LD    A,(HL)
+        INC   HL
+        LD    (DE),A
+        OR    A
+        RET   Z
+        CP    '^'
+        JR    NZ,LW2
+        LD    A,(HL)
+        OR    A
+        JR    Z,LW1
+        INC   HL
+        JR    LW3
+LW2:    CP    'A'
+        JR    C,LW3
+        CP    'Z'+1
+        JR    NC,LW3
+        ADD   A,20h
+LW3:    LD    (DE),A
+        INC   DE
+        JR    LW1
+; UPPER - the word at HL
+UPPER:  LD    A,(HL)
+        OR    A
+        RET   Z
+        CALL  UPC
+        LD    (HL),A
+        INC   HL
+        JR    UPPER
+UPC:    CP    'a'
+        RET   C
+        CP    'z'+1
+        RET   NC
+        SUB   20h
+        RET
+
+; OPTS - a last word [...]: letters T, E, R. Only one that starts with
+; '[' after a space: a URL can have them inside
+OPTS:   LD    HL,(TP)
+        LD    B,' '
+OP1:    LD    A,(HL)
+        OR    A
+        RET   Z
+        CP    '['
+        JR    NZ,OP1A
+        LD    A,B
+        CP    ' '
+        JR    Z,OP2
+OP1A:   LD    B,(HL)
+        INC   HL
+        JR    OP1
+OP2:    LD    (HL),0            ; the line ends here
+OP3:    INC   HL
+        LD    A,(HL)
+        OR    A
+        RET   Z
+        CALL  UPC
+        LD    DE,OPTT
+        CP    'T'
+        JR    Z,OP4
+        LD    DE,OPTE
+        CP    'E'
+        JR    Z,OP4
+        LD    DE,OPTR
+        CP    'R'
+        JR    NZ,OP3
+OP4:    LD    A,1
+        LD    (DE),A
+        JR    OP3
+
+; GETTOK - the next word to TOK; Z: none
+GETTOK: LD    HL,(TP)
+GK1:    LD    A,(HL)
+        CP    ' '
+        JR    NZ,GK2
+        INC   HL
+        JR    GK1
+GK2:    LD    DE,TOK
+GK3:    LD    A,(HL)
+        OR    A
+        JR    Z,GK4
+        CP    ' '
+        JR    Z,GK4
+        LD    (DE),A
+        INC   DE
+        INC   HL
+        JR    GK3
+GK4:    XOR   A
+        LD    (DE),A
+        LD    (TP),HL
+        LD    A,(TOK)
+        OR    A
+        RET
+
+; MKURL - TOK as URL, with http:// before it if it has no ://
+MKURL:  LD    HL,TOK
+        LD    BC,HTTPL
+MU1:    LD    A,(HL)
+        OR    A
+        JR    Z,MU3             ; none
+        CP    ':'
+        INC   HL
+        JR    NZ,MU1
+        LD    A,(HL)
+        CP    '/'
+        JR    NZ,MU1
+        LD    BC,0
+MU3:    LD    DE,URL
+        LD    A,C
+        OR    A
+        JR    Z,MU4
+        LD    HL,MHTTP
+        LDIR
+MU4:    LD    HL,TOK
+MU5:    LD    A,(HL)
+        LD    (DE),A
+        OR    A
+        JR    Z,MU6
+        INC   HL
+        INC   DE
+        JR    MU5
+MU6:    LD    HL,-URL
+        ADD   HL,DE
+        LD    (URLLEN),HL
+        RET
+
+; URLNAM - TOK = a CP/M name from the URL: what is after the last '/',
+; up to a '?' or '#', as 8.3; none: INDEX.HTM
+URLNAM: LD    HL,URL
+UN0:    LD    A,(HL)            ; over "http://"
+        INC   HL
+        CP    '/'
+        JR    NZ,UN0
+        INC   HL
+        LD    DE,0
+UN1:    LD    A,(HL)
+        OR    A
+        JR    Z,UN3
+        CP    '?'
+        JR    Z,UN3
+        CP    '#'
+        JR    Z,UN3
+        INC   HL
+        CP    '/'
+        JR    NZ,UN1
+        LD    D,H               ; DE = behind the last '/'
+        LD    E,L
+        JR    UN1
+UN3:    LD    (HL),0            ; (URLLEN has the length: all is sent)
+        LD    (URLCUT),HL
+        LD    (URLCH),A
+        LD    A,D
+        OR    E
+        JR    Z,UN8             ; no path at all
+        LD    A,(DE)
+        OR    A
+        JR    Z,UN8
+        EX    DE,HL             ; HL = the name
+        LD    DE,0              ; the last '.' in it
+        PUSH  HL
+UN4:    LD    A,(HL)
+        OR    A
+        JR    Z,UN5
+        CP    '.'
+        JR    NZ,UN4A
+        LD    D,H
+        LD    E,L
+UN4A:   INC   HL
+        JR    UN4
+UN5:    LD    (DOTP),DE
+        POP   HL
+        LD    DE,TOK
+        LD    B,8
+        CALL  UNPART
+        LD    HL,(DOTP)
+        LD    A,H
+        OR    L
+        JR    Z,UN7
+        INC   HL
+        LD    A,'.'
+        LD    (DE),A
+        INC   DE
+        LD    B,3
+        PUSH  HL
+        LD    HL,0
+        LD    (DOTP),HL
+        POP   HL
+        CALL  UNPART
+UN7:    XOR   A
+        LD    (DE),A
+        LD    A,(TOK)           ; ".profile"
+        CP    '.'
+        JR    NZ,UN9
+UN8:    LD    HL,MINDEX
+        LD    DE,TOK
+        LD    BC,10
+        LDIR
+UN9:    LD    HL,(URLCUT)       ; the URL whole again
+        LD    A,(URLCH)
+        LD    (HL),A
+        RET
+; UNPART - at most B characters from HL to DE, up to (DOTP) or the end
+UNPART: LD    A,(HL)
+        OR    A
+        RET   Z
+        PUSH  HL
+        PUSH  DE
+        LD    DE,(DOTP)
+        OR    A
+        SBC   HL,DE
+        POP   DE
+        POP   HL
+        RET   Z
+        INC   HL
+        CALL  CPMCH
+        LD    (DE),A
+        INC   DE
+        DJNZ  UNPART
+        RET
+; CPMCH - A as a character of a CP/M name
+CPMCH:  CALL  UPC
+        CP    '0'
+        JR    C,CC1
+        CP    '9'+1
+        RET   C
+        CP    'A'
+        JR    C,CC1
+        CP    'Z'+1
+        RET   C
+CC1:    LD    A,'-'
+        RET
+
+; MKFCB - FCB from TOK [d:]name[.typ]; C = 1: not a name
+MKFCB:  LD    HL,FCB
+        LD    B,36
+MF0:    LD    (HL),0
+        INC   HL
+        DJNZ  MF0
+        LD    HL,FCB+1
+        LD    B,11
+MF1:    LD    (HL),' '
+        INC   HL
+        DJNZ  MF1
+        LD    HL,TOK
+        LD    A,(TOK+1)
+        CP    ':'
+        JR    NZ,MF2
+        LD    A,(HL)
+        SUB   'A'-1
+        RET   C
+        CP    17
+        CCF
+        RET   C
+        LD    (FCB),A
+        INC   HL
+        INC   HL
+MF2:    LD    DE,FCB+1
+        LD    B,8
+        CALL  MFP
+        RET   C
+        LD    A,(HL)
+        OR    A
+        JR    Z,MF3
+        INC   HL                ; (MFP stopped at a '.')
+        LD    DE,FCB+9
+        LD    B,3
+        CALL  MFP
+        RET   C
+        LD    A,(HL)
+        OR    A
+        SCF
+        RET   NZ
+MF3:    LD    A,(FCB+1)
+        CP    ' '
+        SCF
+        RET   Z
+        OR    A
+        RET
+; MFP - at most B characters up to a '.' or the end
+MFP:    INC   B
+MFP1:   LD    A,(HL)
+        OR    A
+        RET   Z
+        CP    '.'
+        RET   Z
+        PUSH  HL
+        PUSH  BC
+        LD    HL,BADCH
+        LD    BC,BADCHN
+        CPIR
+        POP   BC
+        POP   HL
+        SCF
+        RET   Z
+        DEC   B
+        SCF
+        RET   Z                 ; too long
+        LD    (DE),A
+        INC   DE
+        INC   HL
+        JR    MFP1
+BADCH:  DB    "*?:;,=<>[]_/"
+BADCHN  EQU   $-BADCH
+
+PSTR:   LD    C,9
+        JP    BDOS
+PUTC:   LD    C,2
+        JP    BDOS
+; PDEC16 - HL in decimal
+PDEC16: LD    B,0
+        LD    DE,10000
+        CALL  P16D
+        LD    DE,1000
+        CALL  P16D
+        LD    DE,100
+        CALL  P16D
+        LD    DE,10
+        CALL  P16D
+        LD    A,L
+        ADD   A,'0'
+        LD    E,A
+        JR    PUTC
+P16D:   LD    A,'0'-1
+P16E:   INC   A
+        OR    A
+        SBC   HL,DE
+        JR    NC,P16E
+        ADD   HL,DE
+        CP    '0'
+        JR    NZ,P16F
+        INC   B
+        DEC   B
+        RET   Z
+P16F:   LD    B,1
+        PUSH  HL
+        PUSH  BC
+        LD    E,A
+        CALL  PUTC
+        POP   BC
+        POP   HL
+        RET
+
+        INCLUDE "c128.inc"
+
+CMDTAB: DB    "GET",0
+        DW    DOGET
+        DB    "TYPE",0
+        DW    DOTYPE
+        DB    "TERM",0
+        DW    DOTERM
+        DB    "TIME",0
+        DW    DOTIME
+        DB    "STATUS",0
+        DW    DOSTAT
+        DB    0
+STATAB: DB    WVER
+        DW    MVER
+        DB    WSSID
+        DW    MSSID
+        DB    WGETIP
+        DW    MIP
+        DB    0FFh
+MHTTP:  DB    "http://"
+HTTPL   EQU   $-MHTTP
+MINDEX: DB    "INDEX.HTM",0
+M23:    DB    "23",0
+MPROM:  DB    "NET>$"
+MVER:   DB    "WiC64 firmware  $"
+MSSID:  DB    "Network         $"
+MIP:    DB    "Address         $"
+MCOLON: DB    ": $"
+MRECS:  DB    " records"
+MCRLF:  DB    CR,LF,'$'
+MERR:   DB    "NET: $"
+MNOWIC: DB    "NET: no answer from a WiC64 on the user port",CR,LF,'$'
+MSTOP:  DB    CR,LF,"Stopped",CR,LF,'$'
+MBADN:  DB    "NET: not a CP/M name; give one after the address",CR,LF,'$'
+MDFUL:  DB    "NET: no room in the directory",CR,LF,'$'
+MKFUL:  DB    "NET: disk full",CR,LF,'$'
+MCONN:  DB    "Connected. ^A Q leaves, ^A E echo",CR,LF,'$'
+MCLOSD: DB    CR,LF,"Connection closed",CR,LF,'$'
+MLEFT:  DB    CR,LF,"Left",CR,LF,'$'
+MUSE:   DB    "NET                       the WiC64, then commands at NET>",CR,LF
+        DB    "NET GET url [name] [T]    fetch a file; [T] text",CR,LF
+        DB    "NET TYPE url              show it",CR,LF
+        DB    "NET TERM host port [E R]  terminal (23: telnet); [E] echo, [R] no ANSI",CR,LF
+        DB    "NET TIME                  the time",CR,LF
+        DB    "Letters after NET become small; ^A is a big A. At NET> as typed.",CR,LF,'$'
+
+; variables with a value at the start
+WPROT:  DB    'R'
+INTER:  DB    0
+CTLA:   DB    0
+SGRM:   DB    0                 ; ESC G's mask
+SGRB:   DB    0                 ; 1: bright
+SGRF:   DB    7                 ; ANSI colour
+SGRC:   DB    0                 ; 1: a colour was said
+LASTC:  DB    0
+
+VARS:                           ; not in the file
+TP      EQU   VARS
+OPTT    EQU   TP+2
+OPTE    EQU   OPTT+1
+OPTR    EQU   OPTE+1
+TYPING  EQU   OPTR+1
+URLLEN  EQU   TYPING+1
+URLCUT  EQU   URLLEN+2
+URLCH   EQU   URLCUT+2
+DOTP    EQU   URLCH+1
+BUFP    EQU   DOTP+2
+BUFE    EQU   BUFP+2
+NREC    EQU   BUFE+2
+TNST    EQU   NREC+2
+TNCMD   EQU   TNST+1
+ANST    EQU   TNCMD+1
+ECHO    EQU   ANST+1
+CPR     EQU   ECHO+1
+OUTN    EQU   CPR+2
+KEYC    EQU   OUTN+2
+MYCOL   EQU   KEYC+1
+GDRV    EQU   MYCOL+1           ; the drive of GET url d:
+NPAR    EQU   8
+NPAR0   EQU   GDRV+1
+PAR     EQU   NPAR0+1
+WARG    EQU   PAR+NPAR
+WHDR    EQU   WARG+1            ; 6: the last two stay 0
+WSTAT   EQU   WHDR+6
+WSIZE   EQU   WSTAT+1
+FCB     EQU   WSIZE+4
+LINE    EQU   FCB+36
+TOK     EQU   LINE+130
+URL     EQU   TOK+130
+OUTBUF  EQU   URL+140
+STACK   EQU   OUTBUF+256+128
+BUF     EQU   (STACK+255) & 0FF00h
+        END
