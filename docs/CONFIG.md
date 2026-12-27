@@ -28,7 +28,7 @@ DELAY=20
 | | `COLOR=WHITE,DBLUE` | text and background |
 | | `CURSOR=LINE,BLINK` | `BLOCK` `LINE`; `BLINK` `FAST` `NOBLINK` `OFF` |
 | | `SMOOTH=ON` | smooth scrolling: `ON`, `OFF`, or `1` `2` `4` pixel rows a frame |
-| | `LIGHTS=OFF` | the drive lights below the screen: `ON` (as without the line) or `OFF` |
+| | `LIGHTS=ON` | the drive lights below the screen: `ON` (so on our disks), `OFF` (as without the line), or `KEY`: and one while a program waits for a key |
 | | `FONT=LATIN1` | a `.FNT` or `.FN1` file on A:, user 0 or 4 (the disk's own are in 4); `.FN1` needs colour mode |
 | `[KEYBOARD]` | `DELAY=20`, `RATE=20` | repeat after 20/60 s, 20 a second |
 | `[SOUND]` | `VOL=8`, `BELL=0`, `CLICK=OFF` | as MODE's |

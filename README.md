@@ -48,7 +48,7 @@ or starts from BASIC as one program.
 - Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), SamaruX (a
   Unix-like shell), an editor with menus, a calculator, games.
 - **CBM** copies files to and from ordinary Commodore disks; on CP/M 3 such a
-  disk can be a drive of its own, `K:` ([how](docs/CBMDISK.md)).
+  disk can be a drive of its own, `K:`, to read and write ([how](docs/CBMDISK.md)).
 - A **printer** on the serial bus and **RS-232** on the user port
   ([how](docs/DEVICES.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.

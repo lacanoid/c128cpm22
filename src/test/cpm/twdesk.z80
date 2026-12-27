@@ -1082,7 +1082,16 @@ CP0:    LD    HL,(DUSR)
         JP    Z,BOING           ; onto itself
 CP1:    LD    A,(DDRV)
         CALL  KRO
-        LD    HL,MCOPY          ; "Copy NAME.TYP" "to B0:?"
+        LD    HL,DRV            ; a CBM disk has no user areas: that would be
+        CP    (HL)              ; onto itself, but from the trash
+        JR    NZ,CP1A
+        CALL  INTRSH
+        JR    Z,CP1A
+        LD    A,(DRV)
+        LD    HL,KDRV
+        CP    (HL)
+        JP    Z,BOING
+CP1A:   LD    HL,MCOPY          ; "Copy NAME.TYP" "to B0:?"
         CALL  INTRSH
         JR    NZ,CP1B
         LD    A,(DRV)           ; (from the trash of that drive: moved)
@@ -1272,12 +1281,29 @@ CPNO:   CALL  DMADEF
 ; MOVEF - FTAB's file from user area USR to DUSR of the same drive (one of
 ; that name there is deleted): Z, else NZ and HL = why not. CP/M 2.2:
 ; only its directory entries change (MVDIR). CP/M 3, whose BDOS keeps
-; the directory in its own buffers: a copy, then the old one deleted.
+; the directory in its own buffers: a copy, then the old one deleted; K:'s
+; driver has a call for it.
 MOVEF:  CALL  MVDST
         LD    A,(CMV3)
         OR    A
         JR    Z,MVDIR
-        CALL  CPCORE
+        LD    A,(DRV)           ; a CBM disk: its driver does it
+        LD    HL,KDRV
+        CP    (HL)
+        JR    NZ,MVF1
+        CALL  CPFCB
+        CALL  TOSRC
+        LD    DE,FCB
+        LD    C,96
+        CALL  BDOS
+        INC   A
+        LD    HL,MNOTR
+        JR    Z,MVF2
+        XOR   A
+        RET
+MVF2:   OR    1
+        RET
+MVF1:   CALL  CPCORE
         LD    HL,MNOTR
         RET   NZ
         CALL  CPFCB
@@ -5542,11 +5568,14 @@ PRR3:   LD    A,1
 PRR4:   LD    A,2
         RET
         INCLUDE "kdrive.inc"
-; KRO - drive A is to be written: if it is CBM MOUNT's, say it can't, and
-; back to the caller's caller
+; KRO - drive A is to be written: if it is CBM MOUNT's and read only, say it
+; can't, and back to the caller's caller. Keeps A
 KRO:    LD    HL,KDRV
         CP    (HL)
         RET   NZ
+        LD    HL,KRDO
+        BIT   0,(HL)
+        RET   Z
         POP   HL
         LD    HL,MKRO
         JP    ASAY
@@ -5728,7 +5757,7 @@ MOPNW:  DB    "Open ",0
 MWITH:  DB    "with ",0
 MUSRS:  DB    "It must be in user 0, or where the file is.",0
 MNOTH:  DB    "That file is not there now.",0
-MKRO:   DB    "That drive is a CBM disk: read only.",0
+MKRO:   DB    "That disk is mounted read only.",0
 MROST:  DB    "The read-only files stayed.",0
 MLKFUL: DB    "No more: 8 files on the desktop.",0
 MBADN:  DB    "Not a file name: NAME.TYP, 8 and 3.",0

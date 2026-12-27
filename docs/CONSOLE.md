@@ -526,24 +526,31 @@ text itself would turn into pixels, as on the Apple II.
 ## Drive lights
 
 The user, 2026-12-20: a light that "goes on at once when a drive is busy"
-and off only a while after. Built 2026-12-26 (CONMODE version 12), on by
-default, on all the systems:
+and off only a while after. Built 2026-12-26 (CONMODE version 12), on all the
+systems. They are off when the system starts; `LIGHTS=ON` in the disk's CONFIG.INI
+turns them on (the user, 2026-12-27), so without that file they stay off:
 
-    MODE LIGHTS ON | OFF
+    MODE LIGHTS ON | OFF | KEY
     MODE                  shows it
 
-`LIGHTS=OFF` under `[DISPLAY]` in CONFIG.INI, or SETUP's last line.
+`LIGHTS=ON` or `OFF` under `[DISPLAY]` in CONFIG.INI, or SETUP's last line.
 
 - **A 26th row**, under the console's 25: ` Drive 8 `, green while it
   reads, red while it writes (the user's idea); in monochrome ` Read 8 ` or
   ` Write 8 ` in reverse. It is there only while a drive works (the VDC's R6
-  = 26 instead of 25), so programs keep their 25 rows. Three places: drives
+  = 26 instead of 25), so programs keep their 25 rows. Places: drives
   with an even and with an odd number (8 and 9, or 10 and 11), and M:.
 - **When**: from the first command to the drive until about half a second after
   the last. A sector that comes from the cache does not light it.
-  CBM.COM's files do, and so does M: (` Drive M: `; `LIGHTM = 0`, or
+  CBM.COM's files do, and so does M: (` Drive REU `, the user: the lights name the
+  hardware, so a disk mounted as K: is ` Drive 9 ` too; `LIGHTM = 0`, or
   `make config`, builds a system without M:'s; `LIGHTS = 0` without any: the
   byte at 2200 is then FFh).
+- **`KEY`** (the user, 2026-12-27) adds ` Ready. `, cyan, first in the row, while a program waits for a
+  key in the BIOS's CONIN: at `A>`, in a program that asks something. CONIN clears a
+  byte in common memory (KWAIT, FD07) while it waits; the tick's call finds it, so
+  the light comes and goes within a quarter of a second. Programs that look for a key
+  now and then while they do other things (TWDESK, by CONST) do not light it.
 - **BIOS8502 does it all** (bios8502.s, `light`, `ltick`, at 2200 in bank 0):
   it knows when a drive is really used, and the Z80 side has no room. It
   reads the screen's mode from the VDC's registers and leaves a screen that

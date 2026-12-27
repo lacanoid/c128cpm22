@@ -268,7 +268,8 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   directory in its own buffers, so there the file is copied and the old
   one deleted (it needs the room for both meanwhile). A file of the same
   name already in the trash is replaced. Moving does not ask, "Empty
-  trash..." does; it takes the front window's drive.
+  trash..." does; it takes the front window's drive. On `K:` its files are `DEL`
+  files (CBMDISK.md).
 - **Preferences** (the user: only the more obscure options; how files are
   shown is in the View menu): trash or not, sounds, pattern, colour,
   the clock.

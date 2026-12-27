@@ -603,9 +603,16 @@ cpm22.prg and cpm3.prg, the desk accessories, CKTERM's loop, the new READMEs).
 **K: reading is done** (2026-12-27, docs/CBMDISK.md; host tests and VICE on
 CP/M 3 and ZPM3; 30K: 1581 5.5 s, 1571 11.0, 1541 86). RSX facts: linked for 0100h
 (tools/mkrsx.py); the CCP writes the current drive into the SCB (3Eh), so keep no
-copy; after a drive error the first INQUIRE fails: ask twice. Writing: not begun. The BIOS
+copy; after a drive error the first INQUIRE fails: ask twice. The BIOS
 does not know K:, so programs that ask it for drives need kdrive.inc. CBM's `#8>`
 prompt is done too.
+**v0.8 scope (the user, 2026-12-27):** writing to K: (**done**, below), networking
+(WiC64), screenshot files, more short videos.
+**K: writing** (2026-12-27; cbmrsx.z80, docs/CBMDISK.md): by sectors (command 3), the
+BAM in memory, everything on the disk at FCLOSE; DROP (functions 13, 37, 98) forgets
+what was not closed. TWDESK's trash there = type DEL (the user's idea), user area
+13, BDOS call 96 (ours). Tests: tests/test_cbmrsx.py `check` looks at every block; VICE:
+all three drives, VALIDATE changes nothing.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
 cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on
@@ -726,7 +733,9 @@ keep it updated; each release gets a section (the user).
    1000-101F (TWIN's TWOFF starts there: move it up 32 bytes), in mono
    0800-081F must be blank. BIOS8502 runs with interrupts off, so the light
    is switched on before a disk command and off by the tick.
-5a. Drive activity lights (the user, 2026-12-20): **built 2026-12-26**
+5a. Drive activity lights (the user, 2026-12-20): **built 2026-12-26**; since
+   2026-12-27 off at start, on by LIGHTS=ON in CONFIG.INI, named after the hardware:
+   8, 9, REU (a mounted K: is its drive's number: the user)
    (docs/CONSOLE.md "Drive lights"): a 26th VDC row only while a drive works,
    all in bios8502.s (`light`, `ltick`), MODE LIGHTS, LIGHTS=, SETUP; green
    reading, red writing, M: too, out after half a second (the user). BIOS8502

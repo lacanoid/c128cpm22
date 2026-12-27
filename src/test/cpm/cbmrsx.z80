@@ -1,17 +1,30 @@
 ;=====================================================================
-; cbmrsx.z80 - a Commodore DOS disk as a CP/M 3 drive (K:), read only
+; cbmrsx.z80 - a Commodore DOS disk as a CP/M 3 drive (K:)
 ;
 ; An RSX (docs/CBMDISK.md): it sits below the BDOS and sees every BDOS
 ; call. The calls for its drive it does itself, the others go on. It
 ; travels in CP/M 3's CBM.COM (tools/mkrsx.py); CBM MOUNT and CBM
 ; UNMOUNT switch it on and off (call 60, FN60, gives them its address).
 ;
-; Files: SEQ, PRG and USR, in every user area. Names: MKNAME. A CBM file
+; Files: SEQ, PRG and USR, in every user area but 13. That one is TWDESK's
+; trash (function 96, FTRASH): files that are DEL in the CBM directory, with
+; their type in the high half of byte 21 (a REL file's record length, else
+; unused; a DEL entry without it is not ours) and bit 7 of the name's first
+; character changed, so the DOS finds no old file by its name. The blocks stay
+; theirs, for the DOS's VALIDATE too. Names: MKNAME. A CBM file
 ; is a chain of sectors, 254 bytes each: the place in it (sector, byte,
 ; record) is kept in the FCB (ST), so any number may be open, and a seek
 ; goes along the chain, from the start only when it goes back.
 ; Sectors come through BIOS8502's command 2 (src/boot/bios8502.s): burst
 ; and the sector cache on a 1571 or 1581, U1 on the others.
+;
+; Writing is by sectors too (command 3), not through the drive's DOS: many
+; files at once, and at any record. The block map (BAM) is in BAM1, BAM2; the
+; blocks a new file takes are only taken there until FCLOSE, which writes
+; the map, then the directory entry. So what is never closed was never there.
+; What is held back (a sector in SBUF, the map) is forgotten at a disk reset
+; and at a warm boot (DROP), and files from before can't be written any more
+; (GEN). The drive's own DOS gets "I0" to read the new map (DOSI).
 ;
 ; Assembled twice (ORG0 = 0, 100h), for the relocation map. No IX or IY:
 ; the caller's.
@@ -28,6 +41,11 @@ SCCUR   EQU   3Eh               ;   the current drive (the CCP writes it too),
 SCUSR   EQU   44h               ;   the user area,
 SCMULT  EQU   4Ah               ;   records a call (function 44),
 SCERR   EQU   4Bh               ;   the error mode (function 45)
+BKBUF   EQU   0FF10h
+TRASHU  EQU   13                ; the trash: this user area
+STXT    EQU   1                 ; STF: PETSCII text,
+SNEW    EQU   2                 ;   made, not closed yet,
+SMOD    EQU   4                 ;   written since the last close
 
 RSX0:   DB    0,0,0,0,0,0       ; (the serial number)
         JP    START
@@ -44,6 +62,7 @@ DEV:    DB    8                 ; the device
 TXT:    DB    0                 ; 1: SEQ files are PETSCII text
 FDP:    DW    0                 ; -> the devices of A: and B: (the BIOS)
 LOGOK:  DB    0                 ; the disk is known
+RO:     DB    0                 ; 1: read only
 
 START:  LD    A,C
         CP    60
@@ -81,7 +100,7 @@ FTAB:   DB    13
         DB    15
         DW    PFCB,FOPEN
         DB    16
-        DW    PFCB,FNULL
+        DW    PFCB,FCLOSE
         DB    17
         DW    PFCB,SFIRST
         DB    18
@@ -90,20 +109,24 @@ FTAB:   DB    13
         DW    PFCB,FREAD
         DB    33
         DW    PFCB,FRAND
-        DB    19
-        DW    PFCB,FRO
         DB    21
-        DW    PFCB,FRO
-        DB    22
-        DW    PFCB,FRO
-        DB    23
-        DW    PFCB,FRO
-        DB    30
-        DW    PFCB,FRO
+        DW    PFCB,FWRITE
         DB    34
-        DW    PFCB,FRO
+        DW    PFCB,FWRAND
         DB    40
-        DW    PFCB,FRO
+        DW    PFCB,FWRAND
+        DB    22
+        DW    PFCB,FMAKE
+        DB    19
+        DW    PFCB,FDEL
+        DB    23
+        DW    PFCB,FREN
+        DB    30
+        DW    PFCB,FATTR
+        DB    96                ; (ours: into the trash, out of it)
+        DW    PFCB,FTRASH
+        DB    98
+        DW    PRSTD,0
         DB    99
         DW    PFCB,FRO
         DB    100
@@ -137,8 +160,7 @@ FTAB:   DB    13
 ;---------------------------------------------------------------------
 ; whose call it is (HL -> the routine's address; C, DE the caller's)
 ;---------------------------------------------------------------------
-PRSTD:  XOR   A                 ; disk or drive reset
-        LD    (LOGOK),A
+PRSTD:  CALL  DROP              ; disk or drive reset, a warm boot (98)
 NEXTJ:  JP    NEXT
 PSEL:   LD    A,(DRV)           ; select
         CP    E
@@ -150,7 +172,13 @@ PSEL:   LD    A,(DRV)           ; select
         LD    A,L
         LD    B,H
         RET
-PVEC:   CALL  NEXT              ; a vector of drives: ours too
+PVEC:   LD    A,(RO)            ; a vector of drives: ours too (29: the
+        OR    A                 ; read-only ones)
+        JR    NZ,PV0
+        LD    A,C
+        CP    29
+        JR    Z,NEXTJ
+PV0:    CALL  NEXT
         LD    A,(DRV)
         LD    DE,1
 PV1:    OR    A
@@ -250,6 +278,9 @@ F601:   LD    HL,0
 ; errors: FAIL, A = 1 disk I/O, 2 read-only: as the BDOS's, by the error
 ; mode (FFh: only the code, FEh: the text too, 0: the program ends)
 ;---------------------------------------------------------------------
+CKRO:   LD    A,(RO)
+        OR    A
+        RET   Z
 FRO:    LD    A,2
 FAIL:   LD    (ECODE),A
         LD    A,SCERR
@@ -329,31 +360,27 @@ FS1:    LD    (HL),D
 FFREE:  CALL  LOGIN
         LD    HL,0
         LD    (SUM),HL
-        LD    DE,(KEYTS)
-        CALL  RDSEC
         LD    A,(KEYTS+1)
         CP    40
         JR    NZ,FF41
-        LD    A,1               ; 1581: two BAM sectors, not track 40
+        LD    C,1               ; 1581: two BAM sectors, not track 40
+        LD    HL,BAM1+10h
         CALL  FF81
-        LD    DE,40*256+2
-        CALL  RDSEC
-        XOR   A
+        LD    C,0
+        LD    HL,BAM2+10h
         CALL  FF81
         JR    FF9
-FF81:   LD    C,A
-        LD    HL,SBUF+10h
-        LD    DE,6
+FF81:   LD    DE,6
         LD    B,40
         JR    SUMF
-FF41:   LD    HL,SBUF+4         ; 1541: not track 18
+FF41:   LD    HL,BAM1+4         ; 1541: not track 18
         LD    DE,4
         LD    BC,35*256+18
         CALL  SUMF
-        LD    A,(SBUF+3)
-        RLA
-        JR    NC,FF9
-        LD    HL,SBUF+0DDh      ; 1571: the other side, not 53
+        LD    A,(MAXT)
+        CP    70
+        JR    C,FF9
+        LD    HL,BAM1+0DDh      ; 1571: the other side, not 53
         LD    DE,1
         LD    BC,35*256+18
         CALL  SUMF
@@ -421,8 +448,7 @@ LG1:    OR    A
         LD    DE,(MAPS)
         SBC   HL,DE
         RET   Z
-LG3:    XOR   A
-        LD    (LOGOK),A
+LG3:    CALL  DROP              ; another disk: what was held back is lost
         LD    DE,99*256         ; no such track
         CALL  RDDRV
         CALL  INQ               ; (the first answer may be to the error, or
@@ -454,12 +480,80 @@ LG8:    LD    A,(VALID)
         OR    A
         LD    A,1
         JP    Z,FAIL
-LG9:    CALL  MAPSUM
+LG9:    CALL  LOADBM
         LD    A,1
         JP    C,FAIL
-        LD    (MAPS),HL
         LD    (LOGOK),A
+        LD    DE,(MAPS)
+        CALL  SETSUM
+        SBC   HL,DE
+        RET   Z
+NEWGEN: LD    HL,GEN
+        INC   (HL)
         RET
+; LOADBM - the block map from the disk to BAM1, BAM2; B2TS = the second
+; sector (0: there is none), MAXT = the last track; carry: an error
+LOADBM: LD    DE,(KEYTS)
+        CALL  RDDRV
+        RET   C
+        LD    HL,HSTBUF
+        LD    DE,BAM1
+        LD    BC,256
+        LDIR
+        LD    A,(KEYTS+1)
+        CP    40
+        LD    DE,40*256+2
+        LD    A,80
+        JR    Z,LB2
+        LD    A,(BAM1+3)        ; both sides of a 1571 disk
+        RLA
+        JR    NC,LB1
+        LD    DE,53*256
+        LD    A,(STAT)          ; (a 1541 sees the first)
+        CP    0FFh
+        LD    A,70
+        JR    NZ,LB2
+LB1:    LD    DE,0
+        LD    A,35
+LB2:    LD    (MAXT),A
+        LD    (B2TS),DE
+        LD    A,D
+        OR    A
+        RET   Z
+        CALL  RDDRV
+        RET   C
+        LD    HL,HSTBUF
+        LD    DE,BAM2
+        LD    BC,256
+        LDIR
+        RET
+; SETSUM - HL = MAPS = the checksum of the map in memory
+SETSUM: PUSH  DE
+        LD    HL,0
+        LD    DE,BAM1
+        CALL  SUMSB
+        LD    A,(B2TS+1)
+        OR    A
+        LD    DE,BAM2
+        CALL  NZ,SUMSB
+        LD    (MAPS),HL
+        POP   DE
+        OR    A
+        RET
+; DROP - the disk is not known, or not the same one: forget what is not
+; written yet. If there was anything, the files it is of are lost (GEN).
+; Keeps BC, DE
+DROP:   XOR   A
+        LD    (LOGOK),A
+        LD    (VALID),A
+        LD    HL,DIRTY
+        OR    (HL)
+        LD    (HL),0
+        LD    HL,BDIRTY
+        OR    (HL)
+        LD    (HL),0
+        RET   Z
+        JP    NEWGEN
 ; INQ - which drive: STAT; Z: no burst (or no answer)
 INQ:    LD    A,(DEV)
         LD    (B85DAT),A
@@ -470,28 +564,21 @@ INQ:    LD    A,(DEV)
         INC   A
         RET
 ; MAPSUM - HL = the block map's checksum, read from the disk itself (one
-; sector, on a 1581 two); carry: an error
-MAPSUM: LD    DE,(KEYTS)
-        CALL  RDDRV
-        RET   C
-        LD    HL,0
-        CALL  SUMSB
+; sector, on a 1581 or a 1571's two sides two); carry: an error
+MAPSUM: LD    HL,0
         LD    DE,(KEYTS)
-        INC   E
-        LD    A,D
-        CP    40
-        JR    NZ,MS1
         CALL  MAPS2
         RET   C
-MS1:    XOR   A                 ; (a later read of it: through the cache)
-        LD    (VALID),A
-        RET
+        LD    DE,(B2TS)
+        LD    A,D
+        OR    A
+        RET   Z
 MAPS2:  PUSH  HL
         CALL  RDDRV
         POP   HL
         RET   C
-SUMSB:  LD    DE,SBUF           ; HL = HL * 2 + the byte, for each
-        LD    B,0
+        LD    DE,HSTBUF
+SUMSB:  LD    B,0               ; HL = HL * 2 + the byte, for each at DE
 SB1:    LD    A,(DE)
         INC   DE
         ADD   HL,HL
@@ -554,28 +641,79 @@ CHKKEY: LD    DE,(KEYTS)
         SCF
         RET
 
-; RDSEC - sector E of track D to SBUF (kept until another is asked for);
-; an error ends the call. RDX: carry then. RDDRV: from the disk, not from
-; BIOS8502's cache.
+; RDSEC - sector E of track D to SBUF (kept until another is asked for;
+; written first if it was changed: DIRTY); an error ends the call. RDX:
+; carry then. RDDRV: from the disk, not from BIOS8502's cache, and only to
+; HSTBUF.
 RDSEC:  CALL  RDX
         RET   NC
-        LD    A,1
+DERR:   LD    A,1
         JP    FAIL
 RDDRV:  XOR   A
-        LD    (RAHD),A
-        JR    RX1
-RDX:    LD    A,0FFh
-        LD    (RAHD),A
-        LD    A,(VALID)
+RDHST:  LD    (RAHD),A
+        CALL  SETSEC
+        RET   C
+        LD    A,2
+        JR    SECIO
+RDX:    LD    A,(VALID)
         OR    A
         JR    Z,RX1
         LD    HL,(TAG)
         SBC   HL,DE
         RET   Z
-RX1:    LD    (TAG),DE
+RX1:    CALL  FLUSH
         XOR   A
         LD    (VALID),A
-        LD    HL,B85DAT
+        LD    (TAG),DE
+        DEC   A
+        CALL  RDHST
+        RET   C
+        LD    HL,HSTBUF
+        LD    DE,SBUF
+        LD    BC,256
+        LDIR
+        INC   A
+        LD    (VALID),A
+        OR    A
+        RET
+; FLUSH - write SBUF if it was changed; an error ends the call, and the file
+; it is of (DROP). Keeps DE
+FLUSH:  LD    A,(DIRTY)
+        OR    A
+        RET   Z
+        PUSH  DE
+        LD    DE,(TAG)
+        LD    HL,SBUF
+        CALL  WRSEC
+        LD    A,0
+        LD    (DIRTY),A
+        POP   DE
+        RET
+; WRSEC - 256 bytes at HL to sector E of track D
+WRSEC:  PUSH  DE
+        LD    DE,HSTBUF
+        LD    BC,256
+        LDIR
+        POP   DE
+        LD    A,0FFh
+        LD    (RAHD),A
+        CALL  SETSEC
+        LD    A,3
+        CALL  NC,SECIO
+        RET   NC
+        LD    A,1
+        LD    (DIRTY),A
+        CALL  DROP
+        JR    DERR
+; SECIO - BIOS8502's command A; A = 0, or carry: an error
+SECIO:  CALL  B85CALL
+        LD    A,(B85DAT+3)
+        OR    A
+        RET   Z
+        SCF
+        RET
+; SETSEC - the mailbox for sector E of track D; carry: there is none
+SETSEC: LD    HL,B85DAT
         LD    A,(DEV)
         LD    (HL),A            ; +0 the device
         INC   HL
@@ -635,18 +773,6 @@ RX4:    LD    A,B
         LD    (B85DAT+6),A
         LD    A,1
         LD    (B85DAT+9),A      ; to FE00
-        INC   A
-        CALL  B85CALL
-        LD    A,(B85DAT+3)
-        OR    A
-        SCF
-        RET   NZ
-        LD    HL,HSTBUF
-        LD    DE,SBUF
-        LD    BC,256
-        LDIR
-        INC   A
-        LD    (VALID),A
         OR    A
         RET
 
@@ -658,6 +784,12 @@ DIRINI: LD    HL,(DIRTS)
         LD    HL,0
         LD    (IDX),HL
         LD    (ENT),HL          ; and NSEC
+        LD    A,SCUSR           ; the trash, or what is not in it
+        CALL  SCBYT
+        CP    TRASHU
+        JR    Z,DI1
+        XOR   A
+DI1:    LD    (AREA),A
         RET
 ; NXENT - the next file: HL = EPTR -> its type byte; carry at the end
 NXENT:  LD    DE,(DIRP)
@@ -697,10 +829,29 @@ NX1:    INC   (HL)
         BIT   7,A
         JR    Z,NXENT
         AND   7
-        JR    Z,NXENT
-        CP    4
-        JR    NC,NXENT
-        LD    (EPTR),HL
+        JR    NZ,NX2
+        PUSH  HL                ; DEL: ours, in the trash?
+        LD    DE,21
+        ADD   HL,DE
+        LD    A,(HL)
+        POP   HL
+        AND   0F0h
+        JP    Z,NXENT
+        CP    40h
+        JP    NC,NXENT
+        LD    A,TRASHU
+        JR    NX3
+NX2:    CP    4
+        JP    NC,NXENT
+        XOR   A
+NX3:    LD    (TRF),A
+        LD    B,A
+        LD    A,(AREA)
+        CP    0FFh              ; any
+        JR    Z,NX4
+        CP    B
+        JP    NZ,NXENT
+NX4:    LD    (EPTR),HL
         OR    A
         RET
 ; MKNAME - the file's CP/M name to N11. The type is what follows the last
@@ -710,6 +861,7 @@ MKNAME: LD    HL,(EPTR)
         INC   HL
         INC   HL
         INC   HL
+        CALL  FLIP
         LD    DE,WNAM
         LD    BC,16*256
 MK1:    LD    A,(HL)
@@ -721,7 +873,12 @@ MK1:    LD    A,(HL)
         INC   DE
         INC   C
         DJNZ  MK1
-MK2:    LD    A,C
+MK2:    LD    HL,(EPTR)
+        INC   HL
+        INC   HL
+        INC   HL
+        CALL  FLIP              ; (as it was)
+        LD    A,C
         OR    A
         JR    NZ,MK3
         LD    A,'-'             ; (no name at all)
@@ -793,6 +950,19 @@ MK12:   LD    (DE),A
         ADD   A,'0'+10
         LD    (DE),A
         RET
+; FLIP - a file in the trash: bit 7 of its name's first character, at HL,
+; changed (not a space's: A0 is the name's end)
+FLIP:   LD    A,(TRF)
+        OR    A
+        RET   Z
+FLIP1:  LD    A,(HL)
+        AND   7Fh
+        CP    ' '
+        RET   Z
+        LD    A,(HL)
+        XOR   80h
+        LD    (HL),A
+        RET
 ; NMCH - PETSCII A as a character for a CP/M name (a dot stays)
 NMCH:   CP    0C1h
         JR    C,NC1
@@ -821,13 +991,15 @@ NC3:    LD    A,'-'
 BADCH:  DB    "<>,;:=?*[]_%|()/\\!"
 BADCHN  EQU   $-BADCH
 
-; MATCH - Z if N11 fits the name at HL (? any, attribute bits left out)
+; MATCH - Z if N11 fits the name at HL (? any, attribute bits left out;
+; characters a CBM file can't have as MKNAME makes them)
 MATCH:  LD    DE,N11
         LD    B,11
 MA1:    LD    A,(HL)
         AND   7Fh
         CP    '?'
         JR    Z,MA2
+        CALL  FCH
         LD    C,A
         LD    A,(DE)
         CP    C
@@ -837,9 +1009,21 @@ MA2:    INC   HL
         DJNZ  MA1
         XOR   A
         RET
+; FCH - a name's character A (a space, else as NMCH, a dot too)
+FCH:    CP    ' '
+        RET   Z
+        CP    '.'
+        JP    NZ,NMCH
+        LD    A,'-'
+        RET
 ; ERECS - XRECS = the file's length in records, from its blocks (up to 2
-; too many: the exact length is only at the chain's end)
+; too many: the exact length is only at the chain's end); LOCKF = 80h if
+; it is locked (the DOS's "<")
 ERECS:  LD    HL,(EPTR)
+        LD    A,(HL)
+        ADD   A,A
+        AND   80h
+        LD    (LOCKF),A
         LD    DE,28
         ADD   HL,DE
         LD    A,(HL)
@@ -899,6 +1083,11 @@ SF1:    INC   HL
 SF2:    XOR   A
         LD    (XACT),A
         CALL  DIRINI
+        LD    A,(PAT)
+        CP    '?'
+        JR    NZ,SNEXT
+        LD    A,0FFh
+        LD    (AREA),A
 SNEXT:  LD    A,(XACT)
         OR    A
         JR    NZ,SN3
@@ -937,15 +1126,18 @@ SN4:    LD    (XRC),A
 SN5:    LD    (HL),0E5h
         INC   HL
         DJNZ  SN5
+        LD    A,(TRF)           ; the trash's have its user area, the others
+        OR    A                 ; the one we are in
+        JR    NZ,SN5A
         LD    A,SCUSR
         CALL  SCBYT
-        POP   DE
+        CP    TRASHU
+        JR    NZ,SN5A
+        XOR   A
+SN5A:   POP   DE
         LD    (DE),A
         INC   DE
-        LD    HL,N11
-        LD    BC,11
-        LDIR
-        EX    DE,HL
+        CALL  CPN11
         LD    A,(XEXT)
         LD    C,A
         AND   1Fh
@@ -1032,14 +1224,12 @@ FOPEN:  CALL  LOGIN
         LD    HL,0FFh
         RET   C
         PUSH  AF
-        LD    HL,(FCB)
+        LD    DE,(FCB)
+        INC   DE
+        CALL  CPN11
         INC   HL
-        EX    DE,HL
-        LD    HL,N11
-        LD    BC,11
-        LDIR
-        LD    HL,3
-        ADD   HL,DE
+        INC   HL
+        INC   HL
         POP   AF
         LD    (HL),A            ; RC
         LD    HL,(EPTR)
@@ -1054,7 +1244,11 @@ FOPEN:  CALL  LOGIN
         LD    A,(TXT)
         JR    Z,OP1
         XOR   A
-OP1:    LD    (STF),A
+OP1:    LD    HL,LOCKF
+        OR    (HL)
+        LD    (STF),A
+        LD    A,(GEN)
+        LD    (STG),A
         LD    HL,(FCB)          ; CR = FFh asks for the last record's
         LD    DE,32             ; bytes: 0, not known
         ADD   HL,DE
@@ -1065,6 +1259,19 @@ OP1:    LD    (STF),A
 OP2:    CALL  REWIND
         CALL  PUTST
         JP    FNULL
+; CPN11 - N11 to DE, with the read-only attribute; HL behind it
+CPN11:  LD    HL,N11
+        LD    BC,8
+        LDIR
+        LD    A,(LOCKF)
+        OR    (HL)
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        LDI
+        LDI
+        EX    DE,HL
+        RET
 FSIZE:  CALL  LOGIN
         CALL  FFIND
         LD    HL,0FFh
@@ -1137,12 +1344,21 @@ SETPOS: EX    DE,HL
         RET
 
 ;---------------------------------------------------------------------
-; read: sequential and random, as many records as function 44 says
+; read, write: sequential and random, as many records as function 44 says
 ;---------------------------------------------------------------------
+FWRITE: CALL  CKRO
+        CALL  FPOS
+        LD    A,81h
+        JR    RR1
 FREAD:  CALL  FPOS
         LD    A,1
         JR    RR1
-FRAND:  LD    HL,(FCB)
+FWRAND: CALL  CKRO
+        LD    A,80h
+        JR    FRN1
+FRAND:  XOR   A
+FRN1:   LD    (SEQF),A
+        LD    HL,(FCB)
         LD    DE,33
         ADD   HL,DE
         LD    E,(HL)
@@ -1157,12 +1373,13 @@ FRAND:  LD    HL,(FCB)
         PUSH  HL
         CALL  SETPOS
         POP   HL
-        XOR   A
-RR1:    LD    (SEQF),A
+        LD    A,(SEQF)
+RR1:    LD    (SEQF),A          ; bit 0: sequential, 7: write
         LD    (WREC),HL
         CALL  GETST
         LD    HL,9              ; not an open file
         RET   NZ
+        CALL  CKWR
         CALL  GETDMA
         LD    (DMAP),HL
         LD    A,SCMULT
@@ -1173,11 +1390,16 @@ RR1:    LD    (SEQF),A
 RR2:    LD    (MCNT),A
         XOR   A
         LD    (MDONE),A
-RR3:    CALL  RDREC
-        JR    C,RR9
+RR3:    LD    A,(SEQF)
+        RLA
+        JR    C,RR3W
+        CALL  RDREC
+        JR    RR3X
+RR3W:   CALL  WRREC
+RR3X:   JR    C,RR9
         LD    A,(SEQF)
-        OR    A
-        JR    Z,RR4
+        RRA
+        JR    NC,RR4
         LD    HL,(WREC)
         CALL  SETPOS
         INC   (HL)
@@ -1193,12 +1415,38 @@ RR4:    LD    HL,(WREC)
         LD    HL,MCNT
         DEC   (HL)
         JR    NZ,RR3
-        CALL  PUTST
+        CALL  RREND
         JP    FNULL
-RR9:    CALL  PUTST
+RR9:    CALL  RREND
         LD    A,(MDONE)
         LD    H,A
-        LD    L,1
+        LD    L,1               ; the end, or (2) the disk is full
+        LD    A,(SEQF)
+        RLA
+        RET   NC
+        INC   L
+        RET
+; RREND - keep the place; what was written to a file from before goes to
+; the disk now, a new one's when it is closed
+RREND:  CALL  PUTST
+        LD    A,(SEQF)
+        RLA
+        RET   NC
+        LD    A,(STF)
+        AND   SNEW
+        RET   NZ
+        JP    SYNC
+; CKWR - for a write: may this file be written?
+CKWR:   LD    A,(SEQF)
+        RLA
+        RET   NC
+        LD    A,(STF)
+        RLA
+        JP    C,FRO             ; locked
+        LD    A,(GEN)           ; another disk since it was opened
+        LD    HL,STG
+        CP    (HL)
+        JP    NZ,FRO
         RET
 
 ; GETST, PUTST - the place in the file, from and to the FCB's D0-DF
@@ -1284,14 +1532,18 @@ RDREC:  LD    HL,(WREC)
         SBC   HL,DE
         CALL  C,REWIND
         LD    A,(STF)
-        OR    A
-        JP    NZ,RTEXT
+        RRA
+        JP    C,RTEXT
         LD    HL,(WREC)
         LD    DE,(STR)
         OR    A
         SBC   HL,DE
         JR    Z,RB5             ; the next one
-        LD    HL,(WREC)         ; sector = record * 64 / 127
+        CALL  CALCQ
+        JR    RB2
+; CALCQ - where record WREC is: WQ = the sector in the chain, WO = the byte
+CALCQ:  LD    HL,(WREC)         ; sector = record * 64 / 127
+        XOR   A
         LD    B,6
 DV1:    ADD   HL,HL
         RLA
@@ -1313,6 +1565,7 @@ DV3:    DJNZ  DV2
         INC   A
         ADD   A,A
         LD    (WO),A
+        RET
 RB2:    LD    HL,(WQ)
         LD    DE,(STI)
         OR    A
@@ -1359,6 +1612,912 @@ RB9:    LD    HL,(WREC)
         LD    (STR),HL
         OR    A
         RET
+
+;---------------------------------------------------------------------
+; write: record WREC from DMAP; carry: the disk is full
+;---------------------------------------------------------------------
+WRREC:  LD    HL,STF
+        SET   2,(HL)            ; SMOD
+        BIT   0,(HL)
+        JP    NZ,WTEXT
+        LD    HL,(WREC)
+        LD    DE,(STR)
+        OR    A
+        SBC   HL,DE
+        CALL  C,REWIND
+        CALL  CALCQ
+WB2:    LD    HL,(WQ)
+        LD    DE,(STI)
+        OR    A
+        SBC   HL,DE
+        JR    Z,WB4
+        CALL  STEPX
+        JR    NC,WB2
+WBFULL: LD    HL,0FFFFh         ; the next one starts anew
+        LD    (STR),HL
+        RET
+WB4:    LD    A,(WO)
+        LD    (STO),A
+        LD    HL,(DMAP)
+        LD    (WDP),HL
+        LD    A,128
+WB6:    LD    (LEFT),A
+        LD    A,(STO)
+        OR    A
+        CALL  Z,STEPX
+        JR    C,WBFULL
+        LD    DE,(STC)
+        CALL  RDSEC
+        LD    A,(SBUF)          ; the last sector: is there a gap between
+        OR    A                 ; its end and here?
+        JR    NZ,WB7
+        LD    A,(SBUF+1)
+        INC   A
+        JR    Z,WB7
+        LD    C,A
+        LD    A,(STO)
+        SUB   C
+        CALL  NC,ZFILL
+WB7:    LD    A,(STO)
+        LD    E,A
+        NEG                     ; 256 - STO
+        LD    B,A
+        LD    A,(LEFT)
+        CP    B
+        JR    NC,WB8
+        LD    B,A
+WB8:    LD    C,B
+        LD    B,0
+        LD    D,B
+        LD    HL,SBUF
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,(WDP)
+        LD    A,(LEFT)
+        SUB   C
+        PUSH  AF
+        LD    A,(STO)
+        ADD   A,C
+        LD    (STO),A
+        LDIR
+        LD    (WDP),HL
+        CALL  SETEND
+        POP   AF
+        JR    NZ,WB6
+WB9:    LD    HL,(WREC)
+        INC   HL
+        LD    (STR),HL
+        OR    A
+        RET
+; SETEND - SBUF is changed up to before STO: the end of the file, if that is
+; behind the old one
+SETEND: LD    A,1
+        LD    (DIRTY),A
+        LD    HL,SBUF
+        LD    A,(HL)
+        OR    A
+        RET   NZ
+        INC   HL
+        LD    A,(STO)
+        DEC   A
+        CP    (HL)
+        RET   C
+        LD    (HL),A
+        RET
+; ZFILL - A zeros at SBUF + C
+ZFILL:  OR    A
+        RET   Z
+        LD    B,A
+        LD    HL,SBUF
+        LD    A,L
+        ADD   A,C
+        LD    L,A
+        JR    NC,ZF1
+        INC   H
+ZF1:    LD    (HL),0
+        INC   HL
+        DJNZ  ZF1
+        RET
+
+; STEPX - as STEP, but at the end of the chain a new sector goes on; carry:
+; the disk is full
+STEPX:  CALL  STEP
+        RET   NC
+        CALL  SETILV
+        LD    DE,(STC)
+        CALL  ALLOC
+        RET   C
+        PUSH  DE
+        LD    A,(SBUF+1)        ; all of the old last one counts now
+        INC   A
+        LD    C,A
+        NEG
+        CALL  ZFILL
+        POP   DE
+        CALL  LINK
+        LD    (STC),DE
+        LD    HL,(STI)
+        INC   HL
+        LD    (STI),HL
+        LD    A,2
+        LD    (STO),A
+        LD    A,1               ; (empty: the last byte is before byte 2)
+        JR    NEWSEC
+; LINK - SBUF's next sector is DE
+LINK:   LD    A,1
+        LD    (DIRTY),A
+        LD    HL,SBUF
+        LD    (HL),D
+        INC   HL
+        LD    (HL),E
+        RET
+; NEWSEC - SBUF = an empty sector DE, its byte 1 = A
+NEWSEC: PUSH  AF
+        CALL  FLUSH
+        LD    (TAG),DE
+        LD    BC,0
+        CALL  ZFILL0
+        LD    HL,SBUF+1
+        POP   AF
+        LD    (HL),A
+        LD    A,1
+        LD    (VALID),A
+        LD    (DIRTY),A
+        OR    A
+        RET
+ZFILL0: LD    HL,SBUF           ; (256 zeros)
+        JR    ZF1
+
+; WTEXT - the record as PETSCII to the end of a new SEQ file: CR LF or LF is
+; CR, ^Z ends it all
+WTEXT:  BIT   1,(HL)            ; SNEW
+        JP    Z,FRO
+        LD    HL,(WREC)
+        LD    DE,(STR)
+        OR    A
+        SBC   HL,DE
+        JP    NZ,FRO
+        LD    HL,(DMAP)
+        LD    B,128
+WT1:    LD    A,(STL)
+        CP    2
+        JP    Z,WB9
+        LD    C,A
+        LD    A,(HL)
+        INC   HL
+        AND   7Fh
+        CP    1Ah
+        JR    NZ,WT2
+        LD    A,2
+        LD    (STL),A
+        JP    WB9
+WT2:    CP    0Ah
+        JR    NZ,WT3
+        DEC   C
+        LD    A,0
+        LD    (STL),A
+        JR    Z,WT8             ; the LF of a CR LF
+        LD    A,0Dh
+        JR    WT7
+WT3:    LD    C,1
+        CP    0Dh
+        JR    Z,WT6
+        DEC   C
+        CP    'A'
+        JR    C,WT6
+        CP    'Z'+1
+        JR    NC,WT4
+        ADD   A,80h
+        JR    WT6
+WT4:    CP    'a'
+        JR    C,WT6
+        CP    'z'+1
+        JR    NC,WT6
+        SUB   20h
+WT6:    LD    E,A
+        LD    A,C
+        LD    (STL),A
+        LD    A,E
+WT7:    PUSH  HL
+        PUSH  BC
+        CALL  WCHR
+        POP   BC
+        POP   HL
+        RET   C
+WT8:    DJNZ  WT1
+        JP    WB9
+WCHR:   PUSH  AF
+        LD    A,(STO)
+        OR    A
+        CALL  Z,STEPX
+        JR    C,WC9
+        LD    DE,(STC)
+        CALL  RDSEC
+        LD    A,(STO)
+        LD    E,A
+        INC   A
+        LD    (STO),A
+        LD    D,0
+        LD    HL,SBUF
+        LD    A,(HL)
+        OR    A
+        JP    NZ,FRO            ; (not at the end: read meanwhile)
+        ADD   HL,DE
+        POP   AF
+        LD    (HL),A
+        CALL  SETEND
+        OR    A
+        RET
+WC9:    POP   AF
+        SCF
+        RET
+
+;---------------------------------------------------------------------
+; the block map
+;---------------------------------------------------------------------
+; SPT - A = the sectors of track D; changes C
+SPT:    LD    A,(KEYTS+1)
+        CP    40
+        RET   Z
+        LD    A,D
+        CP    36
+        JR    C,SPT1
+        SUB   35
+SPT1:   LD    C,A
+        CP    18
+        LD    A,21
+        RET   C
+        LD    A,C
+        CP    25
+        LD    A,19
+        RET   C
+        LD    A,C
+        CP    31
+        LD    A,18
+        RET   C
+        DEC   A
+        RET
+; TRKP - HL -> track D's bits, CNTP -> how many are free. Keeps DE
+TRKP:   LD    B,0
+        LD    A,(KEYTS+1)
+        CP    40
+        LD    A,D
+        JR    Z,TP81
+        SUB   36
+        JR    NC,TP71
+        LD    C,D
+        LD    HL,BAM1
+        LD    A,4
+        JR    TPMUL
+TP71:   LD    C,A
+        LD    HL,BAM1+0DDh
+        ADD   HL,BC
+        LD    (CNTP),HL
+        LD    HL,BAM2
+        ADD   HL,BC
+        ADD   HL,BC
+        ADD   HL,BC
+        RET
+TP81:   LD    HL,BAM1+10h
+        CP    41
+        JR    C,TP82
+        SUB   40
+        LD    HL,BAM2+10h
+TP82:   DEC   A
+        LD    C,A
+        LD    A,6
+TPMUL:  ADD   HL,BC
+        DEC   A
+        JR    NZ,TPMUL
+        LD    (CNTP),HL
+        INC   HL
+        RET
+; BITP - HL -> sector E of track D's bit in the map, A = the bit (1: free)
+BITP:   CALL  TRKP
+        LD    A,E
+        RRCA
+        RRCA
+        RRCA
+        AND   1Fh
+        LD    C,A
+        ADD   HL,BC
+        LD    A,E
+        AND   7
+        LD    B,A
+        INC   B
+        LD    A,80h
+BP1:    RLCA
+        DJNZ  BP1
+        RET
+; FREEB - block DE is free again; carry: it is no block, or was free
+FREEB:  LD    A,D
+        OR    A
+        SCF
+        RET   Z
+        LD    A,(MAXT)
+        CP    D
+        RET   C
+        CALL  SPT
+        DEC   A
+        CP    E
+        RET   C
+        CALL  BITP
+        LD    C,A
+        AND   (HL)
+        SCF
+        RET   NZ
+        LD    A,C
+        OR    (HL)
+        LD    (HL),A
+        LD    HL,(CNTP)
+        INC   (HL)
+        JR    MAPCH
+; ALTRK - a free block on track D, ILV sectors after E: DE; carry: none
+ALTRK:  CALL  TRKP
+        LD    HL,(CNTP)
+        LD    A,(HL)
+        OR    A
+        SCF
+        RET   Z
+        CALL  SPT
+        CP    40                ; (a 1571's track 53 has the other side's
+        JR    Z,AT0             ; map, whatever the map says)
+        CP    19
+        JR    NZ,AT0
+        LD    A,D
+        CP    53
+        SCF
+        RET   Z
+        LD    A,19
+AT0:    LD    B,A
+        LD    C,A
+        LD    A,(ILV)
+        ADD   A,E
+AT1:    CP    C
+        JR    C,AT2
+        SUB   C
+        JR    AT1
+AT2:    LD    E,A
+        LD    A,(KEYTS+1)       ; the directory's track: never its first
+        CP    D                 ; three, whatever the map says
+        JR    NZ,AT2A
+        LD    A,E
+        CP    3
+        JR    C,AT2B
+AT2A:   PUSH  BC
+        CALL  BITP
+        LD    C,A
+        AND   (HL)
+        LD    A,C
+        POP   BC
+        JR    NZ,AT3
+AT2B:   LD    A,E
+        INC   A
+        DJNZ  AT1
+        SCF
+        RET
+AT3:    XOR   (HL)              ; (the bit is 1)
+        LD    (HL),A
+        LD    HL,(CNTP)
+        DEC   (HL)
+MAPCH:  LD    A,1
+        LD    (BDIRTY),A
+        OR    A
+        RET
+; ALLOC - a block for what comes after DE: on its track, else on the next one
+; away from the directory, else on the other side of it. ALLOC1: for a new
+; file. DE; carry: the disk is full
+ALLOC:  CALL  ALTRK
+        RET   NC
+        LD    A,(KEYTS+1)
+        CP    D
+        JR    NC,ALDN
+        CALL  ALUP
+        RET   NC
+        CALL  ALLOC1
+        RET   NC
+        JR    ALUP0
+ALDN:   CALL  ALDOWN
+        RET   NC
+        CALL  ALUP0
+        RET   NC
+ALLOC1: LD    A,(KEYTS+1)
+        LD    D,A
+ALDOWN: DEC   D
+        SCF
+        RET   Z
+        CALL  ALTRK
+        RET   NC
+        JR    ALDOWN
+ALUP0:  LD    A,(KEYTS+1)
+        LD    D,A
+ALUP:   LD    A,(MAXT)
+        CP    D
+        SCF
+        RET   Z
+        INC   D
+        CALL  ALTRK
+        RET   NC
+        JR    ALUP
+; SETILV - how far apart a file's sectors are, as the drives' DOS has them:
+; 10 on a 1541, 6 on a 1571, 1 on a 1581
+SETILV: LD    B,1
+        LD    A,(KEYTS+1)
+        CP    40
+        JR    Z,SI1
+        LD    B,6
+        LD    A,(STAT)
+        INC   A
+        JR    NZ,SI1
+        LD    B,10
+SI1:    LD    A,B
+        LD    (ILV),A
+        RET
+
+; SYNC - all that was held back to the disk: the sector, then the map
+SYNC:   CALL  FLUSH
+        CALL  BAMOUT
+; DOSI - the drive's DOS reads the map again, if it was changed
+DOSI:   LD    HL,DOSOLD
+        LD    A,(HL)
+        OR    A
+        RET   Z
+        LD    (HL),0
+        LD    HL,'0'*256+'I'
+        LD    (BKBUF),HL
+        LD    A,(DEV)
+        LD    L,A
+        LD    H,15              ; the command channel, 2 characters
+        LD    (B85DAT),HL
+        LD    A,2
+        LD    (B85DAT+2),A
+        LD    A,6
+        JP    B85CALL
+; BAMOUT - the map to the disk
+BAMOUT: LD    A,(BDIRTY)
+        OR    A
+        RET   Z
+        LD    DE,(KEYTS)
+        LD    HL,BAM1
+        CALL  WRSEC
+        LD    DE,(B2TS)
+        LD    A,D
+        OR    A
+        LD    HL,BAM2
+        CALL  NZ,WRSEC
+        XOR   A
+        LD    (BDIRTY),A
+        INC   A
+        LD    (DOSOLD),A
+        LD    A,(DIRTY)         ; (SBUF may be the old one)
+        LD    (VALID),A
+        JP    SETSUM
+
+;---------------------------------------------------------------------
+; make, close
+;---------------------------------------------------------------------
+FMAKE:  CALL  CKRO
+        CALL  LOGIN
+        LD    A,SCUSR           ; (nothing is made in the trash)
+        CALL  SCBYT
+        CP    TRASHU
+        LD    HL,0FFh
+        RET   Z
+        LD    HL,(FCB)
+        CALL  MKCBM
+        LD    HL,0FFh
+        RET   C
+        CALL  FFIND
+        LD    HL,08FFh          ; there is one
+        RET   NC
+        LD    A,1
+        CALL  FSLOT             ; room in the directory?
+        LD    HL,0FFh
+        RET   C
+        CALL  SETILV
+        LD    E,0
+        CALL  ALLOC1
+        LD    HL,0FFh
+        RET   C
+        LD    (STS),DE
+        LD    A,1
+        CALL  NEWSEC
+        LD    A,(TXT)
+        OR    A
+        JR    Z,FMK1
+        LD    A,1               ; STXT
+FMK1:   OR    SNEW+SMOD
+        LD    (STF),A
+        LD    A,(GEN)
+        LD    (STG),A
+        LD    HL,(FCB)
+        LD    DE,13
+        ADD   HL,DE
+        XOR   A
+        LD    (HL),A            ; S1, S2, RC
+        INC   HL
+        LD    (HL),A
+        INC   HL
+        LD    (HL),A
+        CALL  REWIND
+        CALL  PUTST
+        JP    FNULL
+
+FCLOSE: CALL  GETST
+        LD    HL,0
+        RET   NZ                ; (never opened)
+        LD    A,(STF)
+        AND   SMOD
+        RET   Z                 ; nothing to do
+        CALL  LOGIN             ; still the same disk?
+        LD    A,(GEN)
+        LD    HL,STG
+        CP    (HL)
+        LD    HL,0FFh
+        RET   NZ
+        LD    HL,ST             ; its place stays
+        LD    DE,STSAV
+        LD    BC,16
+        LDIR
+        LD    A,(STF)
+        AND   SNEW
+        JR    Z,FCL1
+        LD    DE,(STS)          ; an empty file has one byte, ^Z: the DOS
+        CALL  RDSEC             ; can't have none
+        LD    HL,(SBUF)
+        LD    DE,100h
+        OR    A
+        SBC   HL,DE
+        JR    NZ,FCL1
+        LD    HL,1A02h
+        LD    (SBUF+1),HL
+        LD    A,1
+        LD    (DIRTY),A
+FCL1:   CALL  STEP              ; to the last sector: how many?
+        JR    NC,FCL1
+        LD    A,(STF)
+        AND   SNEW
+        JR    Z,FCL3
+        XOR   A
+        CALL  FSLOT
+        LD    HL,0FFh
+        RET   C
+        CALL  FLUSH
+        CALL  BAMOUT            ; the map first
+        LD    DE,(DIRP)
+        CALL  RDSEC
+        LD    HL,(EPTR)
+        PUSH  HL
+        LD    A,(STF)
+        AND   STXT
+        LD    A,82h             ; PRG
+        JR    Z,FCL2
+        DEC   A                 ; text: SEQ
+FCL2:   LD    (HL),A
+        LD    DE,(STS)
+        INC   HL
+        LD    (HL),D
+        INC   HL
+        LD    (HL),E
+        INC   HL
+        PUSH  HL
+        LD    HL,(FCB)
+        CALL  MKCBM
+        POP   DE
+        CALL  PUTNAM
+        LD    B,9
+FCL2A:  LD    (HL),0
+        INC   HL
+        DJNZ  FCL2A
+        POP   HL
+        JR    FCL5
+FCL3:   CALL  DIRINI            ; a file from before: its entry
+        LD    A,0FFh
+        LD    (AREA),A
+FCL4:   CALL  NXENT
+        LD    HL,0FFh
+        RET   C
+        LD    HL,(EPTR)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    E,(HL)
+        LD    HL,(STS)
+        OR    A
+        SBC   HL,DE
+        JR    NZ,FCL4
+        LD    HL,(EPTR)
+FCL5:   LD    DE,28             ; how many blocks
+        ADD   HL,DE
+        LD    DE,(STI)
+        INC   DE
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        LD    A,1
+        LD    (DIRTY),A
+        CALL  SYNC
+        LD    HL,STSAV
+        LD    DE,ST
+        LD    BC,16
+        LDIR
+        LD    HL,STF
+        LD    A,(HL)
+        AND   0FFh-SNEW-SMOD
+        LD    (HL),A
+        CALL  PUTST
+        JP    FNULL
+
+; FSLOT - a free directory entry: EPTR in SBUF, sector DIRP; A = 1: only if
+; there is or could be one. Carry: the directory is full
+FSLOT:  LD    (MKF),A
+        LD    DE,(DIRTS)
+        LD    C,100             ; (a chain that never ends)
+FSL1:   PUSH  BC
+        LD    (DIRP),DE
+        CALL  RDSEC
+        LD    HL,SBUF+2
+        LD    DE,32
+        LD    B,8
+FSL2:   LD    A,(HL)
+        OR    A
+        JR    Z,FSL9
+        ADD   HL,DE
+        DJNZ  FSL2
+        POP   BC
+        LD    DE,(SBUF)
+        LD    A,E
+        LD    E,D
+        LD    D,A
+        OR    A
+        JR    Z,FSL3
+        DEC   C
+        JR    NZ,FSL1
+        SCF
+        RET
+FSL3:   LD    DE,(DIRP)         ; one more sector, on the same track
+        LD    A,(MKF)
+        OR    A
+        JR    Z,FSL4
+        CALL  TRKP
+        LD    HL,(CNTP)
+        LD    A,(HL)
+        CP    1
+        RET
+FSL4:   LD    A,D
+        CP    40
+        LD    A,1
+        JR    Z,FSL5
+        LD    A,3
+FSL5:   LD    (ILV),A
+        CALL  ALTRK
+        RET   C
+        CALL  LINK
+        LD    (DIRP),DE
+        LD    A,0FFh
+        CALL  NEWSEC
+        LD    HL,SBUF+2
+        LD    (EPTR),HL
+        OR    A
+        RET
+FSL9:   LD    (EPTR),HL
+        POP   BC
+        OR    A
+        RET
+
+; MKCBM - WNAM = the CBM name (16 characters) for the FCB at HL; carry: there
+; is a ? in it, or no name
+MKCBM:  INC   HL
+        LD    DE,WNAM
+        LD    B,16
+        LD    A,0A0h
+MC1:    LD    (DE),A
+        INC   DE
+        DJNZ  MC1
+        LD    DE,WNAM
+        LD    B,8
+        CALL  MCPART
+        RET   C
+        LD    A,E               ; (DE = after the last character)
+        SUB   WNAM & 0FFh
+        SCF
+        RET   Z
+        LD    A,'.'
+        LD    (DE),A
+        PUSH  DE
+        INC   DE
+        PUSH  DE
+        LD    B,3
+        CALL  MCPART
+        POP   BC
+        POP   HL
+        RET   C
+        LD    A,E
+        CP    C
+        RET   NZ
+        LD    (HL),0A0h         ; no type: no dot
+        OR    A
+        RET
+; MCPART - B characters from HL to DE, but not the spaces at the end
+MCPART: LD    A,(HL)
+        INC   HL
+        AND   7Fh
+        CP    '?'
+        SCF
+        RET   Z
+        CP    ' '
+        JR    Z,MCP2
+        CALL  FCH
+        LD    (DE),A
+        INC   DE
+        DJNZ  MCPART
+        OR    A
+        RET
+MCP2:   DEC   B                 ; (what follows is spaces)
+        RET   Z
+MCP3:   INC   HL
+        DJNZ  MCP3
+        OR    A
+        RET
+; PUTNAM - WNAM to DE; HL behind it
+PUTNAM: LD    HL,WNAM
+        LD    BC,16
+        LDIR
+        EX    DE,HL
+        RET
+
+;---------------------------------------------------------------------
+; delete, rename, attributes
+;---------------------------------------------------------------------
+FDEL:   CALL  CKRO
+        CALL  LOGIN
+        XOR   A
+        LD    (NFND),A
+        CALL  DIRINI
+FDL1:   CALL  NXENT
+        JR    C,FDL8
+        CALL  MKNAME
+        LD    HL,(FCB)
+        INC   HL
+        CALL  MATCH
+        JR    NZ,FDL1
+        LD    HL,(EPTR)
+        BIT   6,(HL)            ; locked
+        JR    NZ,FDL7
+        LD    (HL),0
+        LD    A,1
+        LD    (DIRTY),A
+        LD    (NFND),A
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    E,(HL)
+FDL2:   CALL  FREEB             ; its blocks, along the chain
+        JR    C,FDL1
+        CALL  RDX
+        JR    C,FDL1
+        LD    HL,(SBUF)
+        LD    D,L
+        LD    E,H
+        LD    A,D
+        OR    A
+        JR    NZ,FDL2
+        JR    FDL1
+FDL7:   CALL  SYNC
+        JP    FRO
+FDL8:   CALL  SYNC
+        LD    A,(NFND)
+        DEC   A
+        LD    L,A
+        LD    H,0
+        RET
+
+FREN:   CALL  CKRO
+        CALL  LOGIN
+        LD    HL,(FCB)          ; the new name
+        PUSH  HL
+        LD    DE,16
+        ADD   HL,DE
+        LD    (FCB),HL
+        CALL  FFIND
+        POP   HL
+        LD    (FCB),HL
+        LD    HL,08FFh          ; there is one
+        RET   NC
+        CALL  FFIND
+        LD    HL,0FFh
+        RET   C
+        LD    A,(LOCKF)
+        OR    A
+        JP    NZ,FRO
+        LD    HL,(FCB)
+        LD    DE,16
+        ADD   HL,DE
+        CALL  MKCBM
+        LD    HL,0FFh
+        RET   C
+        LD    HL,(EPTR)
+        INC   HL
+        INC   HL
+        INC   HL
+        PUSH  HL
+        EX    DE,HL
+        CALL  PUTNAM
+        POP   HL
+        CALL  FLIP
+FCHG:   LD    A,1
+        LD    (DIRTY),A
+        CALL  SYNC
+        JP    FNULL
+
+; FTRASH - the FCB's file into the trash; from there (in user area 13) back
+FTRASH: CALL  CKRO
+        CALL  LOGIN
+        CALL  FFIND
+        LD    HL,0FFh
+        RET   C
+        LD    A,(LOCKF)
+        OR    A
+        JP    NZ,FRO
+        LD    HL,(EPTR)
+        PUSH  HL
+        LD    DE,21
+        ADD   HL,DE
+        LD    A,(TRF)
+        OR    A
+        JR    NZ,FTR1
+        EX    (SP),HL           ; its type to byte 21, DEL
+        LD    A,(HL)
+        LD    (HL),80h
+        EX    (SP),HL
+        RLCA
+        RLCA
+        RLCA
+        RLCA
+        AND   70h
+        LD    B,A
+        LD    A,(HL)
+        AND   0Fh
+        OR    B
+        LD    (HL),A
+        POP   HL
+        JR    FTR2
+FTR1:   LD    A,(HL)            ; and back
+        LD    B,A
+        AND   0Fh
+        LD    (HL),A
+        XOR   B
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        OR    80h
+        POP   HL
+        LD    (HL),A
+FTR2:   INC   HL
+        INC   HL
+        INC   HL
+        CALL  FLIP1
+        JP    FCHG
+
+; read-only is the DOS's lock; the other attributes there are not
+FATTR:  CALL  CKRO
+        CALL  LOGIN
+        CALL  FFIND
+        LD    HL,0FFh
+        RET   C
+        LD    HL,(FCB)
+        LD    DE,9
+        ADD   HL,DE
+        LD    A,(LOCKF)
+        XOR   (HL)
+        RLA
+        JP    NC,FNULL
+        LD    HL,(EPTR)
+        LD    A,40h
+        XOR   (HL)
+        LD    (HL),A
+        JR    FCHG
 
 ; RTEXT - the same for text: every record up to it is converted, as
 ; PETSCII's lengths are not ASCII's (CR is CR LF)
@@ -1484,6 +2643,13 @@ STAT:   DB    0FFh
 LSEC:   DB    0
 RAHD:   DB    0                 ; 0: past the cache
 MAPS:   DW    0
+DIRTY:  DB    0                 ; SBUF is changed
+BDIRTY: DB    0                 ; the block map too
+DOSOLD: DB    0                 ; the drive's DOS has the old one
+GEN:    DB    0
+ILV:    DB    0
+MAXT:   DB    35
+B2TS:   DW    0
 CALLSP: DS    2
 FCB:    DS    2
 ECODE:  DS    1
@@ -1514,17 +2680,28 @@ MDONE:  DS    1
 WNAM:   DS    16
 N11:    DS    11
 ST:     DS    2                 ; the FCB's D0-DF: the mark,
-STF:    DS    1                 ; 1 text
-        DS    1
+STF:    DS    1                 ; bits: STXT, SNEW, SMOD, 80h locked
+STG:    DS    1                 ; GEN at its open
 STS:    DS    2                 ; the first sector
 STR:    DS    2                 ; the place: the record,
 STC:    DS    2                 ;   its sector,
 STI:    DS    2                 ;   the sector's number in the chain,
 STO:    DS    1                 ;   the byte in it,
-STL:    DS    1                 ;   1: a LF to come (after STO)
+STL:    DS    1                 ;   1: a LF to come (after STO); writing
+                                ;   text: 1 after a CR, 2 after ^Z
         DS    2
+LOCKF:  DS    1
+AREA:   DS    1                 ; NXENT: 0, TRASHU, FFh = both
+TRF:    DS    1                 ; TRASHU: the entry is in the trash
+CNTP:   DS    2
+WDP:    DS    2
+MKF:    DS    1
+NFND:   DS    1
+STSAV:  DS    16
 TBUF:   DS    128
 SBUF:   DS    256
-        DS    96
+BAM1:   DS    256
+BAM2:   DS    256
+        DS    128
 STK:    DB    0
         END

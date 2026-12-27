@@ -302,8 +302,12 @@ SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
 $(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
 	sed 's/$$/\r/' $< > $@
-$(B)/config.ini $(B)/desktop.ini: $(B)/%.ini: src/help/%.ini | $(B)
+$(B)/desktop.ini: $(B)/%.ini: src/help/%.ini | $(B)
 	$(crlf) $< $@
+# (built without the lights: not its line, MODE would say so at each boot)
+$(B)/config.ini: src/help/config.ini $(CFG) | $(B)
+	sed '$(if $(filter 0,$(LIGHTS)),s/^LIGHTS=/; &/)' $< > $@.tmp
+	$(crlf) $@.tmp $@
 # free programs (tools/fetch-refs.sh; all GPL: their source goes beside
 # the image, images/free-src.zip): user 2 TE, KCALC, CAL; user 3 games
 TEDIR = refs/te/te-95d1d33be82513825bd7d455f0f5af06539a6b9f

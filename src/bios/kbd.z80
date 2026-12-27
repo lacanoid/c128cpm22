@@ -67,6 +67,8 @@ KBUFSZ   EQU 16         ; type-ahead buffer (a power of 2)
 KDELAY   EQU 30         ; ticks before a held key repeats (0.5 s)
 KRATE    EQU 4          ; ticks between repeats (15 a second)
 
+KWAIT    EQU 0FD07h     ; common: 0 = CONIN waits, for bios8502.s lkey
+
 KLSHFT   EQU 0Fh        ; key numbers of the modifiers
 KRSHFT   EQU 34h
 KCTRL    EQU 3Ah
@@ -83,6 +85,7 @@ CONST:  LD   A,(KHEAD)
         RET
 
 CONIN:  CALL CONST
+        LD   (KWAIT),A          ; 0: a program waits (LIGHTS=KEY)
         OR   A
         JR   Z,CONIN
         LD   A,(KTAIL)

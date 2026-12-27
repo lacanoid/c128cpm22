@@ -3,6 +3,20 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+- **`K:` can be written to** (CP/M 3 and ZPM3): PIP, VI, ERASE, RENAME, SET, TWDESK
+  and all other programs make, change and delete files on a 1541, 1571 or 1581
+  disk. New files are PRG, with `[T]` SEQ text in PETSCII; `CBM MOUNT [R]` is read
+  only as before. docs/CBMDISK.md, HELP MOUNT.
+- **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in
+  CONFIG.INI, as on our disks; an older CONFIG.INI needs that line (SETUP: "Drive
+  lights"). M:'s light says `REU`.
+- **A light for the keyboard**: `LIGHTS=KEY` (or `MODE LIGHTS KEY`) also shows `Ready.`
+  while a program waits for a key.
+- **TWDESK's trash on `K:`**: a file in it becomes type `DEL` and keeps its blocks
+  until the trash is emptied.
+
 ## v0.7 (2026-12-27): Commodore disks as a drive, a printer, a serial port
 
 - **Commodore disks as a drive** (CP/M 3 and ZPM3): `CBM MOUNT [D9]` makes the

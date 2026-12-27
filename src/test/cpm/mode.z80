@@ -14,7 +14,7 @@
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
 ;   MODE SMOOTH ON | OFF | 1 | 2 | 4   smooth scrolling, 1, 2 (ON) or 4
 ;                     pixel rows a frame (CONMODE 10, version 11)
-;   MODE LIGHTS ON | OFF   the drive lights below the screen (the byte
+; MODE LIGHTS ON | OFF | KEY   the drive lights below the screen (the byte
 ;                     at 2200 in bank 0: bios8502.s; version 12)
 ;   MODE VIC [n | OFF]   the VIC shows bank 0 (the track cache) as a
 ;                     bitmap, view n = 0-5 (1 if none); OFF blanks it
@@ -239,8 +239,8 @@ NX2:    LD    A,(NSMTH)         ; MODE SMOOTH
         LD    DE,MSMNO
         CALL  NZ,PSTR
 NX10:   LD    A,(NLGT)          ; MODE LIGHTS
-        SUB   2
-        JR    NC,NX11
+        INC   A
+        JR    Z,NX11
         LD    HL,LGTADR         ; FFh: built without (config.mk LIGHTS)
         LD    DE,LGTNOW
         LD    BC,1*256+8
@@ -1322,19 +1322,26 @@ DV1:    PUSH  DE
 DVBACK: LD    (TP),DE
         RET
 
-; DOLGT - LIGHTS ON | OFF
+; DOLGT - LIGHTS ON | OFF | KEY
 LGTADR  EQU   2200h             ; bank 0: bios8502.s lopt
 DOLGT:  LD    A,(VER)
         CP    12
         JP    C,NOTOUR
         CALL  GETTOK
         JP    Z,NOARG
-        LD    HL,OOTAB
+        LD    HL,LGTAB
         CALL  LOOKUP
         JP    C,BADTOK
         LD    A,L
         LD    (NLGT),A
         RET
+LGTAB:  DB    "KEY",0           ; and one while a program waits for a key
+        DW    2
+        DB    "ON",0
+        DW    1
+        DB    "OFF",0
+        DW    0
+        DB    0
 
 ; DOPRT - PRT OFF | n [CBM | ASCII] [SEC=n]
 PRTADR  EQU   2201h             ; bank 0: bios8502.s popt
@@ -1903,8 +1910,11 @@ SHV8:   LD    A,(VER)           ; the drive lights (version 12)
         OR    A
         JR    Z,SHV5
         LD    DE,MLGT1
-        INC   A
-        JR    NZ,SHV5
+        DEC   A
+        JR    Z,SHV5
+        LD    DE,MLGT3
+        DEC   A
+        JR    Z,SHV5
         LD    DE,MLGT2
 SHV5:   CALL  PSTR
 SHV6:   LD    A,(VER)           ; the mouse (version 8)
@@ -2695,7 +2705,7 @@ MCHG:   DB    0                 ; 1: MODE MOUSE
 NPRT:   DB    0FFh,7,0          ; MODE PRT: the device (FFh not said), the
                                 ; secondary address, 0 Commodore, 1 ASCII
 NSER:   DB    0FFh,0FFh,0FFh    ; MODE BAUD, PARITY, CTS; FFh not said
-NLGT:   DB    2                 ; MODE LIGHTS: 1 on, 0 off, 2 not said
+NLGT:   DB    0FFh              ; MODE LIGHTS: 1 on, 0 off, 2 KEY, FFh not said
 NSMTH:  DB    0                 ; 30h+n: MODE SMOOTH
 LGTNOW: DB    0                 ; bank 0's switch, as it is
 NMOUS:  DB    1                 ; 1 on, 0 off
@@ -2705,6 +2715,7 @@ NCOPY:  DB    1                 ; COPY=: 1 on, 0 off
         INCLUDE "clip.z80"
         IF    CFGPGM = 0
 MLGT0:  DB    "Lights:   off",0Dh,0Ah,"$"
+MLGT3:  DB    "Lights:   on, and one while a program waits for a key",0Dh,0Ah,"$"
 MLGT2:  DB    "Lights:   built without",0Dh,0Ah,"$"
 MLGT1:  DB    "Lights:   on, below the screen while a drive works",0Dh,0Ah,"$"
 MJUMP:  DB    "Scroll:   a line at once (MODE SMOOTH ON: smooth)",0Dh,0Ah,"$"
@@ -2812,7 +2823,7 @@ MHELP:  DB    "MODE - console settings (C128 CP/M)",0Dh,0Ah
         DB    "  MODE SHIFT L | R   move the picture left / right",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
         DB    "  MODE SMOOTH ON|OFF smooth scrolling; 1, 2 (ON), 4: rows a frame",0Dh,0Ah
-        DB    "  MODE LIGHTS ON|OFF the drive lights below the screen",0Dh,0Ah
+        DB    "  MODE LIGHTS ON|OFF|KEY  lights below the screen: drives, a key awaited",0Dh,0Ah
         DB    "  MODE PRT 4 [CBM|ASCII] [SEC=n]   the printer; PRT OFF",0Dh,0Ah
         DB    "  MODE BAUD n   PARITY NONE|EVEN|ODD   CTS ON|OFF   the serial port",0Dh,0Ah
         DB    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap",0Dh,0Ah

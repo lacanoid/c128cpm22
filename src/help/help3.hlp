@@ -11,16 +11,17 @@ Long topics stop after a screen: press a key for more, ^C to stop.
 
 Topics:
 @MOUNT
-CBM MOUNT - a Commodore disk as a CP/M drive, to read
+CBM MOUNT - a Commodore disk as a CP/M drive
 
   CBM MOUNT [D9]        the disk in drive 9 (1541, 1571, 1581) is K:
   CBM MOUNT E: [D8 T]   another letter; T: its SEQ files are PETSCII text,
-                        read as ASCII
+                        ASCII here; new files are SEQ then, else PRG
+  CBM MOUNT [D9 R]      to read only
   CBM UNMOUNT           ends it
 
-Then DIR K:, TYPE K:NAME, PIP A:=K:*.TXT, K: and so on. Disks can be
-changed. Long names are cut: SPACE INVADERS is SPACE~03. Nothing can
-be written to K:; CBM PUT does that (HELP CBM).
+Then DIR K:, PIP A:=K:*.TXT, PIP K:=X.TXT, ERA, REN, K: and so on. Disks
+can be changed, but not while a program writes. Long names are cut: SPACE
+INVADERS is SPACE~03. TWDESK's trash: files of type DEL on the disk.
 @DIR
 DIR - list the files on a disk
 

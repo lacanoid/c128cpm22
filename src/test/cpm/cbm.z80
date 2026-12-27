@@ -73,6 +73,7 @@ RUN:    LD    A,(DEV0)          ; each line starts afresh
         LD    (OPTT),A
         LD    (OPTP),A
         LD    (OPTO),A
+        LD    (OPTR),A
         CALL  OPTS              ; [...] out of the line first
         CALL  GETTOK
         JP    Z,DONE
@@ -240,6 +241,9 @@ MT2:    LD    HL,(RXPB+4)
         LD    (HL),D
         INC   HL
         LD    (HL),0            ; LOGOK: look at the disk again
+        INC   HL
+        LD    A,(OPTR)
+        LD    (HL),A            ; RO
         CALL  RXREM
         LD    (HL),0            ; it stays
         LD    A,(MDRV)
@@ -252,8 +256,12 @@ MT2:    LD    HL,(RXPB+4)
         LD    L,A
         LD    H,0
         CALL  PDEC16
+        LD    A,(OPTR)
+        OR    A
         LD    DE,MMNT2
-        JP    ERRX
+        JR    Z,MT3
+        LD    DE,MMNT3
+MT3:    JP    ERRX
 DOUMNT: CALL  FINDRX
         LD    HL,(RXPB+4)
         LD    DE,RXACT
@@ -1009,6 +1017,7 @@ OP3:    INC   HL
         JR    Z,OP1
         CP    'T'
         JR    NZ,OP4
+        LD    A,1
         LD    (OPTT),A
         JR    OP3
 OP4:    CP    'P'
@@ -1019,7 +1028,12 @@ OP5:    CP    'O'
         JR    NZ,OP6
         LD    (OPTO),A
         JR    OP3
-OP6:    CP    'D'
+OP6:    CP    'R'
+        JR    NZ,OP6R
+        LD    A,1
+        LD    (OPTR),A
+        JR    OP3
+OP6R:   CP    'D'
         JR    NZ,OP3            ; (spaces, commas)
         CALL  GNUM              ; Dn
         DEC   HL
@@ -1288,6 +1302,7 @@ NCMD:   DB    "N0:",0
 BADCH:  DB    "<>.,;:=?*[]_%|()/\\"
 BADCHN  EQU   $-BADCH
 OPTT:   DB    0                 ; [T]
+OPTR:   DB    0                 ; [R]
 OPTP:   DB    0                 ; [P]
 OPTO:   DB    0                 ; [O]
 
@@ -1324,7 +1339,8 @@ MBADD:  DB    "CBM: a drive is 8 to 30.",0Dh,0Ah,"$"
 MNOF:   DB    "CBM: no such CP/M file.",0Dh,0Ah,"$"
 MBDRV:  DB    "CBM: MOUNT takes C: to P:, not M:.",0Dh,0Ah,"$"
 MMNT:   DB    ": is the Commodore disk in drive $"
-MMNT2:  DB    ", read only.",0Dh,0Ah,"$"
+MMNT3:  DB    ", read only"
+MMNT2:  DB    ".",0Dh,0Ah,"$"
 MNMNT:  DB    "CBM: nothing is mounted.",0Dh,0Ah,"$"
 MUMNT:  DB    "Unmounted.",0Dh,0Ah,"$"
 MNRSX:  DB    "CBM: MOUNT is for CP/M 3, with its own CBM.COM.",0Dh,0Ah,"$"
@@ -1337,11 +1353,12 @@ MHELP:  DB    "CBM - files between CP/M and Commodore DOS disks",0Dh,0Ah
         DB    "  CBM PUT cpmname [cbmname]      a CP/M file to CBM (SEQ)",0Dh,0Ah
         DB    "  CBM CMD text                   a DOS command, e.g. I0",0Dh,0Ah
         DB    "  CBM DELETE name...  RENAME old new  VALIDATE  FORMAT name,id",0Dh,0Ah
-        DB    "  CBM MOUNT [d:]   UNMOUNT       CP/M 3: the disk as K:, to read",0Dh,0Ah
+        DB    "  CBM MOUNT [d:]   UNMOUNT       CP/M 3: the disk as drive K:",0Dh,0Ah
         DB    "  (c1541's READ, WRITE and LIST are GET, PUT and DIR)",0Dh,0Ah
         DB    "Options in brackets at the end, e.g. [T D9]:",0Dh,0Ah
         DB    "  T  text: PETSCII <-> ASCII, CR <-> CR LF",0Dh,0Ah
         DB    "  P  PUT writes a PRG file    O  PUT replaces a file",0Dh,0Ah
+        DB    "  R  MOUNT: read only",0Dh,0Ah
         DB    "  Dn drive n (8-30), else the prompt's or A:'s",0Dh,0Ah
         DB    "CBM names may have * and ?: CBM GET READ* README.TXT [T]",0Dh,0Ah
         DB    "CBM alone (or CBM 9) takes commands at a prompt, #8>: a number there"

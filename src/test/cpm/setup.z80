@@ -2047,7 +2047,7 @@ FTAB:   DB    0
         DB    11
         DW    TLGT
         DB    0
-        DW    LMOU,0
+        DW    LLGT,0
         DB    12
         DW    TSHL
         DB    0
@@ -2094,6 +2094,7 @@ LCUR:   DB    "BLOCK",0,"block",0,"LINE",0,"line",0,0
 LBLK:   DB    "BLINK",0,"slow",0,"FAST",0,"fast",0
         DB    "NOBLINK",0,"steady",0,"OFF",0,"no cursor",0,0
 LMOU:   DB    "ON",0,"on",0,"OFF",0,"off",0,0
+LLGT:   DB    "ON",0,"on",0,"OFF",0,"off",0,"KEY",0,"and key",0,0
 LSHP:   DB    "ARROW",0,"arrow",0,"BLOCK",0,"block",0,"LINE",0,"line",0
         DB    "BOX",0,"box",0,"CROSS",0,"cross",0,0
 LSTA:   DB    "A:",0,"A:, the disk",0,"M:",0,"M:, the REU",0,0

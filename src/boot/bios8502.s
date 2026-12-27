@@ -2013,7 +2013,8 @@ lop     = $213F                 ;   lcell: ldv's byte
 ; 26 rows instead of 25. light is called where a command goes to a drive (not
 ; for a sector from the cache), lightm for each REU transfer, ltick by the
 ; timer tick's CAPS LOCK call: LTIME of them after the last one the light
-; goes off. Three places: even devices, odd devices, M:.
+; goes off. Four places: even devices, odd devices, M:, before them " Ready. " while a
+; program waits in CONIN (the user; only with LIGHTS=KEY).
 ; In colour the row's cells 48-79 are the first row's attributes: only the
 ; background shows there. The row's attributes end at 101F.
 ; The Z80 may be anywhere in its own work when a disk command comes, but
@@ -2021,18 +2022,19 @@ lop     = $213F                 ;   lcell: ldv's byte
 ; ===========================================================================
 LTIME   = 4                     ; about half a second (the user)
 VDCBSY  = $FD04
+KWAIT   = $FD07                 ; kbd.z80: 0 = CONIN waits for a key
 VREG    = $D600
         .segment "LIGHTS"
 .if LIGHTS = 0
         .byte   $FF             ; at 2200: built without the lights (MODE)
         prtopt
 .else
-lopt:   .byte   1               ; at 2200: 1 on, 0 off (MODE LIGHTS)
+lopt:   .byte   0               ; at 2200: 1 on, 0 off, 2 the key's too; off until
+                                ; CONFIG.INI's LIGHTS=ON (the user)
         prtopt
         .segment "DRVCODE"      ; (room after the drive's code)
-ldv:    .byte   0, 0, 0         ; the devices shown (bit 7: writing), 0: none
-ltm:    .byte   0, 0, 0         ; the time each has left
-ltxt:   .byte   " Drive    "
+ldv:    .byte   0, 0, 0, 0         ; the devices shown (bit 7: writing), 0: none
+ltm:    .byte   0, 0, 0, 0         ; the time each has left
         .assert * - drvcod <= 254, error, "drvon, dsum"
         .segment "LIGHTS"
 
@@ -2083,7 +2085,8 @@ lshow:  sta     ldnow
 ltick:  lda     VDCBSY
         bne     @x
         tay
-        ldx     #2
+        jsr     lkey
+        ldx     #3
 @l:     lda     ltm,x
         beq     @n
         dec     ltm,x
@@ -2111,6 +2114,7 @@ ldraw:  ldx     #6
 @o:     lda     ldv
         ora     ldv+1
         ora     ldv+2
+        ora     ldv+3
         beq     loff25
         ldx     #1
         jsr     vdcrd
@@ -2188,20 +2192,22 @@ lblank: lda     #' '            ; lcell: a cell without a light
         beq     @r
         lda     lbg
 @r:     rts
+lkj:    jmp     lckey
 ; lcell: A = the cell in column Y (keeps Y)
-lcell:  tya                     ; columns 1-10 even, 12-21 odd device, 23-32 M:
-        ldx     #0
+lcell:  tya                     ; columns 0-7 Ready., 9-18 even, 19-28 odd
+        ldx     #0              ; device, 29-39 M:
         sec
-        sbc     #1
+        sbc     #9
+        bcc     lkj
         cmp     #10
         bcc     @in
         inx
-        sbc     #11
+        sbc     #10
         cmp     #10
         bcc     @in
         inx
-        sbc     #11
-        cmp     #10
+        sbc     #10
+        cmp     #11
         bcs     lblank
 @in:    sta     loff
         lda     ldv,x
@@ -2210,9 +2216,11 @@ lcell:  tya                     ; columns 1-10 even, 12-21 odd device, 23-32 M:
         and     #$7F
         cmp     #'M'
         bne     @n
-        tax                     ; "M:"
-        lda     #':'
-        bne     @two
+        ldx     loff            ; "REU"
+        cpx     #7
+        bcc     @tx
+        lda     lreu-7,x
+        bne     @ch
 @n:     ldx     #'0'            ; A = its last digit, X = the first
 @t:     cmp     #10
         bcc     @t1
@@ -2256,8 +2264,51 @@ lcell:  tya                     ; columns 1-10 even, 12-21 odd device, 23-32 M:
         bmi     @r
         lda     #$45            ; light green: reading
         rts
+        .segment "CODE"         ; (no room here)
+ltxt:   .byte   " Drive    "
 lrtxt:  .byte   " Read     "
+lreu:   .byte   "REU "
 lwtxt:  .byte   " Write    "
+lktxt:  .byte   " Ready. "
+; lcell's first place (the user), column Y = 0-8
+lckey:  cpy     #8
+        bcs     @no
+        tya
+        tax
+        lda     ldv+3
+        beq     @no
+        lda     lpass
+        bne     @at
+        lda     lktxt,x
+        ldx     latm
+        bne     @r
+        ora     #$80
+@r:     rts
+@at:    lda     #$47            ; reverse, light cyan
+        rts
+@no:    jmp     lblank
+; lkey: ltick's: a program waits for a key: its light on for this tick and the
+; next; Y + 1: to draw
+lkey:   lda     lopt
+        cmp     #2
+        bne     @x
+        lda     KWAIT
+        bne     @x
+        lda     #$FF
+        sta     KWAIT
+        lda     #2
+        sta     ltm+3
+        lda     ldv+3
+        beq     @n
+        ldx     #6              ; (the row hidden, by a new mode?)
+        jsr     vdcrd
+        cmp     #26
+        beq     @x
+@n:     lda     #'K'
+        sta     ldv+3
+        iny
+@x:     rts
+        .segment "LIGHTS"
 
 vdcrd:  stx     VREG            ; A = register X
 @w:     bit     VREG

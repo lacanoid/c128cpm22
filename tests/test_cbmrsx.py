@@ -53,6 +53,7 @@ class CbmRsx(unittest.TestCase):
                      "E128": rnd.randbytes(128), "SPACE INVADERS": b"i" * 300, "MY.OWN.TXT": b"t" * 10, "A B/C": b"q", "TOO.LONGTYPE": b"z"}
         for k in KIND:
             im = mkd64.Image(k)
+            im.format("TEST", "01")
             dt, ds = (40, 3) if k == "d81" else (18, 1)
             for i, (n, data) in enumerate(cls.files.items()):
                 if i == 8:                              # a second directory sector
@@ -69,6 +70,7 @@ class CbmRsx(unittest.TestCase):
             data[i] = 0x81
             writef(d + "/t." + k, data)
             im = mkd64.Image(k)
+            im.format("OTHER", "02")
             im.add_prg("OTHER", b"other")
             im.finish("OTHER", "02")
             writef(d + "/o." + k, im.data)
@@ -77,8 +79,8 @@ class CbmRsx(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_(self, k, *cmd, text=0):
-        p = subprocess.run([self.d + "/rsxrun", self.d + "/CBM.COM", self.d + "/t." + k, KIND[k], str(text)] + [str(c) for c in cmd], capture_output=True)
+    def run_(self, k, *cmd, text=0, img=None):
+        p = subprocess.run([self.d + "/rsxrun", self.d + "/CBM.COM", self.d + "/" + (img or "t." + k), KIND[k], str(text)] + [str(c) for c in cmd], capture_output=True)
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout[-200:])
         return p.stdout
 
@@ -136,13 +138,242 @@ class CbmRsx(unittest.TestCase):
             finally:
                 del os.environ[var]
 
+    # --- writing: each image is checked whole (check) -------------------
+    def check(self, k, name, base=None):
+        """the disk's files, {name: (type, data)}; each block in one chain, and the map right"""
+        d = readf(self.d + "/" + name)
+
+        def spt(t):
+            t -= 35 * (t > 35)
+            return 40 if k == "d81" else 21 if t < 18 else 19 if t < 25 else 18 if t < 31 else 17
+        off, o = {}, 0
+        tracks = {"d64": 35, "d71": 70, "d81": 80}[k]
+        for t in range(1, tracks + 1):
+            for s in range(spt(t)):
+                off[t, s] = o
+                o += 256
+        sec = lambda ts: d[off[ts]:off[ts] + 256]
+        used = {}
+
+        def chain(ts, who):
+            out = b""
+            while True:
+                self.assertNotIn(ts, used, "%s and %s share a block" % (who, used.get(ts)))
+                used[ts] = who
+                b = sec(ts)
+                if not b[0]:
+                    return out + b[2:b[1] + 1]
+                out += b[2:]
+                ts = b[0], b[1]
+        files = {}
+        dt = 40 if k == "d81" else 18
+        used[dt, 0] = "header"
+        if k == "d81":
+            used.update({(40, 1): "map", (40, 2): "map"})
+        if k == "d71":
+            used.update({(53, s): "track 53" for s in range(19)})
+        ts, ents = (dt, 3 if k == "d81" else 1), []
+        while ts[0]:
+            self.assertNotIn(ts, used)
+            used[ts] = "directory"
+            b = sec(ts)
+            ents += [b[i:i + 30] for i in range(2, 256, 32)]
+            ts = b[0], b[1]
+        for e in ents:
+            if e[0]:
+                n = e[3:19].rstrip(b"\xa0").decode("latin-1")
+                self.assertNotIn(n, files)
+                before = len(used)
+                files[n] = e[0], chain((e[1], e[2]), n)
+                self.assertEqual(e[28] + 256 * e[29], len(used) - before, n)
+        for t in range(1, tracks + 1):
+            if k == "d81":
+                b = sec((40, 1 + (t > 40)))[16 + 6 * ((t - 1) % 40):][:6]
+                n, bits = b[0], b[1:]
+            elif t < 36:
+                b = sec((18, 0))[4 * t:][:4]
+                n, bits = b[0], b[1:]
+            else:
+                n, bits = sec((18, 0))[0xDD + t - 36], sec((53, 0))[3 * (t - 36):][:3]
+            free = [s for s in range(spt(t)) if bits[s // 8] >> (s % 8) & 1]
+            self.assertEqual(n, len(free))
+            self.assertEqual(free, [s for s in range(spt(t)) if (t, s) not in used], "track %d" % t)
+        return files
+
+    def test_write(self):
+        rnd = random.Random(3)
+        for k in self.each():
+            old = self.check(k, "t." + k)
+            for i, (n, size) in enumerate((("A.COM", 0), ("B", 100), ("C.TXT", 128), ("D.X", 254 * 64), ("E.BIN", 50000), ("F_G.1", 1270))):
+                data = rnd.randbytes(size)
+                writef(self.d + "/in", data)
+                o = self.run_(k, "put", n, self.d + "/in", (1, 5, 16)[i % 3], "type", n, "save", self.d + "/out")
+                want = b"".join(records(data)) or b"\x1a"
+                self.assertEqual(o, want if data else want.ljust(128, b"\x1a"))
+                f = self.check(k, "out")
+                self.assertEqual(f.pop(n.replace("_", "-")), (0x82, want))
+                self.assertEqual(f, old)
+
+    def test_change(self):
+        a, b, c = random.Random(4).randbytes(7000), random.Random(5).randbytes(30000), random.Random(6).randbytes(3000)
+        for n, x in ("a", a), ("b", b), ("c", c):
+            writef(self.d + "/" + n, x)
+        a, b, c = (b"".join(records(x)) for x in (a, b, c))
+        for k in self.each():
+            old = self.check(k, "t." + k)
+            # two at once, one goes and leaves its blocks to the third, a new name
+            o = self.run_(k, "puts", "A", self.d + "/a", "B.B", self.d + "/b", "del", "A", "put", "C", self.d + "/c", 3, "ren", "B.B", "B2.NEW",
+                          "ren", "C", "B2.NEW", "ren", "NONE", "X", "del", "NONE", "put", "C", self.d + "/a", 1, "save", self.d + "/out")
+            self.assertEqual(o.decode().split(), "0000 0000 08FF 00FF 00FF MAKE 08FF".split())
+            f = self.check(k, "out")
+            self.assertEqual((f.pop("B2.NEW"), f.pop("C")), ((0x82, b), (0x82, c)))
+            self.assertEqual(f, old)
+            # records in the middle, over the end, and behind a gap; more at the end
+            self.run_(k, "poke", "BIG.BIN", 7, 3, 1, 400, 468, 469, 700, "app", "SMALL", self.d + "/c", "save", self.d + "/out")
+            f = self.check(k, "out")
+            w = bytearray(old["BIG.BIN"][1].ljust(701 * 128, b"\0"))
+            for r in 3, 1, 400, 468, 469, 700:
+                w[128 * r:128 * r + 128] = bytes([(7 + r) & 255]) * 128
+            self.assertEqual(f["BIG.BIN"], (0x82, bytes(w)))
+            self.assertEqual(f["SMALL"][1][:100] + f["SMALL"][1][128:], old["SMALL"][1] + c)
+            # a warm boot before the close: nothing was there
+            o = self.run_(k, "lost", "A", self.d + "/b", "dir", "A", "put", "C", self.d + "/c", 1, "save", self.d + "/out")
+            self.assertEqual(o, b"CLOSE 00FF\n")
+            f = self.check(k, "out")
+            self.assertEqual(f.pop("C"), (0x82, c))
+            self.assertEqual(f, old)
+            # all of them
+            self.assertEqual(self.run_(k, "del", "*.*", "dir", "*.*", "save", self.d + "/out"), b"0000\n")
+            self.assertEqual(self.check(k, "out"), {})
+
+    def test_full(self):
+        """the disk, then the directory"""
+        writef(self.d + "/huge", bytes(900000))
+        writef(self.d + "/one", b"1")
+        for k in self.each():
+            o = self.run_(k, "del", "*.*", "put", "HUGE", self.d + "/huge", 4, "put", "X", self.d + "/one", 1, "free", "save", self.d + "/out").decode().split()
+            self.assertEqual([o[0], o[1], o[2][2:]] + o[3:], ["0000", "WRITE", "02", "MAKE", "00FF", "0"])
+            f = self.check(k, "out")
+            self.assertEqual(len(f["HUGE"][1]) // 254, {"d64": 664, "d71": 1328, "d81": 3160}[k] - 1 + (len(f["HUGE"][1]) % 254 == 0))
+            top = {"d64": 144, "d71": 144, "d81": 296}[k]
+            cmd = [x for i in range(top - 12 + 4) for x in ("put", "N%d" % i, self.d + "/one", 1)]
+            o = self.run_(k, "del", "*.*", *cmd, "save", self.d + "/out").decode().split()
+            n = len(self.check(k, "out"))
+            self.assertIn(n, (top, top - 8))
+            self.assertEqual(o, ["0000"] + ["MAKE", "00FF"] * (top - 8 - n))
+
+    def test_write_text(self):
+        text = "Hello, World\r\nthe 2nd line\n\r\nend\r\n" + "abc Xyz 123\r\n" * 300 + "\x1ano more"
+        writef(self.d + "/in", text.encode())
+        lines = text.split("\x1a")[0].replace("\r\n", "\n")
+        for k in self.each():
+            o = self.run_(k, "put", "NEW.TXT", self.d + "/in", 4, "type", "NEW.TXT", "save", self.d + "/out", text=1)
+            self.assertEqual(self.check(k, "out")["NEW.TXT"], (0x81, pet(lines.replace("\n", "\r"))))
+            self.assertEqual(o, b"".join(records(lines.replace("\n", "\r\n").encode())))
+
+    def test_trash(self):
+        """user area 13: DEL files, with their blocks"""
+        writef(self.d + "/one", b"new one")
+        for k in self.each():
+            t, out = "t." + k, self.d + "/out"
+            old = self.check(k, t)
+            names = lambda o: [l[:11].strip() for l in o.decode().splitlines() if l[11:12] == " "]
+            o = self.run_(k, "trash", "LETTER.TXT", "trash", "SMALL", "dir", "????????.???", "save", out)
+            self.assertTrue(o.startswith(b"0000\n0000\n"))
+            self.assertNotIn("LETTER  TXT", names(o))
+            new = self.check(k, "out")
+            self.assertEqual(new["\xccETTER.TXT"], (0x80, old["LETTER.TXT"][1]))
+            self.assertEqual(new["\xd3MALL"], (0x80, old["SMALL"][1]))
+            self.assertEqual(len(new), len(old))
+            # seen there only; all by a search for every user area
+            self.assertEqual(sorted(names(self.run_(k, "user", 13, "dir", "????????.???", img="out"))), ["LETTER  TXT", "SMALL"])
+            o = self.run_(k, "dirall", "X", img="out").decode()
+            self.assertEqual(sorted(l[:11].strip() for l in o.splitlines() if l.endswith("T")), ["LETTER  TXT", "SMALL"])
+            self.assertEqual(self.run_(k, "user", 13, "type", "SMALL", img="out"), records(old["SMALL"][1])[0])
+            # back: as it was, to the byte
+            self.assertEqual(self.run_(k, "user", 13, "trash", "LETTER.TXT", "trash", "SMALL", "trash", "SMALL", "save", self.d + "/back", img="out"), b"0000\n0000\n00FF\n")
+            self.assertEqual(readf(self.d + "/back"), readf(self.d + "/" + t))
+            # a new one of the name, the old one deleted, nothing made there
+            self.assertEqual(self.run_(k, "put", "SMALL", self.d + "/one", 1, "user", 13, "put", "X", self.d + "/one", 1, "del", "SMALL", "ren", "LETTER.TXT", "MEMO.TXT", "save", self.d + "/b2", img="out"), b"MAKE 00FF\n0000\n0000\n")
+            b2 = self.check(k, "b2")
+            self.assertEqual(b2["SMALL"][0], 0x82)
+            self.assertNotIn("\xd3MALL", b2)
+            self.assertEqual(b2["\xcdEMO.TXT"], new["\xccETTER.TXT"])
+            # somebody's DEL line is no trash
+            d = bytearray(readf(self.d + "/" + t))
+            i = d.index(b"SMALL") - 3
+            d[i] = 0x80
+            writef(self.d + "/line", d)
+            self.assertEqual(self.run_(k, "user", 13, "dir", "????????.???", "del", "????????.???", "save", out, img="line"), b"00FF\n")
+            self.assertEqual(readf(out), bytes(d))
+
+    def test_no_write(self):
+        writef(self.d + "/one", b"1")
+        for k in self.each():
+            o = self.run_(k, "attr", "SMALL", 1, "err", "SMALL", "attr", "SMALL", 0, "save", self.d + "/out")
+            self.assertEqual(o, b"0000\n02FF\n0000\n")
+            self.assertEqual(readf(self.d + "/out"), readf(self.d + "/t." + k))
+            for how, says in ("ro", b"Read/Only"), ("wp", b"Disk I/O"):
+                o = self.run_(k, how, "put", "NEW", self.d + "/one", 1)
+                self.assertIn(says, o)
+                self.assertIn(b"WARM BOOT", o)
+            # another disk in the drive before the close: it stays as it is
+            o = self.run_(k, "wrote", "NEW", self.d + "/one", self.d + "/o." + k, "save", self.d + "/out")
+            self.assertEqual(o, b"CLOSE 00FF\n")
+            self.assertEqual(readf(self.d + "/out"), readf(self.d + "/o." + k))
+
+    def test_many(self):
+        """anything, against the same done here"""
+        for k in self.each():
+            for seed in range(3):
+                rnd = random.Random(seed)
+                want = {n: v[1] for n, v in self.check(k, "t." + k).items()}
+                cmd, mine = [], []
+                for i in range(40):
+                    op = rnd.choice(["put", "put", "del", "ren", "poke", "app"])
+                    if op == "put":
+                        n = "R%d.%s" % (i, rnd.choice(["A", "BC", "DEF"]))
+                        x = rnd.randbytes(rnd.choice([1, 254, 3000, rnd.randrange(20000)]))
+                        writef(self.d + "/%s%d" % (n, seed), x)
+                        cmd += [op, n, self.d + "/%s%d" % (n, seed), rnd.choice([1, 2, 7, 16])]
+                        want[n] = b"".join(records(x))
+                        mine.append(n)
+                    elif not mine:
+                        continue
+                    elif op == "del":
+                        n = mine.pop(rnd.randrange(len(mine)))
+                        cmd += [op, n]
+                        del want[n]
+                    elif op == "ren":
+                        j = rnd.randrange(len(mine))
+                        cmd += [op, mine[j], "M%d" % i]
+                        want["M%d" % i] = want.pop(mine[j])
+                        mine[j] = "M%d" % i
+                    elif op == "app":
+                        n = rnd.choice(mine)
+                        x = rnd.randbytes(rnd.randrange(1, 2000))
+                        writef(self.d + "/x%d" % i, x)
+                        cmd += [op, n, self.d + "/x%d" % i]
+                        want[n] += b"".join(records(x))
+                    else:
+                        n = rnd.choice(mine)
+                        r = [rnd.randrange(len(want[n]) // 128 + 9) for _ in range(5)]
+                        cmd += [op, n, i] + r
+                        w = bytearray(want[n].ljust(128 * max(r) + 128, b"\0"))
+                        for q in r:
+                            w[128 * q:128 * q + 128] = bytes([(i + q) & 255]) * 128
+                        want[n] = bytes(w)
+                o = self.run_(k, *cmd, "save", self.d + "/out%d" % seed)
+                self.assertEqual(set(o.split()), {b"0000"})
+                self.assertEqual({n: v[1] for n, v in self.check(k, "out%d" % seed).items()}, want)
+
     def test_rest(self):
         for k in self.each():
             b = -(-60000 // 254)
             self.assertIn(int(self.run_(k, "size", "BIG.BIN")), range(469, 472))
             free = {"d64": 664, "d71": 1328, "d81": 3160}[k] - b - 1 - 1 - 2 - 1 - 2 - 1 - 1 - 1 - -(-len(TEXT) // 254)
             self.assertEqual(int(self.run_(k, "free")), 2 * free - free // 64)
-            self.assertEqual(self.run_(k, "err", "BIG.BIN"), b"02FF\n")
+            self.assertEqual(self.run_(k, "ro", "err", "BIG.BIN"), b"02FF\n")
             self.assertEqual(self.run_(k, "cur", "SMALL"), b"BDOS 15\n10 401\n" + records(self.files["SMALL"])[0] + b"BDOS 15\n")
             self.assertEqual(self.run_(k, "type", "SMALL", "swap", self.d + "/o." + k, "dir", "*.*")[128:], b"OTHER       0 2 1\n")
 
