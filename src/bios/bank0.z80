@@ -60,9 +60,13 @@ B0ENT:  OR   A
         DEC  A
         JP   Z,FDSCN0
         DEC  A
+        IF   MOUSE
         JP   Z,MTICK0
+        ENDIF
         DEC  A
+        IF   MOUSE
         JP   Z,MHIDE0
+        ENDIF
         DEC  A
         JP   Z,MCTL0
         DEC  A
@@ -70,11 +74,14 @@ B0ENT:  OR   A
         DEC  A
         JR   Z,FNTGT0
         DEC  A
+        IF   SMOOTH
         JP   Z,SMTH0
+        ENDIF
         DEC  A
         IFDEF KBDB0
         JP   Z,KSCN0
         ENDIF
+        IF   LOWRES
         DEC  A
         JP   Z,LRCHR0
         DEC  A
@@ -87,6 +94,7 @@ B0ENT:  OR   A
         JP   Z,LRROW0
         DEC  A
         JP   Z,LRGET0
+        ENDIF
         RET
 
 ; FNTPT0, FNTGT0 - functions 7 and 8 (see above)
@@ -160,6 +168,7 @@ MSFLG    EQU 0FD01h             ; common: bit 0 on, 1 shown, 2 hide it
 MSADR    EQU 0FD02h             ; common: the pointer's cell (2 bytes)
 MALTFF   EQU VDCFONT+1FF0h      ; the alternate set's glyph FFh
 
+        IF   MOUSE
 MTICK0: LD   A,B
         LD   (MCOLS),A
         LD   A,D
@@ -408,9 +417,11 @@ MPUT:   PUSH DE
         LD   A,31
         JP   B0W
 
+        ENDIF
 ; MCTL0 - CONMODE 10: E = 0 off, 1 on, 4 on but hidden until it moves,
 ; FFh read, 3 the lock's end, 5 where the variables are (clip.z80)
 MCTL0:  LD   A,E
+        IF   MOUSE
         LD   HL,MBUT            ; 5: HL = the variables and MXTAB, A = 5
         CP   5
         RET  Z
@@ -435,10 +446,29 @@ MCTL0:  LD   A,E
         JR   MCT2
 MCT3:   LD   A,(MSHAPE)
         RET
+        ELSE                    ; no mouse in this build: E = 0 OK,
+        OR   A                  ; FFh off, 3 the lock's end; the rest
+        RET  Z                  ; A = 2, but for smooth scrolling
+        SUB  3
+        RET  Z
+        LD   A,E
+        INC  A
+        LD   A,0FFh
+        RET  Z
+        LD   A,E
+        AND  0F0h
+        ENDIF
 MCT0:   CP   30h                ; 30h+n: smooth scrolling, 3Fh: A = n
         JR   NZ,MCT0A
         LD   A,E
         AND  0Fh
+        IF   SMOOTH = 0         ; not in this build: 30h (off) and 3Fh
+        RET  Z                  ; A = 0, a speed A = 2
+        SUB  0Fh
+        RET  Z
+        LD   A,2
+        RET
+        ELSE
         LD   HL,SMSPD
         CP   8
         LD   E,A
@@ -447,6 +477,12 @@ MCT0:   CP   30h                ; 30h+n: smooth scrolling, 3Fh: A = n
         LD   (HL),E
         XOR  A
         RET
+        ENDIF
+        IF   MOUSE = 0
+MCT0A:  LD   A,2
+        RET
+        ENDIF
+        IF   MOUSE
 MCT0A:  CP   10h
         JR   NZ,MCT1
         LD   A,E                ; 10h+n: the colour
@@ -552,6 +588,7 @@ MRD:    LD   A,(MSFLG)
         LD   A,(MBUT)
         RET
 
+        ENDIF
 ; B0R - A = VDC register A (changes BC)
 B0R:    LD   BC,VDCADR
         OUT  (C),A
@@ -562,6 +599,7 @@ B0R1:   IN   A,(C)
         IN   A,(C)
         RET
 
+        IF   MOUSE
 MSHAPS: DB   80h,0C0h,0E0h,0F0h,0F8h,0E0h,0B0h,18h  ; 0 arrow
         DB   0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh ; 1 block (PC-like)
         DB   0,0,0,0,0,0,0FFh,0FFh                    ; 2 line
@@ -581,7 +619,9 @@ MMOV:   DB   0                  ; moved: draw at the next chance
 MKEYH:  DB   0                  ; 1: a key hid it (until a move)
 MCHR:   DB   0                  ; the pointer's cell as it was
 MATR:   DB   0
+        ENDIF
 B0FB:   DW   VDCFONT            ; B0FNT's set: VDCFONT or +1000h
+        IF   MOUSE
 MCOLS:  DB   80
 MCOLR:  DB   09h                ; the pointer's colour: bright red (the user)
 MVAT:   DB   0
@@ -593,6 +633,7 @@ MXTAB0: DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
         if   MXTAB0-MBUT <> 13
           error "MXTAB moved: clip.z80's offsets from MBUT"
         endif
+        ENDIF
         DB   0
 
 ;---------------------------------------------------------------------
@@ -604,6 +645,7 @@ MXTAB0: DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
 ; in, so it is made blank first. In colour its cells from 48 on are the
 ; first row's attributes: hidden by the background's colour.
 ;---------------------------------------------------------------------
+        IF   SMOOTH
 SMTH0:  LD   A,(SMSPD)
         OR   A
         RET  Z
@@ -695,6 +737,7 @@ SMFIL:  PUSH DE                 ; D bytes of E from HL
 SMSPD:  DB   0                  ; pixel rows a frame, 0: off
 SMPOS:  DB   0FFh               ; the scroll now, FFh: none
 SMVB:   DB   20h                ; 20h: this blank was seen already
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; FDSCN0 - a 1581 disk is ours when its CBM directory (DOS 40/3) has

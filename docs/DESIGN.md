@@ -163,6 +163,18 @@ resident BIOS for drivers (the mouse next):
   and `CPM22.SYS` (64 blocks) no longer fits tracks 1-2: mkd64.py puts the
   rest on track 40, sectors 20-39 (19 free), which CP/M never uses.
   The resident BIOS has about 300 bytes left after it.
+- **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
+
+  | Build | resident BIOS | bank 0, 1300-1BFF | CPM22.SYS |
+  | --- | ---: | ---: | ---: |
+  | all in (the default) | 302 | 268 | 16050 |
+  | `LOWRES=0` (F600-FB7F free too) | 536 | 292 | 14792 |
+  | `MOUSE=0` (1C00, copy and paste, free too) | 371 | 1025 | 15981 |
+  | `SMOOTH=0` | 312 | 428 | 16040 |
+  | all three out | 612 | 1209 | 14716 |
+
+  `LIGHTS=0` frees none of that, but 2201-23FF in bank 0 and a few bytes in
+  BIOS8502.
 - **Cost:** INIT_ORG went down 1.25 KB (C800 to C300), 5 blocks more
   of CPM22.SYS. No TPA: programs overwrite the cold-boot part anyway.
 

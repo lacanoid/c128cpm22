@@ -101,7 +101,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTM=$(LIGHTM) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) SMOOTH=$(SMOOTH) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -109,7 +109,7 @@ BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
 $(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -146,7 +146,7 @@ $(B)/drv1581.bin: src/boot/drv1581.s src/boot/drv1581.cfg $(CFG) | $(B)
 	$(LD65) -C src/boot/drv1581.cfg -o $@ $(B)/drv1581.o
 
 $(B)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
 
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg $(CFG)
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
@@ -458,7 +458,7 @@ VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
 vdctest: $(VDCTESTS) $(B)/kbdtest.d81
 
 $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 $(CFG) | $(B)
-	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ $<
 
 $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest-attr.lst -i src/bios -D VDCATTR=1 -o $@ $<
@@ -466,7 +466,7 @@ $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 # kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
 # keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
 $(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/kbscan.z80 $(CFG) | $(B)
-	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
 	$(P2BIN) -l '$$00' -r '$$-$$' $< $@
@@ -667,19 +667,19 @@ $(B)/reu3back.png: $(B)/reu3back.d81 $(B)/reu3.png
 $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh
 	cp $< $(B)/cpmrun-run.d81
 	VICE_OPTS='-keybuf run"cpm"\n' X128=$(X128) tools/vicetest.sh $(B)/cpmrun-run.d81 $@ 400000000
-	$(PYTHON) tests/check_cpmtest.py $(B)/cpmrun-run.d81
+	$(PYTHON) tests/check_cpmtest.py $(B)/cpmrun-run.d81 $(LOWRES)
 
 # the CCP writes to the test disk: boot a copy, and give it time
 $(B)/cpmtest.png: $(B)/cpmtest.d81 tools/vicetest.sh
 	cp $< $(B)/cpmtest-run.d81
 	X128=$(X128) tools/vicetest.sh $(B)/cpmtest-run.d81 $@ 400000000
-	$(PYTHON) tests/check_cpmtest.py $(B)/cpmtest-run.d81
+	$(PYTHON) tests/check_cpmtest.py $(B)/cpmtest-run.d81 $(LOWRES)
 
 # the same test with a JiffyDOS 1581 (below), if its ROM is in roms/
 $(B)/cpmtest-jiffy.png: $(B)/cpmtest.d81 tools/vicetest.sh
 	cp $< $(B)/cpmtest-jiffy.d81
 	VICE_OPTS="-dos1581 $(abspath $(JIFFY1581))" X128=$(X128) tools/vicetest.sh $(B)/cpmtest-jiffy.d81 $@ 400000000
-	$(PYTHON) tests/check_cpmtest.py $(B)/cpmtest-jiffy.d81
+	$(PYTHON) tests/check_cpmtest.py $(B)/cpmtest-jiffy.d81 $(LOWRES)
 
 # --- DRI CP/M 2.2 CCP and BDOS (sources from refs/cpm22) ---------------
 cpm22: $(B)/ccp.bin $(B)/bdos.bin
@@ -756,7 +756,7 @@ cpm3: $(B3)/cpm3.d81
 $(B3):
 	mkdir -p $@
 $(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B3)
-	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW) -o $@ src/bios/bios3.z80
+	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH) -o $@ src/bios/bios3.z80
 $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
@@ -775,7 +775,7 @@ $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py $(CFG)
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 8800
 $(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B3)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B3)
@@ -834,7 +834,7 @@ $(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
 $(B)/zpm3/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG)
 	mkdir -p $(@D)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D VDCTEST=0 -o $@ $<
 $(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
 	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg

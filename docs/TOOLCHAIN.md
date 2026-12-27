@@ -98,7 +98,11 @@ default, S saves, Q quits.
 |---|---|---|
 | Screen at boot | `VDCATTR` | monochrome, colour |
 | Size of a new M: | `REUNEW` | 512K, 1, 2, 4 MB: the RAM disk made in a REU over 512K that has none (docs/STORAGE.md "The EBR") |
+| Drive lights | `LIGHTS` | yes, no: M:'s too (docs/CONSOLE.md "Drive lights") |
 | Light for drive M: | `LIGHTM` | yes, no (docs/CONSOLE.md "Drive lights") |
+| Low-res graphics | `LOWRES` | yes, no (docs/CONSOLE.md "Low-res") |
+| Mouse | `MOUSE` | yes, no: with copy and paste (docs/CONSOLE.md "Mouse") |
+| Smooth scrolling | `SMOOTH` | yes, no: whether MODE SMOOTH is there (docs/CONSOLE.md "Smooth scrolling") |
 | 1581 reads | `FD81CODE`, `FD81PHYS` | our drive code, the ROM's burst, the ROM's with whole tracks (docs/SPEED.md) |
 | 1581 serial clock | `FD81CLK` | 7, 5 or 4 us a bit; only for our drive code |
 | VICE's x128 | `X128` | the emulator for `make run`, `make shots` |
@@ -110,6 +114,9 @@ default, S saves, Q quits.
 - **What depends on an option is built anew** when it changes
   (`build/options.txt` has those of the last build), also by the command
   line: `make system LIGHTM=0`.
+- **Left out** (`LIGHTS=0`, `LOWRES=0`, `MOUSE=0`, `SMOOTH=0`): the programs are the
+  same and still run; MODE says what the system was built without. Room it
+  gives: docs/DESIGN.md "Room".
 - **`make images` leaves local.mk out** (`STOCK=1`), so the disks in
   images/ always have the defaults.
 - **Without the menu**: `tools/config.py --set LIGHTM=0 VDCATTR=1`,

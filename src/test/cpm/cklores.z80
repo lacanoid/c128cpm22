@@ -4,7 +4,7 @@
 ; 400 random boxes, blocks (plain, see-through), pixels printed and
 ; pixels read, each also done in a copy in memory, some cut off at the
 ; edges. At the end the picture is read back (CONMODE 13, B = 2) and
-; compared with the copy. "LOW-RES OK", "NO 64K VDC" or what is wrong.
+; compared with the copy. "LOW-RES OK", "NO LOW-RES HERE" or what is wrong.
 ; OK also leaves the file LORES.OK, for tests/check_cpmtest.py. On the test
 ; disk only (cpmtest.d81).
 ;=====================================================================
@@ -349,7 +349,7 @@ PSEQL   EQU   $-PSEQ
 MON:    DB    ESC,"V1$"
 MOFF:   DB    ESC,"V0",0Dh,0Ah,'$'
 MOK:    DB    "LOW-RES OK$"
-MNOVDC: DB    "NO 64K VDC$"
+MNOVDC: DB    "NO LOW-RES HERE (16K VDC, OR BUILT WITHOUT)$"
 MNOT:   DB    "NOT THIS BIOS$"
 MGET:   DB    "LOW-RES: WRONG PIXEL READ$"
 MBAD:   DB    "LOW-RES: THE PICTURE DIFFERS$"

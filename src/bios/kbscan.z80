@@ -168,8 +168,11 @@ KS2:    LD   BC,VICKBD
 ;---------------------------------------------------------------------
 ; KEMIT - decode key A with KMODS and KSCAP: the character to KRES
 ;---------------------------------------------------------------------
-KEMIT:  LD   HL,MSFLG           ; typing hides the mouse pointer
+KEMIT:
+        IF   MOUSE
+        LD   HL,MSFLG           ; typing hides the mouse pointer
         SET  2,(HL)             ; (bank0.z80; MSFLG is common)
+        ENDIF
         LD   C,A                ; C = key number
         ADD  A,A
         LD   E,A

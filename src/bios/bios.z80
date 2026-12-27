@@ -70,7 +70,9 @@ WBOOTE: JP   WBOOT
 ; CCP at CCP+3, "clear the command buffer" (CCP+0 would run what is
 ; left in it).
 WBOOT:  LD   SP,BIOSSTK
+        IF   LOWRES
         CALL LROFF              ; the text screen, if a program left low-res on
+        ENDIF
         CALL FDFLUSH
         LD   HL,SYSCPY
         LD   DE,CCPORG
@@ -195,6 +197,7 @@ CB0:    PUSH BC
         CALL BK0PUT
         POP  BC
         DJNZ CB0
+        IF   LOWRES
         LD   HL,B0IM2           ; and its second part (lores.z80)
         LD   DE,B0ORG2
         LD   B,(B0LEN2+127)/128
@@ -203,6 +206,7 @@ CB0B:   PUSH BC
         CALL BK0PUT
         POP  BC
         DJNZ CB0B
+        ENDIF
         XOR  A                  ; the mouse off (MSFLG is in the common
         LD   (MSFLG),A          ; area: whatever was there)
         CALL VDCINIT
@@ -387,6 +391,7 @@ B0LEN   EQU  $-B0IMG
           error "the bank 0 part runs into copy and paste (clip.z80)"
         endif
 
+        IF   LOWRES
 B0IM2:
         PHASE B0ORG2
         include "lores.z80"
@@ -395,6 +400,7 @@ B0LEN2  EQU  $-B0IM2
         if    B0ORG2+B0LEN2 > 0FB80h
           error "lores.z80 is too long for bank 0's F600-FB7F"
         endif
+        ENDIF
 
 initend:
         if    initend > CCPORG

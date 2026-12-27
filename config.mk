@@ -31,7 +31,8 @@ COMMON    = FC00
 # which cold boot copies to B0_ORG in bank 0. Lower it in 256-byte
 # steps as the cold-boot part grows: each costs a block of CPM22.SYS
 # on the system disk's CBM side (tracks 1-2, then track 40).
-INIT_ORG  = BC00
+# Without low-res (LOWRES, below) 4 blocks less.
+INIT_ORG  = $(if $(filter 0,$(LOWRES)),C000,BC00)
 INIT_END  = D1FF
 # BIOS8502 (src/boot/bios8502.s) in RAM bank 0, as CP/M 3's
 B85_ORG   = 2600
@@ -63,9 +64,25 @@ VDCATTR   = 0
 # exists keeps its size: REU SIZE n changes it.
 REUNEW    = 512
 
-# Drive lights (docs/CONSOLE.md): a light for the RAM disk M: too. 1 = yes,
+# Drive lights (bios8502.s light, docs/CONSOLE.md "Drive lights"): 1 = yes,
+# 0 = left out
+LIGHTS    = 1
+
+# A light for the RAM disk M: too (with LIGHTS = 1). 1 = yes,
 # 0 = only the real drives (each 128 bytes from M: a little faster)
 LIGHTM    = 1
+
+# Low-res graphics (src/bios/lores.z80, docs/CONSOLE.md "Low-res"): 1 = yes,
+# 0 = left out: ESC V does nothing, CONMODE 11 says there is none
+LOWRES    = 1
+
+# The 1351 mouse (src/bios/bank0.z80, docs/CONSOLE.md "Mouse"), with copy and
+# paste: 1 = yes, 0 = left out: the programs work by keys
+MOUSE     = 1
+
+# Smooth scrolling (bank0.z80 SMTH0, docs/CONSOLE.md "Smooth scrolling"):
+# 1 = there, off until MODE SMOOTH ON; 0 = left out
+SMOOTH    = 1
 
 # 1581 reads (src/boot/bios8502.s cfill): 0 = logical mode, burst reads
 # of up to 40 256-byte sectors; 1 = physical mode (CP/M 3's), always

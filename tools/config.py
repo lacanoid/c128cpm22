@@ -35,12 +35,33 @@ OPTIONS = [
      "less if less is free. Commodore's CP/M 3 can read 512K only. The whole "
      "system disk needs about 600K (REU INSTALL). An M: that exists stays as "
      "it is: REU SIZE n changes it."),
+    ("Drive lights", [
+        ("yes", {"LIGHTS": "1"}),
+        ("no", {"LIGHTS": "0"})],
+     "A row below the screen shows which drive works, green reading and red "
+     "writing. No leaves it out of the system, M:'s light too."),
     ("Light for drive M:", [
         ("yes", {"LIGHTM": "1"}),
         ("no", {"LIGHTM": "0"})],
      "The RAM disk gets a light below the screen, as the real drives have. "
      "Reading from M: takes about 2% longer with it. MODE LIGHTS OFF turns "
-     "all the lights off while CP/M runs."),
+     "all the lights off while CP/M runs. Only with the drive lights."),
+    ("Low-res graphics", [
+        ("yes", {"LOWRES": "1"}),
+        ("no", {"LOWRES": "0"})],
+     "160 x 100 pixels in 16 colours for programs, on a VDC with 64K (ESC V). "
+     "Without it printing is about 2% faster, the boot a little shorter, and "
+     "the BIOS has more room."),
+    ("Mouse", [
+        ("yes", {"MOUSE": "1"}),
+        ("no", {"MOUSE": "0"})],
+     "A 1351 mouse in port 1, with copy and paste (MODE MOUSE ON). Without it "
+     "TWDESK, TWFILES and SETUP work with the keys only."),
+    ("Smooth scrolling", [
+        ("yes", {"SMOOTH": "1"}),
+        ("no", {"SMOOTH": "0"})],
+     "Lines slide up as on a VT220 instead of jumping, once MODE SMOOTH ON or "
+     "CONFIG.INI turns it on. No leaves it out of the system."),
     ("1581 reads", [
         ("our drive code", {"FD81CODE": "1", "FD81PHYS": "0"}),
         ("the ROM's burst", {"FD81CODE": "0", "FD81PHYS": "0"}),

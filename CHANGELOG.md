@@ -10,6 +10,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   brings the text back untouched), and faster by CONMODE 12-14: boxes,
   blocks, sprites, reading a pixel. For a VDC with 64K. CKTERM has a picture
   with moving sprites; docs/CONSOLE.md "Low-res", HELP LOWRES.
+- **`make config`: drive lights, low-res graphics, the mouse and smooth
+  scrolling** can be left out of the system, which gives the BIOS more room.
+  They are in by default. MODE says what a system was built without.
 - **`CLS`** clears the screen; it also ends low-res and leftover attributes.
 - **Fixed: CP/M could hang at a later command after boot**, now and then.
   CONFIG, which runs at cold boot, switched the screen mode on the CCP's

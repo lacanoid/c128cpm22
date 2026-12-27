@@ -350,6 +350,9 @@ screen shows all of it.
 
 ## Mouse
 
+Built without it (`MOUSE = 0`, `make config`) CONMODE 10 answers 2 to what
+needs a mouse and FFh (off) to a read; the draw lock stays.
+
 A Commodore 1351 in **control port 1**, in its proportional mode
 (src/bios/bank0.z80, the user's spec, 2026-12-19):
 
@@ -454,7 +457,8 @@ text back as it was (it has its own memory); `ESC V 2` shows the picture
 again. A warm boot, MODE and CLS.COM end it.
 
 It needs a VDC with 64K (every C128D with the metal case; a C128 if it was
-upgraded). With 16K ESC V does nothing and CONMODE 11 says FFh.
+upgraded). With 16K, or built without low-res (`LOWRES = 0`, `make config`),
+ESC V does nothing and CONMODE 11 says FFh.
 
 Printing draws, and what positions the cursor in the text positions the next
 pixel:
@@ -533,7 +537,8 @@ default, on all the systems:
 - **When**: from the first command to the drive until about half a second after
   the last. A sector that comes from the cache does not light it.
   CBM.COM's files do, and so does M: (` Drive M: `; `LIGHTM = 0`, or
-  `make config`, builds a system without M:'s).
+  `make config`, builds a system without M:'s; `LIGHTS = 0` without any: the
+  byte at 2200 is then FFh).
 - **BIOS8502 does it all** (bios8502.s, `light`, `ltick`, at 2200 in bank 0):
   it knows when a drive is really used, and the Z80 side has no room. It
   reads the screen's mode from the VDC's registers and leaves a screen that
@@ -581,6 +586,8 @@ experiment before this. It prints CIA2's clock, which counts 60ths: its
 times are 5/6 of these on a PAL machine.) Switched off it costs a call a
 line: CKSPEED 1342 characters a second, 1346 before.
 
+- **A build option**: with `SMOOTH = 0` (`make config`) it is left out;
+  CONMODE 10 answers 2 to a speed.
 - **How**: when a line feed scrolls, vdc.z80's SCROLL calls bank 0's SMTH0
   until it says "done". At each new vertical blank SMTH0 raises the VDC's
   vertical scroll (R24 bits 0-2) by the speed; after row 7 it is 0 again

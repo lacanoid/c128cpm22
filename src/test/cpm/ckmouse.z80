@@ -23,6 +23,9 @@ BDOS    EQU   5
         LD    C,10              ; on
         LD    E,1
         CALL  CMCALL
+        CP    2
+        LD    DE,MNOMS
+        JP    Z,QUIT
         OR    A
         LD    DE,MMONO
         JP    NZ,QUIT
@@ -133,4 +136,5 @@ MLEFT:  DB    "  LEFT $"
 MRIGHT: DB    "  RIGHT$"
 MNONE:  DB    "       $"
 MMONO:  DB    "CKMOUSE: colour mode only (MODE CO80)",0Dh,0Ah,"$"
+MNOMS:  DB    "CKMOUSE: this system was built without the mouse",0Dh,0Ah,"$"
 MNOT:   DB    "CKMOUSE: needs the C128 CP/M 2.2 BIOS, CONMODE 8",0Dh,0Ah,"$"

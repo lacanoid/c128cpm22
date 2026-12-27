@@ -212,6 +212,10 @@ SMTEST: LD    C,0
         LD    E,3Fh             ; the speed now
         CALL  SMSET
         LD    (SMSAVE),A
+        LD    E,31h             ; 2: a system built without it
+        CALL  SMSET
+        OR    A
+        RET   NZ
         LD    HL,SMSCR
         CALL  SCRIPT
         CALL  WAIT3

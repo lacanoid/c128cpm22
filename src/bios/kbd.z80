@@ -114,9 +114,11 @@ KINT:   LD   (KISP),SP
         IN   A,(C)
         AND  02h                ; timer B?
         JR   Z,KINT1
+        IF   MOUSE
         LD   A,(MSFLG)          ; the mouse, before the scan changes
         RRCA                    ; port A (vdc.z80 MTICK)
         CALL C,MTICK
+        ENDIF
         CALL KPOLL
         CALL VDCTIK             ; the cursor CONOUT moved (vdc.z80)
         CALL SNDTIK             ; a sound frame (sound.z80)

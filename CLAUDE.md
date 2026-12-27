@@ -24,7 +24,10 @@ hard-disk and REU support.
   differs from config.mk goes to local.mk (git-ignored). `make images` leaves
   it out (STOCK=1). A new build option: config.mk, OPTIONS in config.py,
   `$(B)/options.txt` in the Makefile; rules that use one depend on `$(CFG)`.
-  M:'s light is one (LIGHTM, the user).
+  M:'s light is one (LIGHTM, the user); so are LIGHTS, LOWRES, MOUSE and SMOOTH (the
+  user, 2026-12-27; default 1): IF in the drivers; without the mouse the draw
+  lock (CONMODE 10 E = 2, 3) must stay. The all-in build is byte-identical to
+  the one before the options: compare after changes.
 - **Memory map** (`config.mk`, docs/DESIGN.md): CP/M in **RAM bank 1**
   (as CP/M 3's TPA: no Z80 ROM at 0000h there). CCP D200, BDOS DA00,
   BIOS E800-FBFF (5 KB), common page area FC00-FFFF. TPA 52.25 KB (2 KB
@@ -586,6 +589,9 @@ MODE SMOOTH ON|OFF|1|2|4, CONFIG.INI SMOOTH=, SETUP, CONMODE version 11
 (bank0.z80 SMTH0, docs/CONSOLE.md); all four systems, seen in VICE only. No disk copy or format in
 TWDESK; "New folder" ("huh?") only if the user wants it. ^S/^C jumping
 the key queue on CP/M 3: dropped by the user.
+
+**The next release is v0.6** (the user, 2026-12-27: no 0.5.1; the CONFIG fix
+ships in it).
 
 **v0.5 released 2026-12-27** (faster 1581 reads, drive lights, smooth
 scrolling, TWDESK 0.2, BBC BASIC, REBOOT, make config; build 69). **v0.4 released 2026-12-26** (CP/M 3, TWDESK, VI, mouse copy/paste,

@@ -88,6 +88,15 @@ VDCBG    EQU 00h        ; and background: black
         IFNDEF VDCATTR
 VDCATTR  EQU 0          ; the mode at cold boot: 0 monochrome, 1 colour
         ENDIF
+        IFNDEF LOWRES
+LOWRES   EQU 1          ; low-res graphics (build option, config.mk)
+        ENDIF
+        IFNDEF MOUSE
+MOUSE    EQU 1          ; the 1351 mouse (build option, config.mk)
+        ENDIF
+        IFNDEF SMOOTH
+SMOOTH   EQU 1          ; smooth scrolling (build option, config.mk)
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; CONOUT - C = character. VDCBSY is 1 while it runs, so the timer tick
@@ -97,7 +106,11 @@ VDCATTR  EQU 0          ; the mode at cold boot: 0 monochrome, 1 colour
 CONOUT: LD   A,1
         LD   (VDCBSY),A
         CALL CONOT1
+        IF   LOWRES
         LD   A,(LORES)          ; (1 or 2: the VDC is not the tick's)
+        ELSE
+        XOR  A
+        ENDIF
         LD   (VDCBSY),A
         RET
 CONOT1:                         ; the fast path (docs/SPEED.md): 20-7E,
@@ -132,9 +145,11 @@ CFAST:  LD   B,CONSL-CFAST-2    ; not in the last column, into the cell
         LD   A,31
         JP   VDCW
 CONSL:
+        IF   LOWRES
         LD   A,(LORES)          ; the low-res picture (ESC V 1): bank 0
         OR   A
         JP   NZ,LRCON
+        ENDIF
         LD   A,(ESCST)
         OR   A
         JR   NZ,ESCSEQ
@@ -276,7 +291,11 @@ ESC10:  DJNZ ESC11
         SET  1,(HL)
         RET
 ESC11:  DEC  B
+        IF   LOWRES
         JP   NZ,LRON            ; ESC V n: low-res
+        ELSE
+        RET  NZ                 ; (not in this build: n is skipped)
+        ENDIF
         SUB  20h                ; ESC S n: sound slot n-20h
         JP   SNDESC
 
@@ -573,6 +592,7 @@ ESCST10: LD  A,10
 SETST:  LD   (ESCST),A
         RET
 
+        IF   LOWRES
 ; LRCON - low-res: C to bank 0 (LRCHR0), which draws or says what to do
 LRCON:  LD   A,11
         CALL MSB0
@@ -610,7 +630,9 @@ LRON:   SUB  '0'
         RET  Z
         PUSH BC
         CALL ATRFL
+        IF   MOUSE
         CALL MSHC
+        ENDIF
         LD   HL,H80TAB          ; 80 columns wide in either text mode
         LD   A,(HP80)
         CALL HSET
@@ -621,6 +643,7 @@ LRON:   SUB  '0'
         LD   (CFAST),A
         LD   A,12               ; bank 0 LRON0
         JP   MSB0
+        ENDIF
 
 ;---------------------------------------------------------------------
 ; cursor movement and screen editing
@@ -663,10 +686,13 @@ LF:     LD   HL,CURROW
         JR   NC,SCROLL
         INC  (HL)
         JR   SETADR
-SCROLL: CALL ATRFL              ; smooth scrolling (MODE SMOOTH): bank 0
+SCROLL:
+        IF   SMOOTH
+        CALL ATRFL              ; smooth scrolling (MODE SMOOTH): bank 0
         LD   A,9                ; slides the picture up, a step a call
         CALL MSB0               ; (SMTH0), so the ticks go on; A = 0:
         JR   NZ,SCROLL          ; done, or it is off
+        ENDIF
         CALL GETNC              ; lines 1-24 up one
         LD   HL,(SCRSZ)
         OR   A
@@ -940,7 +966,11 @@ CONMD1: LD   A,C
         LD   A,13               ; version 13: low-res (12: drive lights, 2200)
         RET
 CMD1:   DEC  A
+        IF   LOWRES
         JR   Z,SMDC
+        ELSE
+        JP   Z,SETMOD
+        ENDIF
         DEC  A
         JP   Z,FDSETD
         DEC  A
@@ -968,7 +998,9 @@ CMD1:   DEC  A
         LD   (VDCBSY),A         ; the pointer back at once (MCTL0, E = 3)
         JR   CM10
 DLBEG:  CALL ATRFL              ; begin: the attributes owed, the
-        CALL MSHC               ; pointer hidden, VDCBSY kept 1
+        IF   MOUSE              ; pointer hidden, VDCBSY kept 1
+        CALL MSHC
+        ENDIF
         LD   HL,VDCBSY
         INC  (HL)
         RET
@@ -981,6 +1013,7 @@ CM10X:  PUSH AF                 ; (MSB0 forgets VDUA only if A <> 0:
         POP  HL
         POP  AF
         RET
+        IF   LOWRES
 SMDC:   CALL LROFF              ; (VDCBSY: CONMODE takes 1 off)
         LD   A,1
         LD   (VDCBSY),A
@@ -1061,6 +1094,10 @@ CM11:   DEC  A                  ; 11: low-res?
         RET  Z
         LD   A,(LORES)
         RET
+        ELSE
+CM11:   LD   A,0FFh            ; 11-14: no low-res in this build
+        RET
+        ENDIF
 CM7:    LD   C,B                ; (C was the function)
         LD   B,A
         IFDEF BANKED
@@ -1287,9 +1324,11 @@ PUTC:   JP   PUTCM
 ; run breaks, before fills and copies, before the mouse and at the tick
 PUTCA:  LD   HL,(CURADR)
         LD   B,A
+        IF   MOUSE
         LD   A,(MSFLG)          ; the mouse pointer in this cell?
         AND  2
         CALL NZ,MSPUT
+        ENDIF
         LD   A,B
         CALL PUTCM
         LD   HL,XATR            ; C = the attribute: CURATR, + bit 7
@@ -1372,6 +1411,7 @@ PUTCM:  PUSH AF
 ; only when the mouse moves. MSFLG bit 1 = shown, so while it is
 ; hidden all this costs one test.
 ;---------------------------------------------------------------------
+        IF   MOUSE
 ; MSPUT - PUTCA: hide the pointer if HL is its cell (keeps registers)
 MSPUT:  PUSH DE
         LD   DE,(MSADR)
@@ -1402,6 +1442,7 @@ MTICK:  LD   A,(VDCBSY)
         CALL Z,ATRFL            ; the cells as they are, for the pointer
         LD   C,A
         LD   A,4                ; bank 0: MTICK0
+        ENDIF
 ; MSB0 - bank 0 function A with B = NCOLS, D = VATTR; the update
 ; address is forgotten if the VDC was used (keeps HL)
 MSB0:   PUSH AF
@@ -1449,7 +1490,9 @@ VDCUA:  LD   A,18
 
 ; VDCFIL - DE bytes of A from VDC address HL (DE >= 1)
 VDCFIL: CALL ATRFL             ; attributes owed first
+        IF   MOUSE
         CALL MSHC              ; the mouse pointer may be in it
+        ENDIF
 VDCFL0: PUSH DE
         PUSH AF
         CALL VDCUA
@@ -1467,7 +1510,9 @@ VDCFL0: PUSH DE
 
 ; VDCCPY - BC bytes from VDC address DE to HL, upwards (BC >= 1)
 VDCCPY: CALL ATRFL             ; attributes owed first
+        IF   MOUSE
         CALL MSHC              ; the mouse pointer may be in it
+        ENDIF
         PUSH BC
         PUSH DE
         CALL VDCUA
@@ -1536,8 +1581,10 @@ CURATR:  DS  1                  ; attribute byte for new characters
 SCRSZ:   DS  2                  ; 25 * NCOLS
 LASTMD:  DS  2                  ; VATTR, NCOLS as SETMOD last set them
 HPOS:    DS  1
+        IF   LOWRES
 LBMOD:   DS  1
 LORES:   DS  1                  ; low-res: 0 text, 1 or 2 the picture (VDCBSY then too)
+        ENDIF
         ENDIF                   ; ---- end of part ----
 
         IF   BIOSPART<>1        ; ---- cold boot only ----
@@ -1550,10 +1597,14 @@ VDCINIT:
         AND  7Fh
         LD   (VDR24),A
         IFDEF FNTHI
+        IF   LOWRES
         CALL VDC64
         ENDIF
+        ENDIF
         XOR  A
+        IF   LOWRES
         LD   (LORES),A
+        ENDIF
         LD   (ESCST),A
         LD   (REVMSK),A
         LD   (REVF),A
@@ -1565,6 +1616,7 @@ VDCINIT:
         CALL MKFONT
         JP   VDCCUR
 
+        IF   LOWRES
         IFDEF FNTHI
 ; VDC64 - a VDC with 64K: address all of it from now on (R28 bit 4, for
 ; low-res). That moves what is in its memory, so the KERNAL's font goes
@@ -1623,6 +1675,7 @@ V64UA:  LD   HL,VDCSRC
         LD   HL,V64BUF
         LD   DE,1000h
         RET
+        ENDIF
         ENDIF
 
 ;---------------------------------------------------------------------

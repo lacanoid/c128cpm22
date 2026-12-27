@@ -212,7 +212,11 @@ NX9:
         CALL  CMCALL
         OR    A
         JR    Z,NX5
-        LD    DE,MMMONO         ; not in monochrome
+        LD    DE,MMMONO         ; 1: not in monochrome
+        DEC   A
+        JR    Z,NX12
+        LD    DE,MMNONE         ; 2: built without (config.mk MOUSE)
+NX12:
         CALL  PSTR
 NX5:    LD    A,(MCHG)
         OR    A
@@ -230,10 +234,23 @@ NX2:    LD    A,(NSMTH)         ; MODE SMOOTH
         LD    E,A
         LD    C,10
         CALL  CMCALL
+        OR    A                 ; 2: built without (config.mk SMOOTH)
+        LD    DE,MSMNO
+        CALL  NZ,PSTR
 NX10:   LD    A,(NLGT)          ; MODE LIGHTS
         SUB   2
         JR    NC,NX11
-        LD    HL,NLGT
+        LD    HL,LGTADR         ; FFh: built without (config.mk LIGHTS)
+        LD    DE,LGTNOW
+        LD    BC,1*256+8
+        CALL  CMCALL
+        LD    A,(LGTNOW)
+        INC   A
+        LD    DE,MLNO
+        JR    NZ,NX12L
+        CALL  PSTR
+        JR    NX11
+NX12L:  LD    HL,NLGT
         LD    DE,LGTADR
         LD    BC,1*256+7
         CALL  CMCALL
@@ -1204,6 +1221,8 @@ CLIPON: LD    A,(VER)
         LD    C,10              ; HL = the driver's variables, bank 0
         LD    E,5
         CALL  CMCALL
+        CP    5                 ; no mouse in this BIOS
+        RET   NZ
         LD    (CLIX-CLORG+CLIMG+2),HL
         LD    DE,CLTAB
         LD    BC,MXLEN*256+8
@@ -1482,15 +1501,27 @@ SHV9:   LD    A,(VER)           ; smooth scrolling (version 11)
         LD    E,3Fh
         LD    C,10
         CALL  CMCALL
-        LD    DE,MJUMP
         OR    A
-        JR    Z,SHV7
+        JR    Z,SHV10
         PUSH  AF
         LD    DE,MSMTH
         CALL  PSTR
         POP   AF
         CALL  PDEC
         LD    DE,MSMTH2
+        JR    SHV7
+SHV10:  LD    E,31h             ; off: a speed, and off again; A = 2 if
+        LD    C,10              ; it was built without
+        CALL  CMCALL
+        PUSH  AF
+        LD    E,30h
+        LD    C,10
+        CALL  CMCALL
+        POP   AF
+        OR    A
+        LD    DE,MJUMP
+        JR    Z,SHV7
+        LD    DE,MJUMP0
 SHV7:   CALL  PSTR
 SHV8:   LD    A,(VER)           ; the drive lights (version 12)
         CP    12
@@ -1504,6 +1535,9 @@ SHV8:   LD    A,(VER)           ; the drive lights (version 12)
         OR    A
         JR    Z,SHV5
         LD    DE,MLGT1
+        INC   A
+        JR    NZ,SHV5
+        LD    DE,MLGT2
 SHV5:   CALL  PSTR
 SHV6:   LD    A,(VER)           ; the mouse (version 8)
         CP    8
@@ -1511,10 +1545,16 @@ SHV6:   LD    A,(VER)           ; the mouse (version 8)
         LD    E,0FFh
         LD    C,10
         CALL  CMCALL
-        LD    DE,MMOFF
-        INC   A
-        JR    Z,SHM1
         LD    DE,MMON
+        INC   A
+        JR    NZ,SHM1
+        LD    E,5               ; off; is there one? (version 10)
+        LD    C,10
+        CALL  CMCALL
+        LD    DE,MMOFF
+        CP    2
+        JR    NZ,SHM1
+        LD    DE,MMOFF0
 SHM1:   CALL  PSTR
 SHM9:   LD    A,(VER)           ; the sounds (version 7)
         CP    7
@@ -2198,6 +2238,7 @@ NVIC:   DB    1                 ; its view, FFh off
 MCHG:   DB    0                 ; 1: MODE MOUSE
 NLGT:   DB    2                 ; MODE LIGHTS: 1 on, 0 off, 2 not said
 NSMTH:  DB    0                 ; 30h+n: MODE SMOOTH
+LGTNOW: DB    0                 ; bank 0's switch, as it is
 NMOUS:  DB    1                 ; 1 on, 0 off
 NMCOL:  DB    0                 ; 10h+c: COLOR=c
 NMSHP:  DB    0                 ; 20h+n: SHAPE=s
@@ -2205,13 +2246,19 @@ NCOPY:  DB    1                 ; COPY=: 1 on, 0 off
         INCLUDE "clip.z80"
         IF    CFGPGM = 0
 MLGT0:  DB    "Lights:   off",0Dh,0Ah,"$"
+MLGT2:  DB    "Lights:   built without",0Dh,0Ah,"$"
 MLGT1:  DB    "Lights:   on, below the screen while a drive works",0Dh,0Ah,"$"
 MJUMP:  DB    "Scroll:   a line at once (MODE SMOOTH ON: smooth)",0Dh,0Ah,"$"
 MSMTH:  DB    "Scroll:   smooth, $"
 MSMTH2: DB    " pixel rows a frame",0Dh,0Ah,"$"
+MJUMP0: DB    "Scroll:   a line at once (built without MODE SMOOTH)",0Dh,0Ah,"$"
+MMOFF0: DB    "Mouse:    built without",0Dh,0Ah,"$"
 MMON:   DB    "Mouse:    on, a 1351 in port 1",0Dh,0Ah,"$"
 MMOFF:  DB    "Mouse:    off (MODE MOUSE ON: a 1351 in port 1)",0Dh,0Ah,"$"
         ENDIF
+MLNO:   DB    "LIGHTS: this system was built without them",0Dh,0Ah,"$"
+MSMNO:  DB    "SMOOTH: this system was built without it",0Dh,0Ah,"$"
+MMNONE: DB    "MOUSE: this system was built without it",0Dh,0Ah,"$"
 MMMONO: DB    "MOUSE: colour mode only (MODE CO80 MOUSE ON)",0Dh,0Ah,"$"
 VER:    DB    0                 ; CONMODE's version
         IF    CFGPGM = 0

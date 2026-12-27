@@ -53,7 +53,7 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(f.read(), "ASL = /opt/asl\n")
 
     def test_bad_values(self):
-        for bad in ("LIGHTM=2", "NOPE=1", "LIGHTM", "X128=$(shell x)"):
+        for bad in ("LIGHTM=2", "LIGHTS=2", "MOUSE=2", "SMOOTH=on", "LOWRES=", "NOPE=1", "LIGHTM", "X128=$(shell x)"):
             self.assertEqual(self.run_("--set", bad)[0], 1, bad)
         self.assertFalse(os.path.exists(self.local))
 

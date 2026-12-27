@@ -353,6 +353,6 @@ LRSC2:  DB    ESC,"V0",0Dh,0Ah
         DB    " The text is still here: low-res has its own memory.",0
 LRSC3:  DB    ESC,"V2",0
 LRSC4:  DB    ESC,"V0",0
-LRNOT:  DB    0Dh,0Ah," Low-res needs a VDC with 64K: this one has 16K.",0
+LRNOT:  DB    0Dh,0Ah," No low-res: a VDC with 16K, or a system built without it.",0
 LRFRM:  DB    0
 LROLD:  DW    0                 ; column, row

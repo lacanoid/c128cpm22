@@ -217,6 +217,9 @@ lowcp:  jmp     __LOW_LOAD__    ; its first lines
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
         .byte   str, 0
 .endmacro
+.ifndef LIGHTS
+LIGHTS  = 1                     ; the drive lights (config.mk)
+.endif
 .ifndef LIGHTM
 LIGHTM  = 1
 .endif
@@ -342,11 +345,15 @@ vdcw:   stx     VDCREG          ; register X = A
 
 c_port: lda     $01
         sta     B85DAT
+.if LIGHTS
         jmp     ltick           ; the drive lights' clock (every 8th tick)
+.else
+        rts
+.endif
 
 ; --- REU: start the DMA the Z80 has set up (reu.z80); B85DAT = command -
 c_reu:
-.if LIGHTM
+.if LIGHTS && LIGHTM
         jsr     lightm
 .endif
         lda     B85DAT
@@ -1029,7 +1036,9 @@ bsendx: sta     @s+1
         and     #$BF
         sta     SERIAL
         sty     blen
+.if LIGHTS
         jsr     light
+.endif
         ldx     #15
         jsr     CHKOUT
         bcs     @err
@@ -1347,7 +1356,9 @@ dstatx: jsr     CHKIN
 
 ; --- "U<A> 2 0 t s" to channel 15 ----------------------------------------
 ucmd:   pha
+.if LIGHTS
         jsr     light
+.endif
         ldx     #15
         jsr     CHKOUT
         lda     #'U'
@@ -1433,7 +1444,9 @@ fin:    lda     FSA
 c_fopen:
         lda     B85DEV
         sta     adev
+.if LIGHTS
         jsr     light
+.endif
         jsr     fin
         jsr     kon
         jsr     fshut           ; one left open (a program stopped)
@@ -1517,7 +1530,9 @@ fshut:  lda     #FLFN
 @e:     rts
 
 c_fread:
+.if LIGHTS
         jsr     lightf
+.endif
         jsr     kon
         lda     #0
         sta     FEOF
@@ -1559,7 +1574,9 @@ ferr:   jsr     fstat           ; what the drive says
         jmp     dexit
 
 c_fwrite:
+.if LIGHTS
         jsr     lightf
+.endif
         jsr     fin
         jsr     kon
         ldx     #FLFN
@@ -1683,6 +1700,9 @@ LTIME   = 4                     ; about half a second (the user)
 VDCBSY  = $FD04
 VREG    = $D600
         .segment "LIGHTS"
+.if LIGHTS = 0
+        .byte   $FF             ; at 2200: built without the lights (MODE)
+.else
 lopt:   .byte   1               ; at 2200: 1 on, 0 off (MODE LIGHTS)
         .segment "DRVCODE"      ; (room after the drive's code)
 ldv:    .byte   0, 0, 0         ; the devices shown (bit 7: writing), 0: none
@@ -1924,3 +1944,4 @@ vdcwr:  stx     VREG            ; register X = A
         bpl     @w
         sta     VREG+1
         rts
+.endif                          ; LIGHTS
