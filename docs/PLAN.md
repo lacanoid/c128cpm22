@@ -84,12 +84,12 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 - Configuration utility (colours, keyboard, drives).
 - Release disk images.
 
-## Idea: TWWWW, a web browser
+## Idea: TWWW, a web browser
 
 (The user, 2026-12-28; not built.) After the user's design for `www64`, a
 browser for run64 on the C64 Ultimate: a proxy on a Linux machine fetches the
 pages and turns them into screens, the computer only shows them. Ours is called
-`TWWWW`, a TWIN program (`www64` is the C64's), and there is **one proxy for both projects** (the
+`TWWW`, a TWIN program (`www64` is the C64's), and there is **one proxy for both projects** (the
 user): it knows nothing of either computer, only what a request asks for. What
 differs here is in the last column.
 

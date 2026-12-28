@@ -5,6 +5,10 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.8 (2026-12-28): writing to Commodore disks, the Internet, pictures of the screen
+
 ### Console
 
 - **One clipboard for everything**: text marked with the mouse can be pasted into the
