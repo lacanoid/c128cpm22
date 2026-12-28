@@ -9,8 +9,9 @@ them out for our screen. The C128 only shows what it gets.
     TWWW                    the start page
     TWWW text.npr.org       a page
 
-The proxy is `wwwproxy`, a project of its own in Python that needs nothing else
-(not published yet). It is meant for other computers, too. TWWW finds it by a
+The proxy is [wwwproxy](https://github.com/lacanoid/wwwproxy), a project of its own
+in Python that needs nothing else. It is meant for other computers, too. It fetches nothing
+inside your home and answers only computers there. TWWW finds it by a
 line in CONFIG.INI (user area 14, or 0):
 
     [NET]

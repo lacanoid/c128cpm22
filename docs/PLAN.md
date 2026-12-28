@@ -90,8 +90,13 @@ First version built 2026-12-28: docs/WWW.md. Next, if it proves useful:
 
 - packing (zlib would halve what is sent; an unpacker for the Z80 first);
 - pages kept on M: or in the REU, so more is there without asking;
+- custom characters (the user's idea): the proxy sends the glyphs a screen needs, TWWW
+  keeps 63 in the font places that programs may use (60-7F and E0-FE of the second set),
+  or borrows font 1's 80-FF and puts it back;
 - pictures in low-res; bookmarks; saving a page as text;
-- the same proxy for run64's `www64` on the C64 Ultimate.
+- the same proxy for run64's `www64` on the C64 Ultimate: a second way in, over TCP;
+- video: the C64 and C128 format of another project (KINO), through that second way in,
+  so for run64. TWWW shows such a link as text.
 
 ## HZ/M, a small language for our programs
 

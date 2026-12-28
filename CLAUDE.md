@@ -670,9 +670,12 @@ line (JP SETTOD) and ran into ARGS; fixed the same day, not in build 87. CKTERM'
 the text in between (the user took it for a glitch). Next, the user's idea: TWWW, a browser with
 a proxy shared with the C64's www64 (docs/PLAN.md); not TWWWW, "people will make error".
 **TWWW** (2026-12-28, first version; docs/WWW.md, twww.hz, tests/test_twww.py): the proxy
-is ~/src/wwwproxy (Python, not published, FORMAT.md version 1; the user: one proxy, shared
+is ~/src/wwwproxy (Python, FORMAT.md version 1; the user: one proxy, shared
 with the C64 Ultimate's browser, shown there later; Node.js is fine too), so nothing of the
-C128 goes into it. z80run.c: `-v` a VDC, `-n http` real requests by curl. In VICE's warp a slow
+C128 goes into it. Published 2026-12-28 (0.2, github.com/lacanoid/wwwproxy, MIT; pushed over HTTPS with gh's login,
+the SSH key is this repo's only); its DESIGN.md has the plan and the decisions (two ways in: HTTP for the WiC64, WWW64's TCP frames
+for the Ultimate; video = KINO, ~/src/twplay/docs/KINO.md, another session's, for run64). The C64's browser, WWW64, comes first there (the user:
+"www64 might be far more popular then twww"); TWWW is kept working well. z80run.c: `-v` a VDC, `-n http` real requests by curl. In VICE's warp a slow
 page fails (the WiC64's 60 s run out): real speed for those. Not on ZPM3's disk (full).
 **HZ/M, a language of our own** (named by the user; Zocky, a friend of the user):
 **built** the same day (docs/LANGUAGE.md): tools/hzm.py (the source), hzmgen.py (registers,
