@@ -1,0 +1,175 @@
+# What the films say: name, voice, text. The voices are the Mac's
+# Isha (Enhanced) and Jamie (Premium); tools: narrate.py
+
+# What it can do
+i1 Isha This is a Commodore 128, from 1985. And this is a new CP/M for it.
+i2 Jamie CP/M is the system that came before DOS. The C 128 has a second processor, just to run it.
+i3 Isha Commodore's own version was slow. Ours, at the top, is five times as fast.
+i4 Jamie It has sixteen colours, smooth scrolling, and pictures.
+i5 Isha A desktop, with windows and icons. For a mouse, or for the keys alone.
+i6 Jamie Copy and paste, in every program.
+i7 Isha Your Commodore disks are drives, too. To read, and to write.
+i8 Jamie A little WiFi board brings it to the Internet. Here, to a bulletin board.
+i9 Isha Write your own programs. In C, with an editor and a menu.
+i10 Jamie In BBC BASIC, or in assembler. Tools for both are on the disks.
+i11 Isha There are games, of course.
+i12 Jamie And when you are done for the day, it can be a clock.
+i13 Isha It starts from one disk, or from a single file. So far, we have tried it in an emulator. Try it on the real machine, and tell us how it goes.
+i14 Jamie It is free, with all its source. And here is where you find it.
+
+# The console
+d1 Isha This is the C 128's 80 column screen, under CP/M. At the top, ours. Below it, Commodore's.
+d2 Jamie Five times as fast. More than thirteen hundred characters a second.
+d3 Isha It has sixteen colours. Bold, underlined, blinking and reverse, all at the same time.
+d4 Jamie It knows the codes of the A D M 31 and the Kaypro. So old programs simply work.
+d5 Isha Listings can scroll smoothly, a row of dots at a time. As on the big terminals of the eighties.
+d6 Jamie There are four character sets on the screen at once. With frames, symbols, and icons for windows.
+d7 Isha Forty columns, if you like your letters large. A program can switch while it runs.
+d8 Jamie And pictures, in sixteen colours, from a program that only prints text.
+d9 Isha This text is in Greek. But the C 128 has no Greek letters.
+d10 Jamie Load a font, and there they are. Cyrillic, Arabic and more are on the disk, too.
+d11 Isha Little lights show which drive is busy. Green for reading, red for writing.
+d12 Jamie And the Commodore key with P takes a picture of the screen. In any program.
+d13 Isha Save it to disk, and look at it again, whenever you like.
+d14 Jamie There is one clipboard for everything. Mark some text with the mouse, and the Commodore key with V pastes it.
+
+# Copy and paste
+b1 Jamie On this C 128, copy and paste works in every CP/M program. Even in those from the seventies.
+b2 Isha Drag the mouse over some text, and it is copied.
+b3 Jamie The right button types it, wherever the cursor is. RETURN, and the command runs.
+b4 Isha A double click takes a whole word. Here, the name of a file.
+b5 Jamie Type V I, a space, and press the right button. No spelling mistakes.
+b6 Isha It works inside programs, too. This is the editor. Mark a sentence.
+b7 Jamie And paste it on a new line.
+b8 Isha You can take several lines at once.
+b9 Jamie We start a new file, and paste them all.
+b10 Isha Here they come, line after line. The program just sees somebody typing, very fast.
+b11 Jamie Save it, and we have a new file.
+b12 Isha PIP copies files. It is from the seventies, and has never heard of a mouse. But a double click works here, too.
+b13 Jamie The mouse is a plain Commodore 1351, in port one.
+b14 Isha The desk accessories use the same clipboard. Here is a result from the calculator.
+b15 Jamie And now it is in the notepad. One key copies, one key pastes.
+
+# Commodore disks
+c1 Isha This is a disk from a Commodore 64. In a CP/M computer, that is normally no use at all.
+c2 Jamie We can look at its directory, just as on the 64.
+c3 Isha But there is more. One command, and the disk becomes drive K.
+c4 Jamie From now on, it is a drive as any other. DIR shows its files.
+c5 Isha And every CP/M program can read them. This letter was written on the 64. It comes out as plain text.
+c6 Jamie It works the other way, too. We copy a CP/M file to drive K.
+c7 Isha It is translated on the way. So the 64 can read it.
+c8 Jamie There it is, in CP/M's directory. And in Commodore's. An ordinary sequential file.
+c9 Isha The desktop knows such disks, too. It has a label with a K.
+c10 Jamie Open it, and there are the same files, as icons.
+c11 Isha And now, the proof. The same disk, back in a Commodore 64.
+c12 Jamie It reads the letter that we wrote on CP/M.
+c13 Isha It works with the 1541, the 1571 and the 1581.
+
+# Calling a BBS
+a1 Isha The Commodore 128 can call a bulletin board again. This is CP/M, with a little WiFi board on the user port.
+a2 Jamie NET BBS shows a list of boards. Press a letter, and you are connected.
+a3 Isha Colours, frames and shades, as they were meant to be seen. This is Black Flag, today.
+a4 Jamie The list is a plain text file. So you can add your own boards.
+a5 Isha And this is The Pharcyde. With messages, files and games.
+a6 Jamie This one, R C Box, is a CP/M computer itself. Two CP/M machines, talking to each other.
+a7 Isha Some places on the net are just for fun. Do you know this film?
+a8 Jamie The same program reads the web. This text comes straight from GitHub.
+a9 Isha And NET GET saves a file to your disk. Here, to the RAM disk.
+a10 Jamie NET TIME SET asks the Internet for the time, and sets the clock of the C 128.
+a11 Isha So a computer from 1985 knows what day it is.
+
+# The desktop
+e1 Isha This is a desktop for CP/M. On a Commodore 128.
+e2 Jamie It has windows, icons, and a mouse. Click a disk twice, and there are its files.
+e3 Isha Drag one to the RAM disk to copy it. A soft tick tells you that you can let go.
+e4 Jamie It asks first, and shows how far it is.
+e5 Isha The trash takes what you no longer need. Open it, and your file is still there.
+e10 Jamie Pictures open with a double click.
+e11 Isha This one is drawn in sixteen colours. A key brings you back to your desk.
+e12 Jamie You can have up to four windows.
+e13 Isha As icons, or as a list, with sizes. One key switches.
+e14 Jamie And make a window as large as the screen, when you need the room.
+e15 Isha No mouse? No problem. The cursor keys choose a file, and Y picks it up.
+e16 Jamie Carry it to a folder or a disk, press RETURN, and it is copied.
+e17 Isha W moves a window, and Z changes its size.
+
+# The desk accessories
+e6 Jamie There is a calculator. It can count in hexadecimal, too.
+e7 Isha A notepad, with eight pages. They stay as you left them.
+e8 Jamie And a map of all the characters.
+e9 Isha These little programs run on top of the desktop. The window behind them turns grey, so you always know where you are typing.
+e18 Jamie There is a calendar, with a line to write for each day.
+e19 Isha A control panel, for the sounds, the keys and the mouse.
+e20 Jamie Key caps show what every key types.
+e21 Isha A board with all the sounds.
+e22 Jamie And a puzzle, for a short break.
+
+# Programming in C
+f1 Isha A C compiler, on a Commodore 128? Of course.
+f2 Jamie This is BDS C, a classic from 1979. Around it, there is a menu, and an editor.
+f3 Isha You write your program in V I. This one has a mistake in it.
+f4 Jamie Press R, and it is compiled.
+f5 Isha A semicolon is missing. And here you are, right on that line.
+f6 Jamie Put it in, and press R again.
+f7 Isha Compiled, linked, and running.
+f8 Jamie If you are new here, press H for help. It is written for this computer.
+f9 Isha There are examples to learn from. This one counts words. P gives it the names of files.
+f11 Isha This one is the game of life. Every cell lives, or dies, by its neighbours.
+f12 Jamie And this one is Snake. The cursor keys turn it.
+f13 Isha C can draw, too. Here is the Mandelbrot set, in sixteen colours.
+f14 Jamie It is all on one disk. Start the C 128 with it, and write your first program.
+
+# BBC BASIC
+g1 Isha BBC BASIC, on a Commodore. And here is why it is good.
+g2 Jamie Loops say what they mean. Repeat, until. No GOTO in sight.
+g3 Isha You name your own procedures. With parameters, and local variables.
+g4 Jamie So a program reads like a plan of what it does.
+g5 Isha Need more speed? There is a Z 80 assembler inside. You write it right in your program.
+g6 Jamie It lists the machine code, and runs it.
+g7 Isha How much faster is it? This program finds prime numbers. First in BASIC, and then in machine code.
+g8 Jamie You can make menus, with frames and with cursor keys.
+g9 Isha And here is a sine wave, in a few lines.
+g10 Jamie You can write games.
+g11 Isha And music. This is the C 128's own sound chip.
+g12 Jamie This picture is made by BASIC and machine code together. In sixteen colours.
+g13 Isha It is on the disk, with eight programs to start from.
+
+# A clock for the shop window
+k1 Isha What does a computer do all day, in a shop window? It could tell the time.
+k2 Jamie This clock asks the Internet, so it is always right.
+k3 Isha It is April, and the sun comes up over the lake. The day goes by quickly here, just for this film.
+k4 Jamie The house and the trees are drawn once for each season.
+k5 Isha And the sky knows what time it is.
+k6 Jamie In summer, the days are long.
+k7 Isha And when it gets dark, somebody turns on the light.
+k8 Jamie The moon is the real one. Today's moon, as it is outside your window.
+k9 Isha Sometimes, a cat walks by. Press the space bar, if you can't wait.
+k10 Jamie You like hands better than digits? Press A.
+k11 Isha And in December, there is snow. Somebody has made a snowman.
+k12 Isha All this is drawn by the 80 column chip. In 160 by 100 dots, and sixteen colours.
+k13 Jamie It runs from morning to night. And then it starts again.
+
+# From power on to work
+o1 Isha From power on to work. This is how CP/M starts on a C 128.
+o2 Jamie Put in the disk, and switch it on. That is all.
+o3 Isha It starts by itself, and here is the prompt.
+o4 Jamie Everything is on one disk. The system, the tools, and the help.
+o5 Isha With a memory expansion, there is a RAM disk. One command copies CP/M there.
+o6 Jamie But you don't need a special disk. All of CP/M is also in one single file.
+o7 Isha So you can start it from any disk, with RUN.
+o8 Jamie Here, the RAM disk is drive A. So everything is quick, from the first minute.
+o9 Isha You like it another way? SETUP has a line for each setting. The colours, the keys, the sounds.
+o10 Jamie It can even start your favourite program for you.
+o11 Isha And if that is the desktop, you may never need to type a command.
+
+# Games and music
+y1 Isha All work and no play? Not on this computer.
+y2 Jamie Falling blocks, by Russell Marks. The cursor keys move and turn them.
+y3 Isha It is played with letters only. And it is still hard to stop.
+y4 Jamie This one is for people who like words. Guess a word with five letters.
+y5 Isha Exclamation marks show a letter in the right place.
+y6 Jamie This Snake is written in BASIC. You can look inside, and change the rules.
+y7 Isha And this one is in C. It has large letters, and an even larger appetite.
+y8 Jamie The C 128 has one of the best sound chips of its time. Here are some sounds that every program can use.
+y9 Isha A bell. And a gong.
+y10 Jamie And for the end, some Beethoven. Played by a small program in BASIC.

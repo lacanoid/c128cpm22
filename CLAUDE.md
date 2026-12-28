@@ -668,6 +668,8 @@ day; COPYING.TXT (GPL 2) had been missing from the disks without SamaruX.
 twice (seen in VICE, cause not found: ARGS runs once). CKTERM's low-res page no longer shows
 the text in between (the user took it for a glitch). Next, the user's idea: TWWW, a browser with
 a proxy shared with the C64's www64 (docs/PLAN.md); not TWWWW, "people will make error".
+**Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
+(README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
 cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on

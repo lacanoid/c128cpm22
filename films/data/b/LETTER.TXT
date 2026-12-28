@@ -1,0 +1,10 @@
+Dear Ana,
+
+Greetings from a Commodore 128!
+
+This letter was written in vi and
+opened from a desktop, on CP/M.
+
+Yours,
+   Z80
+

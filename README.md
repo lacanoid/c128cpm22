@@ -138,6 +138,9 @@ Background:
 18. [REFERENCES.md](docs/REFERENCES.md): sources
 18. [PLAN.md](docs/PLAN.md): the first plan, kept as history
 
+The scripts of the films about it, with what is said and what is typed, are in
+[films/](films/).
+
 ## Build it
 
 On a Mac:

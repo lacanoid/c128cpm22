@@ -1,0 +1,5 @@
+Things to try
+
+  STAT DSK:         the size of a disk
+  LETTER.TXT        for VI
+
