@@ -1,0 +1,851 @@
+// ckhires.hz - CKHIRES.COM: which hi-res modes does this VDC, or VICE, show? In HZ/M
+// (docs/LANGUAGE.md). docs/GRAPHICS.md has the modes and what came out.
+//
+//   CKHIRES         all modes. A key: the next one; 1 2 3: another picture; ESC ends
+//
+// It needs a VDC with 64K. Low-res (ESC V 1) is switched on first: while it is on, the BIOS
+// keeps off the VDC and the text stays as it is. Then the registers are set for each mode,
+// and at the end put back for ESC V 0.
+//
+// 2 and 3 are test cards after those of television, our own drawings: circles, bars and
+// greys, and a head in a feather headdress. Their circles are round where a point of 640
+// x 200 is twice as high as wide, as in VICE.
+//
+// 1 is the same in all modes, as many cells wide and lines high as there are:
+// a frame at the very edge, both diagonals from corner to corner, and in the middle seven
+// boxes of 5 cells: single upright lines, single level lines (both 1 on, 1 off), a
+// checkerboard, lines 2 wide, 2 high, all on, one point a cell. With attributes, each cell
+// row and each 8 columns have another colour.
+
+program ckhires
+stack 100
+limit 6144
+
+const ESC = 27
+
+const BITMAP = 0x4000           // in the VDC, as low-res has them
+const ATTRS  = 0xC000
+
+// flags of a mode
+const COLOUR = 1                // with attributes
+const LACE   = 2                // interlaced: twice the lines
+
+struct Mode {
+    cells:  byte                // across: 80 or 40
+    rows:   byte                // of cells
+    lines:  byte                // of a cell
+    flags:  byte
+}
+data modes: Mode[] = {
+    { 80,  25, 8, 0 },          // 1  640 x 200, two colours
+    { 80,  25, 8, COLOUR },     // 2
+    { 80,  50, 4, COLOUR },     // 3
+    { 80, 100, 2, COLOUR },     // 4
+    { 40,  25, 8, 0 },          // 5  320 x 200
+    { 40,  25, 8, COLOUR },     // 6
+    { 40, 100, 2, COLOUR },     // 7
+    { 80,  50, 8, LACE },       // 8  640 x 400
+    { 80,  50, 8, LACE + COLOUR },      // 9
+    { 80, 100, 4, LACE + COLOUR },      // 10
+    { 40,  50, 8, LACE + COLOUR },      // 11 320 x 400
+}
+
+// the registers' number and value for 80 and for 40 columns, as in vdc.z80
+data wide80: byte[] = { 0, 0x7F,  1, 0x50,  22, 0x78,  34, 0x7D,  35, 0x64,  0xFF }
+data wide40: byte[] = { 0, 0x3F,  1, 0x28,  22, 0x89,  34, 0x3E,  35, 0x36,  0xFF }
+
+// those that are changed here, to put back
+data used: byte[] = { 0, 1, 2, 4, 6, 7, 8, 9, 12, 13, 20, 21, 22, 34, 35, 25, 26 }
+var old: byte[17]
+
+var text4:  byte                // R4 and R7 of the text's screen: rows of 8 lines
+var text7:  byte
+var line:   byte[80]            // one line of the picture
+var random: byte
+
+// ------------------------------------------------------------- the VDC
+
+asm proc vdc_set(register: byte in A, value: byte in E) keeps DE, HL {
+        LD    BC,0D600h
+        OUT   (C),A
+VST1:   IN    A,(C)
+        RLA
+        JR    NC,VST1
+        INC   C
+        OUT   (C),E
+        RET
+}
+asm proc vdc_get(register: byte in A) -> byte in A keeps DE, HL {
+        LD    BC,0D600h
+        OUT   (C),A
+VGT1:   IN    A,(C)
+        RLA
+        JR    NC,VGT1
+        INC   C
+        IN    A,(C)
+        RET
+}
+/// n bytes from p to where the VDC's address stands.
+asm proc vdc_put(p: *byte in HL, n: byte in E) {
+        LD    BC,0D600h
+        LD    A,31
+        OUT   (C),A
+VPT1:   IN    A,(C)
+        RLA
+        JR    NC,VPT1
+        INC   C
+        LD    A,(HL)
+        OUT   (C),A
+        DEC   C
+        INC   HL
+        DEC   E
+        JR    NZ,VPT1
+        RET
+}
+/// To the start of the next frame: registers that are changed there do not tear the picture.
+asm proc wait_frame() keeps DE, HL {
+        LD    BC,0D600h
+WFR1:   IN    A,(C)
+        AND   20h
+        JR    Z,WFR1
+WFR2:   IN    A,(C)
+        AND   20h
+        JR    NZ,WFR2
+        RET
+}
+proc vdc_address(at: word) {
+    vdc_set(18, hi(at))
+    vdc_set(19, lo(at))
+}
+proc set_all(p: *byte) {
+    while *p != 0xFF {
+        var register = *p++
+        vdc_set(register, *p++)
+    }
+}
+
+// ------------------------------------------------------------- the picture
+
+/// The point x of the line.
+proc point(x: word) {
+    var bit: byte = 0x80
+    repeat lo(x) & 7 { bit = bit >> 1 }
+    line[lo(x >> 3)] = line[lo(x >> 3)] | bit
+}
+
+/// What the box number n has in line y: a byte that is the same in all its cells.
+proc pattern(n: byte, y: byte) -> byte {
+    switch n {
+        0 { return 0x55 }
+        1 { if y & 1 != 0 { return 0xFF } }
+        2 {
+            if y & 1 != 0 { return 0xAA }
+            return 0x55
+        }
+        3 { return 0x33 }
+        4 { if y & 2 != 0 { return 0xFF } }
+        5 { return 0xFF }
+        6 { if y & 7 == 0 { return 0x80 } }
+    }
+    return 0
+}
+
+/// The lines y, y + by, y + 2 * by ... of the picture, to where the VDC's address stands.
+/// x goes across in 64ths of a point.
+proc draw_lines(m: *Mode, first: word, by: byte) {
+    var cells = m.cells
+    var height: word = 200
+    var step: word = 205                // 640 / 200 * 64
+    if cells == 40 { step = 102 }
+    if m.flags & LACE != 0 {
+        height = 400
+        step = step >> 1
+    }
+    var x: word = 0
+    if first != 0 { x = step }
+    if by == 2 { step = step << 1 }
+    var y = first
+    while y < height {
+        fill(&line, 0, 80)
+        if y == 0 || y == height - 1 {
+            fill(&line, 0xFF, 80)
+        }
+        line[0] = line[0] | 0x80
+        line[cells - 1] = line[cells - 1] | 1
+        point(x >> 6)                   // down to the right, and down to the left
+        point((word(cells) << 3) - 1 - (x >> 6))
+        x += step
+        if y >= 80 && y < 120 {         // the boxes
+            var at: byte = 1
+            if cells == 80 { at = 16 }
+            for n in 0..7 {
+                var what = pattern(n, lo(y))
+                repeat 5 { line[at] = what; at += 1 }
+            }
+        }
+        vdc_put(&line[0], cells)
+        y += word(by)
+    }
+}
+
+/// All of the picture. The VDC reads an interlaced one as two halves: the lines 0, 2, 4 ...,
+/// behind them 1, 3, 5 ...
+proc draw(m: *Mode) {
+    vdc_address(BITMAP)
+    if m.flags & LACE != 0 {
+        draw_lines(m, 0, 2)
+        draw_lines(m, 1, 2)
+    } else {
+        draw_lines(m, 0, 1)
+    }
+}
+
+/// The colours: low half where the picture has 1s, high half where 0s.
+proc colours(m: *Mode) {
+    vdc_address(ATTRS)
+    for row in 0..m.rows {
+        for col in 0..m.cells {
+            var c = (row + (col >> 3)) & 15
+            if c == 0 { c = 15 }
+            if col & 7 == 7 { c = c | 0x20 }    // a dark blue stripe
+            line[col] = c
+        }
+        vdc_put(&line[0], m.cells)
+    }
+}
+
+// ------------------------------------------------------------- the test cards
+// They are drawn in memory, then sent. Their coordinates are 640 x 400 in all modes; the
+// point is put where it falls.
+
+struct Card {                       // the mode's shape, and what is drawn with
+    cells: byte
+    lace:  bool
+}
+var card:   Card
+var image:  *byte                   // 640 x 400 at most: 32000 bytes
+var halves: byte[201]               // a circle: half its width, by the distance from the middle
+var glyphs: byte[1024]              // 00-7F of the text's font
+
+/// Where line y (of 400) begins.
+proc row_of(y: word) -> *byte {
+    var n = y
+    if !card.lace { n = n >> 1 }
+    n = n << 3                      // * 40
+    n = n + (n << 2)
+    if card.cells == 80 { n = n << 1 }
+    return image + n
+}
+asm proc bit_of(x: byte in A) -> byte in A keeps C, DE, HL {
+        AND   7
+        LD    B,A
+        INC   B
+        LD    A,1
+BTO1:   RRCA
+        DJNZ  BTO1
+        RET
+}
+// the pen: where it is, and what it leaves: white or black
+var pen_x: word
+var pen_y: word
+var pen:   bool
+
+/// A point in the pen's colour.
+proc plot(x: word, y: word) {
+    if x >= 640 || y >= 400 { return }
+    var across = x
+    if card.cells == 40 { across = across >> 1 }
+    var p = row_of(y) + (across >> 3)
+    var bit = bit_of(lo(across))
+    if pen { *p = *p | bit } else { *p = *p & ~bit }
+}
+proc move_to(x: word, y: word) {
+    pen_x = x
+    pen_y = y
+}
+/// A line from where the pen is; it stays at the end.
+proc line_to(x1: word, y1: word) {
+    var x0 = pen_x
+    var y0 = pen_y
+    move_to(x1, y1)
+    var right = x1 >= x0
+    var down = y1 >= y0
+    var dx = x0 - x1
+    if right { dx = x1 - x0 }
+    var dy = y0 - y1
+    if down { dy = y1 - y0 }
+    var x = x0
+    var y = y0
+    var many = dx
+    if dy > dx { many = dy }
+    var ex = many >> 1
+    var ey = ex
+    var left = many + 1
+    while left != 0 {
+        plot(x, y)
+        ex += dx
+        if ex >= many && many != 0 {
+            ex -= many
+            if right { x += 1 } else { x -= 1 }
+        }
+        ey += dy
+        if ey >= many && many != 0 {
+            ey -= many
+            if down { y += 1 } else { y -= 1 }
+        }
+        left -= 1
+    }
+}
+/// halves for the radius r (200 at most), without multiplying: d is what is missing to r * r.
+proc measure(r: byte) {
+    var half = r
+    var d: word = 0
+    for far in 0..r + 1 {
+        halves[far] = half
+        var more = (word(far) << 1) + 1
+        while d < more && half != 0 {
+            half -= 1
+            d += (word(half) << 1) + 1
+        }
+        d -= more
+    }
+}
+/// A circle; measure's way, both ways across so that it has no gaps.
+proc circle(cx: word, cy: word, r: byte) {
+    measure(r)
+    for far in 0..r + 1 {
+        var f = word(far)
+        var h = word(halves[far])
+        plot(cx + h, cy + f)
+        plot(cx - h, cy + f)
+        plot(cx + h, cy - f)
+        plot(cx - h, cy - f)
+        plot(cx + f, cy + h)
+        plot(cx - f, cy + h)
+        plot(cx + f, cy - h)
+        plot(cx - f, cy - h)
+    }
+}
+/// The points x0 to x1 - 1 of line y get the pattern: one byte, over and over.
+proc span(y: word, x0: word, x1: word, what: byte) {
+    var from = x0
+    var to = x1
+    if card.cells == 40 {
+        from = from >> 1
+        to = to >> 1
+    }
+    if from >= to { return }
+    var p = row_of(y)
+    var x = lo(from >> 3)
+    var last = lo((to - 1) >> 3)
+    var mask = (bit_of(lo(from)) << 1) - 1      // from this bit on
+    p += word(x)
+    loop {
+        if x == last {
+            mask = mask & ~(bit_of(lo(to - 1)) - 1)
+        }
+        *p = *p & ~mask | what & mask
+        if x == last { return }
+        mask = 0xFF
+        x += 1
+        p += 1
+    }
+}
+/// The part of line y between x0 and x1 that is in the big circle.
+proc round_span(y: word, x0: word, x1: word, what: byte) {
+    var far = lo(y - 200)
+    if y < 200 { far = lo(200 - y) }
+    if far > 184 { return }
+    var h = word(halves[far])
+    var from = x0
+    var to = x1
+    if from < 320 - h { from = 320 - h }
+    if to > 320 + h { to = 320 + h }
+    span(y, from, to, what)
+}
+/// A band across the circle in 8 equal parts, or 1, each with its pattern: two bytes, for every
+/// other line.
+proc band(top: word, end: word, parts: byte, patterns: *byte) {
+    var width: word = 368
+    if parts == 8 { width = 46 }
+    for y in top..end {
+        var p = patterns
+        if card.lace {
+            if y & 1 != 0 { p += 1 }
+        } else {
+            if y & 2 != 0 { p += 1 }
+        }
+        var x: word = 136
+        while x < 504 {
+            round_span(y, x, x + width, *p)
+            p += 2
+            x += width
+        }
+    }
+}
+/// Text in letters of 16 x 32.
+proc letters(s: *byte, x: word, y: word) {
+    var at = x
+    while *s != 0 {
+        var g = &glyphs[word(*s++) << 3]
+        for row in 0..32 {
+            var bits = g[row >> 2]
+            for col in 0..16 {
+                if bits & 0x80 != 0 { plot(at + word(col), y + word(row)) }
+                if col & 1 != 0 { bits = bits << 1 }
+            }
+        }
+        at += 16
+    }
+}
+
+// patterns, two bytes each: full in the modes with colours
+data bars:  byte[] = { 0xFF, 0xFF, 0xFF, 0x55, 0xDD, 0x77, 0xAA, 0x55, 0x99, 0x66, 0x88, 0x22, 0x88, 0x00, 0, 0 }
+data solid: byte[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }
+data lines_: byte[] = { 0xF0, 0xF0, 0xCC, 0xCC, 0xAA, 0xAA, 0xFF, 0x00, 0x55, 0xAA, 0xAA, 0xAA, 0xCC, 0xCC, 0xF0, 0xF0 }
+data greys: byte[] = { 0, 0, 0x88, 0x00, 0x88, 0x22, 0xAA, 0x55, 0x77, 0xDD, 0xFF, 0x77, 0xFF, 0xFF, 0xFF, 0xFF }
+data white: byte[] = { 0xFF, 0xFF, 0xFF, 0xFF }
+data black: byte[] = { 0, 0, 0, 0 }
+data name:  byte[] = "NEW CP/M FOR"
+data name2: byte[] = "COMMODORE 128"
+
+proc round_card(m: *Mode) {
+    pen = true
+    for y in 0..400 {                           // grey, with blocks along the edges
+        var what: byte = 0xAA
+        if y & 2 != 0 { what = 0x55 }
+        if card.lace && y & 1 != 0 { what = ~what }
+        span(y, 0, 640, what)
+    }
+    for i in 0..16 {
+        var x = word(i) * 40
+        for y in 0..20 {
+            var what: byte = 0
+            if i & 1 != 0 { what = 0xFF }
+            span(word(y), x, x + 40, what)
+            span(word(y) + 380, x, x + 40, ~what)
+        }
+        move_to(x, 20)
+        line_to(x, 379)
+    }
+    move_to(639, 0)
+    line_to(639, 399)
+    for i in 0..10 {
+        var y = word(i) * 40 + 20
+        span(y, 0, 640, 0xFF)
+    }
+    measure(184)
+    band(16, 60, 1, &white[0])
+    band(60, 100, 1, &black[0])
+    if m.flags & COLOUR != 0 {
+        band(100, 156, 8, &solid[0])
+        band(340, 385, 1, &white[0])
+    } else {
+        band(100, 156, 8, &bars[0])
+        band(340, 385, 8, &bars[0])
+    }
+    band(156, 196, 8, &lines_[0])
+    band(196, 204, 1, &black[0])
+    band(204, 252, 8, &greys[0])
+    band(252, 300, 1, &black[0])
+    band(300, 340, 1, &white[0])
+    span(200, 136, 504, 0xFF)
+    span(201, 136, 504, 0xFF)
+    move_to(320, 180)
+    line_to(320, 220)
+    move_to(321, 180)
+    line_to(321, 220)
+    pen = false
+    move_to(320, 300)
+    line_to(320, 339)
+    move_to(321, 300)
+    line_to(321, 339)
+    pen = true
+    letters(&name[0], 224, 64)
+    letters(&name2[0], 216, 260)
+    circle(320, 200, 184)
+}
+
+/// Rays that meet: nine from the pen, 6 apart, to 2 apart at (x2, y2).
+proc wedge(x2: word, y2: word) {
+    var x = pen_x
+    var y = pen_y
+    for i in 0..9 {
+        var a = word(i) * 6
+        var b = word(i) * 2
+        if y == y2 {
+            move_to(x, y - 24 + a)
+            line_to(x2, y2 - 8 + b)
+        } else {
+            move_to(x - 24 + a, y)
+            line_to(x2 - 8 + b, y2)
+        }
+    }
+}
+proc rings(x: word, y: word, r: byte) {
+    var size_ = r
+    while size_ >= 16 {
+        circle(x, y, size_)
+        size_ -= 16
+    }
+}
+// lines of our own drawing: x, y ...; FFh ends a line, another one all of it
+data head: byte[] = {
+    34, 53, 30, 60, 27, 65, 29, 69, 25, 75, 18, 84, 19, 87, 26, 88, 24, 92, 21, 94, 25, 97, 22, 100, 24, 103, 27, 104, 26, 109, 30, 115, 38, 117, 50, 112, 60, 104, 0xFF,
+    44, 115, 46, 125, 42, 134, 0xFF,
+    68, 97, 74, 115, 86, 134, 0xFF,
+    30, 68, 36, 66, 43, 68, 0xFF,
+    31, 74, 36, 71, 42, 73, 36, 75, 31, 74, 0xFF,
+    35, 71, 36, 75, 0xFF,
+    22, 95, 32, 96, 0xFF,
+    22, 86, 25, 84, 0xFF,
+    42, 87, 39, 97, 42, 104, 0xFF,
+    36, 80, 44, 83, 0xFF,
+    58, 75, 63, 73, 65, 79, 62, 86, 58, 84, 0xFF,
+    32, 51, 50, 45, 68, 47, 69, 55, 50, 54, 33, 60, 32, 51, 0xFF,
+    33, 52, 37, 57, 42, 51, 46, 56, 51, 49, 55, 55, 59, 48, 64, 54, 68, 46, 0xFF,
+    67, 85, 72, 89, 69, 93, 64, 89, 67, 85, 0xFF,
+    69, 93, 74, 97, 71, 101, 66, 97, 69, 93, 0xFF,
+    71, 101, 76, 105, 73, 109, 68, 105, 71, 101, 0xFF,
+    74, 109, 79, 113, 76, 117, 71, 113, 74, 109, 0xFF,
+    76, 117, 81, 121, 78, 125, 73, 121, 76, 117, 0xFF,
+    78, 125, 83, 129, 80, 133, 75, 129, 78, 125, 0xFF,
+    31, 52, 19, 47, 5, 35, 0, 26, 10, 29, 24, 41, 31, 52, 0xFF,
+    34, 54, 6, 31, 0xFF,
+    5, 35, 6, 31, 10, 29, 0xFF,
+    4, 32, 7, 28, 0xFF,
+    3, 31, 5, 28, 0xFF,
+    2, 29, 3, 27, 0xFF,
+    30, 48, 20, 40, 9, 26, 7, 15, 16, 21, 26, 36, 30, 48, 0xFF,
+    32, 51, 11, 22, 0xFF,
+    9, 26, 11, 22, 16, 21, 0xFF,
+    9, 23, 13, 20, 0xFF,
+    8, 21, 11, 19, 0xFF,
+    8, 18, 9, 17, 0xFF,
+    32, 45, 24, 35, 17, 18, 18, 7, 25, 15, 31, 32, 32, 45, 0xFF,
+    33, 49, 21, 15, 0xFF,
+    17, 18, 21, 15, 25, 15, 0xFF,
+    18, 15, 23, 13, 0xFF,
+    18, 13, 21, 11, 0xFF,
+    18, 10, 20, 10, 0xFF,
+    36, 42, 31, 31, 29, 13, 32, 5, 37, 12, 38, 30, 36, 42, 0xFF,
+    36, 46, 33, 10, 0xFF,
+    29, 13, 33, 10, 37, 12, 0xFF,
+    30, 10, 36, 9, 0xFF,
+    31, 7, 35, 7, 0xFF,
+    32, 5, 34, 5, 0xFF,
+    42, 40, 41, 28, 44, 10, 49, 5, 51, 11, 48, 29, 42, 40, 0xFF,
+    42, 44, 48, 9, 0xFF,
+    44, 10, 48, 9, 51, 11, 0xFF,
+    45, 7, 51, 8, 0xFF,
+    47, 6, 50, 6, 0xFF,
+    48, 5, 50, 5, 0xFF,
+    50, 40, 52, 27, 59, 11, 67, 5, 66, 14, 58, 30, 50, 40, 0xFF,
+    48, 43, 63, 11, 0xFF,
+    59, 11, 63, 11, 66, 14, 0xFF,
+    61, 9, 66, 11, 0xFF,
+    63, 7, 66, 9, 0xFF,
+    65, 6, 66, 7, 0xFF,
+    58, 40, 63, 29, 74, 15, 84, 10, 80, 20, 68, 33, 58, 40, 0xFF,
+    55, 44, 78, 16, 0xFF,
+    74, 15, 78, 16, 80, 20, 0xFF,
+    77, 13, 81, 17, 0xFF,
+    79, 12, 82, 15, 0xFF,
+    81, 11, 82, 13, 0xFF,
+    65, 42, 73, 32, 87, 22, 98, 19, 92, 28, 77, 38, 65, 42, 0xFF,
+    62, 45, 91, 24, 0xFF,
+    87, 22, 91, 24, 92, 28, 0xFF,
+    91, 21, 94, 25, 0xFF,
+    93, 21, 95, 24, 0xFF,
+    95, 20, 96, 22, 0xFF,
+    74, 52, 83, 44, 100, 37, 111, 37, 103, 44, 86, 51, 74, 52, 0xFF,
+    70, 54, 103, 40, 0xFF,
+    100, 37, 103, 40, 103, 44, 0xFF,
+    103, 37, 105, 42, 0xFF,
+    105, 37, 107, 40, 0xFF,
+    107, 37, 108, 39, 0xFF,
+    77, 63, 88, 56, 105, 51, 116, 52, 107, 58, 90, 63, 77, 63, 0xFF,
+    74, 64, 108, 54, 0xFF,
+    105, 51, 108, 54, 107, 58, 0xFF,
+    108, 51, 110, 56, 0xFF,
+    111, 51, 112, 55, 0xFF,
+    113, 52, 113, 54, 0xFF,
+    81, 73, 92, 68, 110, 65, 121, 67, 111, 73, 93, 75, 81, 73, 0xFF,
+    77, 74, 113, 68, 0xFF,
+    110, 65, 113, 68, 111, 73, 0xFF,
+    113, 66, 114, 71, 0xFF,
+    115, 66, 116, 70, 0xFF,
+    117, 67, 118, 69, 0xFF,
+    85, 83, 96, 79, 114, 79, 125, 82, 115, 87, 97, 87, 85, 83, 0xFF,
+    81, 83, 117, 83, 0xFF,
+    114, 79, 117, 83, 115, 87, 0xFF,
+    117, 80, 118, 85, 0xFF,
+    119, 81, 120, 84, 0xFF,
+    121, 81, 122, 83, 0xFF,
+    88, 94, 100, 91, 118, 93, 128, 98, 117, 101, 100, 98, 88, 94, 0xFF,
+    84, 93, 120, 97, 0xFF,
+    118, 93, 120, 97, 117, 101, 0xFF,
+    121, 94, 121, 100, 0xFF,
+    123, 95, 123, 99, 0xFF,
+    125, 96, 125, 98, 0xFF,
+    91, 104, 104, 103, 122, 107, 130, 113, 120, 115, 102, 110, 91, 104, 0xFF,
+    88, 103, 123, 111, 0xFF,
+    122, 107, 123, 111, 120, 115, 0xFF,
+    124, 109, 123, 114, 0xFF,
+    126, 110, 125, 114, 0xFF,
+    128, 111, 127, 113, 0xFF,
+    95, 114, 107, 115, 124, 121, 132, 128, 122, 128, 105, 122, 95, 114, 0xFF,
+    91, 113, 125, 125, 0xFF,
+    124, 121, 125, 125, 122, 128, 0xFF,
+    127, 123, 125, 128, 0xFF,
+    128, 125, 127, 128, 0xFF,
+    130, 126, 129, 128, 0xFF,
+    70, 54, 74, 64, 77, 74, 81, 83, 84, 93, 88, 103, 91, 113, 0xFF,
+    0xFF
+}
+
+proc head_card() {
+    pen = false
+    for y in 0..400 { span(y, 0, 640, 0xFF) }
+    for i in 0..17 {
+        var x = word(i) * 40
+        if x == 640 { x = 639 }
+        move_to(x, 0)
+        line_to(x, 399)
+    }
+    for i in 0..11 {
+        var y = word(i) * 40
+        if y == 400 { y = 399 }
+        span(y, 0, 640, 0)
+    }
+    measure(184)
+    for y in 16..385 { round_span(y, 0, 640, 0xFF) }        // the big circle is clear inside
+    circle(320, 200, 184)
+    circle(320, 200, 180)
+    for i in 0..4 {                                         // a target in each corner
+        var x: word = 72
+        var y: word = 72
+        if i & 1 != 0 { x = 568 }
+        if i & 2 != 0 { y = 328 }
+        measure(64)
+        for far in 0..65 {
+            var h = word(halves[far])
+            span(y + word(far), x - h, x + h, 0xFF)
+            span(y - word(far), x - h, x + h, 0xFF)
+        }
+        rings(x, y, 64)
+    }
+    rings(320, 240, 48)
+    move_to(320, 376)
+    wedge(320, 292)
+    move_to(150, 240)
+    wedge(268, 240)
+    move_to(490, 240)
+    wedge(372, 240)
+    move_to(212, 346)
+    line_to(284, 276)
+    move_to(428, 346)
+    line_to(356, 276)
+    var p = &head[0]                                        // the head, 30% larger
+    while *p != 0xFF {
+        var x = larger(*p++) + 236
+        move_to(x, larger(*p++) + 18)
+        while *p != 0xFF {
+            x = larger(*p++) + 236
+            line_to(x, larger(*p++) + 18)
+        }
+        p += 1
+    }
+}
+proc larger(n: byte) -> word {
+    return word(n) + (word(n) >> 2)
+}
+
+/// The picture in memory to the VDC; an interlaced one as two halves.
+proc send(m: *Mode) {
+    vdc_address(BITMAP)
+    var p = image
+    if card.lace {
+        for half in 0..2 {
+            p = image
+            if half != 0 { p += word(m.cells) }
+            repeat 200 {
+                vdc_put(p, m.cells)
+                p += word(m.cells) << 1
+            }
+        }
+    } else {
+        repeat 200 {
+            vdc_put(p, m.cells)
+            p += word(m.cells)
+        }
+    }
+}
+
+// VDC colours, RGBI: white, yellow, cyan, green, purple, red, blue, black
+data bar_colours: byte[] = { 15, 13, 7, 4, 11, 8, 2, 0 }
+
+/// The colours of a card: all alike but for the bars, where the cell's middle is in the circle.
+proc card_colours(m: *Mode, all: byte, with_bars: bool) {
+    vdc_address(ATTRS)
+    measure(184)
+    var wide: word = 8
+    if m.cells == 40 { wide = 16 }
+    var high = word(m.lines)
+    if !card.lace { high = high << 1 }
+    var y = high >> 1
+    for row in 0..m.rows {
+        fill(&line, 0, 80)
+        for col in 0..m.cells { line[col] = all }
+        if with_bars && (y >= 100 && y < 156 || y >= 340) {
+            var far = lo(y - 200)
+            if y < 200 { far = lo(200 - y) }
+            if far <= 184 {
+                var h = word(halves[far])
+                var x = wide >> 1
+                for col in 0..m.cells {
+                    if x >= 320 - h && x < 320 + h {
+                        if y >= 340 {
+                            line[col] = 13                  // yellow below, red in the middle
+                            if x >= 296 && x < 344 { line[col] = 8 }
+                        } else {
+                            var part: byte = 0
+                            var end: word = 182
+                            while x >= end { part += 1; end += 46 }
+                            line[col] = bar_colours[part & 7]
+                        }
+                    }
+                    x += wide
+                }
+            }
+        }
+        vdc_put(&line[0], m.cells)
+        y += high
+    }
+}
+
+/// Black on black, no attributes, until all is set.
+proc dark() {
+    vdc_set(26, 0)
+    vdc_set(25, vdc_get(25) & 0xBF)
+}
+
+proc show(m: *Mode, picture: byte) {
+    dark()
+    card.cells = m.cells
+    card.lace = m.flags & LACE != 0
+    switch picture {
+        2 {
+            round_card(m)
+            send(m)
+            card_colours(m, 0x0F, true)
+        }
+        3 {
+            head_card()
+            send(m)
+            card_colours(m, 0x0F, false)
+        }
+        else {
+            draw(m)
+            colours(m)
+        }
+    }
+
+    // the frame's height and the picture's place in it, in rows of the new height
+    var frame = word(text4) + 1
+    var sync  = word(text7)
+    var lines = m.lines
+    while lines < 8 {
+        frame = frame << 1
+        sync = sync << 1
+        lines = lines << 1
+    }
+    if m.flags & LACE != 0 {
+        frame = frame << 1
+        sync = sync << 1
+    }
+    wait_frame()
+    if m.cells == 80 {
+        set_all(&wide80[0])
+        vdc_set(2, old[2])
+    } else {
+        set_all(&wide40[0])
+        vdc_set(2, 0x36)
+    }
+    vdc_set(4, lo(frame - 1))
+    vdc_set(6, m.rows)
+    vdc_set(7, lo(sync))
+    vdc_set(9, m.lines - 1)
+    if m.flags & LACE != 0 { vdc_set(8, 3) } else { vdc_set(8, 0) }
+    vdc_set(12, hi(BITMAP))
+    vdc_set(13, lo(BITMAP))
+    vdc_set(20, hi(ATTRS))
+    vdc_set(21, lo(ATTRS))
+    var r25 = old[15] & 0x0F | 0x80             // bitmap; the fine scrolling stays
+    if m.flags & COLOUR != 0 { r25 = r25 | 0x40 }
+    if m.cells == 40 { r25 = r25 | 0x10 }
+    wait_frame()
+    vdc_set(25, r25)
+    vdc_set(26, 0xF0)                           // two colours: white on black
+}
+
+// ------------------------------------------------------------- the program
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+asm proc print(s: *byte in DE) trusted {
+        LD    C,9
+        JP    5
+}
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 11: 0 text, 1 or 2 low-res, FFh there is none
+asm proc low_res() -> byte in A trusted {
+        LD    C,11
+        JP    CMCALL
+}
+/// The text's glyphs 00-7F (CONMODE 4); before low-res is on.
+asm proc get_glyphs(to: *byte in HL) trusted {
+        LD    DE,8000h
+        LD    C,4
+        JP    CMCALL
+}
+proc key() -> byte {
+    loop {
+        var k = bdos(6, 0xFF)
+        if k != 0 { return k }
+    }
+}
+
+data none: byte[] = "CKHIRES needs a VDC with 64K and low-res.\r\n$"
+data on:   byte[] = "\eV1$"
+data off:  byte[] = "\eV0$"
+
+proc main() {
+    if !find_bios() || low_res() == 0xFF {
+        print(&none[0])
+        return
+    }
+    get_glyphs(&glyphs[0])
+    image = free_memory
+    print(&on[0])
+    for i in 0..len(used) { old[i] = vdc_get(used[i]) }
+    text4 = ((old[3] + 1) >> 2) - 1             // (low-res has rows of 2 lines)
+    text7 = old[5] >> 2
+    var picture: byte = 1
+    var n: byte = 0
+    while n < len(modes) {
+        show(&modes[n], picture)
+        var k = key()
+        if k == ESC { break }
+        if k >= '1' && k <= '3' { picture = k - '0' } else { n += 1 }
+    }
+    dark()
+    wait_frame()
+    for i in 0..len(used) - 2 { vdc_set(used[i], old[i]) }
+    print(&off[0])
+}
+
+include "c128.inc"

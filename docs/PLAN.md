@@ -105,8 +105,8 @@ docs/LANGUAGE.md. Open: whether the checker is run over the BIOS too.
 
 ## Hi-res graphics and GSX
 
-The user's idea, 2026-12-28: docs/GRAPHICS.md (the list of modes; which of them VICE
-shows is the first thing to find out). After HZ/M and TWWW.
+The user's idea, 2026-12-28: docs/GRAPHICS.md. The modes are tried (640 x 200
+and 320 x 200 are right in VICE, interlaced ones not). Next: DRI's GSX manuals, then the driver.
 
 ## Bring-up order rule
 

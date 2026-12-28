@@ -257,6 +257,14 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/twww.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
+# which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
+$(B)/ckhires.z80: src/test/cpm/ckhires.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py src/test/cpm/ckhires.hz -o $@
+$(B)/ckhires.com: $(B)/ckhires.z80 src/test/cpm/c128.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/ckhires.lst -i src/test/cpm -i $(B) -o $(B)/ckhires.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ckhires.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ckhires.lst
+
 # sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
 $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 	python3 tools/mksfx.py $< $@
@@ -433,11 +441,11 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # VICE writes to) and tests/check_cpmtest.py checks what was written
 CPMTEST = --cpmfile TEST.TXT=src/test/cpm/test.txt \
 	  --cpmfile FAR.TXT=src/test/cpm/far.txt@380 \
-	  --cpmfile CKZAP.COM=$(B)/ckzap.com --cpmfile CKLORES.COM=$(B)/cklores.com \
+	  --cpmfile CKZAP.COM=$(B)/ckzap.com --cpmfile CKLORES.COM=$(B)/cklores.com --cpmfile CKHIRES.COM=$(B)/ckhires.com \
 	  --sub CKZAP --sub CKLORES --sub DIR --sub "TYPE TEST.TXT" --sub "TYPE FAR.TXT" --sub CKHELLO \
 	  --sub CKWRITE --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
 	  --sub "ERA Y.COM" --sub DIR
-$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com
+$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 TEST" $(CPMTEST)
 
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py

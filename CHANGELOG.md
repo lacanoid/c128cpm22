@@ -19,6 +19,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **HZ/M, a small language for our programs**, suggested by Zocky: the compiler
   (`tools/hzm.py`) chooses registers, and checks what assembler routines promise to
   keep. TWWW is written in it. docs/LANGUAGE.md.
+- `CKHIRES` on the test disk shows the VDC's hi-res modes with test pictures. docs/GRAPHICS.md.
 
 ## v0.8 (2026-12-28): writing to Commodore disks, the Internet, pictures of the screen
 

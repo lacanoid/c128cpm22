@@ -1,8 +1,30 @@
-# Hi-res graphics: useful modes, and GSX (an idea)
+# Hi-res graphics: useful modes, and GSX
 
 The user, 2026-12-28: a GSX driver for our system, with better graphics than
-low-res, and first a list of useful modes. Nothing is built. The sizes are worked
-out; "VICE" is what must be found out first, as every mode of ours has to work there.
+low-res, and first a list of useful modes. Every mode of ours has to work in VICE.
+**CKHIRES.COM** (the test disk; `src/test/cpm/ckhires.hz`) shows them all; the
+driver is not built.
+
+## What VICE 3.10 shows (2026-12-28)
+
+| Mode | In VICE |
+| --- | --- |
+| 640 x 200: two colours; colours by cells 8, 4 and 2 lines high | **exact** |
+| 320 x 200: two colours; colours by cells 8 and 2 lines high | **exact** |
+| 640 x 400 and 320 x 400 interlaced | **not right** |
+
+"Exact": each point of the test picture was compared with a screenshot. Going into a mode and
+back to the text works on CP/M 2.2 and CP/M 3, and the text comes back as it was.
+
+**Interlaced**: the bitmap is not read line by line but as two halves, first the lines 0, 2,
+4 ..., then 1, 3, 5 ... Stored so, both fields appear, but VICE begins them some lines too late: the
+first at line 6, the second at 15. With cells 4 lines high it goes wrong altogether. Whether a real
+VDC does the same is not known, so nothing was shifted to suit VICE. For later; a try on a real C128
+(CKHIRES, modes 8-11) would tell.
+
+CKHIRES has three pictures, chosen with 1, 2 and 3: points and lines, and two test cards like
+television's (the user's idea), which show if circles are round. The round card took between 8 and
+16 seconds at real speed: circles and patterns are drawn point by point. A driver needs faster lines and fills.
 
 ## The VDC's modes
 
@@ -29,11 +51,8 @@ colours for the whole screen.
 - VDC Mode Mania (the user's hint) shows many more, such as changes of colour within
   the picture by timing. Those need the processor all the time: for demos.
 
-To find out in VICE, with a small test program: each bitmap mode with and without
-attributes, cells 2 lines high, interlace, and going back to text without a flash.
-
-My proposal for a start: 640 x 200 (in colour on 64K) and 320 x 200 in colour, then
-640 x 400.
+For a start: 640 x 200 and 320 x 200, in colour on a 64K VDC. A 16K VDC (two colours, or 640 x
+176) was not tried: CKHIRES switches low-res on first, which needs 64K.
 
 ## GSX
 
@@ -45,4 +64,6 @@ came out of it. (From memory: DRI's manuals come first, and what is free to use.
 - Ours: the driver for the screen, in the modes above. DRI's own GSX.SYS or a small
   one of ours in its place: to decide after reading.
 - It can be written in HZ/M (docs/LANGUAGE.md), its line and fill loops in assembler.
-- After HZ/M and TWWW.
+- CKHIRES has a pen (`move_to`, `line_to`), circles, patterned fills and clipped bands in
+  HZ/M: a first draft of the driver's drawing.
+- Next: DRI's GSX manuals (what a driver must do), then what of GSX may be passed on.

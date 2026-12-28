@@ -685,7 +685,9 @@ anywhere: fast, finds more). TWWW is in it (twww.hz; the user: "Use the HZ/M ver
 drawing 1.11 times, 54% of the lines; the assembler one is gone.
 The user: comments in .hz sources, please. Pop-up
 accessories on CP/M 3 (an RSX, the user: "try") are still to do.
-**GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md, a list first; after TWWW.
+**GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md. CKHIRES.COM (ckhires.hz, test disk) shows 11
+modes and two test cards (the user's idea): 640 x 200 and 320 x 200 are exact in VICE, interlaced ones not. Next:
+DRI's GSX manuals, then the driver. In HZ/M a proc takes at most 3 words and a byte or so.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
