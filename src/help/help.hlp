@@ -456,8 +456,8 @@ REU - the RAM expansion and the RAM disk M:
                      CP/M 3's format)
   REU INSTALL        copy all files of A: to M: (every user area; a
                      file of the same name is replaced), then BOOT ON.
-                     User areas 0 and 1 go first; files of the others
-                     that don't fit are named and left out: this
+                     User areas 0, 14 (the settings) and 1 go first; files
+                     of the others that don't fit are left out: this
                      disk needs about 600K (REU SIZE 1024). M: is full then:
                      erase what you don't need
   REU BOOT ON        cold boot starts on M: (when it is there)
@@ -555,10 +555,12 @@ MOUSE - a 1351 mouse in port 1
   CKMOUSE              shows where it points and its buttons
 
 Copy and paste: hold the left button and drag over the text; letting
-go copies it (up to 746 characters). A double click copies a word. The right button types the copy,
+go copies it (up to 1788 characters, 508 on CP/M 3). A double click copies a word. The right button types the copy,
 as if from the keyboard, into whatever program reads it; a key stops
 it. While you drag, the computer waits. Programs with a mouse of their
 own (TWFILES, TWDEMO) keep the buttons.
+C= V pastes too. In TWDESK's desk accessories C= C copies, C= V pastes,
+C= X cuts, as ^K, ^V and ^Y do; what is copied there can be pasted here.
 
 The pointer takes the place of the character it points at (BLOCK
 keeps it, reversed); the character comes back when it moves. Typing hides
@@ -673,19 +675,35 @@ Keys: A-P open a drive, SPACE the menus, the cursor keys choose a file,
 RETURN opens it, V views it, I details and name, DEL deletes it, 0-9 the user
 area, T icons or text, S system files, R read again, F full size, TAB
 the next window, X close, Q quit. The View menu also sorts by name,
-type or size.
+type or size. ESC and RUN/STOP leave a menu, a question, an accessory.
+Without a mouse: U goes to the icons on the desktop (then the cursor
+keys, RETURN). Y takes the chosen files: the cursor keys carry them to a
+drive, a folder, a window, the trash, a program or the desktop, RETURN
+drops them, ESC does not. W moves the window with the cursor keys, Z
+sizes it: RETURN when done, ESC as it was.
 Options > Preferences: the trash or deleting at once (it asks), sounds,
 the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
 the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
 the View settings, the open windows, the folders' names and the files
 on the desktop in DESKTOP.INI on A:, user 14, a text file.
 The Desk menu has small programs that run over the desktop, the .ACC
-files in user 4 or 0 (8 at most) on A:, else on the drive TWDESK was
-started from, else on M:. Opening an .ACC file in a window runs it, too:
-Calc         whole numbers, decimal and hex
+files in user 4 or 0 (12 at most) on A:, else on the drive TWDESK was
+started from, else on M:. Opening an .ACC file in a window runs it, too.
+ESC, RUN/STOP or the top left corner closes one; ^W, then the cursor
+keys and RETURN, moves it:
+Calc         whole numbers, decimal and hex; Q closes it too
+Calendar     a month, and a line to write for each day (CALENDAR.TXT,
+             user 14). Cursor keys: the day; TAB, ^P: the month; ^T today
 Charmap      the fonts on the screen now, with codes; TAB: the other set
+Control      pointer, volume, key click and repeat, lights, scrolling, the
+             time, until the power is off; Desk > Settings keeps them
+Keycaps      what each key types; hold SHIFT or CONTROL
 Notepad      8 pages that stay as you left them (NOTEPAD.TXT, user 14).
-             TAB next page, ^P the one before, ^Y deletes a line
+             TAB next page, ^P the one before, ^Y cuts a line; ^B marks
+Puzzle       fifteen tiles; S shuffles
+Sounds       a button for each sound; B makes it the bell, K the key click
+^K copies, ^V pastes, ^Y cuts (or C= C, V, X): between them, and at the
+prompt with the mouse on. See MOUSE.
 Running a program uses $$$.SUB on A:, as TWFILES. After a program only
 its drive's window is open again.
 See also TWFILES, SETUP.

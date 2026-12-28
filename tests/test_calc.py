@@ -44,6 +44,25 @@ class Calc(unittest.TestCase):
     def num(n):
         return "".join(str(abs(n))) + ("N" if n < 0 else "")
 
+    def test_clipboard(self):
+        with tempfile.TemporaryDirectory() as d:
+            clip = os.path.join(d, "CLIPBRD")
+
+            def run(keys, text=None):
+                if text is not None:
+                    with open(clip, "w") as f:
+                        f.write(text)
+                subprocess.run([self.run_, self.acc, d], input=keys.encode(), capture_output=True, check=True)
+                with open(clip) as f:
+                    return f.read()
+            self.assertEqual(run("12*12=\x0b", ""), "144")
+            self.assertEqual(run("255NH\x0b"), "FFFFFF01")
+            self.assertEqual(run("\x16\x0b", "about -1,234 of them"), "-1234")
+            self.assertEqual(run("5+\x16=\x0b", "37 0"), "42")
+            self.assertEqual(run("H\x16H\x0b", "ffh"), "255")
+            self.assertEqual(run("7\x16\x0b", "none"), "7")
+            self.assertEqual(run("\x16\x0b", "99999999999"), "99999999999")    # too big: not copied
+
     def test_numbers(self):
         # (the row's last text is the operation's: look at the hex row)
         rnd = random.Random(1)

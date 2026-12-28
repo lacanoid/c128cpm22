@@ -3,7 +3,8 @@
 ; whole numbers of 32 bits, decimal and hexadecimal side by side
 ;
 ; Keys: 0-9 (A-F in hex), + - * / %, = or RETURN, DEL the last digit,
-; N the sign, H decimal or hex, Z clear, ESC or Q close. Or the mouse: the
+; N the sign, H decimal or hex, Z clear, ^K copies the number, ^V pastes one,
+; ESC or Q close. Or the mouse: the
 ; buttons, the close box; the title bar drags it. A result that does not
 ; fit says "too big".
 ;=====================================================================
@@ -40,8 +41,8 @@ LOOP:   CALL  ATWEVT
         OR    A
         JR    NZ,LP2
         LD    A,E               ; the title: the close box, or drag it
-        CP    1
-        JR    Z,CLOSE
+        CP    2
+        JR    C,CLOSE
         CP    WIDE
         JR    NC,LOOP
         CALL  DRAG
@@ -109,7 +110,7 @@ SHW2:   PUSH  DE
         LD    A,D
         CP    BROW+4
         JR    C,SHW1
-        LD    A,A_BOX
+        LD    A,A_WFR
         CALL  AATTR
         LD    DE,(HIGH-1)*256+2
         LD    HL,KEYHLP
@@ -153,7 +154,7 @@ NMSL1:  CALL  AATTR
 
 TITLE:  DB    " Calculator ",0
 TOOBIG: DB    "     too big",0
-KEYHLP: DB    " N +/-  H hex  Z clear ",0
+KEYHLP: DB    " ^K copy     ^V paste ",0
 OPSTR:  DB    " ",0
 BTEXT:  DB    " 7  ",0," 8  ",0," 9  ",0," /  ",0,"Clr ",0
         DB    " 4  ",0," 5  ",0," 6  ",0," *  ",0,"Del ",0
@@ -183,6 +184,10 @@ GETENT: LD    HL,(ENT)
         RET
 
 DOKEY:  LD    C,A
+        CP    'K'-40h
+        JP    Z,COPY
+        CP    'V'-40h
+        JP    Z,PASTE
         CP    'Z'
         JR    Z,CLEAR
         LD    A,(ERR)           ; after "too big" only Z, or a new number
@@ -249,6 +254,102 @@ EQUALS: CALL  EVAL
         JR    DKF
 OPS:    DB    "+-*/%"
 
+; COPY - the number, as it is shown, to the clipboard
+COPY:   LD    A,(ERR)
+        OR    A
+        RET   NZ
+        LD    A,(BASE16)
+        OR    A
+        CALL  Z,DECSTR
+        LD    A,(BASE16)
+        OR    A
+        CALL  NZ,HEXSTR
+        LD    A,' '
+CPY1:   CP    (HL)              ; (blanks before it)
+        INC   HL
+        JR    Z,CPY1
+        DEC   HL
+        PUSH  HL
+        LD    BC,0
+        XOR   A
+CPY2:   CP    (HL)
+        INC   HL
+        INC   BC
+        JR    NZ,CPY2
+        DEC   BC
+        POP   HL
+        CALL  AVCPUT
+        LD    E,38              ; a tick
+        JP    ATWSND
+; PASTE - the clipboard's first number: digits (of this base), commas between
+; them left out, - before them; "too big" if it is
+PASTE:  LD    DE,PBUF
+        LD    BC,PBUFL
+        CALL  AVCGET
+        RET   Z
+        LD    A,(ERR)
+        OR    A
+        CALL  NZ,CLEAR
+        LD    HL,PBUF
+        XOR   A
+        LD    (PNEG),A
+        LD    B,A               ; B = 1: there was a digit
+PST1:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,PST9
+        CP    ','
+        JR    Z,PST1
+        CP    '-'
+        JR    Z,PST3
+        CALL  UPPER
+        PUSH  HL
+        PUSH  BC
+        CALL  DIGIT
+        JR    C,PST8
+        POP   BC
+        PUSH  BC
+        LD    C,A
+        LD    A,B               ; the first: a new number
+        OR    A
+        LD    A,1
+        CALL  Z,PFRSH
+        LD    A,C
+        CALL  ADDDIG
+        POP   BC
+        LD    B,1
+        POP   HL
+        JR    NC,PST1
+        JP    EERR
+PST3:   LD    A,B
+        OR    A
+        JR    NZ,PST9
+        INC   A
+        LD    (PNEG),A
+        JR    PST1
+PST8:   POP   BC
+        POP   HL
+        LD    A,B
+        OR    A
+        JR    NZ,PST9
+        LD    (PNEG),A          ; not yet
+        JR    PST1
+PST9:   LD    A,B
+        OR    A
+        LD    E,0
+        JP    Z,ATWSND
+        LD    A,(PNEG)
+        OR    A
+        RET   Z
+        CALL  GETENT
+        CALL  NEG32
+        JP    SETENT
+PFRSH:  LD    (FRESH),A
+        RET
+PNEG:   DB    0
+PBUFL   EQU   80
+PBUF:   DS    PBUFL+1
+
 ; DIGIT - A = a digit's value, C = 1: not one (in this base)
 DIGIT:  SUB   '0'
         RET   C
@@ -283,6 +384,7 @@ AD1:    CALL  GETENT
         JR    Z,AD2
         LD    A,D               ; hex: 8 digits
         AND   0F0h
+        SCF                     ; C = 1: no room (PASTE)
         RET   NZ
         LD    B,4
 AD1L:   ADD   HL,HL
@@ -314,6 +416,7 @@ AD3:    BIT   7,D               ; no room for one more
         CALL  M,NEG32
         JP    SETENT
 AD9:    POP   AF
+        SCF
         RET
 
 DELDIG: CALL  GETENT

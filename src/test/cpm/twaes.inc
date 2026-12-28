@@ -39,7 +39,15 @@ DG1:    CALL  TWEVNT
         LD    A,(HITW)
         CALL  WADDR
         CALL  WCLAMP
-        LD    HL,(OUTP)
+        LD    A,(TWKPT)         ; by keys: the pointer stays on the title
+        OR    A
+        JR    Z,DG2
+        LD    A,(GRABX)
+        ADD   A,E
+        LD    H,A
+        LD    L,D
+        LD    (EVPOS),HL
+DG2:    LD    HL,(OUTP)
         OR    A
         SBC   HL,DE
         JR    Z,DG1
@@ -483,10 +491,10 @@ DW1:    LD    A,(HL)
         LD    (TWAT),A
         LD    A,' '
         LD    (TWCH),A
-        LD    DE,1800h
+        LD    HL,MSTAT
+STLIN:  LD    DE,1800h
         LD    BC,0100h+80
         CALL  VBAR
-        LD    HL,MSTAT
         CALL  VTEXT
         JP    TWEND
 
@@ -1166,7 +1174,7 @@ FD3:    LD    A,(FRK)           ; full: the top right corner
         LD    A,G_FULL
         CALL  GCELL
 FD4:    LD    A,(FRK)           ; vertical: the right column, below
-        BIT   6,A               ; the info line
+        BIT   6,A               ; the title (beside the info line: the user)
         JR    Z,FD5
         CALL  FRTOP
         LD    A,(FRW)
@@ -1177,11 +1185,6 @@ FD4:    LD    A,(FRK)           ; vertical: the right column, below
         LD    A,(FRH)
         SUB   4
         LD    B,A
-        LD    A,(FRK)
-        BIT   4,A
-        JR    Z,FD4A
-        INC   D
-        DEC   B
 FD4A:   LD    A,(FRK)           ; no size box, no horizontal bar: down
         AND   0A0h              ; to the bottom corner
         JR    NZ,FD4B

@@ -211,16 +211,19 @@ uc = $(shell echo $(1) | tr a-z A-Z)
 CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/twclock.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
-$(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
+$(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
 # desk accessories (docs/TWIN.md): code at C000
-ACCS = $(B)/calc.acc $(B)/charmap.acc $(B)/notepad.acc
+ACCNAMES = calc calendar charmap control keycaps notepad puzzle sounds
+ACCS = $(foreach f,$(ACCNAMES),$(B)/$(f).acc)
+$(B)/keycaps.acc: src/bios/kbtab.z80
+$(B)/calendar.acc $(B)/control.acc: src/test/cpm/clkdate.inc src/test/cpm/systime.inc
 $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc | $(B)
-	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -o $(B)/$*.ap $<
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i src/bios -o $(B)/$*.ap $<
 	$(P2BIN) -q -l '$$00' -r '$$C000-$$' $(B)/$*.ap $@
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp $(B)/twfiles.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi shot clock)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi shot twclock)): src/test/cpm/c128.inc
 $(B)/shot.cp $(B)/twclock.cp: src/test/cpm/scr.inc
 # the clock's pictures and sprites
 $(B)/clkspr.inc: tools/mkclock.py tools/mkpic.py tools/scr.py | $(B)
@@ -268,7 +271,8 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 # NET BBS's list, as a CP/M text file
 $(B)/bbs.lst: src/help/bbs.lst | $(B)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
-DATAFILES = --cpmfile 4:BBS.LST=$(B)/bbs.lst --cpmfile 4:CALC.ACC=$(B)/calc.acc --cpmfile 4:CHARMAP.ACC=$(B)/charmap.acc --cpmfile 4:NOTEPAD.ACC=$(B)/notepad.acc --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
+ACCFILES = $(foreach f,$(ACCNAMES),--cpmfile 4:$(call uc,$(f)).ACC=$(B)/$(f).acc)
+DATAFILES = --cpmfile 4:BBS.LST=$(B)/bbs.lst $(ACCFILES) --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
 	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 # src/basic: BBC BASIC programs as text, NAME.BBC on the disks
 BBCSAMPLES = colours mandel menu paint phone sieve snake tune
@@ -552,7 +556,7 @@ $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 
 # kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
 # keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
-$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/kbscan.z80 $(CFG) | $(B)
+$(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/kbscan.z80 src/bios/kbtab.z80 $(CFG) | $(B)
 	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
@@ -979,9 +983,13 @@ $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 8800
 # (the disk is full: only the tests people look at)
-$(B)/zpm3/zpm3.d81: CKTESTS = ckspeed ckterm ckcur
+$(B)/zpm3/zpm3.d81: CKTESTS = ckspeed ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
+# (full: without ED, as VI is there, PUZZLE.ACC and two of the BASIC samples)
+$(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED,$(C3FILES))
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWDEMO,$(C3OURS))
+$(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
+$(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out phone tune,$(BBCSAMPLES))
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \

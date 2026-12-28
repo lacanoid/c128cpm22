@@ -426,8 +426,8 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   the right button types the copy through the type-ahead buffer, so any
   program gets it. `MODE MOUSE ON` turns it on, `COPY=OFF` leaves it out.
   - It is not in the BIOS (2.2 has no room): MODE.COM and CONFIG.COM load
-    it to bank 0, 1C00 (798 bytes; the text is at D500-DBFF, 1792
-    characters, on CP/M 3 at 1100-12FF, 512: tests/test_clip_room.py), and put a JP to it at MXHOOK, the end of the mouse's
+    it to bank 0, 1C00 (800 bytes; the text is at D500-DBFF, 1788
+    characters, on CP/M 3 at 1100-12FF, 508: tests/test_clip_room.py), and put a JP to it at MXHOOK, the end of the mouse's
     tick. CONMODE 10 with E = 5 (version 10) gives the driver's variables
     and routines. The byte into the type-ahead buffer goes through a stub
     at FFA0 in common memory. CP/M 3's directory buffers gave up 1 KB
@@ -447,6 +447,14 @@ A Commodore 1351 in **control port 1**, in its proportional mode
     0.2 s at least. Held, the second click goes on marking from the word.
   - A key stops a paste. A click on one cell copies nothing. Marking
     needs colour mode (the pointer does).
+  - **One clipboard for everything** (the user, 2026-12-28): that place holds
+    "CLP", the text, a 0. The desk accessories copy to it and paste from it
+    themselves (twclip.inc, through CONMODE 7 and 8), with the mouse off too;
+    it survives programs and MODE MOUSE ON, not a reset.
+  - **C= C, C= V and C= X** (the keyboard scan, kbscan.z80): in a program
+    that owns the mouse they are ^K, ^V and ^Y, the accessories' copy, paste
+    and cut; elsewhere C= V pastes as the right button does. They need
+    MODE MOUSE ON, so colour mode. C= with another key types nothing.
   - PIP X=CON: does not add line feeds: the file gets the CRs alone.
 - **Common area**: MSFLG FD01 (bit 0 on, 1 shown, 2 hide), MSADR
   FD02-FD03 (the pointer's cell), so CONOUT and the keyboard test them

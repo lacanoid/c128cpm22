@@ -1,0 +1,393 @@
+;=====================================================================
+; sounds.z80 - SOUNDS.ACC, a desk accessory (accapi.inc): a board with a
+; button for each sound in the console's slots (docs/CONSOLE.md "Sounds")
+;
+; Keys: the cursor keys choose, SPACE or RETURN plays; B makes it the bell
+; (^G), K the key click, N no click; + and - the volume; ESC or Q closes. Or
+; the mouse: a button, the close box; the title bar drags it. The bell and
+; the click last until the power is off (MODE BELL, MODE CLICK).
+; A slot without a name (a sound's further notes) has no button.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+SLOTS   EQU   48
+COLS    EQU   6
+ROWS    EQU   8
+BW      EQU   10                ; a button and its gap
+HIGH    EQU   ROWS+5
+WIDE    EQU   COLS*BW+3
+TCOL    EQU   26
+BROW    EQU   2
+BCOL    EQU   2
+SROW    EQU   ROWS+3            ; what the bell and the click are
+A_BUT   EQU   4Eh
+SFXTAB  EQU   0DC00h            ; bank 0: 12 bytes each; names, 8 bytes
+SFXNAM  EQU   0DE40h
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Sounds",0
+
+START:  LD    HL,5*256+8        ; row, column
+        LD    (WPOS),HL
+        LD    C,0               ; the BIOS's settings
+        CALL  ACONMD
+        LD    DE,7
+        ADD   HL,DE
+        LD    (SBLK),HL
+        CALL  RDSLOT
+        XOR   A
+        LD    (CHO),A
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,WCLOSE
+        CALL  DRAG
+        JR    LOOP
+LP2:    SUB   BROW
+        JR    C,LOOP
+        LD    C,A
+        LD    A,(WIDER)         ; (a blank row between them?)
+        OR    A
+        LD    A,C
+        JR    Z,LP2B
+        RRA
+        JR    C,LOOP
+LP2B:
+        CP    ROWS
+        JR    NC,LOOP
+        LD    C,A               ; 6 * the row
+        ADD   A,A
+        ADD   A,C
+        ADD   A,A
+        LD    C,A
+        LD    A,E
+        SUB   BCOL
+        JR    C,LOOP
+LP3:    CP    BW
+        JR    C,LP4
+        SUB   BW
+        INC   C
+        JR    LP3
+LP4:    CP    BW-1              ; (the gap)
+        JR    Z,LOOP
+        LD    A,C
+        LD    HL,NSND
+        CP    (HL)
+        JR    NC,LOOP
+        CALL  CHOOSE
+PLAY:   CALL  SLOT
+        LD    E,A
+        LD    C,9               ; (with TWDESK's own sounds off too)
+        CALL  ACONMD
+        JR    LOOP
+
+KEY:    LD    A,C
+        CALL  UPPER
+        CP    1Bh
+        JP    Z,WCLOSE
+        CP    'Q'
+        JP    Z,WCLOSE
+        CP    ' '
+        JR    Z,PLAY
+        CP    0Dh
+        JR    Z,PLAY
+        LD    HL,(SBLK)
+        CP    '+'
+        JR    Z,LOUDER
+        CP    '-'
+        JR    Z,SOFTER
+        INC   HL
+        CP    'B'
+        JR    Z,SETSL
+        INC   HL
+        CP    'K'
+        JR    Z,SETSL
+        CP    'N'
+        JR    NZ,KEY1
+        LD    (HL),0FFh
+        JR    STATE
+KEY1:   LD    HL,CURS
+        LD    B,4
+KEY2:   CP    (HL)
+        INC   HL
+        JR    Z,KEY3
+        INC   HL
+        DJNZ  KEY2
+        JP    LOOP
+KEY3:   LD    A,(CHO)
+        ADD   A,(HL)
+        LD    HL,NSND
+        CP    (HL)
+        CALL  C,CHOOSE
+        JP    LOOP
+CURS:   DB    13h,-1, 04h,1, 05h,-COLS, 18h,COLS
+LOUDER: LD    A,(HL)
+        CP    15
+        JR    NC,STATE
+        INC   (HL)
+        JR    STATP
+SOFTER: LD    A,(HL)
+        OR    A
+        JR    Z,STATE
+        DEC   (HL)
+STATP:  CALL  ATWBEG
+        CALL  DRAWS
+        CALL  ATWEND
+        JR    PLAY
+SETSL:  PUSH  HL
+        CALL  SLOT
+        POP   HL
+        LD    (HL),A
+STATE:  CALL  ATWBEG
+        CALL  DRAWS
+        CALL  ATWEND
+        JP    LOOP
+
+; SLOT - A = the chosen button's slot
+SLOT:   LD    A,(CHO)
+SLOTA:  LD    E,A
+        LD    D,0
+        LD    HL,LIST
+        ADD   HL,DE
+        LD    A,(HL)
+        RET
+CHOOSE: LD    HL,CHO
+        LD    C,(HL)
+        LD    (HL),A
+        PUSH  AF
+        PUSH  BC
+        CALL  ATWBEG
+        POP   BC
+        LD    A,C
+        CALL  BUTTON
+        POP   AF
+        CALL  BUTTON
+        JP    ATWEND
+
+; RDSLOT - NAMES = all the names, LIST = the slots in use that have one, NSND
+RDSLOT: LD    HL,SFXNAM
+        LD    DE,NAMES
+        LD    B,SLOTS/16
+RDS1:   PUSH  BC
+        PUSH  HL
+        PUSH  DE
+        LD    BC,128*256+8
+        CALL  ACONMD
+        POP   HL
+        LD    DE,128
+        ADD   HL,DE
+        EX    DE,HL
+        POP   HL
+        LD    BC,128
+        ADD   HL,BC
+        POP   BC
+        DJNZ  RDS1
+        LD    HL,LIST
+        LD    C,0
+RDS2:   PUSH  BC
+        PUSH  HL
+        LD    L,C               ; its row: 12 * C
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,DE
+        LD    DE,SFXTAB
+        ADD   HL,DE
+        LD    DE,VOICE
+        LD    BC,1*256+8
+        CALL  ACONMD
+        POP   HL
+        POP   BC
+        LD    A,(VOICE)         ; (3: empty)
+        CP    3
+        JR    Z,RDS3
+        PUSH  HL
+        CALL  NAME
+        LD    A,(HL)
+        POP   HL
+        CP    ' '+1
+        JR    C,RDS3
+        LD    (HL),C
+        INC   HL
+RDS3:   INC   C
+        LD    A,C
+        CP    SLOTS
+        JR    C,RDS2
+        LD    DE,LIST
+        OR    A
+        SBC   HL,DE
+        LD    A,L
+        LD    (NSND),A
+        CP    COLS*ROWS/2+1     ; few: a blank row between them
+        SBC   A,A
+        AND   1
+        LD    (WIDER),A
+        RET
+; NAME - HL = slot C's name; keeps BC
+NAME:   LD    L,C
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,NAMES
+        ADD   HL,DE
+        RET
+
+SHOWW:  CALL  WBOX
+        RET   C
+        LD    A,A_WFR
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+2
+        LD    HL,KEYHLP
+        CALL  TEXT
+        XOR   A
+SHW1:   LD    HL,NSND
+        CP    (HL)
+        JR    NC,SHW2
+        PUSH  AF
+        CALL  BUTTON
+        POP   AF
+        INC   A
+        JR    SHW1
+SHW2:   CALL  DRAWS
+        CALL  ATWEND
+        OR    A
+        RET
+; BUTTON - A
+BUTTON: LD    HL,CHO
+        CP    (HL)
+        LD    B,A
+        LD    A,A_BUT
+        JR    NZ,BTN1
+        LD    A,A_NUM           ; the chosen one
+BTN1:   PUSH  BC
+        CALL  AATTR
+        POP   BC
+        LD    A,B
+        PUSH  BC
+        CALL  SLOTA
+        LD    C,A
+        LD    DE,BTXT+1
+        CALL  COPYN
+        LD    A,' '
+        LD    (BTXT),A
+        POP   BC
+        LD    A,B
+        LD    HL,WIDER
+        LD    C,A
+        LD    A,BROW-1
+        SUB   (HL)
+        LD    D,A
+        LD    A,C
+BTN2:   INC   D
+        LD    HL,WIDER
+        LD    C,A
+        LD    A,D
+        ADD   A,(HL)
+        LD    D,A
+        LD    A,C
+        SUB   COLS
+        JR    NC,BTN2
+        ADD   A,COLS
+        ADD   A,A               ; 10 * the column
+        LD    E,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,E
+        ADD   A,BCOL
+        LD    E,A
+        LD    HL,BTXT
+        JP    TEXT
+; COPYN - slot C's name to DE, a 0 after it
+COPYN:  PUSH  DE
+        CALL  NAME
+        POP   DE
+        LD    BC,8
+        LDIR
+        XOR   A
+        LD    (DE),A
+        RET
+; DRAWS - the volume, the bell, the click
+DRAWS:  LD    A,A_BOX
+        CALL  AATTR
+        LD    HL,(SBLK)
+        LD    A,(HL)
+        LD    HL,VOLN
+        LD    (HL),' '
+        CP    10
+        JR    C,DRS1
+        LD    (HL),'1'
+        SUB   10
+DRS1:   ADD   A,'0'
+        INC   HL
+        LD    (HL),A
+        LD    HL,(SBLK)
+        INC   HL
+        PUSH  HL
+        LD    DE,BELN
+        CALL  DRSN
+        POP   HL
+        INC   HL
+        LD    DE,CLKN
+        CALL  DRSN
+        LD    DE,SROW*256+BCOL
+        LD    HL,VOLT
+        CALL  TEXT
+        LD    DE,SROW*256+BCOL+18
+        LD    HL,BELT
+        CALL  TEXT
+        LD    DE,SROW*256+BCOL+37
+        LD    HL,CLKT
+        JP    TEXT
+DRSN:   LD    A,(HL)
+        LD    C,A
+        CP    SLOTS
+        JR    C,COPYN
+        LD    HL,TNONE
+        LD    BC,9
+        LDIR
+        RET
+
+        INCLUDE "accwin.inc"
+
+TITLE:  DB    " Sounds ",0
+KEYHLP: DB    " SPACE play   B bell   K key click  N none   + - volume ",0
+TNONE:  DB    "none    ",0
+VOLT:   DB    "Volume "
+VOLN:   DB    "00",0
+BELT:   DB    "Bell "
+BELN:   DB    "         "
+CLKT:   DB    "Key click "
+CLKN:   DB    "         "
+WPOS:   DW    0
+SBLK:   DW    0
+CHO:    DB    0
+NSND:   DB    0
+WIDER:  DB    0
+VOICE:  DB    0
+BTXT:   DS    10
+; after the file's end
+LIST    EQU   $
+NAMES   EQU   LIST+SLOTS
+        IF    NAMES+8*SLOTS > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

@@ -1,0 +1,404 @@
+;=====================================================================
+; puzzle.z80 - PUZZLE.ACC, a desk accessory (accapi.inc): fifteen tiles and
+; a gap; put them in order
+;
+; Keys: a cursor key slides the tile beside the gap that way, S shuffles,
+; ESC or Q closes. Or the mouse: a tile in the gap's row or column (those
+; between go with it), the last line shuffles, the close box; the title bar
+; drags it.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+HIGH    EQU   15
+WIDE    EQU   31
+TCOL    EQU   11
+PROW    EQU   2                 ; the first tile, the tiles' size with gaps
+PCOL    EQU   2
+PH      EQU   3
+PW      EQU   7
+A_TILE  EQU   4Fh
+A_EDGE  EQU   8Fh
+G_UPPER EQU   0DFh              ; the upper half
+S_TICK  EQU   38
+S_TADA  EQU   42
+S_SWSH  EQU   46
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Puzzle",0
+
+START:  LD    HL,4*256+24       ; row, column
+        LD    (WPOS),HL
+        LD    BC,0DC06h         ; the BIOS's timer: a different start each time
+        IN    L,(C)
+        INC   C
+        IN    H,(C)
+        LD    (SEED),HL
+        CALL  SHUFF
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JP    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,WCLOSE
+        CALL  DRAG
+        JR    LOOP
+LP2:    CP    HIGH-1
+        JR    Z,AGAIN
+        SUB   PROW              ; the tile's row C, column B
+        JR    C,LOOP
+        LD    C,0FFh
+LP3:    INC   C
+        SUB   PH
+        JR    NC,LP3
+        LD    A,C
+        CP    4
+        JR    NC,LOOP
+        LD    A,E
+        SUB   PCOL
+        JR    C,LOOP
+        LD    B,0FFh
+LP4:    INC   B
+        SUB   PW
+        JR    NC,LP4
+        LD    A,B
+        CP    4
+        JR    NC,LOOP
+        LD    A,(GAP)
+        LD    E,A
+        AND   3
+        LD    D,A               ; the gap's column D, row E
+        LD    A,E
+        RRCA
+        RRCA
+        AND   3
+        LD    E,A
+        CP    C
+        JR    NZ,LP5
+        LD    A,B               ; the same row: the gap goes there
+        SUB   D
+        JR    Z,LOOP
+        LD    E,1
+        JR    NC,LP6
+        NEG
+        LD    E,0FFh
+        JR    LP6
+LP5:    LD    A,B
+        CP    D
+        JP    NZ,LOOP
+        LD    A,C
+        SUB   E
+        LD    E,4
+        JR    NC,LP6
+        NEG
+        LD    E,0FCh
+LP6:    LD    B,A               ; B steps by E
+LP7:    PUSH  BC
+        PUSH  DE
+        LD    A,E
+        CALL  PLAY
+        POP   DE
+        POP   BC
+        DJNZ  LP7
+        JP    LOOP
+AGAIN:  CALL  SHUFF
+        LD    E,S_SWSH
+        CALL  ATWSND
+        CALL  ATWBEG
+        CALL  DRAWA
+        CALL  ATWEND
+        JP    LOOP
+
+KEY:    LD    A,C
+        CALL  UPPER
+        CP    1Bh
+        JP    Z,WCLOSE
+        CP    'Q'
+        JP    Z,WCLOSE
+        CP    'S'
+        JR    Z,AGAIN
+        LD    HL,CURS           ; the tile goes that way, the gap the other
+        LD    B,4
+KEY1:   CP    (HL)
+        INC   HL
+        JR    Z,KEY2
+        INC   HL
+        DJNZ  KEY1
+        JP    LOOP
+KEY2:   LD    A,(HL)
+        CALL  PLAY
+        JP    LOOP
+CURS:   DB    13h,1, 04h,-1, 05h,4, 18h,-4
+
+; PLAY - the gap by A, on the screen too; counted, and is it in order?
+PLAY:   LD    C,A
+        LD    A,(GAP)
+        PUSH  AF
+        LD    A,C
+        CALL  SLIDE
+        POP   BC                ; B = where it was
+        RET   C
+        PUSH  BC
+        LD    A,(DONE)          ; (in order already: only playing on)
+        OR    A
+        LD    HL,(MOVES)
+        JR    NZ,PLY1
+        INC   HL
+        LD    (MOVES),HL
+PLY1:   CALL  ATWBEG
+        POP   AF
+        CALL  TILE
+        LD    A,(GAP)
+        CALL  TILE
+        CALL  COUNT
+        CALL  ATWEND
+        LD    A,(DONE)
+        OR    A
+        LD    E,S_TICK
+        JP    NZ,ATWSND
+        LD    HL,BOARD          ; 1, 2, 3 ...
+        LD    C,1
+PLY2:   LD    A,(HL)
+        CP    C
+        JP    NZ,ATWSND
+        INC   HL
+        INC   C
+        LD    A,C
+        CP    16
+        JR    C,PLY2
+        LD    (DONE),A
+        CALL  ATWBEG
+        CALL  COUNT
+        CALL  ATWEND
+        LD    E,S_TADA
+        JP    ATWSND
+
+; SLIDE - the gap by A: 1, -1, 4, -4. Carry: it is at the edge
+SLIDE:  LD    C,A
+        LD    A,(GAP)
+        LD    B,A
+        ADD   A,C
+        CP    16
+        CCF
+        RET   C
+        LD    D,A               ; D = where it goes
+        BIT   1,C               ; (1 and FFh ... : in the same row?)
+        LD    A,C
+        JR    Z,SLD1
+        INC   A                 ; FFh
+        JR    Z,SLD2
+        JR    SLD3
+SLD1:   DEC   A                 ; 1
+        JR    NZ,SLD3
+SLD2:   LD    A,D
+        XOR   B
+        AND   0Ch
+        SCF
+        RET   NZ
+SLD3:   LD    E,D
+        LD    D,0
+        LD    HL,BOARD
+        ADD   HL,DE
+        LD    A,(HL)
+        LD    (HL),D
+        LD    HL,GAP
+        LD    (HL),E
+        LD    E,B
+        LD    HL,BOARD
+        ADD   HL,DE
+        LD    (HL),A
+        OR    A
+        RET
+
+; SHUFF - in order, then 400 slides at random: it can always be solved
+SHUFF:  LD    HL,BOARD
+        LD    B,15
+        LD    A,1
+SHF1:   LD    (HL),A
+        INC   HL
+        INC   A
+        DJNZ  SHF1
+        LD    (HL),B
+        LD    A,15
+        LD    (GAP),A
+        LD    BC,400
+SHF2:   PUSH  BC
+        CALL  RND
+        AND   3
+        LD    E,A
+        LD    D,0
+        LD    HL,WAYS
+        ADD   HL,DE
+        LD    A,(HL)
+        CALL  SLIDE
+        POP   BC
+        DEC   BC
+        LD    A,B
+        OR    C
+        JR    NZ,SHF2
+        LD    H,B
+        LD    L,C
+        LD    (MOVES),HL
+        LD    (DONE),A
+        RET
+WAYS:   DB    1,-1,4,-4
+RND:    LD    HL,(SEED)         ; HL = 5 * HL + 13849; its high byte
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        LD    DE,13849
+        ADD   HL,DE
+        LD    (SEED),HL
+        LD    A,H
+        RRCA
+        RRCA
+        RRCA
+        RET
+
+SHOWW:  CALL  WBOX
+        RET   C
+        CALL  DRAWA
+        CALL  ATWEND
+        OR    A
+        RET
+DRAWA:  XOR   A
+DRA1:   PUSH  AF
+        CALL  TILE
+        POP   AF
+        INC   A
+        CP    16
+        JR    C,DRA1
+; COUNT - the last line
+COUNT:  LD    A,A_WFR
+        CALL  AATTR
+        LD    HL,(MOVES)
+        LD    DE,NUMB
+        LD    BC,-1000
+        CALL  DIG
+        LD    BC,-100
+        CALL  DIG
+        LD    BC,-10
+        CALL  DIG
+        LD    A,L
+        ADD   A,'0'
+        LD    (DE),A
+        LD    HL,NUMB           ; without the zeros before it
+        LD    B,3
+CNT1:   LD    A,(HL)
+        CP    '0'
+        JR    NZ,CNT2
+        LD    (HL),' '
+        INC   HL
+        DJNZ  CNT1
+CNT2:   LD    DE,(HIGH-1)*256+1
+        LD    HL,NUMB
+        CALL  TEXT
+        LD    A,(DONE)
+        OR    A
+        LD    HL,THELP
+        JR    Z,CNT3
+        LD    HL,TDONE
+CNT3:   LD    DE,(HIGH-1)*256+12
+        JP    TEXT
+DIG:    LD    A,'0'-1
+DIG1:   INC   A
+        ADD   HL,BC
+        JR    C,DIG1
+        SBC   HL,BC             ; (no carry)
+        LD    (DE),A
+        INC   DE
+        RET
+
+; TILE - place A, 0-15
+TILE:   LD    L,A
+        LD    H,0
+        LD    DE,BOARD
+        ADD   HL,DE
+        LD    C,(HL)            ; its number, 0 the gap
+        LD    B,A
+        AND   0Ch               ; 3 * the row
+        RRCA
+        RRCA
+        LD    D,A
+        ADD   A,A
+        ADD   A,D
+        ADD   A,PROW
+        LD    D,A
+        LD    A,B
+        AND   3
+        LD    E,A               ; 7 * the column
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        SUB   E
+        ADD   A,PCOL
+        LD    E,A
+        LD    A,C
+        OR    A
+        JR    NZ,TIL1
+        LD    A,A_BOX           ; the gap
+        CALL  AATTR
+        LD    HL,BLANK
+        CALL  ROWT
+        LD    HL,BLANK
+        CALL  ROWT
+        LD    HL,BLANK
+        JR    ROWT
+TIL1:   LD    B,' '             ; its number
+        CP    10
+        JR    C,TIL2
+        SUB   10
+        LD    B,'1'
+TIL2:   ADD   A,'0'
+        LD    H,A
+        LD    L,B
+        LD    (TNUM),HL
+        LD    A,A_TILE
+        CALL  AATTR
+        LD    HL,BLANK
+        CALL  ROWT
+        LD    HL,TNUMB
+        CALL  ROWT
+        LD    A,A_EDGE
+        CALL  AATTR
+        LD    HL,LOWER
+ROWT:   PUSH  DE
+        CALL  TEXT
+        POP   DE
+        INC   D
+        RET
+
+        INCLUDE "accwin.inc"
+
+TITLE:  DB    " Puzzle ",0
+BLANK:  DB    "      ",0
+LOWER:  DB    G_UPPER,G_UPPER,G_UPPER,G_UPPER,G_UPPER,G_UPPER,0
+TNUMB:  DB    "  "
+TNUM:   DB    "00  ",0
+NUMB:   DB    "0000 moves ",0
+THELP:  DB    "      S shuffle ",0
+TDONE:  DB    " - you did it!  ",0
+WPOS:   DW    0
+SEED:   DW    0
+MOVES:  DW    0
+DONE:   DB    0                 ; not 0: they are in order
+GAP:    DB    0
+BOARD:  DS    16
+        IF    $ > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

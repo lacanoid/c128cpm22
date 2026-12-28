@@ -1628,7 +1628,6 @@ CLIPON: LD    A,(VER)
         PUSH  HL                ; CP/M 3: the text's place there
         LD    HL,CLT30
         LD    (CLTX-CLORG+CLIMG),HL
-        LD    (CLEND-CLORG+CLIMG),HL
         LD    A,CLL30
         LD    (CLLIM-CLORG+CLIMG),A
         POP   HL
@@ -1676,17 +1675,37 @@ CLP1A:  LD    A,(HL)
         LD    DE,CLSTUB
         LD    BC,STIMGL
         LDIR
-        LD    HL,CLIMG          ; the extension, 128 bytes at a time
-        LD    DE,CLORG
-        LD    B,(CLIMGL+127)/128
+        LD    HL,(CLTX-CLORG+CLIMG) ; a text there stays, else none
+        DEC   HL
+        DEC   HL
+        DEC   HL
+        PUSH  HL
+        LD    DE,CLTAB
+        LD    BC,3*256+8
+        CALL  CMCALL
+        POP   DE
+        LD    HL,(CLTAB)
+        LD    BC,(CLPSIG)
+        OR    A
+        SBC   HL,BC
+        JR    NZ,CLP1B
+        LD    A,(CLTAB+2)
+        CP    'P'
+        JR    Z,CLP1C
+CLP1B:  LD    HL,CLPSIG
+        LD    BC,4*256+7
+        CALL  CMCALL
+CLP1C:  LD    HL,CLIMG          ; the extension, 100 bytes at a time: 800, not
+        LD    DE,CLORG          ; more, the disk cache's tables follow (128 at a
+        LD    B,(CLIMGL+99)/100 ; time went over some up to build 85)
 CLP2:   PUSH  BC
         PUSH  HL
         PUSH  DE
-        LD    BC,128*256+7
+        LD    BC,100*256+7
         CALL  CMCALL
         POP   DE
         POP   HL
-        LD    BC,128
+        LD    BC,100
         ADD   HL,BC
         EX    DE,HL
         ADD   HL,BC

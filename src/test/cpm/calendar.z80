@@ -1,0 +1,1056 @@
+;=====================================================================
+; calendar.z80 - CALENDAR.ACC, a desk accessory (accapi.inc): a month, and
+; for each day a line to write on
+;
+; Keys: the cursor keys choose a day, TAB or ^N the next month, ^P the one
+; before, ^T today; text and DEL write the day's note, RETURN keeps it (so
+; does going to another day), ^K copies it, ^V pastes, ^Y cuts it; ESC
+; closes. Or the mouse: a day, the triangles, the close box; the title bar
+; drags it.
+;
+; The notes are in CALENDAR.TXT on A:, user area 14 (0 if it is there), a
+; text file: 64 bytes a line, "2026-12-28 text", blanks, CR LF, in the order
+; they were written; a line without a date is free. The first line has the
+; day shown last: CP/M 2.2 knows no date, so the calendar opens there.
+; CP/M 3's opens at today, if its clock was set.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+HIGH    EQU   14
+WIDE    EQU   48
+TCOL    EQU   19
+MROW    EQU   1                 ; the month
+DROW    EQU   3                 ; the names of the days
+WROW    EQU   4                 ; the weeks
+WCOL    EQU   3                 ; their first day, the days' width
+WDAYW   EQU   6
+TROW    EQU   11                ; the chosen day, its note
+NROW    EQU   12
+NCOL    EQU   2
+NLEN    EQU   43
+A_TOD   EQU   2Fh               ; today: underlined
+A_SEL   EQU   4Fh
+A_PAP   EQU   4Fh
+G_BULL  EQU   0A7h
+G_LEFT  EQU   0ABh
+G_RIGHT EQU   0ACh
+BDOS    EQU   5
+NUSER   EQU   14
+LLEN    EQU   64                ; a line of the file
+LTXT    EQU   11                ; its text
+MAXL    EQU   255               ; lines
+CLKSET  EQU   15360             ; (19.1.2020)
+LASTD   EQU   36525             ; 31.12.2077
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Calendar",0
+
+START:  LD    HL,4*256+16       ; row, column
+        LD    (WPOS),HL
+        LD    HL,0
+        LD    (TODAY),HL
+        LD    HL,FIRSTD
+        LD    (SEL),HL
+        XOR   A
+        LD    (NDIRTY),A
+        LD    E,0FFh            ; the user area, for the end
+        LD    C,32
+        CALL  BDOS
+        LD    (OUSER),A
+        CALL  FOPEN
+        CALL  RDALL
+        LD    HL,(SEL)
+        LD    (OSEL),HL
+        LD    C,12              ; CP/M 3: today
+        CALL  BDOS
+        LD    A,L
+        CP    30h
+        JR    C,STA1
+        LD    DE,SCBT
+        LD    C,105
+        CALL  BDOS
+        LD    HL,(SCBT)
+        CALL  OKDAY
+        JR    NC,STA1
+        LD    A,H               ; before 2020: the clock was never set
+        CP    CLKSET>>8
+        JR    C,STA1
+        LD    (TODAY),HL
+        LD    (SEL),HL
+STA1:   CALL  GETNOT
+        CALL  SHOWW
+        JP    C,QUIT1           ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,QUIT
+        CALL  DRAG
+        JR    LOOP
+LP2:    CP    MROW
+        JR    Z,LP3
+        SUB   WROW              ; a day
+        JR    C,LOOP
+        CP    6
+        JR    NC,LOOP
+        LD    B,A               ; 7 * the week
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        SUB   B
+        LD    B,A
+        LD    A,E
+        SUB   WCOL
+        JR    C,LOOP
+LP4:    SUB   WDAYW
+        JR    C,LP5
+        INC   B
+        JR    LP4
+LP5:    LD    A,B               ; the day of the month
+        LD    HL,FCOL
+        SUB   (HL)
+        JR    C,LOOP
+        INC   A
+        LD    HL,MLEN
+        CP    (HL)
+        JR    Z,LP6
+        JR    NC,LOOP
+LP6:    LD    HL,DAY
+        SUB   (HL)
+        LD    E,A
+        RLA
+        SBC   A,A
+        LD    D,A
+        JR    MOVE
+LP3:    LD    A,E
+        CP    WCOL
+        JR    Z,PREV
+        CP    WIDE-4
+        JR    Z,NEXT
+        JR    LOOP
+
+KEY:    LD    A,C
+        CP    1Bh
+        JP    Z,QUIT
+        LD    HL,CURS
+        LD    B,4
+KEY1:   CP    (HL)
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        JR    Z,MOVE
+        DJNZ  KEY1
+        CP    9
+        JR    Z,NEXT
+        CP    'N'-40h
+        JR    Z,NEXT
+        CP    'P'-40h
+        JR    Z,PREV
+        CP    'T'-40h
+        JR    Z,GTODAY
+        CALL  EDIT
+        CALL  ATWBEG
+        CALL  DRAWN
+        CALL  ATWEND
+        JP    LOOP
+CURS:   DB    13h
+        DW    -1
+        DB    04h
+        DW    1
+        DB    05h
+        DW    -7
+        DB    18h
+        DW    7
+; MOVE - DE days on
+MOVE:   LD    HL,(SEL)
+        ADD   HL,DE
+GOTO:   CALL  OKDAY
+        JP    NC,LOOP
+        PUSH  HL
+        CALL  KEEP
+        POP   HL
+        LD    (SEL),HL
+        CALL  GETNOT
+        CALL  ATWBEG
+        CALL  DRAWA
+        CALL  ATWEND
+        JP    LOOP
+GTODAY: LD    HL,(TODAY)
+        JR    GOTO
+; NEXT, PREV - the same day in the next month, or in the one before, or
+; that month's last
+NEXT:   LD    HL,MONTH
+        INC   (HL)
+        LD    A,(HL)
+        CP    13
+        JR    C,MON1
+        LD    (HL),1
+        LD    DE,1
+        JR    MONY
+PREV:   LD    HL,MONTH
+        DEC   (HL)
+        JR    NZ,MON1
+        LD    (HL),12
+        LD    DE,-1
+MONY:   LD    HL,(YEAR)
+        ADD   HL,DE
+        LD    (YEAR),HL
+MON1:   LD    A,(MONTH)
+        LD    C,A
+        CALL  MDAYS
+        LD    HL,DAY
+        CP    (HL)
+        JR    NC,MON2
+        LD    (HL),A
+MON2:   CALL  TODAYN            ; carry: no such year here
+        PUSH  AF
+        LD    HL,(DAYN)
+        PUSH  HL
+        CALL  SELDT             ; (DAY, MONTH, YEAR as they were)
+        POP   HL
+        POP   AF
+        JP    C,LOOP
+        JR    GOTO
+; OKDAY - carry: day HL is one we know (1978-2077)
+OKDAY:  LD    A,H
+        OR    L
+        RET   Z                 ; (no carry)
+        LD    DE,LASTD+1
+        OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        RET
+SELDT:  LD    HL,(SEL)
+        LD    (DAYN),HL
+        JP    DAYNTO
+
+QUIT:   CALL  KEEP
+        CALL  KEEPD
+        CALL  WCLOSE
+QUIT1:  LD    A,(OUSER)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    DE,0080h
+        LD    C,26
+        JP    BDOS
+
+;---------------------------------------------------------------------
+; the note: NOTE, 0 at its end
+;---------------------------------------------------------------------
+EDIT:   CP    7Fh
+        JR    Z,RUBOUT
+        CP    8
+        JR    Z,RUBOUT
+        CP    0Dh
+        JP    Z,KEEP
+        CP    'K'-40h
+        JR    Z,COPY
+        CP    'Y'-40h
+        JR    Z,CUT
+        CP    'V'-40h
+        JR    Z,PASTE
+        CP    ' '
+        RET   C
+ADDC:   LD    C,A               ; A at its end; carry: full
+        CALL  NEND
+        LD    A,B
+        CP    NLEN
+        CCF
+        RET   C
+        LD    (HL),C
+        INC   HL
+        LD    (HL),0
+CHNGD:  LD    A,1
+        LD    (NDIRTY),A
+        OR    A
+        RET
+RUBOUT: CALL  NEND
+        LD    A,B
+        OR    A
+        RET   Z
+        DEC   HL
+        LD    (HL),0
+        JR    CHNGD
+COPY:   CALL  NEND
+        LD    C,B
+        LD    B,0
+        LD    A,C
+        OR    A
+        RET   Z
+        LD    HL,NOTE
+        CALL  AVCPUT
+        LD    E,38              ; a tick
+        JP    ATWSND
+CUT:    CALL  COPY
+        XOR   A
+        LD    (NOTE),A
+        JR    CHNGD
+PASTE:  LD    DE,IOB            ; the clipboard's first line
+        LD    BC,100
+        CALL  AVCGET
+        RET   Z
+        LD    HL,IOB
+PST1:   LD    A,(HL)
+        INC   HL
+        CP    ' '
+        RET   C
+        PUSH  HL
+        CALL  ADDC
+        POP   HL
+        JR    NC,PST1
+        LD    E,0               ; no room for it all
+        JP    ATWSND
+; NEND - HL = its 0, B = its length
+NEND:   LD    HL,NOTE
+        LD    B,0
+NND1:   LD    A,(HL)
+        OR    A
+        RET   Z
+        INC   HL
+        INC   B
+        JR    NND1
+
+;---------------------------------------------------------------------
+; the window
+;---------------------------------------------------------------------
+SHOWW:  CALL  WBOX
+        RET   C
+        LD    A,A_WFR
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+1
+        LD    HL,KEYHLP
+        CALL  TEXT
+        LD    A,A_BOX
+        CALL  AATTR
+        LD    HL,DNAMES
+        LD    DE,DROW*256+WCOL
+        LD    B,7
+SHW1:   PUSH  BC
+        PUSH  DE
+        CALL  TEXT
+        POP   DE
+        POP   BC
+        LD    A,E
+        ADD   A,WDAYW
+        LD    E,A
+        DJNZ  SHW1
+        CALL  DRAWA
+        CALL  ATWEND
+        OR    A
+        RET
+
+; DRAWA - the month of SEL, the note
+DRAWA:  CALL  SELDT
+        LD    A,A_NUM           ; "December 2026"
+        CALL  AATTR
+        LD    A,(MONTH)
+        LD    HL,MNAMES
+        CALL  NTH
+        LD    DE,LBUF
+        CALL  PSTR
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        CALL  PYEAR
+        LD    B,16
+        CALL  PADTO
+        LD    DE,MROW*256+17
+        LD    HL,LBUF
+        CALL  TEXT
+        LD    A,A_BOX+80h
+        CALL  AATTR
+        LD    DE,MROW*256+WCOL
+        LD    A,G_LEFT
+        CALL  CELL
+        LD    E,WIDE-4
+        LD    A,G_RIGHT
+        CALL  CELL
+        LD    A,(MONTH)
+        LD    C,A
+        CALL  MDAYS
+        LD    (MLEN),A
+        LD    A,(DAY)           ; the first of the month: its number, its
+        LD    E,A               ; day of the week from Monday
+        LD    D,0
+        LD    HL,(SEL)
+        OR    A
+        SBC   HL,DE
+        INC   HL
+        LD    (FIRST),HL
+        LD    A,(DAY)
+        DEC   A
+        LD    B,A
+        LD    A,(WDAY)
+        ADD   A,6+35            ; Monday 0
+        SUB   B
+DRA1:   SUB   7
+        JR    NC,DRA1
+        ADD   A,7
+        LD    (FCOL),A
+        XOR   A
+DRA2:   PUSH  AF
+        CALL  DCELL
+        POP   AF
+        INC   A
+        CP    42
+        JR    C,DRA2
+DRAWN:  LD    A,A_BOX           ; "Monday, 28 December"
+        CALL  AATTR
+        LD    A,(WDAY)
+        INC   A
+        LD    HL,WNAMES
+        CALL  NTH
+        LD    DE,LBUF
+        CALL  PSTR
+        LD    A,','
+        LD    (DE),A
+        INC   DE
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        LD    A,(DAY)
+        CALL  PDAY
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        LD    A,(MONTH)
+        LD    HL,MNAMES
+        CALL  NTH
+        CALL  PSTR
+        LD    HL,TTODAY
+        LD    A,(TODAY)
+        LD    C,A
+        LD    A,(SEL)
+        CP    C
+        JR    NZ,DRN1
+        LD    A,(TODAY+1)
+        LD    C,A
+        LD    A,(SEL+1)
+        CP    C
+        CALL  Z,PSTR
+DRN1:   LD    B,NLEN
+        CALL  PADTO
+        LD    DE,TROW*256+NCOL
+        LD    HL,LBUF
+        CALL  TEXT
+        LD    A,A_PAP
+        CALL  AATTR
+        LD    HL,NOTE
+        LD    DE,LBUF
+        CALL  PSTR
+        LD    B,NLEN
+        CALL  PADTO
+        LD    DE,NROW*256+NCOL
+        LD    HL,LBUF
+        CALL  TEXT
+        LD    A,A_NUM           ; the cursor
+        CALL  AATTR
+        CALL  NEND
+        LD    A,B
+        CP    NLEN
+        JR    C,DRN2
+        DEC   HL
+        DEC   A
+DRN2:   ADD   A,NCOL
+        LD    E,A
+        LD    D,NROW
+        LD    A,(HL)
+        OR    A
+        JR    NZ,DRN3
+        LD    A,' '
+DRN3:   JP    CELL
+; DCELL - place A, 0-41, of the month
+DCELL:  LD    C,A
+        LD    HL,FCOL
+        SUB   (HL)
+        LD    B,0               ; the day, 0 none
+        JR    C,DCL1
+        LD    HL,MLEN
+        CP    (HL)
+        JR    NC,DCL1
+        INC   A
+        LD    B,A
+DCL1:   PUSH  BC
+        LD    A,A_BOX
+        CALL  AATTR
+        POP   BC
+        LD    A,C               ; the row, the column
+        LD    D,WROW-1
+DCL2:   INC   D
+        SUB   7
+        JR    NC,DCL2
+        ADD   A,7
+        LD    E,A
+        ADD   A,A
+        ADD   A,E
+        ADD   A,A
+        ADD   A,WCOL
+        LD    E,A
+        LD    (DPOS),DE
+        LD    HL,T4BL
+        LD    A,B
+        OR    A
+        JP    Z,TEXT
+        LD    A,B
+        LD    (DDAY),A
+        LD    L,A               ; its number
+        LD    H,0
+        LD    DE,(FIRST)
+        ADD   HL,DE
+        DEC   HL
+        LD    (DNUM),HL
+        LD    DE,(TODAY)
+        CALL  SAME
+        LD    A,A_TOD
+        CALL  Z,AATTR
+        LD    HL,(DNUM)
+        LD    DE,(SEL)
+        CALL  SAME
+        LD    A,A_SEL
+        CALL  Z,AATTR
+        LD    DE,LBUF
+        LD    A,(DDAY)
+        CP    10
+        JR    NC,DCL3
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        LD    A,(DDAY)
+DCL3:   CALL  PDAY
+        XOR   A
+        LD    (DE),A
+        LD    DE,(DPOS)
+        LD    HL,LBUF
+        CALL  TEXT
+        LD    HL,(DNUM)         ; a note there?
+        CALL  FIND
+        LD    A,A_NUM+80h
+        LD    B,G_BULL
+        JR    Z,DCL4
+        LD    A,A_BOX
+        LD    B,' '
+DCL4:   CALL  AATTR
+        LD    DE,(DPOS)
+        INC   E
+        INC   E
+        LD    A,B
+        JP    CELL
+SAME:   OR    A
+        SBC   HL,DE
+        RET
+
+; NTH - HL = string A (from 1) of those at HL
+NTH:    LD    B,A
+NTH1:   DEC   B
+        RET   Z
+NTH2:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,NTH2
+        JR    NTH1
+PSTR:   LD    A,(HL)
+        OR    A
+        RET   Z
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        JR    PSTR
+; PADTO - LBUF, written up to DE, with blanks to B characters, 0
+PADTO:  LD    L,B
+        LD    H,0
+        LD    BC,LBUF
+        ADD   HL,BC
+PAD1:   LD    A,L
+        CP    E
+        LD    A,0
+        LD    (DE),A
+        RET   Z
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        JR    PAD1
+; PDAY - A as one or two digits; P2 - as two
+PDAY:   CP    10
+        JR    NC,P2
+        ADD   A,'0'
+        LD    (DE),A
+        INC   DE
+        RET
+P2:     LD    C,'0'-1
+P2A:    INC   C
+        SUB   10
+        JR    NC,P2A
+        ADD   A,'0'+10
+        PUSH  AF
+        LD    A,C
+        LD    (DE),A
+        INC   DE
+        POP   AF
+        LD    (DE),A
+        INC   DE
+        RET
+PYEAR:  PUSH  DE
+        LD    HL,(YEAR)
+        LD    DE,100
+        CALL  DIV               ; BC, the rest HL
+        POP   DE
+        PUSH  HL
+        LD    A,C
+        CALL  P2
+        POP   HL
+        LD    A,L
+        JR    P2
+; PDATE - YEAR-MONTH-DAY
+PDATE:  CALL  PYEAR
+        LD    A,'-'
+        LD    (DE),A
+        INC   DE
+        LD    A,(MONTH)
+        CALL  P2
+        LD    A,'-'
+        LD    (DE),A
+        INC   DE
+        LD    A,(DAY)
+        JR    P2
+
+;---------------------------------------------------------------------
+; the file. IDX: the day of each line, 0 none; NLIN lines
+;---------------------------------------------------------------------
+; FIND - the line of day HL: Z, A = its number
+FIND:   EX    DE,HL
+        LD    HL,IDX+2
+        LD    A,(NLIN)
+        OR    A
+        JR    Z,FND9
+        LD    B,A
+        LD    C,1
+FND1:   DEC   B
+        JR    Z,FND9
+        LD    A,(HL)
+        INC   HL
+        CP    E
+        LD    A,(HL)
+        INC   HL
+        JR    NZ,FND2
+        CP    D
+        LD    A,C
+        RET   Z
+FND2:   INC   C
+        JR    FND1
+FND9:   OR    1
+        RET
+; FOPEN - open it in 14, else 0; HAVE = 1: there. The user area stays
+FOPEN:  LD    E,NUSER
+        CALL  FOP1
+        RET   NZ
+        LD    E,0
+        CALL  FOP1
+        RET   NZ
+        LD    E,NUSER           ; (where a new one goes)
+        LD    C,32
+        JP    BDOS
+FOP1:   LD    C,32
+        CALL  BDOS
+        CALL  NEWFCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        JR    Z,FOP2
+        LD    A,1
+FOP2:   LD    (HAVE),A
+        OR    A
+        RET
+NEWFCB: LD    HL,FCB+12
+        LD    B,24
+NFC1:   LD    (HL),0
+        INC   HL
+        DJNZ  NFC1
+        LD    DE,FCB
+        RET
+; REC - C = 33 read, 34 write, the record line A is in; HL = the line in IOB,
+; NZ: an error
+REC:    PUSH  AF
+        OR    A
+        RRA
+        LD    L,A
+        LD    H,0
+        LD    (FCB+33),HL
+        XOR   A
+        LD    (FCB+35),A
+        PUSH  BC
+        LD    DE,IOB
+        LD    C,26
+        CALL  BDOS
+        POP   BC
+        LD    DE,FCB
+        CALL  BDOS
+        POP   BC                ; (B = the line)
+        LD    HL,IOB
+        BIT   0,B
+        JR    Z,REC1
+        LD    HL,IOB+LLEN
+REC1:   OR    A
+        RET
+; RDALL - the lines' days to IDX, NLIN; SEL = the day shown last
+RDALL:  XOR   A
+        LD    (NLIN),A
+        LD    A,(HAVE)
+        OR    A
+        RET   Z
+RDA1:   LD    A,(NLIN)
+        BIT   0,A               ; (two a record)
+        JR    NZ,RDA2
+        LD    C,33
+        CALL  REC
+        RET   NZ
+        JR    RDA3
+RDA2:   LD    HL,IOB+LLEN
+RDA3:   LD    A,(HL)            ; the file's end?
+        CP    1Ah
+        RET   Z
+        CALL  RDDATE
+        LD    A,(NLIN)
+        LD    HL,IDX
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        ADD   HL,DE
+        LD    BC,(DAYN)
+        LD    (HL),C
+        INC   HL
+        LD    (HL),B
+        OR    A
+        JR    NZ,RDA4
+        LD    A,B
+        OR    C
+        JR    Z,RDA4
+        LD    (SEL),BC
+RDA4:   LD    HL,NLIN
+        INC   (HL)
+        LD    A,(HL)
+        CP    MAXL
+        JR    C,RDA1
+        RET
+; RDDATE - DAYN of the line at HL, 0: no date
+RDDATE: CALL  NUM2
+        LD    B,A
+        CALL  NUM2
+        LD    C,A
+        OR    B
+        JP    M,RDD9            ; (FFh: not digits)
+        PUSH  HL
+        LD    HL,0
+        LD    DE,100
+        INC   B
+RDD1:   DEC   B
+        JR    Z,RDD2
+        ADD   HL,DE
+        JR    RDD1
+RDD2:   LD    B,0
+        ADD   HL,BC
+        LD    (YEAR),HL
+        POP   HL
+        INC   HL
+        CALL  NUM2
+        LD    (MONTH),A
+        INC   HL
+        CALL  NUM2
+        LD    (DAY),A
+        CALL  TODAYN
+        RET   NC
+RDD9:   LD    HL,0
+        LD    (DAYN),HL
+        RET
+NUM2:   LD    A,(HL)            ; two digits, FFh: they are not
+        INC   HL
+        SUB   '0'
+        CP    10
+        JR    NC,NM9
+        LD    E,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,E
+        ADD   A,A
+        LD    E,A
+        LD    A,(HL)
+        INC   HL
+        SUB   '0'
+        CP    10
+        JR    NC,NM9A
+        ADD   A,E
+        RET
+NM9:    INC   HL
+NM9A:   LD    A,0FFh
+        RET
+
+; GETNOT - NOTE = SEL's
+GETNOT: XOR   A
+        LD    (NOTE),A
+        LD    (NDIRTY),A
+        LD    HL,(SEL)
+        CALL  FIND
+        RET   NZ
+        LD    C,33
+        CALL  REC
+        RET   NZ
+        LD    DE,LTXT
+        ADD   HL,DE
+        LD    DE,NOTE
+        LD    BC,NLEN
+        LDIR
+        EX    DE,HL             ; without the blanks at its end
+        LD    B,NLEN
+GNT1:   LD    (HL),0
+        DEC   HL
+        LD    A,(HL)
+        CP    ' '+1
+        RET   NC
+        DJNZ  GNT1
+        LD    (HL),0
+        RET
+
+; KEEP - write the note, if it changed
+KEEP:   LD    A,(NDIRTY)
+        OR    A
+        RET   Z
+        XOR   A
+        LD    (NDIRTY),A
+        CALL  NEND              ; without blanks at its end
+KEP1:   LD    A,B
+        OR    A
+        JR    Z,KEP1B
+        DEC   B
+        DEC   HL
+        LD    A,(HL)
+        CP    ' '
+        JR    NZ,KEP1B
+        LD    (HL),0
+        JR    KEP1
+KEP1B:  LD    HL,(SEL)
+        CALL  FIND
+        JR    Z,KEP2
+        LD    A,(NOTE)          ; a new one: a free line, or one more
+        OR    A
+        RET   Z
+        LD    HL,0
+        CALL  FIND
+        JR    Z,KEP2
+        LD    A,(NLIN)
+        CP    MAXL
+        JP    NC,KEEPE
+        OR    A
+        JR    NZ,KEP2
+        PUSH  AF                ; the first of all: the file, its first line
+        LD    HL,MSAVE
+        CALL  SAY
+        CALL  NEWFCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        JP    Z,KEEPE1
+        LD    A,1
+        LD    (HAVE),A
+        LD    (NLIN),A
+        POP   AF
+        INC   A                 ; (line 1; line 0 below, with it)
+        CALL  BLANKS
+        JR    KEP3
+KEP2:   PUSH  AF
+        LD    HL,MSAVE
+        CALL  SAY
+        POP   AF
+        PUSH  AF
+        LD    HL,NLIN           ; a new record?
+        CP    (HL)
+        JR    C,KEP2B
+        BIT   0,A
+        JR    NZ,KEP2B
+        CALL  BLANKS
+        POP   AF
+        JR    KEP3
+KEP2B:  LD    C,33
+        CALL  REC
+        JR    NZ,KEEPE1
+        POP   AF
+; line A in IOB: the date and the text, or blanks
+KEP3:   LD    (LNUM),A
+        LD    HL,NLIN
+        CP    (HL)
+        JR    C,KEP3B
+        INC   (HL)
+KEP3B:  LD    HL,IOB
+        BIT   0,A
+        JR    Z,KEP4
+        LD    HL,IOB+LLEN
+KEP4:   PUSH  HL
+        CALL  BLANKL
+        CALL  SELDT
+        POP   DE
+        LD    A,(NOTE)
+        OR    A
+        LD    HL,0
+        JR    Z,KEP6
+        PUSH  DE
+        CALL  PDATE
+        POP   HL
+        LD    DE,LTXT
+        ADD   HL,DE
+        EX    DE,HL
+        LD    HL,NOTE
+        CALL  PSTR
+        LD    HL,(SEL)
+KEP6:   EX    DE,HL             ; its day
+        LD    A,(LNUM)
+        LD    C,A
+        LD    B,0
+        LD    HL,IDX
+        ADD   HL,BC
+        ADD   HL,BC
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        LD    A,C
+        CP    1
+        JR    NZ,KEP7
+        LD    HL,HAVE
+        BIT   1,(HL)
+        CALL  Z,HEAD
+        LD    A,(LNUM)
+KEP7:   LD    C,34
+        CALL  REC
+        JR    NZ,KEEPE
+FCLOSE: LD    DE,FCB
+        LD    C,16
+        CALL  BDOS
+        INC   A
+        JR    Z,KEEPE
+        CALL  NEWFCB
+        LD    C,15
+        CALL  BDOS
+        INC   A
+        RET   NZ
+        JR    KEEPE
+KEEPE1: POP   AF
+KEEPE:  LD    HL,MNOSAV         ; no room on the disk
+        CALL  SAY
+        LD    E,0
+        CALL  ATWSND
+        LD    A,20
+        JP    ATWDLY
+; HEAD - the first line in IOB: the day shown last
+HEAD:   LD    HL,HAVE
+        SET   1,(HL)
+        LD    HL,IOB
+        CALL  BLANKL
+        CALL  SELDT
+        LD    DE,IOB
+        CALL  PDATE
+        LD    DE,IOB+LTXT
+        LD    HL,THEAD
+        CALL  PSTR
+        LD    HL,(SEL)
+        LD    (OSEL),HL
+        RET
+; KEEPD - the day shown last, if there is a file; not on CP/M 3
+KEEPD:  LD    A,(HAVE)
+        OR    A
+        RET   Z
+        LD    HL,(TODAY)
+        LD    A,H
+        OR    L
+        RET   NZ
+        LD    HL,(SEL)
+        LD    DE,(OSEL)
+        SBC   HL,DE
+        RET   Z
+        XOR   A
+        LD    C,33
+        CALL  REC
+        RET   NZ
+        CALL  HEAD
+        XOR   A
+        JR    KEP7
+BLANKS: PUSH  AF                ; IOB: two lines of blanks
+        LD    HL,IOB
+        CALL  BLANKL
+        CALL  BLANKL
+        POP   AF
+        RET
+BLANKL: LD    B,LLEN-2          ; a line of them at HL
+BLK1:   LD    (HL),' '
+        INC   HL
+        DJNZ  BLK1
+        LD    (HL),0Dh
+        INC   HL
+        LD    (HL),0Ah
+        INC   HL
+        RET
+; SAY - the text HL in the chosen day's line
+SAY:    PUSH  HL
+        CALL  ATWBEG
+        LD    A,A_NUM
+        CALL  AATTR
+        POP   HL
+        LD    DE,TROW*256+NCOL
+        CALL  TEXT
+        JP    ATWEND
+
+        INCLUDE "clkdate.inc"
+        INCLUDE "accwin.inc"
+
+FIRSTD  EQU   17898             ; (no file, no clock: 1.1.2027)
+TITLE:  DB    " Calendar ",0
+KEYHLP: DB    " TAB ^P month  ^T today  ^K copy  ^V paste ",0
+T4BL:   DB    "   ",0
+DNAMES: DB    "Mo",0,"Tu",0,"We",0,"Th",0,"Fr",0,"Sa",0,"Su",0
+WNAMES: DB    "Sunday",0,"Monday",0,"Tuesday",0,"Wednesday",0
+        DB    "Thursday",0,"Friday",0,"Saturday",0
+MNAMES: DB    "January",0,"February",0,"March",0,"April",0,"May",0
+        DB    "June",0,"July",0,"August",0,"September",0,"October",0
+        DB    "November",0,"December",0
+TTODAY: DB    ", today",0
+THEAD:  DB    "the day shown last",0
+MSAVE:  DB    "Saving...                 ",0
+MNOSAV: DB    "It can't be saved: no room",0
+FCB:    DB    1,"CALENDARTXT"
+        DS    24
+WPOS:   DW    0
+SEL:    DW    0                 ; the chosen day
+OSEL:   DW    0                 ; the one in the file
+TODAY:  DW    0                 ; 0: not known
+FIRST:  DW    0                 ; the month's first
+FCOL:   DB    0                 ; its place, 0-6
+MLEN:   DB    0
+DPOS:   DW    0
+DNUM:   DW    0
+DDAY:   DB    0
+NLIN:   DB    0
+LNUM:   DB    0
+HAVE:   DB    0                 ; bit 0: the file is there
+NDIRTY: DB    0
+OUSER:  DB    0
+; after the file's end: the buffers
+NOTE    EQU   $
+LBUF    EQU   NOTE+NLEN+1
+SCBT    EQU   LBUF+NLEN+8
+IOB     EQU   SCBT+5
+IDX     EQU   IOB+128
+        IF    IDX+2*MAXL > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

@@ -72,6 +72,15 @@ class Pad:
             if layout(t):
                 self.t, self.c = t, self.c + 1
 
+    def paste(self, clip):
+        clip = clip.replace("\n", "")[:min(511, 508 - len(self.t))]
+        while clip:
+            t = self.t[:self.c] + clip + self.t[self.c:]
+            if layout(t):
+                self.t, self.c = t, self.c + len(clip)
+                return
+            clip = clip[:len(clip) - len(clip) // 8 - 1]
+
     def screen(self):
         rows = layout(self.t) + [None]
         out = [self.t[a:b].rstrip("\r")[:40].ljust(40) for a, b in zip(rows, rows[1:])]
@@ -106,6 +115,7 @@ class Accessories(unittest.TestCase):
                            input=keys.encode("latin1"), capture_output=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
+        self.log = r.stderr.decode()
         lines = [out[i * 81:i * 81 + 80].decode("latin1") for i in range(25)]
         at = [bytes.fromhex(x.decode()) for x in out[25 * 81:].split(b"\n")[:25]]
         return lines, at
@@ -157,6 +167,104 @@ class Accessories(unittest.TestCase):
         lines, _ = self.show("notepad", "\x10")
         self.assertIn("Page 7 of 8", lines[19])
 
+    def test_grows(self):
+        self.show("notepad", "first")           # one page and the last record
+        self.assertEqual(os.path.getsize(self.pad), 5 * 128)
+        self.show("notepad", "\t\t\tfourth")    # pages 2, 3 empty, not rubbish
+        with open(self.pad, "rb") as f:
+            d = f.read()
+        self.assertEqual(len(d), 17 * 128)
+        self.assertEqual([d[i * 512:i * 512 + 7] for i in range(4)],
+                         [b"first\0\0", b"\0" * 7, b"\0" * 7, b"fourth\0"])
+        self.assertEqual(d[2048:2051], b"\x1aP\x03")
+        self.show("notepad", "\x10\x10")        # only the page looked at
+        with open(self.pad, "rb") as f:
+            e = f.read()
+        self.assertEqual((e[:2048], e[2048:2051]), (d[:2048], b"\x1aP\x01"))
+
+    def clip(self, new=None):
+        p = os.path.join(self.files.name, "CLIPBRD")
+        if new is not None:
+            with open(p, "wb") as f:
+                f.write(new.encode("latin1"))
+        elif not os.path.exists(p):
+            return None
+        with open(p, "rb") as f:
+            return f.read().decode("latin1")
+
+    def test_clipboard(self):
+        self.check("one two\rthree\x0b", self.pad_of("one two\rthree"))
+        self.assertEqual(self.clip(), "one two\rthree")        # the page
+        self.check(UP + LEFT * 2 + "\x02" + LEFT * 3 + "\x0b",  # a mark, copied:
+                   self.pad_of("one two\rthree", 0))            # it is gone then
+        self.assertEqual(self.clip(), "one")
+
+    def pad_of(self, t, c=None):
+        p = Pad()
+        p.t, p.c = t, len(t) if c is None else c
+        return p
+
+    def test_clipboard_random(self):
+        rnd = random.Random(5)
+        for n in range(70):
+            if os.path.exists(self.pad):
+                os.remove(self.pad)
+            clip = "".join(rnd.choice("abc def ghi\r") for _ in range(rnd.choice((3, 30, 200, 700))))
+            first = clip
+            self.clip(first)
+            pad, keys = Pad(), ""
+            for _ in range(rnd.randrange(1, 9)):
+                for _ in range(rnd.choice((0, 5, 40))):
+                    k = rnd.choice(list("xyz wuv\r"))
+                    was = pad.t, pad.c
+                    pad.key(k)
+                    if (pad.t, pad.c) != was:
+                        keys += k
+                op = rnd.randrange(6)
+                if op == 0:
+                    keys += "\x16"
+                    pad.paste(clip)
+                    continue
+                keys += "\x02"
+                a = pad.c
+                for _ in range(rnd.randrange(1, 30)):
+                    k = rnd.choice((LEFT, LEFT, LEFT, RIGHT, UP, UP, DOWN))
+                    keys += k
+                    pad.key(k)
+                lo, hi = min(a, pad.c), max(a, pad.c)
+                rest = pad.t[:lo] + pad.t[hi:]
+                if op == 1:                             # what a mark looks like
+                    lines, at = self.show("notepad", keys)
+                    rows = layout(pad.t) + [len(pad.t) + 1]
+                    want = {(r, q - s) for r, (s, e) in enumerate(zip(rows, rows[1:]))
+                            for q in range(s, e) if lo <= q < hi and q - s < 40}
+                    _, r, col = pad.where()
+                    want.add((r, min(col, 39)))
+                    got = {(y, x) for y in range(12) for x in range(40) if at[ROW + y][COL + x] == 0x0F}
+                    self.assertEqual(got, want, repr(keys))
+                    os.path.exists(self.pad) and os.remove(self.pad)
+                    self.clip(first)
+                    keys += "\x02"
+                elif layout(rest) is None:
+                    keys += "\x02"
+                elif op == 2:
+                    keys += "\x0b"
+                    clip = pad.t[lo:hi] or pad.t or clip
+                elif op == 3 and lo < hi:
+                    keys += "\x19"
+                    clip = pad.t[lo:hi]
+                    pad.t, pad.c = rest, lo
+                elif op == 4:
+                    keys += "\x7f"
+                    pad.t, pad.c = rest, lo
+                elif layout(rest[:lo] + "Q" + rest[lo:]):
+                    keys += "Q"
+                    pad.t, pad.c = rest[:lo] + "Q" + rest[lo:], lo + 1
+                else:
+                    keys += "\x02"
+            self.check(keys, pad)
+            self.assertEqual(self.clip(), clip, repr(keys))
+
     def test_nothing_written(self):
         self.show("notepad", "\t\t")            # looked at only: no file
         self.assertFalse(os.path.exists(self.pad))
@@ -170,6 +278,9 @@ class Accessories(unittest.TestCase):
                 y, x = 2 + 3 + (c >> 4), 11 + 5 + 2 * (c & 15)
                 self.assertEqual(ord(lines[y][x]), c)
                 self.assertEqual(at[y][x], 0x0F | alt | (0x40 if c == code else 0), (keys, c))
+            self.show("charmap", keys + "\x0b")
+            if not alt:
+                self.assertEqual(self.clip(), chr(code))
             text = "\n".join(lines)
             self.assertIn(f"Code {code:02X}h  {code:03d}", text)
             self.assertIn(f"Font {font}", text)

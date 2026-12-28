@@ -21,7 +21,8 @@
 ; KCAPEV-th tick through CAPSRD, which the caller supplies: the BIOS8502 layer
 ; in the BIOS, a small 8502 service in src/test/kbdtest.z80.
 ;   CAPSRD  out: A = the 8502's $01; may change BC, DE, HL
-; The C= key is ignored (no character).
+; A key with C= gives no character: C= P takes a picture, the others are
+; clip.z80's (copy and paste).
 ;
 ; The scan of the whole matrix, the decoding and its tables are in
 ; kbscan.z80: part of this file, or (KBDB0 defined: the 2.2 BIOS) of the

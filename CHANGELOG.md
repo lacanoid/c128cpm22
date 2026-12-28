@@ -7,6 +7,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Console
 
+- **One clipboard for everything**: text marked with the mouse can be pasted into the
+  desk accessories, and what they copy at the prompt. C= C copies, C= V pastes, C= X
+  cuts (with MODE MOUSE ON). C= with another key types nothing now.
 - **Pictures of the screen**: C= P takes one in any program, `SHOT` saves it as a .SCR
   file, `SHOT name` shows it, and TWDESK opens it. Text with its colours and glyphs, or
   low-res; also sprites. docs/SCREENS.md, HELP SHOT. (64K video chip.)
@@ -19,7 +22,7 @@ released yet is under "Unreleased". Dates are when the work was done.
   the BDOS had read it already, and a warm boot threw it away.
 - **Fixed: copied text got damaged** by a disk access before it was pasted (since v0.5:
   its place in memory had become the disk cache's), and a long copy could disturb the
-  disk cache. Up to 1792 characters now, 512 on CP/M 3.
+  disk cache. Up to 1788 characters now, 508 on CP/M 3.
 - **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in
   CONFIG.INI, as on our disks; an older CONFIG.INI needs that line (SETUP: "Drive
   lights"). M:'s light says `REU`.
@@ -52,6 +55,19 @@ released yet is under "Unreleased". Dates are when the work was done.
   cursor keys, and answers to a board's questions about the terminal.
 - **TWDESK finds desk accessories on more disks**: on A:, else on the drive it was
   started from, else on M:. Opening an .ACC file from its folder runs it, too.
+- **Five more desk accessories**: Calendar with a line for each day, Control (pointer,
+  sound, keys, lights, time), Keycaps, Puzzle, Sounds. The Desk menu holds 12.
+- **Copy and paste in desk accessories**: ^K copies, ^V pastes, ^Y cuts, in Notepad with
+  a mark (^B, or drag), in Calc, Calendar, Charmap and Keycaps too.
+- **TWDESK without a mouse**: W moves a window with the cursor keys, Z sizes it, Y
+  carries the chosen files to a drive, a folder, the trash, a program or the desktop, U
+  goes to the icons on the desktop.
+- **ESC, RUN/STOP and ^C close desk accessories**, menus and questions; ^W moves an
+  accessory. (RUN/STOP, which is the Esc key in VICE, did nothing there.) Accessories have
+  a white frame, and their close box is in the corner.
+- **The notepad saves faster**: about 3 s for the first note on a 1581, not 10.
+- **REU INSTALL copies the settings** (CONFIG.INI, user 14) before the big files: on a 512K
+  M: there was no room left for them.
 - **TWDESK's trash on `K:`**: a file in it becomes type `DEL` and keeps its blocks
   until the trash is emptied.
 

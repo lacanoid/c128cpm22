@@ -4,7 +4,7 @@
 ; its code
 ;
 ; Keys: the cursor keys choose, TAB the other set, any other key its own
-; character, ESC closes. Or the mouse: a character, the line with the set's
+; character, RETURN or ^K copies it, ESC closes. Or the mouse: a character, the line with the set's
 ; name for the other set, the close box; the title bar drags it.
 ;=====================================================================
         CPU   Z80
@@ -45,8 +45,8 @@ LOOP:   CALL  ATWEVT
         OR    A
         JR    NZ,LP2
         LD    A,E               ; the title: the close box, or drag it
-        CP    1
-        JP    Z,WCLOSE
+        CP    2
+        JP    C,WCLOSE
         CP    WIDE
         JR    NC,LOOP
         CALL  DRAG
@@ -78,6 +78,10 @@ KEY:    LD    A,C
         JP    Z,WCLOSE
         CP    9
         JR    Z,OTHER
+        CP    0Dh
+        JR    Z,COPY
+        CP    'K'-40h
+        JR    Z,COPY
         LD    HL,ARROWS         ; a cursor key: the code + 1, - 1, + 16, - 16
         LD    B,4
 KEY1:   CP    (HL)
@@ -101,13 +105,28 @@ CHOOSE: PUSH  BC                ; C: the old one as it was, this one marked
         LD    (CODE),A
         CALL  MARK
         CALL  ATWEND
-        JR    LOOP
+        JP    LOOP
 OTHER:  LD    A,(SET)
         XOR   A_ALT
         LD    (SET),A
         CALL  ATWBEG
         CALL  TABLE
         CALL  ATWEND
+        JP    LOOP
+; COPY - the character to the clipboard: only the first set's have a code
+; programs can print
+COPY:   LD    A,(SET)
+        OR    A
+        LD    E,0
+        JR    NZ,CPY1
+        LD    A,(CODE)
+        CP    ' '
+        JR    C,CPY1
+        LD    HL,CODE
+        LD    BC,1
+        CALL  AVCPUT
+        LD    E,38              ; a tick
+CPY1:   CALL  ATWSND
         JP    LOOP
 ARROWS: DB    04h,1, 13h,-1, 18h,16, 05h,-16
 
@@ -136,6 +155,8 @@ SHW2:   LD    A,B
         INC   B
         BIT   4,B
         JR    Z,SHW2
+        LD    A,A_WFR
+        CALL  AATTR
         LD    DE,(HIGH-1)*256+3
         LD    HL,KEYHLP
         CALL  TEXT
@@ -327,7 +348,7 @@ VSL1:   IN    A,(C)
 TITLE:  DB    " Characters ",0
 SETN0:  DB    "First set  (TAB: the second)",0
 SETN1:  DB    "Second set  (TAB: the first)",0
-KEYHLP: DB    " cursor keys, or type one   TAB set   ESC close ",0
+KEYHLP: DB    " cursor keys, or type one   TAB set   RETURN copy ",0
 CODET:  DB    "Code "
 CODEH:  DB    "00h  "
 CODED:  DB    "000",0

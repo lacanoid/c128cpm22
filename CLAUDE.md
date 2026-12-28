@@ -646,7 +646,17 @@ only); the copied text was in the cache's tables since v0.5: now D500 (2.2), 110
 clip.z80 CLTX. TWCLOCK ANALOG and A (the user). TWDESK looks for .ACC files on A:, its own
 drive, M:, and runs one opened from a folder. **Films** (the user: 2 minutes, the same first
 and last screens, © MMXXVI, cropped to the text and the status line, 4:3): ten, build/video/
-*-long.mp4; REU INSTALL leaves CONFIG.INI out when M: is full (512K).
+*-long.mp4.
+**TWDESK by keys** (the user, 2026-12-28; build 86, docs/TWIN.md): W, Z, Y, U; TWKBEG
+(twin.z80): the cursor keys as the pointer in a drag. TWEVNT gives ^C as ESC. Accessories:
+white frame, close box in the corner, ^W moves. Notepad's file grows by the page. REU
+INSTALL: user 14 right after 0. `images/*.d81` the user has run in VICE differ from git:
+keep a copy in build/ before `make images`.
+**Clipboard and five accessories** (the user, 2026-12-28; docs/TWIN.md, docs/CONSOLE.md
+"Copy and paste"): "CLP", text, 0 at D500 / 1100 in bank 0; twclip.inc, C= C/V/X in
+kbscan.z80 (SHTREQ FF9F), key table in kbtab.z80. CONTROL, CALENDAR, PUZZLE, KEYCAPS,
+SOUNDS.ACC (tests/test_accs.py). clip.z80 is 800 bytes, its limit; ZPM3's disk is full:
+without ED, PUZZLE.ACC, two BBC samples.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
 cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on

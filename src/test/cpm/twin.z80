@@ -32,6 +32,8 @@
 ;           (a button), EVMOVE (the pointer to another cell), EVTIME (a
 ;           tenth of a second went by, if TWTIME <> 0); B = buttons,
 ;           H = column, L = row
+;           RUN/STOP and ^C come as ESC
+;   TWKBEG  the cursor keys as the pointer until RETURN: a drag by keys
 ;   TWSND   play sound slot E, if TWSNDF <> 0 (CONMODE 9)
 ;   TWDLY   wait A tenths of a second (CIA1's time-of-day clock); C = 1
 ;           if a key or a button cut it short
@@ -791,10 +793,13 @@ TWMOUS: PUSH  BC
 ;---------------------------------------------------------------------
 ; TWEVNT - wait for the next event (above)
 ;---------------------------------------------------------------------
-TWEVNT: CALL  TWCST             ; a key?
+TWEVNT: LD    A,(TWKPT)
+        OR    A
+        JR    NZ,TWKEV
+        CALL  TWCST             ; a key?
         OR    A
         JR    Z,TEV2
-        CALL  TWCIN
+        CALL  TEVKEY
         LD    C,A
         CALL  TWMOUS
         LD    B,A
@@ -835,6 +840,91 @@ TEV4:   LD    A,(TWTIME)        ; the timer
         LD    A,E
         LD    (EVTEN),A
         LD    A,EVTIME
+        RET
+
+;---------------------------------------------------------------------
+; TWKBEG - a drag without a mouse: from now on the cursor keys are the
+; pointer, A columns or a row at a time, and it starts at H, L with the
+; button down (the program goes to where it handles such a press). TWEVNT
+; gives EVMOVE; RETURN, SPACE let go: EVUP; ESC goes back first. Keeps HL
+;---------------------------------------------------------------------
+TWKBEG: LD    (TWKPT),A
+        LD    (EVPOS),HL
+        LD    (EVKPS),HL
+        RET
+TWKEV:  LD    HL,(EVPOS)
+        LD    B,1
+        RLCA                    ; it was ESC: back there, now let go
+        JR    C,TWK8
+        CALL  TWCST
+        OR    A
+        JR    Z,TWKEV0
+        CALL  TEVKEY
+        LD    HL,(EVPOS)
+        CP    0Dh
+        JR    Z,TWK8
+        CP    ' '
+        JR    Z,TWK8
+        CP    1Bh
+        JR    NZ,TWK1
+        LD    A,80h
+        LD    (TWKPT),A
+        LD    HL,(EVKPS)
+        JR    TWK7
+TWK1:   LD    BC,(TWKPT)        ; C = the step
+        CP    05h
+        JR    NZ,TWK2
+        LD    A,L
+        OR    A
+        JR    Z,TWKEV0
+        DEC   L
+        JR    TWK7
+TWK2:   CP    18h
+        JR    NZ,TWK3
+        LD    A,C               ; (steps of 4, a file: it stops on the
+        CP    4                 ; trash, on the drives, not beside them)
+        LD    A,L
+        JR    C,TWK2A
+        INC   A
+TWK2A:  CP    23
+        JR    NC,TWKEV0
+        INC   L
+        JR    TWK7
+TWK3:   CP    13h
+        JR    NZ,TWK5
+        LD    A,H
+        SUB   C
+        JR    NC,TWK4
+        XOR   A
+TWK4:   CP    C
+        JR    NC,TWK6
+        LD    A,C
+        SRL   A                 ; (0, or 2)
+        JR    TWK6
+TWK5:   CP    04h
+        JR    NZ,TWKEV0
+        LD    A,H
+        ADD   A,C
+        CP    80
+        JR    C,TWK6
+        LD    A,79
+TWK6:   LD    H,A
+TWK7:   LD    (EVPOS),HL
+        LD    B,1
+        LD    A,EVMOVE
+        RET
+TWKEV0: LD    A,(TWKPT)
+        JR    TWKEV
+TWK8:   XOR   A
+        LD    (TWKPT),A
+        LD    B,A
+        LD    A,EVUP
+        RET
+; TEVKEY - a key; RUN/STOP (^C) is ESC, as it is VICE's Esc key too
+TEVKEY: CALL  TWCIN
+        CP    03h
+        RET   NZ
+        LD    A,1Bh
         RET
 
 ;---------------------------------------------------------------------
@@ -922,6 +1012,8 @@ TWSNDF: DB    1                 ; sounds on
 EVBUT:  DB    0
 EVPOS:  DW    0
 EVTEN:  DB    0
+TWKPT:  DB    0                 ; the cursor keys are the pointer: the step; 80h: ends
+EVKPS:  DW    0                 ; where it started
 TWSP:   DW    TWSV0
 TWBASE: DW    0                 ; VPOS: + this (TWOFF / TWBLIT)
 VRP:    DW    0

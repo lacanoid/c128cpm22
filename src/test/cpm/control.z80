@@ -1,0 +1,698 @@
+;=====================================================================
+; control.z80 - CONTROL.ACC, a desk accessory (accapi.inc): the settings one
+; wants at hand on the desktop, each changed at once: the pointer, sounds,
+; the keys' repeat, the drive lights, smooth scrolling, the clock
+;
+; Keys: the cursor keys choose a line and change it (left, right), digits
+; type the time, ESC or Q closes. Or the mouse: the triangles, a line, the
+; close box; the title bar drags it. They last until the power is off:
+; SETUP (TWDESK's Settings) keeps them in CONFIG.INI.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+ITEMS   EQU   9
+HIGH    EQU   ITEMS+4
+WIDE    EQU   42
+TCOL    EQU   14
+IROW    EQU   2                 ; the first line's row
+LCOL    EQU   3                 ; its text, the triangles, the value
+ACOL    EQU   20
+VCOL    EQU   22
+VLEN    EQU   14
+BCOL    EQU   VCOL+VLEN+1
+G_LEFT  EQU   0ABh
+G_RIGHT EQU   0ACh
+BDOS    EQU   5
+MSMCOL  EQU   8                 ; MCOLR from the mouse's variables (bank0.z80)
+LGTADR  EQU   2200h             ; bank 0: bios8502.s lopt
+S_DING  EQU   26
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Control",0
+
+START:  LD    HL,5*256+19       ; row, column
+        LD    (WPOS),HL
+        XOR   A
+        LD    (ITEM),A
+        LD    (TDIG),A
+        LD    C,0               ; the BIOS's settings
+        CALL  ACONMD
+        LD    (KBLK),DE
+        LD    DE,7
+        ADD   HL,DE
+        LD    (SBLK),HL
+        LD    E,2Fh             ; the pointer's shape and colour
+        CALL  MOUSE
+        LD    (SHAPE),A
+        LD    E,5
+        CALL  MOUSE
+        LD    DE,MSMCOL
+        ADD   HL,DE
+        LD    DE,COLOR
+        CALL  GET1
+        LD    A,(COLOR)
+        AND   15
+        LD    (COLOR),A
+        LD    E,3Fh
+        CALL  MOUSE
+        LD    (SMTH),A
+        LD    HL,LGTADR
+        LD    DE,LIGHTS
+        CALL  GET1
+        CALL  RDTIME
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    5
+        JR    Z,TICK
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,WCLOSE
+        CALL  DRAG
+        JR    LOOP
+LP2:    SUB   IROW
+        JR    C,LOOP
+        CP    ITEMS
+        JR    NC,LOOP
+        PUSH  DE
+        CALL  CHOOSE
+        POP   DE
+        LD    A,E
+        LD    B,0FFh
+        CP    ACOL
+        JR    Z,CHANGE
+        LD    B,1
+        CP    BCOL
+        JR    Z,CHANGE
+        JR    LOOP
+; the clock goes on
+TICK:   LD    A,(TDIG)
+        OR    A
+        JR    NZ,LOOP
+        LD    A,(MIN)
+        LD    B,A
+        PUSH  BC
+        CALL  RDTIME
+        POP   BC
+        LD    A,(MIN)
+        CP    B
+        JR    Z,LOOP
+        CALL  ATWBEG
+        LD    A,ITEMS-1
+        CALL  LINE
+        CALL  ATWEND
+        JR    LOOP
+
+KEY:    LD    A,C
+        CALL  UPPER
+        CP    1Bh
+        JP    Z,WCLOSE
+        CP    'Q'
+        JP    Z,WCLOSE
+        LD    B,0FFh
+        CP    13h
+        JR    Z,CHANGE
+        LD    B,1
+        CP    04h
+        JR    Z,CHANGE
+        CP    ' '
+        JR    Z,CHANGE
+        CP    18h
+        JR    Z,DOWN
+        CP    09h
+        JR    Z,DOWN
+        CP    0Dh
+        JR    Z,DOWN
+        CP    05h
+        JR    Z,UP
+        SUB   '0'
+        CP    10
+        JR    C,TYPED
+        JP    LOOP
+DOWN:   LD    A,(ITEM)
+        INC   A
+        CP    ITEMS
+        JR    C,DWN1
+        XOR   A
+DWN1:   CALL  CHOOSE
+        JP    LOOP
+UP:     LD    A,(ITEM)
+        SUB   1
+        JR    NC,DWN1
+        LD    A,ITEMS-1
+        JR    DWN1
+; CHANGE - the chosen line's value by B, 1 or FFh
+CHANGE: LD    A,(ITEM)
+        LD    HL,STEPS
+        CALL  TBL
+        LD    DE,CHG1
+        PUSH  DE
+        LD    A,B
+        JP    (HL)
+CHG1:   CALL  REDRAW
+        JP    LOOP
+; TYPED - digit A of the time: hh mm
+TYPED:  PUSH  AF
+        LD    A,(TDIG)
+        OR    A
+        JR    NZ,TYP1
+        LD    A,ITEMS-1
+        CALL  CHOOSE
+        XOR   A
+TYP1:   LD    E,A
+        LD    D,0
+        LD    HL,TBUF
+        ADD   HL,DE
+        POP   AF
+        LD    (HL),A
+        LD    A,E
+        INC   A
+        LD    (TDIG),A
+        CP    4
+        CALL  Z,TYPSET
+        CALL  REDRAW
+        JP    LOOP
+TYPSET: XOR   A                 ; all four: a time?
+        LD    (TDIG),A
+        LD    HL,(TBUF)
+        CALL  TWO
+        CP    24
+        JR    NC,BOING
+        LD    (HOUR),A
+        LD    HL,(TBUF+2)
+        CALL  TWO
+        CP    60
+        JR    NC,BOING
+        LD    (MIN),A
+        JP    WRTIME
+BOING:  CALL  RDTIME
+        LD    E,0
+        JP    ATWSND
+TWO:    LD    A,L               ; A = 10 * L + H
+        ADD   A,A
+        ADD   A,A
+        ADD   A,L
+        ADD   A,A
+        ADD   A,H
+        RET
+
+; CHOOSE - line A is the chosen one
+CHOOSE: LD    HL,ITEM
+        LD    C,(HL)
+        LD    (HL),A
+        LD    B,A
+        XOR   A                 ; (what was typed of a time: forgotten)
+        LD    (TDIG),A
+        PUSH  BC
+        CALL  ATWBEG
+        LD    A,C
+        CALL  LINE
+        POP   BC
+        LD    A,B
+        CALL  LINE
+        JP    ATWEND
+REDRAW: CALL  ATWBEG
+        LD    A,(ITEM)
+        CALL  LINE
+        JP    ATWEND
+
+TBL:    ADD   A,A               ; HL = word A of the table HL
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A
+        RET
+MOUSE:  LD    C,10
+        JP    ACONMD
+GET1:   LD    BC,1*256+8
+        JP    ACONMD
+
+;---------------------------------------------------------------------
+; the window
+;---------------------------------------------------------------------
+SHOWW:  CALL  WBOX
+        RET   C
+        LD    A,A_WFR
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+2
+        LD    HL,KEYHLP
+        CALL  TEXT
+        XOR   A
+SHW1:   PUSH  AF
+        CALL  LINE
+        POP   AF
+        INC   A
+        CP    ITEMS
+        JR    C,SHW1
+        CALL  ATWEND
+        OR    A
+        RET
+
+; LINE - line A
+LINE:   LD    (LNO),A
+        LD    B,A
+        LD    A,(ITEM)
+        CP    B
+        LD    A,A_BOX
+        JR    NZ,LIN1
+        LD    A,A_NUM
+LIN1:   LD    (LAT),A
+        CALL  AATTR
+        LD    A,(LNO)           ; its name
+        LD    HL,NAMES
+        CALL  TBL
+        CALL  LNPOS
+        LD    E,LCOL
+        CALL  TEXT
+        LD    HL,VBUF           ; the value, with blanks to its end
+        LD    B,VLEN
+LIN2:   LD    (HL),' '
+        INC   HL
+        DJNZ  LIN2
+        LD    (HL),0
+        LD    HL,LIN3
+        PUSH  HL
+        LD    A,(LNO)
+        LD    HL,SHOWS
+        CALL  TBL
+        LD    DE,VBUF
+        JP    (HL)              ; writes it to DE
+LIN3:   CALL  LNPOS
+        LD    E,VCOL
+        LD    HL,VBUF
+        CALL  TEXT
+        LD    A,(LAT)
+        OR    80h
+        CALL  AATTR
+        CALL  LNPOS
+        LD    E,ACOL
+        LD    A,G_LEFT
+        CALL  CELL
+        LD    E,BCOL
+        LD    A,G_RIGHT
+        JP    CELL
+LNPOS:  LD    A,(LNO)
+        ADD   A,IROW
+        LD    D,A
+        RET
+
+; the values, as text to DE
+PSTR:   LD    A,(HL)
+        OR    A
+        RET   Z
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        JR    PSTR
+; PNTH - string A of those at HL
+PNTH:   LD    B,A
+        INC   B
+PNT1:   DEC   B
+        JR    Z,PSTR
+PNT2:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,PNT2
+        JR    PNT1
+; PNUM - A, without zeros before it
+PNUM:   LD    BC,0*256+100      ; B = 1: something is there
+        CALL  PNM1
+        LD    C,10
+        CALL  PNM1
+        ADD   A,'0'
+        LD    (DE),A
+        INC   DE
+        RET
+PNM1:   LD    L,'0'
+PNM2:   CP    C
+        JR    C,PNM3
+        SUB   C
+        INC   L
+        LD    B,1
+        JR    PNM2
+PNM3:   BIT   0,B
+        RET   Z
+        LD    H,A
+        LD    A,L
+        LD    (DE),A
+        INC   DE
+        LD    A,H
+        RET
+P2:     LD    L,'0'-1           ; A in two digits
+P2A:    INC   L
+        SUB   10
+        JR    NC,P2A
+        ADD   A,'0'+10
+        LD    H,A
+        LD    A,L
+        LD    (DE),A
+        INC   DE
+        LD    A,H
+        LD    (DE),A
+        INC   DE
+        RET
+
+SHSHP:  LD    A,(SHAPE)
+        LD    HL,SHPS
+        JR    PNTH
+SHCOL:  LD    A,(COLOR)
+        LD    HL,COLS
+        JR    PNTH
+SHVOL:  LD    HL,(SBLK)
+        LD    A,(HL)
+        LD    HL,TOFF
+        OR    A
+        JR    Z,PSTR
+        JR    PNUM
+SHCLK:  LD    HL,(SBLK)
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        INC   A
+        LD    HL,TOFF
+        JR    Z,PSTR
+        LD    HL,TON
+        JR    PSTR
+; the repeat: in ticks of 1/60 s
+SHDLY:  LD    HL,(KBLK)
+        LD    A,(HL)            ; tenths: / 6
+        LD    C,0FFh
+SHD1:   INC   C
+        SUB   6
+        JR    NC,SHD1
+        LD    A,C
+        LD    HL,TTENTH
+        CALL  P1P
+        JP    PSTR
+P1P:    LD    B,'0'             ; A tenths: n.n
+        SUB   10
+        JR    C,P1P1
+        INC   B
+        JR    P1P+2
+P1P1:   ADD   A,'0'+10
+        LD    C,A
+        LD    A,B
+        LD    (DE),A
+        INC   DE
+        LD    A,'.'
+        LD    (DE),A
+        INC   DE
+        LD    A,C
+        LD    (DE),A
+        INC   DE
+        RET
+SHRAT:  LD    HL,(KBLK)
+        INC   HL
+        LD    C,(HL)            ; 60 / it
+        LD    A,60
+        LD    B,0FFh
+SHR1:   INC   B
+        SUB   C
+        JR    NC,SHR1
+        LD    A,B
+        CALL  PNUM
+        LD    HL,TASEC
+        JR    PSTR2
+SHLGT:  LD    A,(LIGHTS)
+        CP    3
+        LD    HL,TNONE
+        JR    NC,PSTR2
+        LD    HL,LGTS
+PNTH2:  JP    PNTH
+PSTR2:  JP    PSTR
+SHSMT:  LD    A,(SMTH)          ; 0, 1, 2, 4
+        CP    4
+        JR    C,SHS1
+        LD    A,3
+SHS1:   LD    HL,SMTHS
+        JR    PNTH2
+SHTIM:  LD    A,(TDIG)
+        OR    A
+        JR    NZ,SHT1
+        LD    A,(HOUR)
+        CALL  P2
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+        LD    A,(MIN)
+        JP    P2
+SHT1:   LD    B,4               ; as far as it is typed
+        LD    HL,TBUF
+SHT2:   LD    C,A
+        OR    A
+        LD    A,'_'
+        JR    Z,SHT3
+        DEC   C
+        LD    A,(HL)
+        ADD   A,'0'
+SHT3:   LD    (DE),A
+        INC   HL
+        INC   DE
+        LD    A,B
+        CP    3
+        LD    A,':'
+        JR    NZ,SHT4
+        LD    (DE),A
+        INC   DE
+SHT4:   LD    A,C
+        DJNZ  SHT2
+        RET
+
+;---------------------------------------------------------------------
+; the changes: A = 1 or FFh
+;---------------------------------------------------------------------
+; WRAP - A + the value at HL, 0 to C-1, round
+WRAP:   ADD   A,(HL)
+        CP    0FFh
+        JR    NZ,WRP1
+        LD    A,C
+        DEC   A
+WRP1:   CP    C
+        JR    C,WRP2
+        XOR   A
+WRP2:   LD    (HL),A
+        RET
+; CLAMP - A + the value at HL, from B to C-1
+CLAMP:  ADD   A,(HL)
+        CP    B
+        RET   C
+        CP    C
+        RET   NC
+        LD    (HL),A
+        RET
+STSHP:  LD    HL,SHAPE
+        LD    C,5
+        CALL  WRAP
+        OR    20h
+        LD    E,A
+        JP    MOUSE
+STCOL:  LD    HL,COLOR
+        LD    C,16
+        CALL  WRAP
+        OR    A
+        JR    Z,STCOL0          ; (black on black)
+        OR    10h
+        LD    E,A
+        JP    MOUSE
+STCOL0: LD    A,B               ; (B = the step)
+        JR    STCOL
+STVOL:  LD    HL,(SBLK)
+        LD    BC,16
+        CALL  CLAMP
+HEAR:   LD    E,S_DING
+        JP    ATWSND
+STCLK:  LD    HL,(SBLK)
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        INC   A
+        LD    A,1
+        JR    Z,STCK1
+        LD    A,0FFh
+STCK1:  LD    (HL),A
+        RET
+STDLY:  LD    HL,(KBLK)         ; 0.1 to 1.0 s: by 6 ticks
+        LD    BC,6*256+61
+        CALL  STP6
+        JR    CLAMP
+STP6:   ADD   A,A               ; A * 6 (signed)
+        LD    D,A
+        ADD   A,A
+        ADD   A,D
+        RET
+STRAT:  LD    HL,(KBLK)         ; more is faster: fewer ticks
+        INC   HL
+        NEG
+        LD    BC,1*256+31
+        JR    CLAMP
+STLGT:  LD    HL,LIGHTS
+        LD    C,A
+        LD    A,(HL)
+        INC   A
+        RET   Z                 ; built without
+        LD    A,C
+        LD    C,3
+        CALL  WRAP
+        LD    DE,LGTADR
+        LD    BC,1*256+7
+        JP    ACONMD
+STSMT:  LD    HL,SMTH           ; off, 1, 2, 4
+        LD    B,A
+        LD    A,(HL)
+        OR    A
+        JR    NZ,STS1
+        INC   B                 ; 0: 1, or 4
+        LD    A,4
+        JR    Z,STS9
+        LD    A,1
+        JR    STS9
+STS1:   BIT   7,B
+        JR    NZ,STS2
+        ADD   A,A
+        CP    5
+        JR    C,STS9
+        XOR   A
+        JR    STS9
+STS2:   SRL   A
+STS9:   LD    (HL),A
+        OR    30h
+        LD    E,A
+        CALL  MOUSE
+        OR    A                 ; 2: built without
+        RET   Z
+        XOR   A
+        LD    (SMTH),A
+        RET
+STTIM:  LD    B,A               ; a minute
+        LD    A,(TDIG)
+        OR    A
+        LD    A,0
+        LD    (TDIG),A
+        RET   NZ
+        PUSH  BC
+        CALL  RDTIME
+        POP   BC
+        LD    A,B
+        LD    HL,MIN
+        LD    C,60
+        CALL  WRAP
+        LD    D,A
+        LD    A,B
+        LD    E,0               ; it went round: the hour too
+        DEC   A
+        JR    Z,STT1
+        LD    E,59
+STT1:   LD    A,D
+        CP    E
+        JR    NZ,WRTIME
+        LD    A,B
+        LD    HL,HOUR
+        LD    C,24
+        CALL  WRAP
+; WRTIME - HOUR, MIN to the system's clock
+WRTIME: XOR   A
+        LD    (SEC),A
+        LD    A,1
+        LD    (SETT),A
+        JP    SYSSET
+; RDTIME - HOUR, MIN from the CIA's clock (BCD, 12 hours)
+RDTIME: LD    BC,TOD10+3        ; the hour stops the registers, the tenths
+        IN    D,(C)             ; let them go on
+        DEC   C
+        IN    A,(C)
+        PUSH  AF
+        DEC   C
+        DEC   C
+        IN    A,(C)
+        POP   AF
+        CALL  BIN
+        LD    (MIN),A
+        LD    A,D
+        AND   1Fh
+        CALL  BIN
+        CP    12
+        JR    NZ,RDT1
+        XOR   A
+RDT1:   BIT   7,D
+        JR    Z,RDT2
+        ADD   A,12
+RDT2:   LD    (HOUR),A
+        RET
+BIN:    LD    C,A
+        AND   0F0h
+        RRCA
+        LD    B,A               ; 8 * tens
+        RRCA
+        RRCA                    ; 2 * tens
+        ADD   A,B
+        LD    B,A
+        LD    A,C
+        AND   0Fh
+        ADD   A,B
+        RET
+
+SYSONLY EQU   1
+        INCLUDE "systime.inc"
+        INCLUDE "accwin.inc"
+
+STEPS:  DW    STSHP,STCOL,STVOL,STCLK,STDLY,STRAT,STLGT,STSMT,STTIM
+SHOWS:  DW    SHSHP,SHCOL,SHVOL,SHCLK,SHDLY,SHRAT,SHLGT,SHSMT,SHTIM
+NAMES:  DW    N1,N2,N3,N4,N5,N6,N7,N8,N9
+N1:     DB    "Pointer",0
+N2:     DB    "Its color",0
+N3:     DB    "Sound volume",0
+N4:     DB    "Key click",0
+N5:     DB    "Keys repeat",0
+N6:     DB    "Repeat rate",0
+N7:     DB    "Drive lights",0
+N8:     DB    "Smooth scroll",0
+N9:     DB    "Time",0
+SHPS:   DB    "arrow",0,"block",0,"line",0,"box",0,"cross",0
+        DB    "hourglass",0
+COLS:   DB    "black",0,"dark grey",0,"dark blue",0,"light blue",0
+        DB    "dark green",0,"light green",0,"dark cyan",0,"light cyan",0
+        DB    "dark red",0,"light red",0,"dark purple",0,"light purple",0
+        DB    "brown",0,"yellow",0,"light grey",0,"white",0
+LGTS:   DB    "off",0,"on",0,"on, and Ready",0
+TOFF:   DB    "off",0
+TON:    DB    "on",0
+TNONE:  DB    "not here",0
+TTENTH: DB    " s",0
+TASEC:  DB    " a second",0
+SMTHS:  DB    "off",0,"slow",0,"medium",0,"fast",0
+TITLE:  DB    " Control panel ",0
+KEYHLP: DB    " until power off; Settings keeps them ",0
+WPOS:   DW    0
+ITEM:   DB    0
+LNO:    DB    0
+LAT:    DB    0
+SBLK:   DW    0                 ; the BIOS's: SNDVOL, BELSLT, CLKSLT
+KBLK:   DW    0                 ; KDLY, KRAT
+SHAPE:  DB    0
+COLOR:  DB    0
+LIGHTS: DB    0
+SMTH:   DB    0
+TDIG:   DB    0                 ; digits of a time typed
+TBUF:   DS    4
+DAYN:   DW    0
+VBUF:   DS    VLEN+4
+        IF    $ > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

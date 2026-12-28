@@ -21,7 +21,7 @@ class ClipRoom(unittest.TestCase):
         used = [int(v, 16) for v in re.findall(r"^\w+\s*= \$([12][0-9A-F]{3})\b", s8502, re.M)]
         self.assertGreater(len(used), 20)
         self.assertEqual(equ["CLBEND"], min(v for v in used if v >= 0x1C00))
-        for start, last in (("CLT22", "CLL22"), ("CLT30", "CLL30")):
+        for start, last in (("CLH22", "CLL22"), ("CLH30", "CLL30")):
             end = equ[last] * 256 + 255
             self.assertFalse([hex(v) for v in used if equ[start] <= v <= end])
 

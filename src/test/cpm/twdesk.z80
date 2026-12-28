@@ -18,7 +18,8 @@
 ;          it; the scroll bar
 ;   keys:  A-P open a drive (if it is there), SPACE the menus, cursor
 ;          keys choose a file, RETURN opens it, 0-9 the user area, TAB
-;          the next window, T icons / text, S system files, I details
+;          the next window, W, Z its place and size, Y drag what is chosen
+;          (then the cursor keys), U the desktop's icons, T icons / text, S system files, I details
 ;          and the name, + chosen with others, * all of them,
 ;          V view, DEL to the trash, R read again, F full size, X close, Q quit
 ; Opening a .COM runs it and comes back; other files open as in TWFILES
@@ -35,7 +36,7 @@ MAXW    EQU   200               ;   and kept for a window
 ESIZE   EQU   16
 WTSIZE  EQU   (MAXW+16)*ESIZE   ; (+ folders)
 LDUSR   EQU   1                 ; twshell.inc: LOAD notes the user areas
-TDVER   EQU   "0.2"
+TDVER   EQU   "0.3"
 
 A_BAR   EQU   4Fh
 A_HIL   EQU   0Fh
@@ -212,6 +213,9 @@ ST3:    CALL  OPDRV
 ; the event loop
 ;---------------------------------------------------------------------
 MAIN:   LD    SP,STACK
+        LD    A,(HINTON)        ; a drag's keys are shown: the usual ones
+        OR    A
+        CALL  NZ,HINT0
         CALL  TWEVNT
         CP    EVTIME
         JR    Z,ONTIME
@@ -295,11 +299,17 @@ KTAB:   DB    '+'
         DW    FULLT
         DB    'X'
         DW    CLOSET
+        DB    'W'
+        DW    KMOVE
+        DB    'Z'
+        DW    KSIZE
+        DB    'Y'
+        DW    KTAKE
+        DB    'U'
+        DW    KICON
         DB    'Q'
         DW    QUITQ
         DB    1Bh
-        DW    QUITQ
-        DB    03h
         DW    QUITQ
         DB    0
 KMENU:  LD    A,1
@@ -308,18 +318,126 @@ KMENU:  LD    A,1
         CALL  MENU
         JP    DOACT
 
+; HINT - the text at HL in the status line, until the next MAIN; HINT0 -
+; the usual one again
+HINT:   LD    A,1
+        JR    HNT1
+HINT0:  XOR   A
+        LD    HL,MSTAT
+HNT1:   LD    (HINTON),A
+        CALL  TWBEG
+        LD    A,A_STAT
+        LD    (TWAT),A
+        LD    A,' '
+        LD    (TWCH),A
+        JP    STLIN
+HINTON: DB    0
+
+; what the mouse does by dragging, with the cursor keys as the pointer
+; (TWKBEG): W the front window's place, Z its size, Y what is chosen to a
+; drive, a folder, a window, the trash, a program or the desktop
+KMOVE:  CALL  KFRNT
+        LD    H,(IX+1)
+        LD    L,(IX+0)
+        CALL  TWKBEG
+        JP    DRAG
+KSIZE:  CALL  KFRNT
+        LD    A,(IX+1)
+        ADD   A,(IX+3)
+        DEC   A
+        LD    H,A
+        LD    A,(IX+0)
+        ADD   A,(IX+2)
+        DEC   A
+        LD    L,A
+        LD    A,1
+        CALL  TWKBEG
+        JP    SIZE
+KFRNT:  CALL  GETTOP
+        CP    0FFh
+        JR    Z,KTK9
+        LD    (HITW),A
+        LD    HL,MHMOV
+        CALL  HINT
+        LD    A,(HITW)
+        CALL  CWSET
+        LD    A,1
+        RET
+KTAKE:  LD    A,(NMARK)
+        OR    A
+        JR    NZ,KTK1
+        CALL  SELFIL
+        JP    NZ,BOING
+KTK1:   LD    A,(SELW)
+        CP    SDESK
+        LD    A,(SELI)
+        JR    NZ,KTK2
+        CALL  ICADR
+        LD    D,(HL)
+        INC   HL
+        LD    E,(HL)
+        JR    KTK3
+KTK2:   PUSH  AF
+        LD    A,(SELW)
+        CALL  CWSET
+        POP   AF
+        CALL  IPOS
+        JP    C,BOING           ; (not on view)
+KTK3:   LD    H,E
+        LD    L,D
+        LD    A,4
+        CALL  TWKBEG
+        LD    HL,MHTAK
+        CALL  HINT
+        JP    FDRAG
+KTK9:   POP   HL
+        JP    BOING
+; the desktop's icons by keys: U the first one, then the cursor keys, as
+; long as one is chosen, or no window is open
+KICON:  LD    BC,SDESK*256
+        JP    SELSET
+; KDK - A = -1, 1: the icon before or after; back only if the cursor keys
+; are the front window's
+KDK:    LD    C,A
+        LD    A,(SELW)
+        CP    SDESK
+        JR    Z,KDK1
+        CALL  GETTOP
+        CP    0FFh
+        RET   NZ
+        POP   HL
+        JR    KICON
+KDK1:   POP   HL
+        LD    A,(SELI)
+        ADD   A,C
+        JP    M,BOING
+        LD    HL,NICON
+        CP    (HL)
+        JP    NC,BOING
+        LD    C,A
+        LD    B,SDESK
+        JP    SELSET
+
 ; the cursor keys: another item of the front window
-KUP:    CALL  KWIN
+KUP:    LD    A,0FFh
+        CALL  KDK
+        CALL  KWIN
         LD    A,(GCOLS)
         NEG
         JR    KMV
-KDOWN:  CALL  KWIN
+KDOWN:  LD    A,1
+        CALL  KDK
+        CALL  KWIN
         LD    A,(GCOLS)
         JR    KMV
-KLEFT:  CALL  KWIN
+KLEFT:  LD    A,0FFh
+        CALL  KDK
+        CALL  KWIN
         LD    A,0FFh
         JR    KMV
-KRIGHT: CALL  KWIN
+KRIGHT: LD    A,1
+        CALL  KDK
+        CALL  KWIN
         LD    A,1
 KMV:    LD    E,A
         LD    A,(CW)            ; none chosen there: the first on view
@@ -806,8 +924,7 @@ DN4:    LD    A,E
         LD    C,1
         JR    Z,DN6
         LD    A,D
-        SUB   2
-        JP    C,MAIN
+        DEC   A                 ; (row 0 is the title's)
         LD    C,0FFh
         JR    Z,DN6
         DEC   A                 ; A = the track's cell: a page
@@ -3013,7 +3130,7 @@ TOPMAX: CALL  RTOT
 ; WTHUMB - FRTP, FRTS: the scroll bar's thumb
 WTHUMB: PUSH  BC
         LD    A,(IX+2)
-        SUB   5
+        SUB   4
         LD    C,A               ; C = the track's cells
         CALL  RTOT
         LD    HL,GROWS
@@ -4380,7 +4497,19 @@ SZ6:    LD    E,A
         LD    A,80
         SUB   (IX+1)
         LD    E,A
-SZ7:    LD    A,D
+SZ7:    LD    A,(TWKPT)         ; by keys: the pointer stays on the corner
+        OR    A
+        JR    Z,SZ7B
+        LD    A,(IX+0)
+        ADD   A,D
+        DEC   A
+        LD    L,A
+        LD    A,(IX+1)
+        ADD   A,E
+        DEC   A
+        LD    H,A
+        LD    (EVPOS),HL
+SZ7B:   LD    A,D
         CP    (IX+2)
         JR    NZ,SZ8
         LD    A,E
@@ -4462,7 +4591,8 @@ DOACT:  LD    B,A
         LD    A,C
         JP    (HL)
 MACTS:  DW    0,MACT1,MACT2,MACT3
-MACT1:  DW    OPENI,INFO,VIEWI,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT,NEXTWN,CLOSET
+MACT1:  DW    OPENI,INFO,VIEWI,KTAKE,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT
+        DW    KMOVE,KSIZE,NEXTWN,CLOSET,KICON
 MACT2:  DW    SETVW,SETVW,NOACT,ASORT,ASORT,ASORT,NOACT,TOGSYS
 MACT3:  DW    PREFS,SAVDSK
 NOACT:  RET
@@ -4496,7 +4626,11 @@ DD1:    OR    A
         JP    QUITQ
 ; a desk accessory: in the viewer's buffer, which nothing uses now
 DDACC:  CALL  ACCADR
-DDACC1: CALL  ACCRUN
+DDACC1: PUSH  HL
+        LD    HL,MHACC
+        CALL  HINT
+        POP   HL
+        CALL  ACCRUN
         PUSH  AF
         LD    A,1
         CALL  SETFOC
@@ -5805,6 +5939,10 @@ MNAME:  DB    "TWDESK ",TDVER,0
 MSTAT:  DB    " A-P drive  SPACE menu  RETURN open  0-9 user  TAB next"
         DB    "  X close  Q quit",0
 
+MHMOV:  DB    " Cursor keys: move   RETURN done   ESC as it was",0
+MHTAK:  DB    " Cursor keys: where to   RETURN drop it there   ESC no",0
+MHACC:  DB    " ESC or the corner: close   ^W, then the cursor keys: move",0
+
 ; windows (twaes.inc): row, column, height, width, open, colour, title
 WINS:   DB    2,21,18,55,0,0Fh
         DW    WTT
@@ -5818,7 +5956,7 @@ ZORD:   DB    0,1,2,3
 
 MTAB:   DB    1,10,16
         DW    MITB              ; (MKDESK)
-        DB    7,11,19
+        DB    7,15,19
         DW    MITM1
         DB    13,8,19
         DW    MITM2
@@ -5831,11 +5969,13 @@ MITML:  DB    "-",0
 MITMB:  DB    "Settings...",0,"TWFILES...",0,"-",0,"Quit...     Q",0
 MITME:
 MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
-        DB    "View           V",0,"Delete       DEL",0
+        DB    "View           V",0,"Copy to...     Y",0,"Delete       DEL",0
         DB    "Choose all     *",0
         DB    "Empty trash...",0,"-",0
         DB    "Read again     R",0,"Full size      F",0
+        DB    "Move window    W",0,"Size window    Z",0
         DB    "Next window  TAB",0,"Close          X",0
+        DB    "Desktop icons  U",0
 MITM2:  DB    "As icons",0,"As text        T",0,"-",0
         DB    "Sort by name",0,"Sort by type",0,"Sort by size",0,"-",0
         DB    "System files   S",0
@@ -6251,7 +6391,7 @@ DFCB:   DS    36
 OLDSND: DS    240
 FCB:    DS    36
 DBUF:   DS    128
-MAXACC  EQU   8                 ; accessories in the Desk menu
+MAXACC  EQU   12                ; accessories in the Desk menu
 ACCNT:  DS    1
 ACCNM:  DS    MAXACC*11
 MITB:   DS    64+MAXACC*9

@@ -734,8 +734,15 @@ IN5A:   LD    DE,12
         ADD   HL,DE
         LD    (LPTR),HL
         JR    IN5
-IN5B:   LD    A,(INUSR)
-        CP    (HL)
+IN5B:   LD    A,(INUSR)         ; 0, then 14 (the settings), 1-13, 15
+        CP    15
+        JR    Z,IN5C
+        OR    A
+        JR    Z,IN5C
+        DEC   A
+        JR    NZ,IN5C
+        LD    A,14
+IN5C:   CP    (HL)
         JR    NZ,IN5A
         LD    E,(HL)
         LD    C,32              ; its user area
@@ -868,7 +875,7 @@ INFULL: LD    DE,DFCB           ; no half files
         LD    C,19
         CALL  BDOS
         LD    A,(INUSR)         ; user 2 and up: CP/M starts without it
-        CP    2
+        CP    3
         JR    C,INFUL1
         LD    HL,(NLEFT)
         INC   HL

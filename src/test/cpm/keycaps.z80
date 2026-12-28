@@ -1,0 +1,562 @@
+;=====================================================================
+; keycaps.z80 - KEYCAPS.ACC, a desk accessory (accapi.inc): the C128's
+; keyboard, with what each key types: alone, with SHIFT, with CONTROL
+;
+; Hold SHIFT or CONTROL and the caps change (in TWDESK: it asks ten times a
+; second); type, and the key is shown with its code. What is typed is
+; collected in a line: DEL the last character, ^K copies it. ESC closes. Or
+; the mouse: a key types, SHIFT and CONTROL stay until the next click on
+; them; the close box; the title bar drags it.
+; The characters are the BIOS's own table (src/bios/kbtab.z80).
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+HIGH    EQU   17
+WIDE    EQU   66
+TCOL    EQU   28
+KROW0   EQU   2                 ; the keyboard's place
+KCOL0   EQU   2
+LROW    EQU   14                ; the line, what the last key is
+LCOL    EQU   2
+LLEN    EQU   30
+ICOL    EQU   36
+A_BUT   EQU   4Eh
+A_PAP   EQU   4Fh
+CIA1    EQU   0DC00h
+KLSH    EQU   0Fh               ; the modifiers' key numbers
+KRSH    EQU   34h
+KCTL    EQU   3Ah
+NONE    EQU   0FFh              ; a key the matrix does not have
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Key caps",0
+
+START:  LD    HL,3*256+7        ; row, column
+        LD    (WPOS),HL
+        XOR   A
+        LD    (LAYER),A
+        LD    (LASTM),A
+        LD    (LIN),A
+        LD    (CODEF),A
+        DEC   A
+        LD    (HIT),A
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    5
+        JR    Z,TICK
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,WCLOSE
+        CALL  DRAG
+        JR    LOOP
+LP2:    LD    (MPOS),DE         ; a key?
+        LD    A,NONE
+        LD    (FKEY),A
+        LD    HL,ISHIT
+        CALL  EACH
+        LD    A,(FKEY)
+        CP    NONE
+        JR    Z,LOOP
+        LD    B,1
+        CP    KLSH
+        JR    Z,LP3
+        CP    KRSH
+        JR    Z,LP3
+        INC   B
+        CP    KCTL
+        JR    Z,LP3
+        CALL  KCHAR             ; as if it were typed
+        OR    A
+        JR    Z,LOOP
+        CP    1Bh
+        JP    Z,WCLOSE
+        LD    C,A
+        LD    A,(FKEY)
+        LD    (HIT),A
+        LD    A,C
+        JR    TYPE
+LP3:    LD    A,(LAYER)
+        CP    B
+        LD    A,B
+        JR    NZ,LP4
+        XOR   A
+LP4:    LD    (LAYER),A
+        JR    SHOWK
+; TICK - is a modifier down?
+TICK:   CALL  MODS
+        LD    HL,LASTM
+        CP    (HL)
+        JR    Z,LOOP
+        LD    (HL),A
+        LD    (LAYER),A
+SHOWK:  CALL  ATWBEG
+        CALL  DRAWK
+        CALL  ATWEND
+        JP    LOOP
+
+KEY:    LD    A,C
+        CP    1Bh
+        JP    Z,WCLOSE
+        LD    (FCHR),A          ; which key, in this layer or another?
+        LD    A,NONE
+        LD    (FKEY),A
+        CALL  FINDK
+        LD    A,(LAYER)
+        LD    C,A
+        LD    B,3
+KEY1:   LD    A,(FKEY)
+        CP    NONE
+        JR    NZ,KEY2
+        LD    A,B
+        DEC   A
+        LD    (LAYER),A
+        PUSH  BC
+        CALL  FINDK
+        POP   BC
+        DJNZ  KEY1
+        LD    A,(FKEY)
+        CP    NONE
+        JR    NZ,KEY2
+        LD    A,C               ; (none has it)
+        LD    (LAYER),A
+KEY2:   LD    A,(FKEY)
+        LD    (HIT),A
+        LD    A,(FCHR)
+; TYPE - A was typed: into the line, its code
+TYPE:   LD    (CODE),A
+        LD    HL,CODEF
+        LD    (HL),1
+        CP    'K'-40h
+        JR    Z,COPY
+        LD    HL,LIN
+        LD    B,0
+TYP1:   LD    A,(HL)
+        OR    A
+        JR    Z,TYP2
+        INC   HL
+        INC   B
+        JR    TYP1
+TYP2:   LD    A,(CODE)
+        CP    8
+        JR    Z,TYP5
+        CP    7Fh
+        JR    Z,TYP5
+        CP    ' '
+        JR    C,TYP6
+        LD    A,B
+        CP    LLEN
+        JR    C,TYP4
+        PUSH  HL                ; full: the first one goes
+        LD    HL,LIN+1
+        LD    DE,LIN
+        LD    BC,LLEN
+        LDIR
+        POP   HL
+        DEC   HL
+TYP4:   LD    A,(CODE)
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+        JR    TYP6
+TYP5:   LD    A,B
+        OR    A
+        JR    Z,TYP6
+        DEC   HL
+        LD    (HL),0
+TYP6:   CALL  ATWBEG
+        CALL  DRAWK
+        CALL  DRAWL
+        CALL  ATWEND
+        JP    LOOP
+COPY:   LD    HL,LIN
+        LD    BC,0
+CPY1:   LD    A,(HL)
+        OR    A
+        JR    Z,CPY2
+        INC   HL
+        INC   BC
+        JR    CPY1
+CPY2:   LD    HL,LIN
+        LD    A,C
+        OR    A
+        CALL  NZ,AVCPUT
+        LD    E,38              ; a tick
+        CALL  ATWSND
+        JR    TYP6
+
+; MODS - A = 1 with a SHIFT key down, 2 with CONTROL. The matrix: port A
+; chooses the column with a 0, the rows are read as 0s
+MODS:   LD    BC,CIA1
+        DI
+        LD    A,0FFh & ~(1<<(KCTL>>3))
+        CALL  COLUMN
+        AND   1<<(KCTL&7)
+        LD    E,2
+        JR    NZ,MOD1
+        LD    A,0FFh & ~(1<<(KLSH>>3))
+        CALL  COLUMN
+        AND   1<<(KLSH&7)
+        LD    E,1
+        JR    NZ,MOD1
+        LD    A,0FFh & ~(1<<(KRSH>>3))
+        CALL  COLUMN
+        AND   1<<(KRSH&7)
+        JR    NZ,MOD1
+        LD    E,0
+MOD1:   EI
+        LD    A,E
+        RET
+COLUMN: OUT   (C),A
+        INC   C
+        IN    A,(C)
+        CPL
+        LD    D,A
+        DEC   C
+        LD    A,0FFh
+        OUT   (C),A
+        LD    A,D
+        RET
+
+;---------------------------------------------------------------------
+; the keyboard
+;---------------------------------------------------------------------
+; EACH - HL is called for each key: KPOS (row, column in the window), KNO,
+; KWID, KLAB (its name, or the byte before it is 0: what it types)
+EACH:   LD    (EAC4+1),HL
+        LD    HL,LAYOUT
+        LD    D,KROW0
+EAC1:   LD    A,(HL)
+        INC   HL
+        CP    0FEh
+        RET   Z
+        JR    C,EAC2
+        INC   D                 ; the next row, a blank one between
+        INC   D
+        JR    EAC1
+EAC2:   ADD   A,KCOL0
+        LD    E,A
+        LD    (KPOS),DE
+        LD    A,(HL)
+        LD    (KNO),A
+        INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    C,A
+        AND   7Fh
+        LD    (KWID),A
+        LD    B,A
+        LD    A,C
+        AND   80h
+        LD    (KNAM),A
+        LD    (KLAB),HL
+        JR    Z,EAC4A
+        LD    A,B               ; past the name
+        ADD   A,L
+        LD    L,A
+        JR    NC,EAC4A
+        INC   H
+EAC4A:  PUSH  HL
+        PUSH  DE
+EAC4:   CALL  0
+        POP   DE
+        POP   HL
+        JR    EAC1
+
+ISHIT:  LD    HL,(MPOS)         ; the pointer is on it?
+        LD    DE,(KPOS)
+        LD    A,H
+        CP    D
+        RET   NZ
+        LD    A,L
+        SUB   E
+        RET   C
+        LD    HL,KWID
+        CP    (HL)
+        RET   NC
+        LD    A,(KNO)
+        LD    (FKEY),A
+        RET
+FINDK:  LD    HL,ISCHR
+        JR    EACH
+ISCHR:  LD    A,(FKEY)          ; (the first that has it)
+        CP    NONE
+        RET   NZ
+        LD    A,(KNO)
+        CP    NONE
+        RET   Z
+        CALL  KCHAR
+        LD    HL,FCHR
+        CP    (HL)
+        RET   NZ
+        LD    A,(KNO)
+        LD    (FKEY),A
+        RET
+
+; KCHAR - A = what key A types in LAYER, 0 nothing (kbscan.z80 KEMIT)
+KCHAR:  LD    C,A
+        LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        LD    DE,KEYTAB
+        ADD   HL,DE
+        LD    A,(LAYER)
+        OR    A
+        JR    Z,KCH1
+        DEC   A
+        JR    NZ,KCH2
+        INC   HL
+KCH1:   LD    A,(HL)
+        RET
+KCH2:   LD    A,(HL)
+        CP    'a'
+        JR    C,KCH3
+        CP    'z'+1
+        JR    NC,KCH3
+        AND   1Fh
+        RET
+KCH3:   LD    B,A
+        LD    HL,CTLTAB2
+KCH4:   LD    A,(HL)
+        INC   HL
+        CP    0FFh
+        LD    D,A
+        LD    A,B
+        RET   Z
+        LD    A,D
+        CP    C
+        LD    A,(HL)
+        INC   HL
+        RET   Z
+        JR    KCH4
+
+DRAWK:  LD    HL,DRKEY
+        JP    EACH
+DRKEY:  LD    A,(KNO)           ; the last one typed, and the layer's own
+        LD    C,A               ; keys, in white on black
+        LD    HL,HIT
+        CP    NONE
+        LD    B,A_BUT
+        JR    Z,DRK2
+        CP    (HL)
+        JR    Z,DRK1
+        LD    A,(LAYER)
+        OR    A
+        JR    Z,DRK2
+        DEC   A
+        LD    A,C
+        JR    NZ,DRK0
+        CP    KLSH
+        JR    Z,DRK1
+        CP    KRSH
+        JR    Z,DRK1
+        JR    DRK2
+DRK0:   CP    KCTL
+        JR    NZ,DRK2
+DRK1:   LD    B,A_NUM
+DRK2:   LD    A,B
+        CALL  AATTR
+        LD    HL,KBUF
+        LD    A,(KNAM)
+        OR    A
+        JR    Z,DRK3
+        LD    HL,(KLAB)         ; its name
+        LD    DE,KBUF
+        LD    A,(KWID)
+        LD    C,A
+        LD    B,0
+        LDIR
+        XOR   A
+        LD    (DE),A
+        JR    DRK5
+DRK3:   LD    A,(KNO)
+        CALL  KCHAR
+        LD    HL,KBUF
+        CP    ' '
+        JR    NC,DRK4
+        LD    (HL),'^'          ; a control code
+        ADD   A,40h
+        JR    DRK4B
+DRK4:   LD    (HL),' '
+        CP    7Fh               ; (CONTROL and the left arrow)
+        JR    NZ,DRK4B
+        LD    (HL),'D'
+        LD    A,'L'
+DRK4B:  INC   HL
+        LD    (HL),A
+        INC   HL
+        LD    (HL),0
+DRK5:   LD    DE,(KPOS)
+        LD    HL,KBUF
+        JP    TEXT
+
+SHOWW:  CALL  WBOX
+        RET   C
+        LD    A,A_WFR
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+2
+        LD    HL,KEYHLP
+        CALL  TEXT
+        CALL  DRAWK
+        CALL  DRAWL
+        CALL  ATWEND
+        OR    A
+        RET
+; DRAWL - the line, the code
+DRAWL:  LD    A,A_PAP
+        CALL  AATTR
+        LD    HL,LIN
+        LD    DE,LBUF
+        LD    B,LLEN+1
+DRL1:   LD    A,(HL)
+        OR    A
+        JR    NZ,DRL2
+        DEC   HL
+        LD    A,' '
+DRL2:   LD    (DE),A
+        INC   HL
+        INC   DE
+        LD    A,(HL)
+        DJNZ  DRL1
+        XOR   A
+        LD    (DE),A
+        LD    DE,LROW*256+LCOL
+        LD    HL,LBUF
+        CALL  TEXT
+        LD    A,(CODEF)
+        OR    A
+        RET   Z
+        LD    A,A_BOX
+        CALL  AATTR
+        LD    A,(CODE)
+        LD    HL,CODEN          ; "^A" or a character
+        LD    B,' '
+        CP    ' '
+        JR    NC,DRL3
+        LD    B,'^'
+        ADD   A,40h
+DRL3:   CP    7Fh
+        JR    NZ,DRL4
+        LD    B,'D'
+        LD    A,'L'
+DRL4:   LD    (HL),B
+        INC   HL
+        LD    (HL),A
+        LD    A,(CODE)
+        LD    HL,CODEH
+        PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  HEXD
+        POP   AF
+        CALL  HEXD
+        LD    HL,CODED
+        LD    A,(CODE)
+        LD    B,100
+        CALL  DEC1
+        LD    B,10
+        CALL  DEC1
+        ADD   A,'0'
+        LD    (HL),A
+        LD    DE,LROW*256+ICOL
+        LD    HL,CODET
+        JP    TEXT
+HEXD:   AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        LD    (HL),A
+        INC   HL
+        RET
+DEC1:   LD    (HL),'0'
+DEC2:   SUB   B
+        JR    C,DEC3
+        INC   (HL)
+        JR    DEC2
+DEC3:   ADD   A,B
+        INC   HL
+        RET
+
+        INCLUDE "accwin.inc"
+        INCLUDE "kbtab.z80"
+
+; the keys: column, key number, width (+ 80h: with a name); FFh a new row,
+; FEh the end
+LAYOUT: DB    0,48h,83h,"Esc", 4,43h,83h,"Tab", 8,50h,83h,"Alt"
+        DB    12,NONE,83h,"Cap", 17,40h,84h,"Help", 22,4Bh,82h,"LF"
+        DB    25,NONE,82h,"40", 28,57h,85h,"NoScr"
+        DB    35,53h,82h,"Up", 38,54h,82h,"Dn", 41,55h,82h,"Lf"
+        DB    44,56h,82h,"Rt", 51,04h,82h,"F1", 54,05h,82h,"F3"
+        DB    57,06h,82h,"F5", 60,03h,82h,"F7"
+        DB    0FFh
+        DB    0,39h,2, 3,38h,2, 6,3Bh,2, 9,08h,2, 12,0Bh,2, 15,10h,2
+        DB    18,13h,2, 21,18h,2, 24,1Bh,2, 27,20h,2, 30,23h,2
+        DB    33,28h,2, 36,2Bh,2, 39,30h,2, 42,33h,82h,"Hm"
+        DB    45,00h,82h,"De"
+        DB    51,46h,2, 54,41h,2, 57,4Eh,2, 60,49h,2
+        DB    0FFh
+        DB    0,3Ah,84h,"Ctrl", 5,3Eh,2, 8,09h,2, 11,0Eh,2, 14,11h,2
+        DB    17,16h,2, 20,19h,2, 23,1Eh,2, 26,21h,2, 29,26h,2
+        DB    32,29h,2, 35,2Eh,2, 38,31h,2, 41,36h,2
+        DB    44,NONE,83h,"Rst"
+        DB    51,45h,2, 54,42h,2, 57,4Dh,2, 60,4Ah,2
+        DB    0FFh
+        DB    0,3Fh,82h,"St", 3,NONE,82h,"Lo", 6,0Ah,2, 9,0Dh,2
+        DB    12,12h,2, 15,15h,2, 18,1Ah,2, 21,1Dh,2, 24,22h,2
+        DB    27,25h,2, 30,2Ah,2, 33,2Dh,2, 36,32h,2, 39,35h,2
+        DB    42,01h,85h,"Retrn"
+        DB    51,47h,2, 54,44h,2, 57,4Fh,2, 60,4Ch,82h,"En"
+        DB    0FFh
+        DB    0,3Dh,82h,"C=", 3,KLSH,84h,"Shft", 8,0Ch,2, 11,17h,2
+        DB    14,14h,2, 17,1Fh,2, 20,1Ch,2, 23,27h,2, 26,24h,2
+        DB    29,2Fh,2, 32,2Ch,2, 35,37h,2, 38,KRSH,83h,"Shf"
+        DB    42,07h,82h,"Dn", 45,02h,82h,"Rt"
+        DB    51,51h,85h,"  0  ", 57,52h,2
+        DB    0FFh
+        DB    9,3Ch,9Ah,"          Space           "
+        DB    0FEh
+
+TITLE:  DB    " Key caps ",0
+KEYHLP: DB    " hold SHIFT or CONTROL, or type   ^K copies the line ",0
+CODET:  DB    "Typed "
+CODEN:  DB    "    "
+        DB    "code "
+CODEH:  DB    "00h  "
+CODED:  DB    "000",0
+WPOS:   DW    0
+LAYER:  DB    0                 ; 0, 1 SHIFT, 2 CONTROL
+LASTM:  DB    0
+HIT:    DB    0                 ; the last key typed
+CODE:   DB    0
+CODEF:  DB    0
+FKEY:   DB    0
+FCHR:   DB    0
+MPOS:   DW    0
+KPOS:   DW    0
+KNO:    DB    0
+KWID:   DB    0
+KNAM:   DB    0
+KLAB:   DW    0
+KBUF:   DS    28
+LIN:    DS    LLEN+2
+LBUF:   DS    LLEN+2
+        IF    $ > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

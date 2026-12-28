@@ -57,13 +57,17 @@ ACR2:   LD    A,(SOUSR)         ; the user area as it was
         JR    NZ,ACR9
         LD    HL,ACCORG+3
         LD    DE,ACCSIG
-        LD    B,5
+        LD    B,4
 ACR3:   LD    A,(DE)
         CP    (HL)
         JR    NZ,ACR9
         INC   HL
         INC   DE
         DJNZ  ACR3
+        LD    A,(HL)            ; its version: 1 to ACCVER
+        DEC   A
+        CP    ACCVER
+        JR    NC,ACR9
         LD    HL,ACCJPS
         LD    DE,ACCTAB
         LD    BC,ACCJPE-ACCJPS
@@ -88,22 +92,55 @@ ACR3:   LD    A,(DE)
 ACR9:   CALL  HGOFF
         LD    A,2
         RET
-ACCSIG: DB    "TWAC",ACCVER
+ACCSIG: DB    "TWAC"
 ACCJPS: JP    TWBEG
         JP    TWEND
         JP    VBAR
         JP    VBOX
         JP    VTEXT
         JP    VCELL
-        JP    VSAVE
+        JP    ACCSAV
         JP    VREST
-        JP    TWEVNT
+        JP    ACCEVT
         JP    TWDLY
         JP    TWSND
         JP    ACCSAT
         JP    ACCSCH
         JP    ACCSFR
+        JP    CLPPUT
+        JP    CLPGET
+        JP    TWCM
 ACCJPE:
+; ACCSAV - VSAVE, and the window's place is noted; ACCEVT - TWEVNT, but ^W
+; is a press on the window's title bar, which the cursor keys then move
+ACCSAV: LD    (ACCWP),DE
+        JP    VSAVE
+ACCEVT: LD    A,(TWKPT)
+        DEC   A
+        JP    M,ACE1            ; (0; 80h: it ends)
+        CALL  ACEPOS
+        LD    (EVPOS),HL
+ACE1:   CALL  TWEVNT
+        CP    EVKEY
+        RET   NZ
+        LD    A,C
+        CP    'W'-40h
+        LD    A,EVKEY
+        RET   NZ
+        CALL  ACEPOS
+        LD    A,1
+        CALL  TWKBEG
+        LD    B,A
+        LD    A,EVDOWN
+        RET
+ACEPOS: LD    HL,(ACCWP)        ; row high, column low -> column, row
+        LD    A,L
+        ADD   A,4
+        LD    L,H
+        LD    H,A
+        RET
+ACCWP:  DW    0
+        INCLUDE "twclip.inc"
 ACCSAT: LD    (TWAT),A
         RET
 ACCSCH: LD    (TWCH),A

@@ -6,7 +6,7 @@
 ; inside, then ATWEND. The attributes: "go easy on the color" (the user).
 ;=====================================================================
 A_BOX   EQU   0Eh               ; text: grey
-A_WFR   EQU   0Fh               ; the frame, as a front window's: white
+A_WFR   EQU   4Fh               ; the frame: a black line on white (the user)
 A_TIT   EQU   4Fh               ; the title: reverse
 A_NUM   EQU   0Fh
 G_CLOSE EQU   0ADh
@@ -91,6 +91,14 @@ WBX1:   LD    A,1
         CALL  AATTR
         LD    DE,(WPOS)
         CALL  AVBOX
+        LD    A,A_BOX           ; the inside
+        CALL  AATTR
+        LD    HL,(WPOS)
+        LD    DE,101h
+        ADD   HL,DE
+        EX    DE,HL
+        LD    BC,(HIGH-2)*256+WIDE-2
+        CALL  AVBAR
         LD    A,A_TIT           ; the title bar
         CALL  AATTR
         LD    DE,(WPOS)
@@ -99,10 +107,9 @@ WBX1:   LD    A,1
         LD    DE,0*256+TCOL
         LD    HL,TITLE
         CALL  TEXT
-        LD    A,A_TIT+80h
-        CALL  AATTR
+        LD    A,A_NUM+80h       ; the close box: the corner, as a TWDESK
+        CALL  AATTR             ; window's
         LD    DE,(WPOS)
-        INC   E
         LD    A,G_CLOSE
         CALL  AVCELL
         LD    A,A_BOX

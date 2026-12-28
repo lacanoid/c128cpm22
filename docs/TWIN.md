@@ -221,16 +221,46 @@ whole numbers, decimal and hex side by side.
   editor with few pages, but which remembers stuff written"): 8 pages of 12
   lines of 40, wrapped at words, black on white. A page is read when it is
   shown and written when it changed and another is shown, or at the end:
-  NOTEPAD.TXT on A:, user 14 (made when something is written; 4 records a page,
+  NOTEPAD.TXT on A:, user 14 (made when something is written; it grows by the
+  page and is closed once: a first save took 10 s with all 8 pages; 4 records a page,
   text with CR LF and zeros, so TYPE shows it), with the page and the window's
   place in its last record. A page whose words no longer fit after a deletion
   hides its last line until there is room; nothing is lost.
 - accwin.inc is the window the three share. tests/test_notepad.py types at
   random on both and compares with a model.
-- **Where TWDESK looks** (the Desk menu is made from the directory, 8 at most):
+- **Where TWDESK looks** (the Desk menu is made from the directory, 12 at most):
   user areas 4 and 0 on A:, else on the drive TWDESK was started from, else on
   M:. An .ACC file opened from a folder runs too (2026-12-27).
-- Not there: accessories in TWFILES and SETUP, a clipboard to the program.
+- **Keys** (the user, 2026-12-28): ESC, RUN/STOP and ^C close all of them. TWEVNT
+  gives ^C as ESC in all TWIN programs, as VICE's Esc key is the C128's RUN/STOP.
+  ^W moves an accessory's window: twacc.inc makes it a press on the title bar
+  (ACCEVT), so accessories need no code for it.
+- **The look** (the user, same day: "invert them"): the frame is a black line on
+  white, as the menus', and the close box is the corner, as a TWDESK window's.
+- **The clipboard** (the user, same day: "clipboard and copy paste, of course!"):
+  the mouse's own text in bank 0 (docs/CONSOLE.md), so what an accessory copies
+  can be pasted at the prompt and the other way round. AVCPUT and AVCGET in
+  the table (accapi.inc, version 2; twclip.inc), and ACONMD for the BIOS's
+  CONMODE. ^K copies, ^V pastes, ^Y cuts. Notepad marks with ^B and the
+  cursor keys or by dragging; without a mark ^K takes the line. Calc copies
+  its result and pastes a number, Charmap copies the character.
+- **Five more** (the user, same day: "control panel (only items that make sense
+  desktop). calendar. puzzle. key caps. sound board"), each its own source:
+  - CONTROL.ACC: the pointer, volume, key click, key repeat, drive lights,
+    smooth scrolling, the time. They change at once and until the power is off;
+    CONFIG.INI is SETUP's (Desk > Settings).
+  - CALENDAR.ACC: a month and a line for each day, in CALENDAR.TXT on A:,
+    user 14: 64 bytes a line, "2027-01-01 text", so TYPE and VI read it; 254
+    notes. The first line is the day shown last, where CP/M 2.2 (no date)
+    opens. 1978 to 2077, as CP/M 3's dates.
+  - PUZZLE.ACC: 15 tiles, shuffled by 400 legal moves, so it can be solved.
+  - KEYCAPS.ACC: the keyboard drawn from the BIOS's own table (src/bios/
+    kbtab.z80, shared with kbscan.z80), so it can't be wrong. SHIFT and CONTROL
+    are read from the keyboard's matrix ten times a second.
+  - SOUNDS.ACC: the sound slots that have a name as buttons; B and K choose
+    the bell and the key click.
+  tests/test_accs.py runs all five on the host (the calendar against Python's).
+- Not there: accessories in TWFILES and SETUP.
 
 ## TWDESK, a desktop (a prototype, 2026-12-26)
 
@@ -316,6 +346,12 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   as OPPRG. In a window it asks first (a drop beside a folder must not start
   something). The program must be in user 0 or the file's user area, where
   the CCP looks.
+- **Without a mouse** (the user, 2026-12-28: "TWDESK should be operatable without a
+  mouse"): what was only done by dragging has keys: W moves the window, Z sizes it, Y
+  carries what is chosen (to a drive, a folder, a window, the trash, a program, the
+  desktop), U goes to the desktop's icons. TWKBEG (twin.z80) makes the cursor keys the
+  pointer until RETURN, or ESC, which goes back first; TWEVNT gives EVMOVE and EVUP, so
+  DRAG, SIZE and FDRAG are the mouse's. The status line shows the keys meanwhile (HINT).
 - Not there: disk copy and format,
   a mouse-dragged scroll thumb, 40 columns.
 - BDOS errors (no disk, write-protected) are the BDOS's own text over the

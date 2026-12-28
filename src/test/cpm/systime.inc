@@ -1,6 +1,7 @@
 ;=====================================================================
 ; systime.inc - set the system's clock, also from a WiC64 (wic64.inc), for
-; NET.COM and TWCLOCK.COM. Needs clkdate.inc; BDOS.
+; NET.COM and TWCLOCK.COM; SYSSET alone (SYSONLY) for CONTROL.ACC. Needs
+; clkdate.inc (DAYN); BDOS.
 ;
 ; The C128's clock is CIA1's time of day. CP/M 3 keeps its time in it too,
 ; and the date in the SCB; CP/M 2.2 has no date.
@@ -9,6 +10,7 @@
 CIA1    EQU   0DC00h
 TOD10   EQU   0DC08h
 
+        IFNDEF SYSONLY          ; (defined: only SYSSET, for the accessories)
 ; NTGET - ask for the time: HOUR, MIN, SEC, DAYN, with CORR minutes added.
 ; Z: there. NZ: not a time. Carry: the WiC64 said no, nine times in 20
 ; seconds (it has no network yet, just after power on); ^C stops that
@@ -277,6 +279,7 @@ NTN1:   IN    A,(C)
         JR    NZ,NTN1
         RET
 
+        ENDIF
 ; SYSV3 - no carry: CP/M 3
 SYSV3:  LD    C,12
         CALL  BDOS
@@ -386,6 +389,8 @@ SETD:   DB    0                 ; (in this order)
 SETT:   DB    0
 CORR:   DW    0                 ; minutes to add
 SCBTIM: DS    5
+        IFNDEF SYSONLY
 NTTRY:  DB    0
 NTSIGN: DB    0
 NTBUF:  DS    21
+        ENDIF

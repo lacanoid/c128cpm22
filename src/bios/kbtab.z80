@@ -1,0 +1,108 @@
+;=====================================================================
+; kbtab.z80 - what each key types (kbscan.z80; KEYCAPS.ACC shows it)
+;=====================================================================
+; ctrl + key -> character, for the characters the keyboard lacks (as
+; Commodore's CP/M 3 places them); key number, character; 0FFh ends
+CTLTAB2:
+        DB   2Dh,'{'            ; CTRL :
+        DB   32h,'}'            ; CTRL ;
+        DB   35h,'~'            ; CTRL =
+        DB   30h,'`'            ; CTRL pound
+        DB   37h,5Ch            ; CTRL / : backslash
+        DB   39h,7Fh            ; CTRL <- : DEL
+        DB   0FFh
+
+; key number -> character: unshifted, shifted. 0 = none (modifiers,
+; and for now the function keys, HELP, ALT, CLR/HOME).
+; The cursor keys send the WordStar keys (^E up, ^X down, ^S left,
+; ^D right), INST/DEL backspace (^H; shifted DEL), RUN/STOP ^C,
+; NO SCROLL ^S.
+KEYTAB:
+        DB   08h,7Fh            ; 00 INST/DEL
+        DB   0Dh,0Dh            ; 01 RETURN
+        DB   04h,13h            ; 02 CRSR right/left
+        DB   0,0                ; 03 F7 F8
+        DB   0,0                ; 04 F1 F2
+        DB   0,0                ; 05 F3 F4
+        DB   0,0                ; 06 F5 F6
+        DB   18h,05h            ; 07 CRSR down/up
+        DB   '3','#'            ; 08
+        DB   'w','W'            ; 09
+        DB   'a','A'            ; 0A
+        DB   '4','$'            ; 0B
+        DB   'z','Z'            ; 0C
+        DB   's','S'            ; 0D
+        DB   'e','E'            ; 0E
+        DB   0,0                ; 0F left SHIFT
+        DB   '5','%'            ; 10
+        DB   'r','R'            ; 11
+        DB   'd','D'            ; 12
+        DB   '6','&'            ; 13
+        DB   'c','C'            ; 14
+        DB   'f','F'            ; 15
+        DB   't','T'            ; 16
+        DB   'x','X'            ; 17
+        DB   '7',27h            ; 18 7 '
+        DB   'y','Y'            ; 19
+        DB   'g','G'            ; 1A
+        DB   '8','('            ; 1B
+        DB   'b','B'            ; 1C
+        DB   'h','H'            ; 1D
+        DB   'u','U'            ; 1E
+        DB   'v','V'            ; 1F
+        DB   '9',')'            ; 20
+        DB   'i','I'            ; 21
+        DB   'j','J'            ; 22
+        DB   '0','0'            ; 23
+        DB   'm','M'            ; 24
+        DB   'k','K'            ; 25
+        DB   'o','O'            ; 26
+        DB   'n','N'            ; 27
+        DB   '+','+'            ; 28
+        DB   'p','P'            ; 29
+        DB   'l','L'            ; 2A
+        DB   '-','-'            ; 2B
+        DB   '.','>'            ; 2C
+        DB   ':','['            ; 2D
+        DB   '@','@'            ; 2E
+        DB   ',','<'            ; 2F
+        DB   '#','#'            ; 30 pound
+        DB   '*','*'            ; 31
+        DB   ';',']'            ; 32
+        DB   0,0                ; 33 CLR/HOME
+        DB   0,0                ; 34 right SHIFT
+        DB   '=','='            ; 35
+        DB   '^','|'            ; 36 up arrow
+        DB   '/','?'            ; 37
+        DB   '1','!'            ; 38
+        DB   '_','_'            ; 39 left arrow
+        DB   0,0                ; 3A CTRL
+        DB   '2','"'            ; 3B
+        DB   ' ',' '            ; 3C SPACE
+        DB   0,0                ; 3D C=
+        DB   'q','Q'            ; 3E
+        DB   03h,03h            ; 3F RUN/STOP
+        DB   0,0                ; 40 HELP
+        DB   '8','8'            ; 41 keypad
+        DB   '5','5'            ; 42 keypad
+        DB   09h,09h            ; 43 TAB
+        DB   '2','2'            ; 44 keypad
+        DB   '4','4'            ; 45 keypad
+        DB   '7','7'            ; 46 keypad
+        DB   '1','1'            ; 47 keypad
+        DB   1Bh,1Bh            ; 48 ESC
+        DB   '+','+'            ; 49 keypad
+        DB   '-','-'            ; 4A keypad
+        DB   0Ah,0Ah            ; 4B LINE FEED
+        DB   0Dh,0Dh            ; 4C ENTER
+        DB   '6','6'            ; 4D keypad
+        DB   '9','9'            ; 4E keypad
+        DB   '3','3'            ; 4F keypad
+        DB   0,0                ; 50 ALT
+        DB   '0','0'            ; 51 keypad
+        DB   '.','.'            ; 52 keypad
+        DB   05h,05h            ; 53 up
+        DB   18h,18h            ; 54 down
+        DB   13h,13h            ; 55 left
+        DB   04h,04h            ; 56 right
+        DB   13h,13h            ; 57 NO SCROLL

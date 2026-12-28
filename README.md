@@ -64,7 +64,8 @@ or starts from BASIC as one program.
 
 **The programs**
 - **TWDESK**: files as icons, folders, a trash can, and desk accessories: calculator,
-  notepad, character map.
+  calendar, notepad, character map, key caps, sound board, control panel, puzzle.
+  Copy and paste between them and the prompt.
 - **BDS C** with a menu around `vi`, and example programs.
 - **BBC BASIC** with samples, from a drawing program to games.
 - Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), an

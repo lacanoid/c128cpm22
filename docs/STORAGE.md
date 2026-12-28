@@ -256,8 +256,10 @@ larger format made smaller keeps its format, also under 512K: CP/M 3 can't
 read it then; `ERASE` gives CP/M 3's. `REU BOOT ON|OFF`
 sets label byte 14. `REU INSTALL` copies all files of A: to M:, every
 user area, with their attributes (files of the same name are replaced,
-a running $$$.SUB left out), then does BOOT ON; if M: gets full it
-stops, deletes the half file and leaves BOOT as it was. src/test/cpm/reu.z80.
+a running $$$.SUB left out), then does BOOT ON. User area 0 goes first, then 14
+(CONFIG.INI: a 512K M: used to be full before it), then 1. If M: gets full in
+these it stops, deletes the half file and leaves BOOT as it was; files of the
+others that do not fit are left out. src/test/cpm/reu.z80.
 
 The C128 itself always boots from the disk in drive 8, and the BDOS
 logs in A: at each warm boot whatever the current drive is: starting on

@@ -10,7 +10,7 @@
 ; It starts with   JP start / DB "TWAC",ACCVER / DB "its name",0
 ; Its stack is the program's; it must not write outside ACCORG..ACCEND.
 ;=====================================================================
-ACCVER  EQU   1
+ACCVER  EQU   2                 ; (2: from AVCPUT on; twacc.inc runs 1 too)
 ACCORG  EQU   0C000h
 ACCEND  EQU   0D200h
 ACCTAB  EQU   0BFC0h
@@ -29,3 +29,7 @@ ATWSND  EQU   ACCTAB+30
 AATTR   EQU   ACCTAB+33         ; TWAT = A
 AFILL   EQU   ACCTAB+36         ; TWCH = A (AVBAR's character)
 AFRAME  EQU   ACCTAB+39         ; TWFRM = A (AVBOX's style)
+AVCPUT  EQU   ACCTAB+42         ; copy: BC characters at HL to the clipboard
+AVCGET  EQU   ACCTAB+45         ; paste: at most BC to DE, a 0 after them; BC =
+                                ; how many, Z: none (twclip.inc)
+ACONMD  EQU   ACCTAB+48         ; the BIOS's CONMODE (vdc.z80)

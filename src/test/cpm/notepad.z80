@@ -5,13 +5,17 @@
 ; window's place
 ;
 ; Keys: text and RETURN, DEL, the cursor keys, TAB or ^N the next page, ^P
-; the one before, ^Y this line away, ESC closes. Or the mouse: into the
-; text, the arrows below, the close box; the title bar drags it.
+; the one before, ESC closes. ^B begins a mark, the cursor keys draw it; ^K
+; copies it (no mark: the page), ^Y cuts it (no mark: the line), ^V pastes;
+; DEL and typing replace it. Or the mouse: into the text, held to mark, the
+; arrows below, the close box; the title bar drags it.
 ; Lines wrap at words. A page is full after 12 lines.
 ;
 ; The file: 4 records a page, text with CR LF, the rest 00, CR LF at the
-; end (TYPE shows it); then a record with 1Ah, PGSIG, the page, the place.
-; A page is written when another is shown, or at the end, if it changed.
+; end (TYPE shows it), as far as the last page written; then a record with
+; 1Ah, PGSIG, the page, the place. A page is written when another is shown,
+; or at the end, if it changed. (All 8 pages written for a new file, and
+; three closes: some 10 s on a 1581, up to build 85.)
 ;=====================================================================
         CPU   Z80
         INCLUDE "accapi.inc"
@@ -58,7 +62,7 @@ START:  LD    HL,4*256+18       ; row, column
         JP    QUIT1             ; no room to save the screen
 LOOP:   CALL  ATWEVT
         CP    1
-        JR    Z,KEY
+        JP    Z,KEY
         CP    2
         JR    NZ,LOOP
         CALL  WHIT              ; a button: D = row, E = column here
@@ -69,39 +73,80 @@ LOOP:   CALL  ATWEVT
         OR    A
         JR    NZ,LP2
         LD    A,E               ; the title: the close box, or drag it
-        CP    1
-        JR    Z,QUIT
+        CP    2
+        JP    C,QUIT
         CALL  DRAG
         JR    LOOP
 LP2:    CP    BROW
         JR    Z,LP3
         SUB   TROW              ; the text: the cursor there
-        JR    C,LOOP
+        JR    C,LOOPJ
         CP    ROWS
-        JR    NC,LOOP
-        LD    C,A
+        JR    NC,LOOPJ
+        PUSH  HL
+        CALL  MKOFF
+        POP   HL
+        CALL  TOPTR
+        CALL  MKON1             ; held: a mark from here
+LP6:    CALL  ATWBEG
+        CALL  DRAWT
+        CALL  ATWEND
+LP7:    CALL  ATWEVT
+        CP    3
+        JR    Z,LP8
+        CP    4
+        JR    NZ,LP7
+        CALL  TOPTR
+        JR    LP6
+LP8:    LD    HL,(CUR)          ; only a click
+        LD    DE,(MKP)
+        OR    A
+        SBC   HL,DE
+        CALL  Z,MKOFF
+        JP    AGAIN
+; TOPTR - the cursor to the pointer, H, L; outside: the nearest row, column
+TOPTR:  CALL  WHIT
+        LD    A,D
+        CP    80h
+        JR    NC,LP4B           ; (above the window)
+        SUB   TROW
+        JR    NC,LP4C
+LP4B:   XOR   A
+LP4C:   LD    C,A
         LD    A,E
+        CP    0C0h              ; (left of it)
+        JR    NC,LP4A
         SUB   TXCOL
         JR    NC,LP4
-        XOR   A
+LP4A:   XOR   A
 LP4:    LD    B,A
         LD    A,(NROWS)         ; (below it: the last row)
         DEC   A
         CP    C
         JR    NC,LP5
         LD    C,A
-LP5:    CALL  TOROW
-        JR    AGAIN
+LP5:    JP    TOROW
 LP3:    LD    A,E               ; the arrows
         CP    BARL
-        JR    Z,PREV
+        JP    Z,PREV
         CP    BARR
-        JR    Z,NEXT
-        JR    LOOP
+        JP    Z,NEXT
+LOOPJ:  JP    LOOP
 
-KEY:    LD    A,C
-        CP    1Bh
-        JR    Z,QUIT
+KEY:    LD    A,(MKON)
+        OR    A
+        LD    A,C
+        JR    NZ,KEYM
+KEY1:   CP    1Bh
+        JP    Z,QUIT
+        CP    'B'-40h
+        JR    NZ,KEY2
+        CALL  MKON1
+        JR    AGAIN
+KEY2:   CP    'K'-40h
+        JP    Z,COPY
+        CP    'V'-40h
+        JP    Z,PASTE
         CP    9
         JR    Z,NEXT
         CP    'N'-40h
@@ -109,6 +154,39 @@ KEY:    LD    A,C
         CP    'P'-40h
         JR    Z,PREV
         CALL  EDIT
+        JR    AGAIN
+KEYM:   LD    HL,CURKEY         ; with a mark: the cursor keys draw it
+        LD    BC,4
+        CPIR
+        JR    Z,KYM1
+        CP    'K'-40h
+        JP    Z,COPY
+        CP    'Y'-40h
+        JP    Z,CUT
+        PUSH  AF
+        CALL  MKOFF
+        POP   AF
+        CP    1Bh               ; ESC, ^B: no mark, no more
+        JR    Z,AGAIN
+        CP    'B'-40h
+        JR    Z,AGAIN
+        CP    8
+        JR    Z,KYM2
+        CP    7Fh
+        JR    Z,KYM2
+        CP    0Dh
+        JR    Z,KYM3
+        CP    'V'-40h
+        JR    Z,KYM3
+        CP    ' '
+        JR    C,KEY1            ; another page
+KYM3:   PUSH  AF                ; typed or pasted in its place
+        CALL  MKAWAY
+        POP   AF
+        JR    KEY1
+KYM2:   CALL  MKAWAY
+        JR    AGAIN
+KYM1:   CALL  EDIT
 AGAIN:  CALL  ATWBEG
         CALL  DRAWT
         CALL  ATWEND
@@ -134,8 +212,285 @@ TURN1:  LD    (HL),A
         CALL  ATWEND
         JP    LOOP
 
-QUIT:   CALL  KEEP
-        CALL  PUTPOS
+;---------------------------------------------------------------------
+; the mark: MKON = 1: from MKP to CUR; as far as OCUR it is on the screen
+;---------------------------------------------------------------------
+MKON1:  LD    HL,(CUR)
+        LD    (MKP),HL
+        LD    (OCUR),HL
+        LD    A,1
+        LD    (MKON),A
+        RET
+; MKOFF - no mark, on the screen either (before the text changes)
+MKOFF:  LD    HL,MKON
+        LD    A,(HL)
+        OR    A
+        RET   Z
+        LD    (HL),0
+        CALL  ATWBEG
+        LD    HL,(MKP)
+        LD    DE,(OCUR)
+        CALL  PAINT
+        JP    ATWEND
+; MKRNG - HL = the mark's (MKP, CUR) lower end, BC = its length
+MKRNG:  LD    HL,(MKP)
+        LD    DE,(CUR)
+        CALL  ORDER
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        EX    DE,HL
+        RET
+; ORDER - HL <= DE
+ORDER:  OR    A
+        SBC   HL,DE
+        ADD   HL,DE
+        RET   C
+        EX    DE,HL
+        RET
+; MKAWAY - the marked text away, the cursor there
+MKAWAY: CALL  MKRNG
+        LD    A,B
+        OR    C
+        RET   Z
+        LD    (CUR),HL
+        ADD   HL,BC
+        EX    DE,HL
+        JP    CLOSEG
+; PAINT - the characters from HL to DE, both too, as they are now: marked or
+; not
+PAINT:  CALL  ORDER
+        LD    (PLO),HL
+        LD    (PHI),DE
+        LD    C,0               ; the rows
+PNT1:   LD    A,(NROWS)
+        DEC   A
+        CP    C
+        RET   C
+        PUSH  BC
+        CALL  ROWLN
+        POP   BC
+        PUSH  BC
+        CALL  ROWAD
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)            ; DE = the row's place in the text
+        INC   HL
+        LD    A,(HL)
+        INC   HL
+        LD    H,(HL)
+        LD    L,A               ; the next one's
+        LD    A,(NROWS)
+        DEC   A
+        CP    C
+        JR    NZ,PNT2
+        CALL  TEND              ; (the last: up to the 0)
+        INC   HL
+PNT2:   LD    (PNX),HL
+        LD    B,0
+PNT3:   LD    HL,(PNX)          ; this row's?
+        DEC   HL
+        OR    A
+        SBC   HL,DE
+        JR    C,PNT9
+        LD    HL,(PLO)
+        DEC   HL
+        SBC   HL,DE             ; (no carry)
+        JR    NC,PNT8
+        LD    HL,(PHI)
+        OR    A
+        SBC   HL,DE
+        JR    C,PNT9
+        PUSH  BC
+        PUSH  DE
+        CALL  MARKED
+        CALL  AATTR
+        LD    HL,LINE
+        LD    E,B
+        LD    D,0
+        ADD   HL,DE
+        LD    A,C
+        ADD   A,TROW
+        LD    D,A
+        LD    A,B
+        ADD   A,TXCOL
+        LD    E,A
+        LD    A,(HL)
+        CALL  CELL
+        POP   DE
+        POP   BC
+PNT8:   INC   DE
+        INC   B
+        LD    A,B
+        CP    COLS
+        JR    C,PNT3
+PNT9:   POP   BC
+        INC   C
+        LD    A,C
+        CP    ROWS
+        JR    C,PNT1
+        RET
+; MARKED - A = the attribute of the character at DE; keeps BC, DE
+MARKED: LD    A,(MKON)
+        OR    A
+        JR    Z,MKD9
+        PUSH  BC
+        PUSH  DE
+        CALL  MKRNG
+        POP   DE
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE             ; from its lower end
+        JR    C,MKD8
+        SBC   HL,BC
+        JR    NC,MKD8
+        POP   BC
+        LD    A,A_CUR
+        RET
+MKD8:   POP   BC
+MKD9:   LD    A,A_PAP
+        RET
+
+;---------------------------------------------------------------------
+; the clipboard
+;---------------------------------------------------------------------
+; COPY - the mark, or all of the page
+COPY:   CALL  COPYR
+        JR    Z,CPY1
+        CALL  MKOFF
+        JR    CPY2
+CPY1:   CALL  MKOFF             ; (an empty mark)
+        CALL  TEND
+        LD    DE,TXT
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        LD    HL,MNOTH
+        JR    Z,CPY3            ; (empty: leave what is there)
+        EX    DE,HL
+        CALL  AVCPUT
+CPY2:   LD    HL,MCOPY
+CPY3:   CALL  SAY
+        LD    A,6
+        CALL  ATWDLY
+        CALL  ATWBEG
+        CALL  DRAWB
+        CALL  ATWEND
+        JP    AGAIN
+; COPYR - the mark, if there is one, to the clipboard; Z: there is none
+COPYR:  LD    A,(MKON)
+        OR    A
+        RET   Z
+        CALL  MKRNG
+        LD    A,B
+        OR    C
+        RET   Z
+        CALL  AVCPUT
+        OR    1
+        RET
+CUT:    CALL  COPYR
+        CALL  MKOFF
+        CALL  MKAWAY
+        JP    AGAIN
+; PASTE - as much as fits on the page. In one go: a character at a time
+; took too long, as each one lays out the page anew
+PASTE:  LD    DE,IOB
+        LD    BC,PGLEN-1
+        CALL  AVCGET
+        JP    Z,AGAIN
+        LD    HL,IOB            ; only what can be on a page
+        LD    DE,IOB
+        LD    BC,0
+PST1:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,PST4
+        CP    0Dh
+        JR    Z,PST3
+        CP    9
+        JR    NZ,PST2
+        LD    A,' '
+PST2:   CP    ' '
+        JR    C,PST1
+PST3:   LD    (DE),A
+        INC   DE
+        INC   BC
+        JR    PST1
+PST4:   PUSH  BC                ; no more than there are places
+        CALL  TEND
+        LD    DE,TXT
+        OR    A
+        SBC   HL,DE
+        EX    DE,HL
+        LD    HL,TXMAX
+        SBC   HL,DE
+        POP   DE
+        LD    B,H
+        LD    C,L
+        OR    A
+        SBC   HL,DE
+        JR    C,PST4B
+        LD    B,D
+        LD    C,E
+PST4B:  LD    A,B
+        OR    C
+        JP    Z,PSTF
+        LD    A,1
+        LD    (DIRTY),A
+        LD    HL,(CUR)
+        LD    (PSTC),HL
+PST5:   PUSH  BC                ; BC of them in
+        CALL  TEND              ; the text from the cursor on up, its 0 too
+        PUSH  HL
+        LD    DE,(PSTC)
+        OR    A
+        SBC   HL,DE
+        INC   HL
+        EX    (SP),HL           ; HL = the 0, on the stack how many
+        LD    D,H
+        LD    E,L
+        EX    DE,HL
+        ADD   HL,BC
+        EX    DE,HL
+        POP   BC
+        LDDR
+        POP   BC
+        PUSH  BC
+        LD    HL,IOB
+        LD    DE,(PSTC)
+        LDIR
+        LD    (CUR),DE
+        CALL  LAYOUT
+        POP   BC
+        JP    NC,AGAIN
+        PUSH  BC                ; too much: out again, and fewer
+        LD    DE,(CUR)
+        LD    HL,(PSTC)
+        LD    (CUR),HL
+        CALL  CLOSEG
+        POP   HL
+        LD    D,H
+        LD    E,L
+        LD    B,3
+PST6:   SRL   D
+        RR    E
+        DJNZ  PST6
+        INC   DE                ; an eighth
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        LD    A,B
+        OR    C
+        JR    NZ,PST5
+PSTF:   LD    E,0
+        CALL  ATWSND
+        JP    AGAIN
+
+QUIT:   CALL  KEEPQ
         CALL  WCLOSE
 QUIT1:  LD    A,(OUSER)
         LD    E,A
@@ -288,10 +643,20 @@ DELLIN: CALL  WHERE             ; the row the cursor is in
         LD    E,(HL)
         INC   HL
         LD    D,(HL)
-        JR    CLOSEG
+        JR    DLL2
 DLL1:   CALL  TEND
         EX    DE,HL
-        JR    CLOSEG
+DLL2:   PUSH  DE                ; to the clipboard first
+        LD    HL,(CUR)
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        LD    B,H
+        LD    C,L
+        EX    DE,HL
+        CALL  NZ,AVCPUT
+        POP   DE
+        JP    CLOSEG
 
 ; ROWAD - HL = row C's place in ROWP
 ROWAD:  LD    L,C
@@ -411,24 +776,35 @@ DRA1:   LD    (HL),' '
         LD    A,B
         OR    C
         JR    NZ,DRA1
-        LD    A,A_BOX
+        LD    HL,(MKP)          ; (nothing of a mark is there now)
+        LD    (OCUR),HL
+        CALL  DRAWB
+        XOR   A
+        LD    (CSHN),A
+        JR    DRAWT
+; DRAWB - the last row: the page's number, the arrows, the keys
+DRAWB:  LD    A,A_WFR
         CALL  AATTR
+        LD    DE,BROW*256+1
+        LD    HL,BARK1
+        CALL  TEXT
+        LD    DE,BROW*256+BARR+2
+        LD    HL,BARK2
+        CALL  TEXT
         LD    A,(PAGE)
         ADD   A,'1'
         LD    (BARN),A
         LD    DE,BROW*256+BARL+2
         LD    HL,BART
         CALL  TEXT
-        LD    A,A_NUM+80h
+        LD    A,A_WFR+80h
         CALL  AATTR
         LD    DE,BROW*256+BARL
         LD    A,G_LEFT
         CALL  CELL
         LD    E,BARR
         LD    A,G_RIGHT
-        CALL  CELL
-        XOR   A
-        LD    (CSHN),A
+        JP    CELL
 DRAWT:  LD    A,A_PAP
         CALL  AATTR
         LD    A,(CSHN)          ; the cursor off
@@ -474,7 +850,14 @@ DRT4:   LD    DE,COLS+1
         LD    A,C
         CP    ROWS
         JR    C,DRT1
-        CALL  WHERE             ; the cursor on
+        LD    A,(MKON)          ; the mark, where it changed
+        OR    A
+        JR    Z,DRT7
+        LD    HL,(OCUR)
+        LD    DE,(CUR)
+        LD    (OCUR),DE
+        CALL  PAINT
+DRT7:   CALL  WHERE             ; the cursor on
         LD    HL,(CUR)
         LD    A,B
         CP    COLS
@@ -621,7 +1004,7 @@ RIO1:   PUSH  BC
         DJNZ  RIO1
         RET
 PGREC1: LD    A,(PAGE)          ; the page's first record, how many
-        ADD   A,A
+PGRECA: ADD   A,A
         ADD   A,A
         LD    B,PGREC
         RET
@@ -637,9 +1020,10 @@ CLI1:   LD    (HL),0
 
 ; RDPAGE - TXT = the page, the cursor after it
 RDPAGE: CALL  CLRIO
-        LD    A,(HAVE)
-        OR    A
-        JR    Z,RDP1
+        LD    HL,NPG            ; (none there: empty)
+        LD    A,(PAGE)
+        CP    (HL)
+        JR    NC,RDP1
         CALL  PGREC1
         LD    C,33
         CALL  RECIO
@@ -670,37 +1054,70 @@ RDP4:   XOR   A
 RDP6:   LD    (CUR),HL
         RET
 
-; KEEP - write the page if it changed
-KEEP:   LD    A,(DIRTY)
+; KEEP - write the page if it changed; KEEPQ - at the end: also which page
+; is shown and the window's place, if they are not in the file
+KEEPQ:  LD    A,(DIRTY)
         OR    A
+        JR    NZ,KPQ1
+        LD    A,(NPG)           ; (nothing written yet: nothing to note)
+        OR    A
+        RET   Z
+KPQ1:   LD    HL,(WPOS)
+        LD    DE,(OPOS)
+        OR    A
+        SBC   HL,DE
+        JR    NZ,KPQ2
+        LD    A,(PAGE)
+        LD    HL,OPAGE
+        CP    (HL)
+KPQ2:   LD    A,1
+        JR    NZ,KEP0
+KEEP:   XOR   A
+KEP0:   LD    (ENDREC),A        ; 1: the last record too
+        LD    HL,DIRTY
+        OR    (HL)
         RET   Z
         LD    HL,MSAVE
         CALL  SAY
         LD    A,(HAVE)
         OR    A
-        JR    NZ,KEP0
-        CALL  CREATE
-        JR    NZ,KEEPE
-KEP0:   CALL  CLRIO
-        LD    HL,TXT
-        LD    DE,IOB
-KEP1:   LD    A,(HL)
-        OR    A
-        JR    Z,KEP2
-        INC   HL
-        LD    (DE),A
-        INC   DE
-        CP    0Dh
         JR    NZ,KEP1
-        LD    A,0Ah
-        LD    (DE),A
-        INC   DE
-        JR    KEP1
-KEP2:   LD    HL,0A0Dh
-        LD    (IOB+PGLEN-2),HL
-        CALL  PGREC1
-        LD    C,34
-        CALL  RECIO
+        CALL  NEWFCB
+        LD    C,22
+        CALL  BDOS
+        INC   A
+        JR    Z,KEEPE
+        LD    A,1
+        LD    (HAVE),A
+KEP1:   LD    A,(DIRTY)
+        OR    A
+        JR    Z,KEP5
+KEP2:   LD    HL,NPG            ; the page is after the last one there: empty
+        LD    A,(PAGE)          ; ones up to it, and the last record moves
+        SUB   (HL)
+        JR    C,KEP4
+        PUSH  AF
+        LD    A,1
+        LD    (ENDREC),A
+        POP   AF
+        JR    Z,KEP3
+        CALL  CLRIO
+        LD    HL,NPG
+        LD    A,(HL)
+        CALL  WRPAGE
+        JR    NZ,KEEPE
+        LD    HL,NPG
+        INC   (HL)
+        JR    KEP2
+KEP3:   INC   (HL)
+KEP4:   CALL  CLRIO
+        CALL  TXTIO
+        LD    A,(PAGE)
+        CALL  WRPAGE
+        JR    NZ,KEEPE
+KEP5:   LD    A,(ENDREC)
+        OR    A
+        CALL  NZ,PUTPOS
         JR    NZ,KEEPE
         CALL  FCLOSE
         RET   NZ
@@ -710,6 +1127,27 @@ KEEPE:  LD    HL,MNOSAV         ; no room on the disk
         CALL  ATWSND
         LD    A,20
         JP    ATWDLY
+; TXTIO - the text in IOB
+TXTIO:  LD    HL,TXT
+        LD    DE,IOB
+TXI1:   LD    A,(HL)
+        OR    A
+        RET   Z
+        INC   HL
+        LD    (DE),A
+        INC   DE
+        CP    0Dh
+        JR    NZ,TXI1
+        LD    A,0Ah
+        LD    (DE),A
+        INC   DE
+        JR    TXI1
+; WRPAGE - IOB is page A; NZ: an error
+WRPAGE: LD    HL,0A0Dh
+        LD    (IOB+PGLEN-2),HL
+        CALL  PGRECA
+        LD    C,34
+        JP    RECIO
 
 FCLOSE: LD    DE,FCB            ; NZ = done. Open again for the next one
         LD    C,16
@@ -722,43 +1160,27 @@ FCLOSE: LD    DE,FCB            ; NZ = done. Open again for the next one
         INC   A
         RET
 
-; CREATE - a new file, all of its records empty; NZ = no room
-CREATE: CALL  NEWFCB
-        LD    C,22
-        CALL  BDOS
-        INC   A
-        JR    Z,CRE9
-        CALL  CLRIO
-        LD    B,PAGES*PGREC+1
-CRE1:   PUSH  BC
-        LD    DE,IOB
-        LD    C,26
-        CALL  BDOS
-        LD    DE,FCB
-        LD    C,21
-        CALL  BDOS
-        POP   BC
-        OR    A
-        JR    NZ,CRE8
-        DJNZ  CRE1
-        CALL  FCLOSE
-        LD    A,1
-        LD    (HAVE),A
-        DEC   A
-        RET
-CRE8:   CALL  FCLOSE            ; half of one is no use
-        LD    DE,FCB
-        LD    C,19
-        CALL  BDOS
-CRE9:   OR    1
-        RET
-
-; GETPOS, PUTPOS - the last record: 1Ah, PGSIG, page, WPOS
+; GETPOS, PUTPOS - the last record: 1Ah, PGSIG, page, WPOS; NPG. PUTPOS: NZ =
+; an error
 GETPOS: LD    A,(HAVE)
         OR    A
         RET   Z
+        LD    DE,FCB            ; how many records: 4 a page and the last
+        LD    C,35
+        CALL  BDOS
+        LD    A,(FCB+33)
+        PUSH  AF
+        SRL   A
+        SRL   A
+        CP    PAGES+1
+        JR    C,GPS1
+        LD    A,PAGES
+GPS1:   LD    (NPG),A
+        POP   AF
+        OR    A
+        RET   Z
+        DEC   A
         LD    BC,1*256+33
-        LD    A,PAGES*PGREC
         CALL  RECIO
         RET   NZ
         LD    HL,(IOB)
@@ -784,29 +1206,19 @@ GETPOS: LD    A,(HAVE)
         LD    (PAGE),A
         LD    (OPAGE),A
         RET
-PUTPOS: LD    A,(HAVE)
-        OR    A
-        RET   Z
-        LD    HL,(WPOS)         ; as they were?
-        LD    DE,(OPOS)
-        SBC   HL,DE
-        LD    A,(PAGE)
-        JR    NZ,PPS1
-        LD    HL,OPAGE
-        CP    (HL)
-        RET   Z
-PPS1:   PUSH  AF
-        CALL  CLRIO
+PUTPOS: CALL  CLRIO
         LD    HL,PGSIG*256+1Ah
         LD    (IOB),HL
-        POP   AF
+        LD    A,(PAGE)
         LD    (IOB+2),A
+        LD    (OPAGE),A
         LD    HL,(WPOS)
         LD    (IOB+3),HL
+        LD    (OPOS),HL
+        LD    A,(NPG)
+        CALL  PGRECA
         LD    BC,1*256+34
-        LD    A,PAGES*PGREC
-        CALL  RECIO
-        JP    FCLOSE
+        JP    RECIO
 
 PGSIG   EQU   'P'
 BARL    EQU   13                ; the arrows' columns
@@ -814,6 +1226,11 @@ BARR    EQU   30
 TITLE:  DB    " Notepad ",0
 BART:   DB    " Page "
 BARN:   DB    "1 of 8   ",0
+BARK1:  DB    " ^K copy ",0
+BARK2:  DB    " ^V paste",0
+MCOPY:  DB    " Copied        ",0
+MNOTH:  DB    " Nothing here  ",0
+CURKEY: DB    13h,04h,05h,18h
 MREAD:  DB    " Reading...    ",0
 MSAVE:  DB    " Saving...     ",0
 MNOSAV: DB    " Disk is full  ",0
@@ -822,11 +1239,20 @@ FCB:    DB    1,"NOTEPAD TXT"
 WPOS:   DW    0
 OPOS:   DW    0
 OPAGE:  DB    0FFh
+NPG:    DB    0                 ; pages in the file
+ENDREC: DB    0
 PAGE:   DB    0
 HAVE:   DB    0                 ; the file is there
 DIRTY:  DB    0
 OUSER:  DB    0
 CUR:    DW    0
+MKON:   DB    0
+MKP:    DW    0
+OCUR:   DW    0
+PLO:    DW    0
+PHI:    DW    0
+PNX:    DW    0
+PSTC:   DW    0
 NROWS:  DB    0
 CSHN:   DB    0                 ; the cursor is drawn, where, over what
 CPOS:   DW    0

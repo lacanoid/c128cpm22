@@ -7,7 +7,9 @@
 ; where it is let go, line by line as on Unix, and copies it. Right
 ; button: types the copy into the keyboard's type-ahead buffer. A
 ; double click copies the word there (the user's idea); held, the
-; second click goes on marking from the word.
+; second click goes on marking from the word. C= V pastes too; in a program
+; that has the mouse, C= C, C= V and C= X type ^K, ^V and ^Y, TWIN's keys for
+; copy, paste and cut.
 ;
 ; It runs in bank 0 at CLORG, called at the end of the mouse's tick
 ; (MXHOOK; interrupts off, on B0CALL's stack). While text is being
@@ -23,13 +25,18 @@
 ;=====================================================================
 CLORG   EQU   1C00h             ; bank 0: free in CP/M 2.2 and 3
 CLBEND  EQU   1F20h             ; the disk cache's tables (bios8502.s cdev)
-CLT22   EQU   0D500h            ; the text in 2.2: up to DBFF (1792 bytes)
+; The text begins with CLPSIG and ends with a 0, so programs can read it and
+; put their own there, with the mouse on or not (twclip.inc).
+CLH22   EQU   0D500h            ; the text in 2.2: up to DBFF
+CLT22   EQU   CLH22+3
 CLL22   EQU   0DBh
-CLT30   EQU   1100h             ; in CP/M 3: up to 12FF (512 bytes)
+CLH30   EQU   1100h             ; in CP/M 3: up to 12FF
+CLT30   EQU   CLH30+3
 CLL30   EQU   12h
 CLSTUB  EQU   0FFA0h            ; common, 48 bytes free
 CLVDC   EQU   0D600h
 CLATR   EQU   0800h             ; attribute RAM (vdc.z80 VDCATRB)
+CLREQ   EQU   0FF9Fh            ; SHTREQ (kbd.z80): a key with C=
 CLKFLG  EQU   0FD01h            ; MSFLG: bit 2, a key was pressed
 
 ; the driver's variables, from IX = MBUT (bank0.z80, in this order)
@@ -47,25 +54,22 @@ HOLDT   EQU   12                ; ticks a word stays marked, at least
 
 CLIMG:
         PHASE CLORG
-        JP    CLMAIN
-XTICK:  JP    0                 ; CLVEC: patched by mode.z80
-XUND:   JP    0
-XCELL:  JP    0
-XUA:    JP    0
-CLIX:   LD    IX,0
-        JR    CLM1
-
 CLMAIN: LD    (CLA),A           ; A = 1 if the tick used the VDC
         LD    A,(CLIN)          ; our own tick, in MARK?
         OR    A
         LD    A,(CLA)
         RET   NZ
         PUSH  IX
-        JR    CLIX
-CLM1:   CALL  CLTICK
+CLIX:   LD    IX,0
+        CALL  CLTICK
         POP   IX
         LD    A,(CLA)
         RET
+
+XTICK:  JP    0                 ; CLVEC: patched by mode.z80
+XUND:   JP    0
+XCELL:  JP    0
+XUA:    JP    0
 
 CLTICK: LD    HL,DBLT
         LD    A,(HL)
@@ -73,6 +77,7 @@ CLTICK: LD    HL,DBLT
         JR    Z,CLT0
         DEC   (HL)
 CLT0:   CALL  FEED
+        CALL  CBMKEY
         LD    A,(CLBUT)         ; the buttons that went down
         CPL
         LD    B,A
@@ -87,7 +92,7 @@ CLT0:   CALL  FEED
         RET
 CLT1:   BIT   1,B
         JR    Z,CLT2
-        LD    HL,(CLTX)         ; right: paste
+PASTE:  LD    HL,(CLTX)         ; right: paste
         LD    (PPTR),HL
         LD    (IX+OKEYH),0      ; (a key from now on stops it)
         LD    A,1
@@ -105,6 +110,22 @@ CLT2:   BIT   0,B               ; left: mark (colour mode)
         RES   0,(HL)
         RET
 
+; CBMKEY - C= and C, V or X: kbscan.z80 gives no character then, but puts ^K,
+; ^V or ^Y in CLREQ (0: nothing, 29h: C= P)
+CBMKEY: LD    HL,CLREQ
+        LD    C,(HL)
+        LD    A,C
+        DEC   A
+        CP    1Fh
+        RET   NC
+        LD    (HL),0
+        LD    A,(IX+OOWN)
+        OR    A
+        JP    NZ,CLSTUB
+        BIT   2,C               ; (only ^V has it)
+        RET   Z
+        JR    PASTE
+
 ; FEED - paste: as much as the type-ahead buffer takes. A key stops it
 FEED:   LD    A,(PSTG)
         OR    A
@@ -114,12 +135,10 @@ FEED:   LD    A,(PSTG)
         OR    (IX+OKEYH)
         JR    NZ,FEEDX
 FEED1:  LD    HL,(PPTR)
-        LD    DE,(CLEND)
+        LD    A,(HL)
         OR    A
-        SBC   HL,DE
         JR    Z,FEEDX
-        ADD   HL,DE
-        LD    C,(HL)
+        LD    C,A
         CALL  CLSTUB
         RET   Z                 ; full
         LD    HL,(PPTR)
@@ -192,8 +211,7 @@ MK3:    CALL  XUND
         JR    MK5
 MK4:    CALL  GRAB
 MK5:    LD    HL,(ANCH)
-        CALL  WALK
-        LD    DE,(ANCH)
+        CALL  WALK              ; (DE = ANCH then)
         CALL  FLIP
         LD    (IX+OMOV),1
         XOR   A
@@ -405,7 +423,7 @@ GR3:    LD    HL,(GCELL)
         CP    (HL)
         JR    C,GR6
         LD    A,E
-        CP    0FFh
+        INC   A
         JR    Z,GR8
 GR6:    LD    HL,(GCELL)
         INC   HL
@@ -427,7 +445,8 @@ GR6:    LD    HL,(GCELL)
 GR7:    LD    (GROW),DE
         JR    GR3
 GR8:    CALL  STRIP
-        LD    (CLEND),DE
+        XOR   A
+        LD    (DE),A
         RET
 
 ; STRIP - the spaces before DE off, back to the row's start
@@ -448,7 +467,6 @@ CLBUT:  DB    0                 ; the buttons at the last tick
 PSTG:   DB    0                 ; 1: pasting, from
 PPTR:   DW    0
 CLTX:   DW    CLT22             ; the text (mode.z80 CLIPON: CP/M 3's)
-CLEND:  DW    CLT22             ; its end
 CLLIM:  DB    CLL22             ; its last page
 DBLT:   DB    0                 ; ticks left for a second click
 DCEL:   DW    0                 ; where the first was
@@ -466,6 +484,7 @@ GLEFT:  DB    0
         ENDIF
         DEPHASE
 CLIMGL  EQU   $-CLIMG
+CLPSIG: DB    "CLP",0           ; before the text
 
 ; CLSTUB - C into the type-ahead buffer (kbd.z80 KEPUT's), which is in
 ; bank 1 on CP/M 2.2; Z if it is full. From bank 0, interrupts off
