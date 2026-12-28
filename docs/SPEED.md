@@ -234,12 +234,12 @@ In colour mode CONOUT costs 717 cycles instead of 401: each character
 also goes to attribute RAM, which means setting the VDC's update
 address again and a second data write.
 
-Next speed-ups, in order of what they can give:
+What can still make it faster, or did:
 
-1. **CONOUT's VDC traffic.** The VDC's update address counts up after
+1. **CONOUT's VDC traffic (done, 2026-12-20: below, and the table at the top).** The VDC's update address counts up after
    each data write: when the next character goes right after the last
    one (most of the time), the address need not be set again. Colour
-   mode could write a line's characters and attributes in runs.
+   mode writes a line's characters and attributes in runs.
 2. **The BDOS.** It is DRI's code; the ^S check calls CONST for each
    character. ZSDOS is not faster here (below: 8% slower).
 
@@ -362,7 +362,7 @@ monochrome, in VICE:
   the Z80 instructions it uses do not make up for it.
 - Tests 3 and 4 do not go through the BDOS, so they are the same: the
   BIOS is the same.
-- Both builds are faster than the table above (1002 then, 1051 now) on
+- Both builds are faster than the first measurement (1002 then, 1051 in this one) on
   the same DRI code: the BIOS changed since that measurement (the
   console tables, the 1581 driver); not looked into.
 

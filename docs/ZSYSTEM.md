@@ -1,6 +1,8 @@
 # A Z80 system: ZSDOS, ZCPR, ZPM3 and better tools
 
-Research only (2026-12-19): nothing is downloaded or built yet. The idea
+**Built since**: `make zsys` (ZSDOS 1.1 + ZCPR 1.0, images/zsdos.d81; docs/ZSDOS.md)
+and `make zpm3` (ZPM3 + ZCCP; docs/CPM3BIOS.md "ZPM3"). What follows is the research
+of 2026-12-19, before that. The idea
 is an optional build with Z80 replacements for DRI's CCP and BDOS and
 better programs than DRI's. Licence claims have their sources; "unclear"
 means no licence text was found.
@@ -112,7 +114,7 @@ refs/zsystem/tools, pinned in fetch-refs.sh; COPY, ZXD, ZSCONFIG,
 FILEATTR and RELOG go on zsdos.d81. docs/ZSDOS.md: ZSDOS for CP/M
 people.
 
-## Next, if wanted
+## Next, if wanted (as of 2026-12-19; the second is done)
 
 1. A clock driver for ZSDOS's dates (CIA TOD), ZSDOS's tools.
 2. A banked CP/M 3 + ZPM3 system is a much bigger, separate step.

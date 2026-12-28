@@ -73,13 +73,14 @@ fills the TPA and ends: the prompt must come back.
 VICE's trace exec does not fire for the Z80: traps (JR $) patched into
 cpm3.prg do.
 
-Room left: 6 bytes of common memory (the resident BIOS may end at FB00 at
+Room left: 4 bytes of common memory (the resident BIOS may end at FB00 at
 most: the data buffer follows it, and FC00 is ours), and in bank 0 what is
-left of the BIOS's last page; the next page down is the sector cache's.
+left of the BIOS's last page (about 10 bytes: build 87); the next page down is the sector
+cache's.
 To make room (2026-12-26, smooth scrolling) the keyboard's and sounds'
 variables and KINT's stack lie over VDCINIT and the font builder, which run
 once (kbd.z80 KVARS; KBINIT clears them, so nothing may use them earlier).
-About 190 bytes of that code are still free for such variables.
+About 290 bytes of that code are still free for such variables.
 
 ## Building it on the host
 
@@ -103,7 +104,7 @@ Ours (the Makefile, `cpm3`):
    loads to bank 0. ADDBIOS and the ROM's own CPM+.SYS loader are not
    needed.
 
-The PRG (25.6 KB) does not fit the system tracks. `mkd64.py --shared`
+The PRG (28.8 KB) does not fit the system tracks. `mkd64.py --shared`
 puts it in the CP/M area: its sectors belong to the CBM file CPM3.SYS and
 to the blocks of a CP/M file of that name (SYS), so neither side uses
 them for something else. Don't erase or copy over CPM3.SYS from CP/M.
@@ -113,7 +114,8 @@ which includes the 2.2 drivers (`IFDEF BANKED` where they differ).
 
 A trap: the page 0/1 pointers that B85INIT sets while bank 0 is mapped
 did not count until the first B85CALL set them again, so page zero went
-to bank 0. COLD makes one empty B85CALL (seen in VICE; why is not known).
+to bank 0. COLD makes one empty B85CALL. (The reason: an OUT to the MMU at D5xx counts only
+with I/O mapped; "MMU registers from the Z80", above.)
 
 ## Licences
 
@@ -140,9 +142,9 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | --- | --- |
 | Bank 1, 0100-F0FF | the TPA |
 | Common, F100-F6FF | the resident BDOS and the SCB |
-| Common, F700-FAF5 | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
+| Common, F700-FAFB | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
 | Common, FC00-FFFF | our common area, as in 2.2 (RCR 0Ah: E000 up is common) |
-| Bank 0, 8800-DFFF | the banked BDOS and the banked BIOS (from 8F00 now: 1.8 KB to grow) |
+| Bank 0, 8800-DFFF | the banked BDOS and the banked BIOS (from 8800 now: no page left) |
 | Bank 0, 0400-07FF | BIOS8502's low part (only the 8502 can: the Z80 sees its ROM below 1000) |
 | Bank 0, 1000-10FF | MouseText, for colour mode |
 | Bank 0, 1100-12FF | the clipboard (clip.z80, twclip.inc) |
@@ -160,7 +162,7 @@ What has to change from the 2.2 BIOS:
   bank 0 can then be called without a bank switch.
 - **Disk data goes to the caller's bank** (SETBNK): through the common
   buffer, as M: does today.
-- **DPBs with 512-byte or 256-byte physical sectors** and no deblocking
+- **DPBs with 256-byte physical sectors** and no deblocking
   in the BIOS: CP/M 3's BDOS does it, with its own buffers.
 - **New calls:** MOVE, XMOVE, SELMEM, SETBNK, MULTIO, FLUSH, TIME, DEVTBL,
   DRVTBL. TIME reads the CIA clock.

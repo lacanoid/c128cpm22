@@ -32,7 +32,8 @@ Drives
 A:  the disk in drive 8 (a 1581 or 1571), B: drive 9 (MODE DRIVE)
 M:  a RAM disk in the REU (1700, 1750, 1764 or bigger), in the same
     layout as Commodore's CP/M 3: files put there by one are seen by
-    the other after a reset. Up to 512K is used.
+    the other after a reset. A new M: has up to 512K; REU SIZE makes
+    it up to 4096K, but over 512K only this system can read it.
 
 The disk is a CP/M disk and a normal CBM disk at once: DIRECTORY in
 BASIC shows CPM, CPM22.SYS and two partitions holding the CP/M area.
@@ -75,6 +76,7 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
 SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,
                      colours, keys, sounds, mouse, font, first drive,
                      and what TWFILES opens files with: HELP SETUP
+CONFIG.COM           does what CONFIG.INI says, at each start
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 SHOT.COM             pictures of the screen: C= P takes one, SHOT
@@ -86,16 +88,19 @@ NET.COM              the Internet with a WiC64: NET GET address for a
 TWFILES.COM          a file browser with windows and the mouse:
                      drives, user areas, details, a text and hex viewer;
                      RETURN runs a program, or opens a file with one
+TWDESK.COM           a desktop with windows and icons: HELP TWDESK
 TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
 CKTERM.COM           shows the screen's features, from a menu: attributes,
                      colours, line drawing, smooth scrolling, a moving
                      low-res picture, the screen modes, the fonts
-CKHELLO.COM, CKWRITE.COM, CKSPEED.COM, CKCUR.COM, CKBELL.COM
-                     test programs (SYS: DIR leaves them out, XDIR S
+CKHELLO CKWRITE CKSPEED CKCUR CKBELL CKMOUSE CKWBOOT CKTOP
+                     test programs (SYS: DIR leaves them out, XDIR [S]
                      shows them); CKSPEED times console output,
                      CKCUR checks ESC ? (read the cursor), CKBELL
                      the bell and the ESC D/L skip
+COPY ZXD ZSCONFIG FILEATTR RELOG
+                     only on zsdos.d81: ZSDOS's programs
 
 User 1:
 ASM, LOAD, DDT       Digital Research's CP/M 2.2 assembler, loader and
@@ -110,6 +115,8 @@ User 2:
 TE.COM, TE.TXT       TE 1.73, a text editor with menus
 KCALC.COM, KCALC.TXT a scientific calculator
 CAL.COM, CAL.TXT     a calendar: CAL 12 2026
+COPYING.TXT, GPL3.TXT
+                     the GNU GPL, versions 2 and 3
 TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
 
 User 3:
@@ -132,14 +139,15 @@ GREEK.FN1 CYRILLIC.FN1 ARABIC.FN1 APL.FN1
                      code page 437, ISO 8859-7, 8859-5, 8859-6 in isolated
                      forms)
 ALARMS.SFX, GAME.SFX sounds for SOUND
-CALC.ACC CHARMAP.ACC NOTEPAD.ACC
-                     the calculator, characters and notepad in TWDESK's
-                     Desk menu
+BBS.LST              the boards for NET BBS; TWCLOCK.SCR the clock's pictures
+CALC CALENDAR CHARMAP CONTROL KEYCAPS NOTEPAD PUZZLE SOUNDS (.ACC)
+                     the small programs in TWDESK's Desk menu
 
 User 13 is TWDESK's trash. User 14 (settings):
 CONFIG.INI           for each start: SETUP changes it
 DESKTOP.INI          TWDESK's: names for the user areas, windows, icons
-NOTEPAD.TXT          TWDESK's notepad, once something is written on it
+NOTEPAD.TXT, CALENDAR.TXT
+                     TWDESK's notepad and calendar, once used
 
 Keys and screen
 ---------------
@@ -164,9 +172,10 @@ Licences
   in user 2); changed here for this screen and its cursor keys
   (from https://git.imzadi.de/acn/vt100-games).
   The source of these six: free-src.zip beside the disk images.
-- The language sets: LATIN1, CP437 and most of GREEK from Daniel
-  Hepper's font8x8 (public domain), the APL signs our own, LATIN2, LATIN9, CYRILLIC and ARABIC from the Linux
-  console fonts of kbd 2.9.0 (lat2-08, lat9-08, LatArCyrHeb-08; GPL), made by
-  tools/mkfn1.py; their source: fonts-src.zip beside the disk images.
+- The language sets: LATIN1, CP437 and most of GREEK from Daniel Hepper's
+  font8x8 (public domain), the APL signs our own, LATIN2, LATIN9, CYRILLIC
+  and ARABIC from the Linux console fonts of kbd 2.9.0 (lat2-08, lat9-08,
+  LatArCyrHeb-08; GPL), made by tools/mkfn1.py; their source: fonts-src.zip
+  beside the disk images.
 
 Status: work in progress. Not there yet: hard disks.

@@ -14,8 +14,7 @@
 ; -D from the Makefile: BIOSORG, INITORG, CCPORG, BDOSORG, VDCATTR,
 ; NHDPART.
 ;
-; Not written yet (stubs below): the hard-disk driver (C:, D:),
-; LIST/PUNCH/READER.
+; Not written yet: the hard-disk driver (C:, D:).
 ;=====================================================================
 
         cpu   z80

@@ -8,7 +8,7 @@
 ;   CBM CMD text [opts]             a DOS command (S0:NAME scratch,
 ;                                   R0:NEW=OLD rename, N0:NAME,ID ...)
 ;   CBM MOUNT [d:] [opts]           CP/M 3: the CBM disk as drive K: (or
-;                                   d:), read only; T: SEQ files are text
+;                                   d:); T: SEQ files are text, R: read only
 ;   CBM UNMOUNT                     ... and no more (cbmrsx.z80)
 ;   CBM [n]                         the same commands at a prompt, #8>,
 ;                                   one a line (as PIP); empty: the end.

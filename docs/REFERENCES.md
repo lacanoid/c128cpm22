@@ -2,6 +2,9 @@
 
 ## Sources fetched into refs/ (tools/fetch-refs.sh, pinned)
 
+These three came first; tools/fetch-refs.sh lists all sources, with their commits or
+checksums.
+
 | Dir | Repository | Commit | Use |
 | --- | --- | --- | --- |
 | `refs/cpm22` | https://github.com/brouhaha/cpm22 | 01018abb | DRI CP/M 2.2 CCP + BDOS for asl, verified against original binaries |

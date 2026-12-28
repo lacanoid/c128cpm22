@@ -657,6 +657,13 @@ keep a copy in build/ before `make images`.
 kbscan.z80 (SHTREQ FF9F), key table in kbtab.z80. CONTROL, CALENDAR, PUZZLE, KEYCAPS,
 SOUNDS.ACC (tests/test_accs.py). clip.z80 is 800 bytes, its limit; ZPM3's disk is full:
 without ED, PUZZLE.ACC, two BBC samples.
+**Low-res on and off without a flash** (2026-12-28, build 87; the user saw it in a film):
+lores.z80 LRDARK makes the screen black (R26 = 0, attributes off), all widths are set in
+one table (split up, VICE shifts a column in 40 columns), written as a frame starts
+(LRWAIT: later, the VDC's row counter runs past the new height for some frames); lit at
+the next one; off: SETMOD sets R26 last. INIT_ORG BA00. CP/M 3's banked part: ~10 bytes free. Test disks built without local.mk start in monochrome:
+`MODE CO80` first, or the mouse is refused. The docs were checked against the code that
+day; COPYING.TXT (GPL 2) had been missing from the disks without SamaruX.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
 cpm3.prg checked in VICE too): K:, the
 `#8>` prompt, low-res samples, the Desk menu, SHELL= and PATH= (docs/CONFIG.md; on

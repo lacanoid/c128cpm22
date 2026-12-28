@@ -1,5 +1,8 @@
 # Plan
 
+**This is the first plan (December 2026), kept as history.** All of it but the hard
+disks has been done since; what the system is now: README.md and docs/DESIGN.md.
+
 The port is a new **non-banked CP/M 2.2 BIOS** under the stock DRI CCP and
 BDOS. Most hardware problems are solved in Commodore's CP/M 3 BIOS
 (`refs/c128cpm/cpm`); the work is mostly taking those solutions into 2.2's

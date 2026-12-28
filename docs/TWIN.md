@@ -172,8 +172,8 @@ virtual consoles, the loadable extension.
   rectangle, the front one, and every window over one of those (else
   it would be painted over). With four windows this is one pass.
 - **Off-screen drawing** (twin.z80 TWOFF / TWBLIT, 2026-12-20): TWOFF
-  copies the screen and its attributes (0000-0FFF) to 1000-1FFF and
-  VPOS adds TWBASE (1000h) from then on; TWBLIT copies a rectangle
+  copies the screen and its attributes (0000-0FCF) to 1020-1FEF and
+  VPOS adds TWBASE (1020h) from then on; TWBLIT copies a rectangle
   back a row at a time with the VDC's block copy and sets TWBASE 0. A
   cell is written once on the screen: no blank-then-text. The save
   area is the same RAM, so TWOFF refuses (C = 1) while VSAVE holds
@@ -242,7 +242,7 @@ whole numbers, decimal and hex side by side.
   can be pasted at the prompt and the other way round. AVCPUT and AVCGET in
   the table (accapi.inc, version 2; twclip.inc), and ACONMD for the BIOS's
   CONMODE. ^K copies, ^V pastes, ^Y cuts. Notepad marks with ^B and the
-  cursor keys or by dragging; without a mark ^K takes the line. Calc copies
+  cursor keys or by dragging; without a mark ^K copies the whole page and ^Y cuts the line. Calc copies
   its result and pastes a number, Charmap copies the character.
 - **Five more** (the user, same day: "control panel (only items that make sense
   desktop). calendar. puzzle. key caps. sound board"), each its own source:

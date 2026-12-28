@@ -639,9 +639,8 @@ LRON:   SUB  '0'
         IF   MOUSE
         CALL MSHC
         ENDIF
-        LD   HL,H80TAB          ; 80 columns wide in either text mode
-        LD   A,(HP80)
-        CALL HSET
+        LD   A,(HP80)           ; 80 columns wide in either text mode
+        LD   E,A
         POP  AF
         LD   C,A
         LD   (LORES),A
@@ -1326,7 +1325,6 @@ SMD8:   LD   E,A
         LD   E,7
         CALL VDCW
         CALL MKATR
-        CALL SETR26
         POP  AF
         CALL NZ,CLRSCR
         IFDEF FNTHI             ; (bios.z80; not in the test programs)
@@ -1360,6 +1358,7 @@ SMD4:   LD   A,(NCOLS)
         SET  4,E
 SMD5:   LD   A,25
         CALL VDCW
+        CALL SETR26             ; last: low-res left it black (lores.z80)
         JP   VDCCUR
 
 ; R0 R1 R2 R22 R34 R35 for 80 and 40 columns. 80: the KERNAL's. 40:

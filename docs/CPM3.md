@@ -87,9 +87,8 @@ routines. fast8502.asm's command table (`iotbl`):
   and command channels.
 - BIOS8502 sets CR to 3Eh on exit and turns CIA1's timer B interrupt
   back on before it returns to the Z80.
-- Our BIOS8502 (src/boot/bios8502.s) has its own, smaller command set:
-  0 nothing, 1 read port $01 (CAPS LOCK), 2/3 read/write a DOS sector
-  (burst, or `U1`/`U2`), 4 REU DMA, 5 INQUIRE. Its mailbox is at FD08,
+- Our BIOS8502 (src/boot/bios8502.s) has its own command set, 0-12
+  (docs/DESIGN.md). Its mailbox is at FD08,
   because our IM 2 table uses FD00.
 
 ## Interrupts and the keyboard
@@ -104,8 +103,8 @@ routines. fast8502.asm's command table (`iotbl`):
   (`key$scan$state`) spread over ticks. Raw key codes go into an 8-key
   buffer (`key$buffer`). CONIN and CONST (`?kbin`, `?kbstat`) read from
   it and translate through the key tables. CP/M 3 does not poll.
-  - Our KINT scans the whole matrix every tick, at about 60 Hz, into a
-    16-byte type-ahead buffer (src/bios/kbd.z80).
+  - Our KINT scans the whole matrix in one tick, at about 60 Hz, while a
+    key is down, into a 16-byte type-ahead buffer (src/bios/kbd.z80).
   - Why CP/M 3 still loses keys when you type fast, as the user saw, is
     not worked out. The short buffer and the scan spread over many
     ticks are candidates.
@@ -131,8 +130,8 @@ routines. fast8502.asm's command table (`iotbl`):
 - **Character devices** (`@ctbl`): KEYS, 80COL, 40COL, PRT1 and PRT2
   (serial-bus printers on devices 4 and 5), 6551, RS232 (the software
   UART). DEVICE.COM assigns them.
-- Measured speed, 80 columns: 263 characters a second, against ours at
-  about 1000 (SPEED.md).
+- Measured speed, 80 columns: 263 characters a second, against 1347
+  with our CP/M 2.2 and 743 with our CP/M 3 (SPEED.md).
 
 ## Disks
 
@@ -148,8 +147,8 @@ routines. fast8502.asm's command table (`iotbl`):
 | H: | an external system over RS232, only in an EXTSYS build |
 
 Ours: A: and B: are on devices 8 and 9, or any others set with MODE
-DRIVE. There is no E:. Hard-disk partitions are C: and D:, and M: is
-the REU (STORAGE.md).
+DRIVE. There is no E:. C: and D: are kept for hard-disk partitions (no driver
+yet), and M: is the REU (STORAGE.md).
 
 ### Finding the format at login
 
@@ -180,7 +179,7 @@ All have OFF 0 except the C64 one. The sizes are from cxdisk.asm's
 | C128 single-sided (1541) | 256-byte sector, 1 a track | 680 | 1K | 64 | 170K |
 | C128 double-sided (1571) | 1024-byte sector, 1 a track | 340 | 2K | 128 | 340K |
 | C64 CP/M 2.2 | 256, 17 a track | 34 | 1K | 64 | 136K, OFF 3 |
-| 1581 | 1024, 5 a track | 159 | 2K | 128 | 720K |
+| 1581 | 1024, 5 a track | 159 | 2K | 128 | 794K |
 
 - The 1541 and 1571 formats tell CP/M there is one sector a track and
   use the "track" as a sector number counting through the whole disk.
@@ -234,8 +233,8 @@ sector. Ours uses the same map with OFF 4 and all of track 40 skipped
 - If `$0A1C` bit 6 stays clear after the command, the drive is not
   fast, so the 1541 path (`U1`/`U2`) is used.
 - Our version and its findings: docs/DESIGN.md and
-  src/boot/bios8502.s. Our burst I/O reads whole tracks into a bank 0
-  cache. CP/M 3 reads with a multi-sector count.
+  src/boot/bios8502.s. Our reads go through a cache of sectors in
+  bank 0 and read ahead. CP/M 3 reads with a multi-sector count.
 
 ### RAM disk M:
 
@@ -263,10 +262,9 @@ Ours uses the same layout, and each system reads what the other wrote
 | 5 | read the MMU's mode register D505 into A |
 | other | the version number in HL |
 
-- Our CONMODE is BIOS entry 18, which is CP/M 3's CONOST slot. Moving
-  it to USERF's slot 30 would keep CP/M 3 programs from calling it by
-  mistake. That is not done yet; our programs already look there too
-  (src/test/cpm/c128.inc: CONMODE at BIOS+90, 'C128' at BIOS+99), and
+- Our CONMODE is BIOS entry 18 on CP/M 2.2, CP/M 3's CONOST slot; in our
+  CP/M 3 it is in USERF's slot 30, with 'C128' at BIOS+99. Our programs
+  look in both places (src/test/cpm/c128.inc), and
   on Commodore's CP/M 3 they say they need our BIOS (checked in VICE
   with XDIR and CKMOUSE, 2026-12-20).
 - **The SCB** (System Control Block, cxscb.asm) is at FE00 in the
@@ -284,7 +282,7 @@ Ours uses the same layout, and each system reads what the other wrote
 | TPA | bank 1, about 59 KB (banked) | bank 1, 52.25 KB (flat CP/M 2.2) |
 | Common area FC00-FFFF | IM 2 table, parameters, FE00 buffer, switch routines | the same layout, mailbox at FD08 |
 | Warm boot | CCP from bank 0's E000 | CCP + BDOS from bank 0's E000 |
-| Keyboard | interrupt state machine, 8 keys, ~150 Hz timer | whole scan every tick, 16 keys, 60 Hz |
+| Keyboard | interrupt state machine, 8 keys, ~150 Hz timer | whole scan in one tick, 16 keys, 60 Hz |
 | Screen | VDC 80 and VIC 40 (virtual screen), status line | VDC only, 80 or 40 columns, 25 lines |
 | 1571 | C128 single- and double-sided, C64, MFM | C128 double-sided only |
 | 1581 | OFF 0 | OFF 4, bootable |

@@ -47,34 +47,35 @@ columns clears the screen. The settings last until the next cold boot.
 How: the BIOS's jump table has an 18th entry, `CONMODE` at BIOS+51,
 followed by `'C128',1`. Our programs find it with
 src/test/cpm/c128.inc (CMFIND, 2026-12-20): there, or at USERF's
-BIOS+90 with the signature at BIOS+99 (the planned CP/M 3 build,
-docs/CPM3.md), also under XSUB (the fixed address E800); on another
+BIOS+90 with the signature at BIOS+99 (our CP/M 3 build,
+docs/CPM3BIOS.md), also under XSUB (the fixed address E800); on another
 BIOS they say so and stop. `C=0` returns `HL` = the
 console's settings block, `DE` = the keyboard's, `BC` = the drives'
-devices and `A` = CONMODE's version (5); `C=1` programs the VDC from
+devices and `A` = CONMODE's version (16); `C=1` programs the VDC from
 the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`
 load / read glyphs (FONT.COM), `C=5` (version 4) puts the built-in font
 back (FONT DEFAULT; cold boot keeps a copy of 00-7F at D000 in bank 0),
-`C=6` (version 5) sets MODE VIC's view. `src/bios/vdc.z80` documents
+`C=6` (version 5) sets MODE VIC's view, 7 to 15 came later (sounds, mouse,
+smooth scrolling, low-res, devices: below). `src/bios/vdc.z80` documents
 them.
 
 ### MODE VIC: the disk cache on the VIC screen
 
 `MODE VIC n` turns the VIC (the 40-column output) on in hires bitmap
 mode over 8K of bank 0, where BIOS8502's sector cache is (160
-sectors, 3000-CFFF): every bit of the cached sectors is a pixel, and
+sectors, 3000-CFFF; on CP/M 3 80 sectors from 3800): every bit of the cached sectors is a pixel, and
 the picture changes as sectors are read and written. The
 Z80 sets the VIC itself (CIA2 port A bits 0-1, D011, D016, D018,
 D020).
 
 | n | Bitmap | What is there | Colours from |
 | --- | --- | --- | --- |
-| 0 | 2000-3FFF | BIOS8502's code, the cache's start | 0400 (the boot note's screen) |
+| 0 | 2000-3FFF | BIOS8502's code, the cache's start | 0400 (BIOS8502's low part; the boot note's screen during the boot) |
 | 1 (default) | 4000-5FFF | the cache | 6000 |
 | 2 | 6000-7FFF | the cache | 4000 |
 | 3 | A000-BFFF | the cache | 8000 |
 | 4 | C000-DFFF | the cache's end, the font copy (D000) | E000 |
-| 5 | E000-FFFF | the CCP+BDOS copy, the common area with the FE00 host buffer | C000 |
+| 5 | E000-FFFF | the CCP+BDOS copy (to F5FF), low-res code (F600), the common area with the FE00 host buffer | C000 |
 
 There is no free 1K for the colour matrix, so each cell's colours come
 from whatever is in the other half of the VIC's 16K window: they look
@@ -103,13 +104,14 @@ puts the built-in one back; `FONT` alone prints help
 
 - A font file has 8 bytes a character, the top row first, bit 7 the
   leftmost pixel (the VDC's own order).
-- **1K**: codes 00-7F; 80-FF become their reverse video, as the
-  built-in font, so reverse text still works in monochrome mode.
+- **1K**: codes 00-7F. In monochrome 80-FF become their reverse video, as
+  in the built-in font, so reverse text still works.
 - **2K**: all 256 codes, loaded as they are. FONT SAVE writes 2K, so
   a saved font loads back exactly.
 - The glyphs go into the VDC's character RAM at 2000h (16 bytes a
-  code, 8 shown). They stay through MODE's mode and column changes, up
-  to the next cold boot, which builds the built-in font again.
+  code, 8 shown). 00-7F stay up to the next cold boot, which builds the
+  built-in font again; 80-FF only until a change between monochrome and
+  colour.
 
 Checked in VICE (2026-12-19): FONT SAVE gives a 2K file whose glyphs
 match the BIOS's own (OWNGLY's backslash and its reverse); a bold 1K
@@ -157,7 +159,7 @@ to the characters written after the sequence.
 | Code | Function | Ours | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
 | ^C 03h, ^D 04h | line turnaround (half duplex) | - | - | yes |
-| ^G 07h | bell | yes: CP/M 3's tone on SID voice 1 (sawtooth, fades in about 0.75 s) | yes | yes |
+| ^G 07h | bell | yes: sound slot 0, a small bell (below, "Sounds") | yes | yes |
 | ^H 08h | cursor left | yes | yes | yes |
 | ^I 09h | tab: in protect mode only, to the next unprotected field | - (the BDOS expands tabs to spaces) | - | yes |
 | ^J 0Ah | line feed (scrolls at the bottom) | yes | yes | yes |
@@ -209,9 +211,9 @@ scrolls the screen, in all three.
 | ESC M n | MouseText: n = 1 on, 0 off (ours) | yes, colour mode | - | - |
 | ESC V n | low-res picture: n = 1 on, cleared; 2 on, as it was; 0 the text again (ours; below) | yes, 64K VDC | - | - |
 | ESC S n | play sound slot n-20h (ours; the ADM-31: send) | yes | - | other meaning |
-| ESC ) , ESC ( | half intensity on / off. On the ADM-31: write protect on / off, and protected text shows at reduced intensity | part: colour build | yes | yes |
+| ESC ) , ESC ( | half intensity on / off. On the ADM-31: write protect on / off, and protected text shows at reduced intensity | part: colour mode | yes | yes |
 | ESC & , ESC ' | protect mode on / off | - | - | yes |
-| ESC B n , ESC C n | attribute n on / off: 0 reverse, 1 half intensity, 2 blink, 3 underline (the ADM-31: set block / conversation mode) | yes (1-3: colour build) | yes | other meaning |
+| ESC B n , ESC C n | attribute n on / off: 0 reverse, 1 half intensity, 2 blink, 3 underline (the ADM-31: set block / conversation mode) | yes (1-3: colour mode) | yes | other meaning |
 | ESC ESC ESC 20h+n | character colour n; ignored in monochrome (MODE COLOR sets its colour) | yes | yes | - |
 | ESC ESC ESC 30h+n | background colour n (the whole screen: the VDC has one) | yes | yes | - |
 
@@ -337,7 +339,8 @@ The four fonts of colour mode (the user's numbering, 2026-12-20):
 The rest of the second set (font 2's 00-3F, font 3's 80-94) is kept
 for the system. A program loads its own glyphs into the applications'
 codes (TWIN: TWAPPG; or CONMODE 3 with E = the code + the second set's
-offset, VDC 3000h); they are lost at a mode change.
+offset, VDC 3000h); they stay, as a mode change writes only MouseText
+(40-5F) again.
 
 TWIN's glyphs are loaded by its library (TWINIT), not by the BIOS, as
 the user wants the drawing layers out of it: AD-AF close, full and size
@@ -370,7 +373,7 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   (light red at boot, the user), `MODE MOUSE SHAPE=s` its shape (the user): ARROW
   (at boot), BLOCK (the whole cell inverted, as in PC text-mode
   programs), LINE (the cell's bottom two rows), BOX (its outline),
-  CROSS. CKMOUSE.COM shows the position and buttons.
+  CROSS, HOURGLASS. CKMOUSE.COM shows the position and buttons.
 - **Colour mode only**: the pointer is glyph FF of the alternate
   character set (attribute bit 7, VDC 3FF0), the shape put there once
   (at ON and when the shape changes). A move writes two bytes: the
@@ -546,7 +549,7 @@ turns them on (the user, 2026-12-27), so without that file they stay off:
     MODE LIGHTS ON | OFF | KEY
     MODE                  shows it
 
-`LIGHTS=ON` or `OFF` under `[DISPLAY]` in CONFIG.INI, or SETUP's last line.
+`LIGHTS=ON` or `OFF` under `[DISPLAY]` in CONFIG.INI, or SETUP's line "Drive lights".
 
 - **A 26th row**, under the console's 25: ` Drive 8 `, green while it
   reads, red while it writes (the user's idea); in monochrome ` Read 8 ` or
@@ -593,7 +596,7 @@ to mode". Off at cold boot. CONMODE version 11.
     MODE                  shows it
 
 `SMOOTH=ON` under `[DISPLAY]` in CONFIG.INI (docs/CONFIG.md), or SETUP's
-last line. It works in monochrome and colour, 80 and 40 columns, on CP/M
+line "Smooth scrolling". It works in monochrome and colour, 80 and 40 columns, on CP/M
 2.2, ZSDOS, CP/M 3 and ZPM3. Seen in VICE; not tried on a real C128.
 
 40 lines of 70 characters through the BDOS (VICE, PAL: 50 frames a second),

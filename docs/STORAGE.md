@@ -20,7 +20,7 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 | --- | --- |
 | A:, B: | 1581 or 1571, devices 8 and 9 (`fd1581.z80`, MODE DRIVE changes them); on a 1581 our format or CP/M 3's |
 | C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 0 for now, up to 4 for C:-F:): no driver yet, so none are built in until there is one |
-| M: | REU RAM disk in CP/M 3's layout, enabled by `REUINIT` when there is a REU (and no other EBR partition in its first 512K) |
+| M: | REU RAM disk in CP/M 3's layout, there when the REU has a `CPM` partition or 64K or more free for one (below, "The EBR") |
 
 ## 1581 (A:, B:)
 
@@ -30,7 +30,7 @@ files), and CP/M has the rest. Made by `tools/mkd64.py --cpm1581`.
 
 | DOS tracks | What |
 | --- | --- |
-| 1-2 | CP/M's system tracks (OFF 4): boot sector, then the files `CPM`, `BIOS8502`, `CPM22.SYS` (and later a CCP+BDOS image for warm boot) |
+| 1-2 | CP/M's system tracks (OFF 4): boot sector, then the files `CPM`, `BIOS8502`, `CPM22.SYS` |
 | 3-39, 41-80 | the CP/M data area: 154 CP/M tracks |
 | 40 | CBM-DOS header, BAM, directory: skipped by CP/M. `CPM22.SYS` goes on in sectors 20-39 when tracks 1-2 are full |
 
@@ -86,12 +86,10 @@ tests/test_cpmimg.py checks it against mkd64.py and cpm3d64.py.
 
 I/O: the BIOS deblocks with DRI's algorithm (Alteration Guide) on
 256-byte host sectors, using the common buffer FE00 as the host
-buffer. BIOS8502 command 2/3 reads/writes one DOS sector through the
-KERNAL: channels 15 and 2 ("#") stay open, `U1 2 0 t s` / `B-P 2 0` +
-256 bytes + `U2 2 0 t s`, then the error channel. So any drive the
-KERNAL can address with block commands works, at the KERNAL's speed
-(fast serial on a 1571/1581). The burst commands CP/M 3 uses (`U0`) are
-the way to make it faster.
+buffer. BIOS8502 commands 2 and 3 read and write one DOS sector: from the sector
+cache in bank 0 if it is there, else from a 1581 by our own code in the drive, from
+a 1571 by burst (`U0`), and written by burst (docs/SPEED.md). A drive without burst
+gets `U1` / `U2` through the KERNAL, so any drive with block commands works.
 
 ## Commodore's CP/M 3 1541 format (tools/cpm3d64.py)
 
@@ -169,8 +167,7 @@ copy files to M:, reset, boot this CP/M and find them there, and back.
 - **Directory entry 0 is CP/M 3's directory label**: user byte 20h,
   name `ERTWINE VON`, flags 1. Its first 12 bytes are CP/M 3's "key":
   - there at cold boot: the disk is kept as it is;
-  - not there: the first 4K (32 records, CP/M 3's 16 tracks of 256
-    bytes) is filled with E5h, then the label goes into record 0. The
+  - not there: the whole directory is filled with E5h, then the label goes into record 0. The
     label is written last, so an interrupted format is done again.
   - CP/M 2.2 ignores the label: user 20h is no user's, and its empty
     block list takes nothing from the allocation vector.
@@ -244,8 +241,8 @@ is there.
 
 ### REU.COM
 
-`REU` shows the size, the partitions and M:. `REU SIZE n` (64-4096 K)
-changes the CPM partition's end, at most up to the next partition; the next
+`REU` shows the size, the partitions and M:. `REU SIZE n` (64-4096 K, a
+multiple of 64) changes the CPM partition's end, at most up to the next partition; the next
 cold boot uses it. **The files stay if they can**: the block size and the
 directory must stay as they are (so at most 256 of its blocks; CP/M 3's
 format has 1K blocks to 128K and 2K to 512K) and no file may have a block
@@ -286,7 +283,4 @@ changed (`make shots`: reuebr1-3).
 
 ### Not done yet
 
-- Warm boot from the REU: the earlier design kept a CCP+BDOS copy on
-  M:'s first track, which CP/M 3's layout has no room for. It could go
-  above 512K on bigger REUs, or in bank 0.
 - M: over 4 MB (it needs a larger allocation vector in the BIOS).

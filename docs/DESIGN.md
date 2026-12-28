@@ -93,23 +93,25 @@ techniques carry over:
 Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
-warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, nearly
-full; bios8502.cfg), the sector cache 3000-CFFF, the
+warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, about 250
+bytes free; bios8502.cfg), the sector cache 3000-CFFF, the
 font copy D000-D4FF (00-7F, whose inverse is 80-FF, and MouseText;
 D500-DBFF the clipboard), the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part 1300-1BFF** (src/bios/bank0.z80; its
-stack is under FC00, F600-FB7F free). 0400-07FF is the rest of BIOS8502
-(segment LOW: the CBM file commands): only the 8502 can use bank 0
+stack is under FC00) and its second part, low-res, at F600-FB7F
+(src/bios/lores.z80). 0400-07FF is the rest of BIOS8502 (segment LOW, nearly full:
+the CBM file commands, the printer, RS-232): only the 8502 can use bank 0
 below 1000, the Z80 reads its ROM there. The cache's tables are at 1F20-20FF,
-some of BIOS8502's variables at 2100-213F, the drive lights at 2200, its code for the 1581 at 2400 and its
+some of BIOS8502's variables at 2100-2140, the drive lights at 2200, its code for the 1581 at 2400 and its
 write buffer at 2500 (at boot: the 40-column note). 1C00-1F1F (the
 KERNAL does not use it once CP/M runs) has the mouse's copy and paste
 (docs/CONSOLE.md, loaded by MODE).
 
 ### The BIOS's bank 0 part
 
-Rarely used BIOS code lives in bank 0 (2026-12-19), to free the
-resident BIOS for drivers (the mouse next):
+Rarely used BIOS code lives in bank 0 (since 2026-12-19), to free the
+resident BIOS for drivers. Sizes and free bytes below are those of the day named;
+today's are in "Room".
 
 - **Built:** src/bios/bank0.z80 is assembled for B0_ORG (1300, config.mk)
   inside the cold-boot part of CPM22.SYS (PHASE). COLD copies it to
@@ -158,13 +160,17 @@ resident BIOS for drivers (the mouse next):
   calls. CP/M 3's room came from the font copy (1K instead of 2K, and
   256 bytes of MouseText at 1000 instead of 1K mostly zeros): its sector
   cache, as big as before, is at 3800-87FF.
-- **Low-res (2026-12-27):** its code (lores.z80, 818 bytes, up to 1408) is a
-  second part at F600-FB7F in bank 0, copied by COLD too. INIT_ORG is BB00,
-  and `CPM22.SYS` (64 blocks) no longer fits tracks 1-2: mkd64.py puts the
-  rest on track 40, sectors 20-39 (19 free), which CP/M never uses.
-  The resident BIOS has about 300 bytes left after it (50 since pictures of
-  the screen, the sounds and the kept key, later that day; INIT_ORG stayed BB00).
+- **Low-res (2026-12-27):** its code (lores.z80, 927 bytes, up to 1408) is a
+  second part at F600-FB7F in bank 0, copied by COLD too. INIT_ORG is BA00
+  (BB00 to build 86), and `CPM22.SYS` (67 blocks) no longer fits tracks 1-2:
+  mkd64.py puts the rest on track 40, sectors 20-39 (13 free), which CP/M never
+  uses.
+- **Now (build 87, 2026-12-28)**, bytes free: resident BIOS 50, bank 0 part 209
+  (to 1BFF) and 481 (to FB7F), cold-boot part 165, BIOS8502 274 (CP/M 3: 247), its
+  low part 45, the drive lights' pages 4. CP/M 3: docs/CPM3BIOS.md "Room left".
 - **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
+
+  (measured before pictures of the screen, sounds and the printer were added)
 
   | Build | resident BIOS | bank 0, 1300-1BFF | CPM22.SYS |
   | --- | ---: | ---: | ---: |
@@ -174,7 +180,7 @@ resident BIOS for drivers (the mouse next):
   | `SMOOTH=0` | 312 | 428 | 16040 |
   | all three out | 612 | 1209 | 14716 |
 
-  `LIGHTS=0` frees none of that, but 2201-23FF in bank 0 and a few bytes in
+  `LIGHTS=0` frees none of that, but 2207-23FF in bank 0 and a few bytes in
   BIOS8502.
 - **Cost:** INIT_ORG went down 1.25 KB (C800 to C300), 5 blocks more
   of CPM22.SYS. No TPA: programs overwrite the cold-boot part anyway.
@@ -228,7 +234,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   0 (`B85_LOAD`): the drive lights, the 1581's drive code, the 40-column note, and from 2600
   (`B85_ORG`) BIOS8502. Until v0.4 it was in the boot sector's extra
   sectors and in `CPM` too.
-- **`CPM22.SYS`**: a PRG file, INIT_ORG (BB00) to the end of the
+- **`CPM22.SYS`**: a PRG file, INIT_ORG (BA00) to the end of the
   resident BIOS: the BIOS's cold-boot part, CCP, BDOS, resident BIOS.
   It is one range because the cold-boot part sits just below the CCP.
   The loader loads it with the KERNAL's LOAD straight into bank 1
@@ -247,7 +253,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
 
 - **CP/M as one program** (`cpm22.prg`, `cpm3.prg`, src/boot/onefile.s, 2026-12-27; the
   user: "it would contain the entire system ... this could then boot from
-  drive m:, without a diskette"): 21.6K with BIOS8502 and CPM22.SYS in it,
+  drive m:, without a diskette"): 22.4K with BIOS8502 and CPM22.SYS in it,
   so `LOAD` and `RUN` from anything that can load a program is enough. It
   copies CPM22.SYS to bank 1 and goes on as `CPM` does.
   - **Without a diskette**: if the REU's M: is the start drive (`REU
@@ -264,7 +270,7 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   - `make shots` (onefile) runs the CP/M test from it on a disk without
     system files. CP/M 2.2 and ZSDOS (`make ZSYS=1 B=build/zsys
     build/zsys/cpm22.prg`).
-  - **CP/M 3** (`cpm3.prg`, 34K, `-D CPM3=1`): CPM3.SYS's pages go to their
+  - **CP/M 3** (`cpm3.prg`, 34.7K, `-D CPM3=1`): CPM3.SYS's pages go to their
     places from the last one down, as they overlap the program. The same
     PRGFLG (BIOS+104) and swap, in bios3.z80; the BDOS's table of drives
     (DTBL) changes places too, or it would miss changed disks. CCP.COM is
@@ -308,8 +314,20 @@ in the common area at cold boot. It writes the command to the mailbox at
 FD08 and switches to a stack in the common area. It then sets CR = 3Eh
 and points page 0/1 at bank 0, and calls FFE6. When the 8502 hands the
 bus back, B85CALL points page 0/1 at bank 1 again and sets CR = 7Fh.
-BIOS8502 dispatches on the command (0 nothing, 1 read port $01) and
-returns through FFD0.
+BIOS8502 does the command and returns through FFD0:
+
+| Command | |
+| --- | --- |
+| 0 | nothing |
+| 1 | read port $01 (CAPS LOCK) |
+| 2, 3 | read, write a disk sector |
+| 4 | start the REU's DMA |
+| 5 | log a disk in (INQUIRE) |
+| 6-9 | CBM files: open, read, write, close (CBM.COM) |
+| 10 | a character to the printer |
+| 11, 12 | RS-232: send, receive |
+
+The parameters are at the top of src/boot/bios8502.s.
 
 **Not yet**: CP/M-format boot disks. On a C128 CP/M 1571 disk, CP/M owns
 every sector, so there is no CBM-DOS file for the KERNAL to load. The
@@ -318,10 +336,9 @@ reserved sectors.
 
 ## Console speed
 
-3.8 times as fast as Commodore's CP/M 3 (1002 characters/s against
-263 through the BDOS; 2.7 times in the colour build), `make speed`.
-docs/SPEED.md has the tables, where the time goes (BDOS 43%, CONOUT
-53%, scrolling 3%; the timer interrupt 12% of the CPU) and how it was
+5.1 times as fast as Commodore's CP/M 3 (1347 characters/s against
+263 through the BDOS; 987 in colour mode), `make speed`.
+docs/SPEED.md has the tables, where the time goes and how it was
 measured.
 
 ## Cold boot
@@ -330,7 +347,7 @@ The BIOS comes in two parts (`BIOSPART` in each module, assembled
 together by src/bios/bios.z80):
 
 - **Resident** at BIOS_ORG (E800): everything CP/M calls while it runs.
-- **Cold-boot code** at INIT_ORG (BB00, in the TPA below the CCP):
+- **Cold-boot code** at INIT_ORG (BA00, in the TPA below the CCP):
   B85INIT, VDCINIT and the font
   builder with its tables, KBINIT, REUINIT with the REU detection, EBR
   handling, geometry and directory format, and their buffers (EBRBUF,
@@ -339,18 +356,14 @@ together by src/bios/bios.z80):
 
 Flow: the loader loads `CPM22.SYS` and starts the Z80 at COLD
 (INIT_ORG). COLD runs B85INIT (B85CALL to the common area, RET at FFEE,
-page 0/1 to bank 1), VDCINIT and KBINIT, prints the sign-on, checks that
-CCP and BDOS were loaded, and jumps to BOOT. BOOT writes page zero and
-jumps to the CCP. REUINIT is not called yet: it needs the REU transfer
-layer. Moving this code out of the resident BIOS saved about 1.7 KB
+page 0/1 to bank 1), copies the bank 0 parts and the CCP+BDOS copy, runs
+VDCINIT, KBINIT and REUINIT, prints the sign-on, checks that CCP and BDOS were
+loaded, puts `A:CONFIG BOOT` in the CCP's command buffer (docs/CONFIG.md) and
+jumps to GOCPM in the resident part, which writes page zero and enters the
+CCP. Moving this code out of the resident BIOS saved about 1.7 KB
 (2026-12-19).
 
-First boot (2026-12-19, VICE): sign-on, then the DRI CCP's disk reset
-gets `Bdos Err On A: Select`, since A: has no driver yet. The BDOS then
-waits in CONIN, which reads CAPS LOCK through BIOS8502 each tick; the
-mailbox read through VICE's monitor holds `01 73`.
-
-## BIOS structure (planned)
+## BIOS structure
 
 - **Jump table**: the 17 CP/M 2.2 entries (BOOT, WBOOT, CONST, CONIN,
   CONOUT, LIST, PUNCH, READER, HOME, SELDSK, SETTRK, SETSEC, SETDMA,
@@ -360,7 +373,7 @@ mailbox read through VICE's monitor holds `01 73`.
   Commodore's cxem.asm, plus its ESC ESC ESC colour sequence
   (docs/CONSOLE.md lists every code, against CP/M 3 and the ADM-31).
   ESC Q / ESC W (insert/delete a character) move the rest of the line
-  with VDC block copies; ESC Q goes through VDC RAM 1000h (1800h for
+  with VDC block copies; ESC Q goes through VDC RAM 1020h (1820h for
   attributes), unused, since the VDC copies upwards only. Two modes,
   switched at run time by MODE.COM through the BIOS's 18th entry,
   CONMODE (docs/CONSOLE.md); `VDCATTR` in config.mk picks the one at
@@ -419,7 +432,7 @@ mailbox read through VICE's monitor holds `01 73`.
   ASCII characters as CP/M 3 (CTRL : { ; } = ~ pound ` / \ <- DEL).
   CAPS LOCK is not in the matrix: it is bit 6 of the 8502's own
   processor port ($01, 0 = locked), which the Z80 cannot read. KPOLL
-  reads it once a tick through CAPSRD: the Z80 hands the bus to the
+  reads it every 8th tick through CAPSRD: the Z80 hands the bus to the
   8502, which copies $01 to a mailbox and hands it back (each CPU
   resumes after its own $D505 write), as CP/M 3 does with ?fun65. The
   BIOS provides CAPSRD in src/bios/b85.z80 (BIOS8502 command 1);

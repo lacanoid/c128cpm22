@@ -2,7 +2,7 @@
 ; lores.inc - CKTERM's low-res page (docs/CONSOLE.md "Low-res")
 ;
 ; 160 x 100 pixels, 16 colours: first bands printed with the escape
-; codes, then a picture by CONMODE 13, the text again and back, and
+; codes, then a picture by CONMODE 13, and
 ; sprites moving over the picture: the boat by 13 alone (put back, read,
 ; draw see-through), the others put together in memory, so they don't
 ; flicker, while stars twinkle by printing. About 20 s, a key ends it.
@@ -77,12 +77,6 @@ LRE7:   LD    HL,LRPICH         ; and all of it in one call
         LD    DE,0
         LD    BC,13             ; B = 0: as it is
         CALL  CMCALL
-        CALL  WAIT1
-        LD    HL,LRSC2          ; the text is still there
-        CALL  SCRIPT
-        CALL  WAIT1
-        LD    HL,LRSC3          ; and the picture
-        CALL  SCRIPT
         CALL  LRANIM
         LD    HL,LRSC4
         JP    SCRIPT
@@ -347,9 +341,6 @@ LRSTR:  DB    ESC,"=  ?",0
 LRCO:   COLR  0
         DB    "    ",0
 LRSC1:  DB    ESC,"V1",0
-LRSC2:  DB    ESC,"V0",0Dh,0Ah
-        DB    " The text is still here: low-res has its own memory.",0
-LRSC3:  DB    ESC,"V2",0
 LRSC4:  DB    ESC,"V0",0
 LRNOT:  DB    0Dh,0Ah," No low-res: a VDC with 16K, or a system built without it.",0
 LRFRM:  DB    0

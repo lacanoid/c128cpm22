@@ -3,14 +3,15 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO;
+MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO
+SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK; 3: CWORDLE CPMTRIS.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
 About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
-CKBELL CKHELLO CKWRITE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
+CKBELL CKHELLO CKWRITE CKMOUSE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
 FILEATTR RELOG, and ZCPR's own GO GET JUMP LIST DFU.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
@@ -82,9 +83,9 @@ area of the system disk holds: HELP USERS.
 @USERS
 USERS - what is in each user area of the system disk
 
-  0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE FONT SOUND
-     XDIR CBM NET TWDESK TWFILES TWDEMO SETUP CONFIG, HELP.COM, HELP.HLP,
-     README.TXT; the tests CK*.COM are there too,
+  0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE CLS FONT
+     REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO SETUP
+     CONFIG, HELP.COM, HELP.HLP, README.TXT; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
@@ -98,7 +99,8 @@ USERS - what is in each user area of the system disk
      CPMTRIS, falling blocks: HELP CPMTRIS.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
-     TWCLOCK.SCR, the clock's pictures.
+     TWCLOCK.SCR, the clock's pictures; BBS.LST, the boards for NET BBS;
+     *.ACC, TWDESK's desk accessories.
 {BBC}  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
 {BBC}     HELP BASIC.
  13  TWDESK's trash
@@ -307,7 +309,8 @@ SUBMIT - run commands from a file
 
 In NAME.SUB, $1 $2 ... are replaced by the arguments (a, b), $$ is a
 $, ^x a control character. The commands go through $$$.SUB on drive
-A:, user 0, so A: must not be write-protected; USER in NAME.SUB works
+A:, user 0, so A: must not be write-protected, and SUBMIT must be
+started from A:. USER in NAME.SUB works
 (not in the ZSDOS build: its ZCPR reads $$$.SUB in the current user).
 ^C at a command stops the rest.
 @XSUB
@@ -353,7 +356,7 @@ Sources: https://github.com/lacanoid/c128cpm22
 @DISKS
 Disks
 
-  A:  drive 8, a 1581     B:  drive 9, a 1581
+  A:  drive 8, a 1581 or 1571     B:  drive 9, the same
 
 The system disk is a 1581 disk that is a CBM-DOS disk and a CP/M disk
 at once: the C128 boots it (tracks 1-2 hold CPM and CPM22.SYS), CP/M
@@ -363,18 +366,20 @@ the CP/M part as two partitions, so CBM-DOS leaves it alone.
 Change disks only at the A> prompt and press ^C after, so CP/M reads
 the new directory (otherwise: Bdos Err On B: R/O).
 M: is a RAM disk in the RAM expansion (REU): HELP REU.
-Not yet: 1541 disks, hard disks.
+1541 disks: CBM copies their files (HELP CBM). Not yet: hard disks.
 @KEYS
 The keyboard
 
   cursor keys   ^E up, ^X down, ^S left, ^D right (WordStar)
   INST/DEL      ^H (backspace)       RUN/STOP  ^C
   NO SCROLL     ^S (pause output)    ESC, TAB, LINE FEED  as named
-  CAPS LOCK     upper-case letters   C=  nothing
+  CAPS LOCK     upper-case letters   C=  below
   CTRL : ; = are { } ~    CTRL pound is `    CTRL / is \
   CTRL <- is DEL
+  C= P a picture of the screen (HELP SHOT); with the mouse on C= C
+  copies, C= V pastes, C= X cuts (HELP MOUSE)
 
-Keys are kept while a program is busy (16 of them). They repeat when
+Keys are kept while a program is busy (15 of them). They repeat when
 held. Not yet: function keys, HELP, ALT, CLR/HOME.
 CCP line editing: ^H delete, ^X delete the line, ^R retype it,
 ^E new screen line, ^C (first) warm boot, ^P printer on/off.
@@ -554,11 +559,12 @@ MOUSE - a 1351 mouse in port 1
   MODE MOUSE COPY=OFF  no copy and paste (below)
   CKMOUSE              shows where it points and its buttons
 
-Copy and paste: hold the left button and drag over the text; letting
-go copies it (up to 1788 characters, 508 on CP/M 3). A double click copies a word. The right button types the copy,
-as if from the keyboard, into whatever program reads it; a key stops
-it. While you drag, the computer waits. Programs with a mouse of their
-own (TWFILES, TWDEMO) keep the buttons.
+Copy and paste: hold the left button and drag over the text; letting go
+copies it (up to 1788 characters, 508 on CP/M 3). A double click copies a
+word. The right button types the copy, as if from the keyboard, into
+whatever program reads it; a key stops it. While you drag, the computer
+waits. Programs with a mouse of their own (TWFILES, TWDEMO) keep the
+buttons.
 C= V pastes too. In TWDESK's desk accessories C= C copies, C= V pastes,
 C= X cuts, as ^K, ^V and ^Y do; what is copied there can be pasted here.
 
@@ -627,14 +633,15 @@ letter the next file starting with it, RETURN opens it, V views any
 file, I shows its records, size and attributes, Q or ESC quits. Mouse:
 click a file to choose it, click it again to open it.
 Opening a .COM file runs it, with its drive and user area the current
-ones; then a key, and TWFILES comes back. It uses $$$.SUB on A: for
-this, as SUBMIT does, so A: must have room and not be write-protected.
+ones; then a key, and TWFILES comes back. On CP/M 2.2 it uses $$$.SUB
+on A: for this, as SUBMIT does, so A: must have room and not be
+write-protected.
 Files with a type in CONFIG.INI ([OPEN], TXT=VI; SETUP changes these) are
 opened by that program the same way; others are viewed.
-The viewer (files up to about 47K; longer ones: the start): text, or
-hex with the characters (H switches). Cursor keys a line or a page,
-SPACE a page on, DEL or B a page back, T and E the top and the end, ESC back; a click:
-lower half a page on, upper half back, the right button back.
+The viewer (files up to about 41K; longer ones: the start): text, or hex
+with the characters (H switches). Cursor keys a line or a page, SPACE a
+page on, DEL or B a page back, T and E the top and the end, ESC back; a
+click: lower half a page on, upper half back, the right button back.
 See also TWDESK, XDIR, TWDEMO.
 @TWCLOCK
 TWCLOCK - a clock with a picture (user area 2; not on the ZPM3 disk)
@@ -672,20 +679,22 @@ good (it asks).
 A window: drag its title bar to move it, its bottom right corner to
 size it; the top corners close it and make it full size and back.
 Keys: A-P open a drive, SPACE the menus, the cursor keys choose a file,
-RETURN opens it, V views it, I details and name, DEL deletes it, 0-9 the user
-area, T icons or text, S system files, R read again, F full size, TAB
-the next window, X close, Q quit. The View menu also sorts by name,
-type or size. ESC and RUN/STOP leave a menu, a question, an accessory.
+RETURN opens it, V views it (the first 11K), I details and name, DEL
+deletes it, 0-9 the user area, T icons or text, S system files, R read
+again, F full size, TAB the next window, X close, Q quit. The View menu
+also sorts by name, type or size. ESC and RUN/STOP leave a menu, a
+question, an accessory.
 Without a mouse: U goes to the icons on the desktop (then the cursor
 keys, RETURN). Y takes the chosen files: the cursor keys carry them to a
 drive, a folder, a window, the trash, a program or the desktop, RETURN
 drops them, ESC does not. W moves the window with the cursor keys, Z
 sizes it: RETURN when done, ESC as it was.
-Options > Preferences: the trash or deleting at once (it asks), sounds,
-the desktop's pattern and colour, the clock (on CP/M 2.2 it counts from
-the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save desktop keeps these,
-the View settings, the open windows, the folders' names and the files
-on the desktop in DESKTOP.INI on A:, user 14, a text file.
+Options > Preferences: the trash or deleting at once (it asks), sounds, the
+desktop's pattern and colour, the clock (on CP/M 2.2 it counts from the
+first start of TWDESK; on CP/M 3 it is the system's time). Options > Save
+desktop keeps these, the View settings, the open windows, the folders'
+names and the files on the desktop in DESKTOP.INI on A:, user 14, a text
+file.
 The Desk menu has small programs that run over the desktop, the .ACC
 files in user 4 or 0 (12 at most) on A:, else on the drive TWDESK was
 started from, else on M:. Opening an .ACC file in a window runs it, too.
@@ -704,8 +713,8 @@ Puzzle       fifteen tiles; S shuffles
 Sounds       a button for each sound; B makes it the bell, K the key click
 ^K copies, ^V pastes, ^Y cuts (or C= C, V, X): between them, and at the
 prompt with the mouse on. See MOUSE.
-Running a program uses $$$.SUB on A:, as TWFILES. After a program only
-its drive's window is open again.
+On CP/M 2.2 running a program uses $$$.SUB on A:, as TWFILES. After a
+program only its drive's window is open again.
 See also TWFILES, SETUP.
 @TWDEMO
 TWDEMO - TWIN, text-mode windows: a demo
@@ -715,12 +724,12 @@ TWDEMO - TWIN, text-mode windows: a demo
 Mouse: click a menu title, a window (to the front), the box on its
 title bar (close it); drag a title bar to move the window. Window 5,
 the soundboard (Sound menu), plays a sound for each button clicked.
-Keys: T W S D the menus, SPACE the first (in them: cursor keys,
-RETURN or SPACE, TAB the next menu, ESC or an item's first letter),
-1-5 a window, F the window kinds, TAB the next one, the cursor keys move the front one, X
-closes it, Q or ESC quits. In an alert TAB or left/right light the
-other button, RETURN or SPACE press it. The Desktop menu
-chooses the pattern and colour, and the arrow or block pointer.
+Keys: T W S D the menus, SPACE the first (in them: cursor keys, RETURN or
+SPACE, TAB the next menu, ESC or an item's first letter), 1-5 a window, F
+the window kinds, TAB the next one, the cursor keys move the front one, X
+closes it, Q or ESC quits. In an alert TAB or left/right light the other
+button, RETURN or SPACE press it. The Desktop menu chooses the pattern and
+colour, and the arrow or block pointer.
 It switches to 80-column colour mode with the mouse on, and back at
 the end. TWIN is a library for programs (docs/TWIN.md).
 See also MOUSE.
@@ -880,6 +889,7 @@ MODE - console settings
        attack 0 = 2 ms ... 15 = 8 s; decay, release 0 = 6 ms
        ... 15 = 24 s; sustain is a level (0 = fades out)
   Example: MODE BELL PITCH=440 WAVE=TRI CLICK OFF
+PRT, BAUD, PARITY, CTS: the printer and RS-232, HELP PRINTER.
 Several in one line:  MODE CO40 COLOR WHITE,DBLUE CURSOR LINE
 Changing colour mode or columns clears the screen. In monochrome
 COLOR colours the whole screen; in colour mode, the new text.

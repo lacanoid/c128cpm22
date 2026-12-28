@@ -22,7 +22,7 @@ the second choice), MESCC (GPL; no struct), Aztec C (no clear licence).
 other CP/M 3, so one drive is enough; the C files are the same. On them: the compiler, VI,
 C.COM and a few utilities in user 0, the library's source in 1, the author's
 examples in 2 (tools/mkbdsc.py unpacks them with his LBREXT.COM on the host).
-About 230K are free. src/help/readmec.txt is its README.TXT.
+About 320K are free on the CP/M 2.2 disk, 220K on the CP/M 3 one. src/help/readmec.txt is its README.TXT.
 
 CC.COM and CLINK.COM have three of their ten configuration bytes changed
 (what CCONFIG does): the library is looked for in user area 0 too, the

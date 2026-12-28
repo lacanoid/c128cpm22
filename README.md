@@ -2,7 +2,7 @@
 
 A new CP/M for the C128's Z80: **CP/M 2.2** and **CP/M 3** on a BIOS
 written from scratch, with a fast 80-column screen, a desktop, colour
-graphics, compilers and a RAM disk. It boots from a 1581 or 1571 diskette,
+graphics, compilers and a RAM disk. It boots from a 1581 diskette,
 or starts from BASIC as one program.
 
 | | |

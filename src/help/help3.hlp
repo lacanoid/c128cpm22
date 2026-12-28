@@ -53,6 +53,27 @@ SAVE - write memory to a file
 
 Type SAVE before the program to look at: when that program ends, SAVE
 asks for a file name and the addresses to write (hex).
+@USER
+USER - change the user area
+
+  USER 3           files from now on are in user area 3 (0-15)
+
+Each drive has 16 user areas: DIR, TYPE, ERA and programs see only
+the files of the current one. PIP can copy between them:
+PIP X.TXT=X.TXT[G0] in user 3 copies X.TXT from user 0.
+A program in user 0 runs from the other user areas only if it has the
+SYS attribute: SET MODE.COM [SYS] (HELP SET). On this disk: 0 programs
+and HELP, 2 TWCLOCK, 4 fonts, sounds and desk accessories,
+{BBC}5 BBC BASIC and its samples,
+13 TWDESK's trash, 14 the settings (CONFIG.INI).
+@SUBMIT
+SUBMIT - run commands from a file
+
+  SUBMIT NAME a b  runs the commands in NAME.SUB one by one
+
+In NAME.SUB, $1 $2 ... are replaced by the arguments (a, b), $$ is a
+$. A line starting with < is typed into the program that runs. ^C at a
+command stops the rest. PROFILE.SUB, if there is one, runs at each start.
 @SHOW
 SHOW - the space on the disks, and more
 
@@ -123,7 +144,7 @@ Disks can be changed at the A> prompt; no ^C is needed.
 BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
   BASIC [NAME]    NAME.BBC is loaded and run. *BYE ends it. It works in
-                  every user area; USER 5 for the samples
+                  user areas 0 and 5; USER 5 for the samples
 SAVE "NAME", LOAD "NAME", RUN, LIST, NEW; ESC stops a program. *DIR,
 *TYPE and *ERA work as in CP/M. CLS, TAB(x,y), POS, VPOS, TIME and
 INKEY work; graphics, sound and COLOUR do not. In a line: the cursor

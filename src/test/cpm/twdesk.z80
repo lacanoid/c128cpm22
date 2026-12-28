@@ -12,7 +12,7 @@
 ; are folders in user 0's window; ".." in a folder goes back.
 ;   mouse: click an icon to choose it, click it again to open it; drag
 ;          a file to a drive, a folder or another window (copy) or to
-;          the trash (user area 15; opened, it shows them, and a file
+;          the trash (user area 13; opened, it shows them, and a file
 ;          dragged out of it is moved back); a window's title bar moves
 ;          it, its corners close it, make it full size and back, and size
 ;          it; the scroll bar

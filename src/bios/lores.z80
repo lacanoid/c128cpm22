@@ -14,6 +14,7 @@
 ;---------------------------------------------------------------------
 LRBMP   EQU  4000h
 LRPIC   EQU  8000h
+LRATR   EQU  0800h              ; the text's attributes (vdc.z80 VDCATRB)
 LRCHR0: LD   HL,LRST
         LD   B,(HL)
         LD   (HL),0
@@ -169,7 +170,12 @@ LRE6X:  XOR  A
         RET
 LRONE:  DB   "GMBCS"
 
+; The screen is black on black (R26 = 0, no attributes) while the registers change, and
+; until the next frame has them all: else a frame of the wrong memory
 LRON0:  PUSH BC
+        LD   A,E
+        LD   (LRTABW+1),A
+        CALL LRDARK
         LD   HL,LRBMP
         LD   DE,40F0h
         CALL LRFIL
@@ -190,31 +196,71 @@ LRON0:  PUSH BC
         ADD  A,A
         ADD  A,A
         LD   (LRTAB+3),A
+        LD   A,(LRR25)
+        AND  0BFh               ; (its low half, the fine scrolling, stays
+        LD   (LROTAB+5),A       ; all the time: else VICE shifts a column)
+        AND  0Fh
+        OR   80h
+        LD   (LRTAB+5),A
+        OR   40h
+        LD   (LRR25P),A
+        LD   HL,LRTAB
+        CALL LRREG
+        LD   A,(LRR25P)         ; the picture's R25, R26 as it was, at the
+        LD   E,A                ; next frame
+        CALL LRWAIT
+        LD   A,25
+        CALL B0W
+        LD   A,(LRR26)
+        LD   E,A
+        LD   A,26
+        CALL B0W
+        LD   A,1                ; used
+        OR   A
+        RET
+; LRWAIT - to the start of the next frame (the status' vertical blank bit goes off), A = 0
+; after it. The registers change there: the VDC's row counter must be below
+; the new heights, else it runs on for some frames; and the start address counts from
+; the end of a frame's picture on
+LRWAIT: PUSH BC
+        LD   BC,0D600h
+LRSH1:  IN   A,(C)
+        AND  20h
+        JR   Z,LRSH1
+LRSH2:  IN   A,(C)
+        AND  20h
+        JR   NZ,LRSH2
+        POP  BC
+        RET
+LRDARK: LD   A,26
+        CALL B0R
+        LD   (LRR26),A
+        LD   E,0
+        LD   A,26
+        CALL B0W
         LD   A,25
         CALL B0R
-        AND  0Fh
-        OR   0C0h
-        LD   (LRTAB+5),A
-        LD   HL,LRTAB
-LRREG:  LD   A,(HL)             ; registers: number, value; FFh ends
+        LD   (LRR25),A
+        AND  0BFh
+        LD   E,A
+        LD   A,25
+        JP   B0W
+LRREG:  CALL LRWAIT             ; registers: number, value; FFh ends
+LRRG1:  LD   A,(HL)
         INC  A
-        JR   Z,LRRG9
+        RET  Z
         DEC  A
         INC  HL
         LD   E,(HL)
         INC  HL
         CALL B0W
-        JR   LRREG
-LRRG9:  INC  A                  ; 1: used
-        RET
-LROFF0: LD   A,25
-        CALL B0R
-        AND  7Fh
-        LD   E,A
-        LD   A,25
-        CALL B0W
+        JR   LRRG1
+LROFF0: CALL LRDARK             ; dark until SETMOD has set the rest
         LD   HL,LROTAB
-        JR   LRREG
+        CALL LRREG
+        CALL LRWAIT
+        INC  A                  ; (NZ: used)
+        RET
 ; LRADR - HL = the byte of row D, column E; carry: E is odd, its right
 ; pixel (the high half). Changes A, BC
 LRADR:  LD   L,D                ; LRPIC + D * 80 + E / 2
@@ -462,9 +508,15 @@ LRF1:   PUSH DE
         DEC  D
         JR   NZ,LRF1
         RET
-LRTAB:  DB   4,0, 7,0, 25,0, 6,100, 9,1, 12,LRBMP>>8, 13,0
+LRTAB:  DB   4,0, 7,0, 25,0         ; (the first three filled in)
+        DB   0,7Fh, 1,50h, 22,78h, 34,7Dh, 35,64h ; 80 columns, as vdc.z80's H80TAB
+LRTABW: DB   2,0, 6,100, 9,1, 12,LRBMP>>8, 13,0
         DB   20,LRPIC>>8, 21,0, 10,20h, 0FFh
-LROTAB: DB   4,0, 7,0, 6,25, 9,7, 12,0, 13,0, 0FFh
+LROTAB: DB   4,0, 7,0, 25,0, 6,25, 9,7, 12,0, 13,0
+        DB   20,LRATR>>8, 21,LRATR&0FFh, 0FFh
+LRR25:  DB   0                  ; R25 and R26 as they were
+LRR26:  DB   0
+LRR25P: DB   0                  ; R25 of the picture
 LRST:   DB   0                  ; where in an ESC sequence
 LRROW:  DB   0
 LRY:    DB   0                  ; the next pixel's row, then its column

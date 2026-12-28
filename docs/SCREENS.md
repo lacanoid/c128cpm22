@@ -3,8 +3,8 @@
 ## Taking and showing them
 
 **C= P** takes a picture of the 80-column screen in any program; a sound says it is
-done. The BIOS copies it to spare memory of the video chip, so it is kept until the
-next one, a reset or the end of the power. Then, at the prompt:
+done. The BIOS copies it to spare memory of the video chip, so it is kept until SHOT
+has saved it, the next one, a reset or the end of the power. Then, at the prompt:
 
 | Command | |
 |---|---|

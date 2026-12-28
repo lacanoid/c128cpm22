@@ -34,9 +34,9 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | Target | Does |
 | --- | --- |
 | `make` | a list of what can be made (the comment at the top of the Makefile) |
-| `make all` | `lint` + `system` + `smoke` + `vdctest` |
+| `make all` | `lint` + `system` + `smoke` + `vdctest` + `cpmimg` |
 | `make lint` | assembles the BIOS, `src/bios/bios.z80` (all modules, stubs for what is missing): the resident part at BIOS_ORG, failing past FC00, and the cold-boot part at INIT_ORG, failing past CCP_ORG |
-| `make system` | `build/cpm22.d81`: a CP/M 1581 disk with the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) on the system tracks, CKHELLO.COM and CKWRITE.COM in CP/M's directory; and `build/cpmtest.d81`, the same with test files and a `$$$.SUB` (run by `make shots`, then checked by tests/check_cpmtest.py) |
+| `make system` | `build/cpm22.d81`: a CP/M 1581 disk with the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) on the system tracks and all programs in CP/M's directory; and `build/cpmtest.d81`, the same with test files and a `$$$.SUB` (run by `make shots`, then checked by tests/check_cpmtest.py) |
 | `make speed` | console speed: CKSPEED.COM at boot on this CP/M (monochrome and colour builds), and on Commodore's CP/M 3 if `disks/28may87-1.d64` is there (git-ignored; from zimmers.net); screens to `build/speed.png`, `build/attr/speed.png`, `build/cpm3speed.png` (docs/SPEED.md) |
 | `make images` | build all the disks and programs in `images/` (committed): CP/M 2.2, ZSDOS, CP/M 3, the two C disks, `cpm22.prg`, `cpm3.prg`, their readmes and the sources; images/README.md is written by hand |
 | `make cpm3`, `make zpm3`, `make zsys` | CP/M 3, ZPM3, and ZSDOS + ZCPR: `build/cpm3/`, `build/zpm3/`, `build/zsys/` |
@@ -88,8 +88,8 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
   bootstrap script does.
 - **Image boots to READY with no "BOOTING"**: the boot sector's "CBM" is
   missing or drive 8 has no image; check `make check-image`.
-- **"BOOTING..." then a hang**: the Z80 did not come back. Check that
-  $FFEE holds `C3 00 30` while the Z80 runs, and that `$FF00 = $3E` was set.
+- **"BOOTING..." then a hang**: the Z80 did not come back. For the smoke
+  test's disk, check that $FFEE holds `C3 00 30` while the Z80 runs, and that `$FF00 = $3E` was set.
 
 ## Build options (make config)
 
@@ -106,6 +106,11 @@ default, S saves, Q quits.
 | Low-res graphics | `LOWRES` | yes, no (docs/CONSOLE.md "Low-res") |
 | Mouse | `MOUSE` | yes, no: with copy and paste (docs/CONSOLE.md "Mouse") |
 | Smooth scrolling | `SMOOTH` | yes, no: whether MODE SMOOTH is there (docs/CONSOLE.md "Smooth scrolling") |
+| Printer | `PRINTER` | yes, no (docs/DEVICES.md) |
+| RS-232 | `RS232` | yes, no (docs/DEVICES.md) |
+| BBC BASIC | `BBCBASIC` | yes, no: on the disks or not |
+| C compiler | `BDSC` | yes, no: whether `make images` and `make cpm3` build its disks |
+| SamaruX | `SAMARUX` | no, yes: the Unix-like shell on the 2.2 disks |
 | 1581 reads | `FD81CODE`, `FD81PHYS` | our drive code, the ROM's burst, the ROM's with whole tracks (docs/SPEED.md) |
 | 1581 serial clock | `FD81CLK` | 7, 5 or 4 us a bit; only for our drive code |
 | VICE's x128 | `X128` | the emulator for `make run`, `make shots` |
@@ -117,7 +122,7 @@ default, S saves, Q quits.
 - **What depends on an option is built anew** when it changes
   (`build/options.txt` has those of the last build), also by the command
   line: `make system LIGHTM=0`.
-- **Left out** (`LIGHTS=0`, `LOWRES=0`, `MOUSE=0`, `SMOOTH=0`): the programs are the
+- **Left out** (`LIGHTS=0`, `LOWRES=0`, `MOUSE=0`, `SMOOTH=0`, `PRINTER=0`, `RS232=0`): the programs are the
   same and still run; MODE says what the system was built without. Room it
   gives: docs/DESIGN.md "Room".
 - **`make images` leaves local.mk out** (`STOCK=1`), so the disks in

@@ -302,8 +302,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(
 ifeq ($(SAMARUX),1)
 SYSFILES += --cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
 	$(foreach f,$(SXCMDS),--cpmfile 2:$(call uc,$(f)).X=$(SXDIR)/$(f).x) --cpmfile 2:SAMARUX.MAN=$(SXDIR)/samarux.man \
-	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt \
-	--cpmfile 2:COPYING.TXT=$(B)/sxcopy.txt
+	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt
 endif
 SYSFILES += $(FREEFILES) $(CLOCKFILES)
 SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
@@ -319,8 +318,6 @@ DEVTOOLS = refs/macbin/MAC.COM refs/macbin/Z80.LIB refs/zsidbin/ZSID.COM \
 SXVER = samarux-4ce8d5f812faa023cced0595b38e8970bd130340
 SXDIR = refs/samarux/$(SXVER)
 SXCMDS = $(basename $(notdir $(wildcard $(SXDIR)/*.x)))
-$(B)/sxcopy.txt: $(SXDIR)/copying.txt | $(B)
-	sed 's/$$/\r/' $< > $@
 $(B)/desktop.ini: $(B)/%.ini: src/help/%.ini | $(B)
 	$(crlf) $< $@
 # (built without the lights: not its line, MODE would say so at each boot)
@@ -352,15 +349,17 @@ $(B)/cal.txt: $(CALDIR)/CAL.TXT | $(B)
 	$(crlf) $< $@
 $(B)/cwordle.txt: $(CWDIR)/CWORDLE.TXT | $(B)
 	$(crlf) $< $@
+$(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
+	$(crlf) $< $@
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
 	$(BBCDEPS) $(B)/cpmtris.com \
-	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl3.txt)
+	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt \
 	--cpmfile 2:CAL.COM=$(CALDIR)/cal.com --cpmfile 2:CAL.TXT=$(B)/cal.txt \
-	--cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
+	--cpmfile 2:COPYING.TXT=$(B)/gpl2.txt --cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
 	$(BBCFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
 	--cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
@@ -368,7 +367,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
 ifeq ($(SAMARUX),1)
-SXDEPS = $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt $(B)/sxcopy.txt
+SXDEPS = $(SXDIR)/SX.COM $(SXDIR)/samarux.man src/samarux/profile.sx src/samarux/profcpm.sx $(SXDIR)/fortunes.txt
 endif
 # HELP.HLP without the topics of what is left out
 HELPHLP = $(B)/help22.hlp

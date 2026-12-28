@@ -23,6 +23,10 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Fixed: copied text got damaged** by a disk access before it was pasted (since v0.5:
   its place in memory had become the disk cache's), and a long copy could disturb the
   disk cache. Up to 1788 characters now, 508 on CP/M 3.
+- **Fixed: a flash of garbage** as a low-res picture came or went (since v0.6): the
+  screen is black for that moment now.
+- **CKTERM's low-res page** goes straight from the picture to its animation; before, a line
+  of text came in between and looked like a fault.
 - **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in
   CONFIG.INI, as on our disks; an older CONFIG.INI needs that line (SETUP: "Drive
   lights"). M:'s light says `REU`.

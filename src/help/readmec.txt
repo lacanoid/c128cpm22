@@ -25,7 +25,7 @@ B:NAME.
 
 WITHOUT THE MENU
 ----------------
-  SUBMIT C HELLO        compile HELLO.C, link it, run it
+  SUBMIT C HELLO        compile HELLO.C, link it, run it (from drive A:)
 
 or step by step:
 
