@@ -17,6 +17,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   accessory. A short sound is finished first now.
 - **Fixed: the first key typed as a program ended was lost** (CP/M 2.2 and ZSDOS):
   the BDOS had read it already, and a warm boot threw it away.
+- **Fixed: copied text got damaged** by a disk access before it was pasted (since v0.5:
+  its place in memory had become the disk cache's), and a long copy could disturb the
+  disk cache. Up to 1792 characters now, 512 on CP/M 3.
 - **Drive lights** are off when the system starts and come on with `LIGHTS=ON` in
   CONFIG.INI, as on our disks; an older CONFIG.INI needs that line (SETUP: "Drive
   lights"). M:'s light says `REU`.
@@ -35,10 +38,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **TWDESK**: the window in front has a white frame, desk accessories too; the window
   behind an open accessory is grey. Dragged files tick when they are over something
   that takes them.
-- **CLOCK**: a clock for the shop window: a lake and a house through the four seasons,
-  day and night, with the real moon, a calendar, snow, and a cat. HELP CLOCK.
+- **TWCLOCK**: a clock for the shop window: a lake and a house through the four seasons,
+  day and night, with the real moon, a calendar, snow, and a cat; digits, or a face
+  with hands (A). HELP TWCLOCK.
 - **The time from the Internet** with a WiC64: `NET TIME SET` sets the clock (CP/M 3: the
-  date too), `CLOCK NET` shows it. `+1` or `-3:30` corrects the time zone.
+  date too), `TWCLOCK NET` shows it. `+1` or `-3:30` corrects the time zone.
 - **NET.COM, the Internet with a WiC64** on the user port: `NET GET address` fetches a
   file from the web, `NET TYPE` shows it, `NET TERM host port` is a terminal for
   telnet and BBSs with ANSI colours. In VICE it uses the computer's own network
@@ -46,6 +50,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **NET BBS**: boards to choose from a list, BBS.LST, which you can change. The terminal
   shows them better: frames and shades without loading a font, coloured backgrounds,
   cursor keys, and answers to a board's questions about the terminal.
+- **TWDESK finds desk accessories on more disks**: on A:, else on the drive it was
+  started from, else on M:. Opening an .ACC file from its folder runs it, too.
 - **TWDESK's trash on `K:`**: a file in it becomes type `DEL` and keeps its blocks
   until the trash is emptied.
 

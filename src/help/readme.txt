@@ -110,7 +110,7 @@ User 2:
 TE.COM, TE.TXT       TE 1.73, a text editor with menus
 KCALC.COM, KCALC.TXT a scientific calculator
 CAL.COM, CAL.TXT     a calendar: CAL 12 2026
-CLOCK.COM            a clock with a picture: CLOCK 14:30 27.12.2026
+TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
 
 User 3:
 CWORDLE.COM, .LST, .TXT

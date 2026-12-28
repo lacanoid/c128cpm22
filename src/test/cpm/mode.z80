@@ -1616,7 +1616,7 @@ CLIPON: LD    A,(VER)
         LD    HL,(CLTAB+MXTAB+6)
         LD    (XUA-CLORG+CLIMG+1),HL
         LD    HL,(0001h)        ; the type-ahead buffer: from the BIOS's
-        LD    DE,4              ; CONST, LD A,(KHEAD)
+        LD    DE,4              ; CONST, LD A,(KHEAD), LD HL,KTAIL
         ADD   HL,DE             ; BIOS + 3 + 4: the JP's address
         LD    E,(HL)
         INC   HL
@@ -1625,18 +1625,39 @@ CLIPON: LD    A,(VER)
         LD    A,(CMV3)
         OR    A
         JR    Z,CLP1
-        INC   HL                ; CP/M 3: LD HL,CONST, in bank 0
+        PUSH  HL                ; CP/M 3: the text's place there
+        LD    HL,CLT30
+        LD    (CLTX-CLORG+CLIMG),HL
+        LD    (CLEND-CLORG+CLIMG),HL
+        LD    A,CLL30
+        LD    (CLLIM-CLORG+CLIMG),A
+        POP   HL
+        INC   HL                ; LD HL,CONST, in bank 0
         LD    E,(HL)
         INC   HL
         LD    D,(HL)
         EX    DE,HL
         LD    DE,CLTAB
-        LD    BC,3*256+8
+        LD    BC,11*256+8
         CALL  CMCALL
         LD    HL,CLTAB
         LD    A,1
         LD    (STBNK+STOFF+1),A
-CLP1:   LD    A,(HL)
+CLP1:   INC   HL                ; since build 83 the picture key first: LD
+        LD    A,(HL)            ; A,(FF9F), CP n, CALL Z,SHOT (kbd.z80)
+        DEC   HL
+        CP    9Fh
+        JR    NZ,CLP1A
+        INC   HL
+        INC   HL
+        LD    A,(HL)
+        DEC   HL
+        DEC   HL
+        INC   A
+        JR    NZ,CLP1A
+        LD    DE,8
+        ADD   HL,DE
+CLP1A:  LD    A,(HL)
         CP    3Ah
         RET   NZ                ; (not the BIOS we know)
         INC   HL

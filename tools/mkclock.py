@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""mkclock.py OUT.SCR OUT.inc [PREVIEW.png] - the pictures of CLOCK.COM
-(src/test/cpm/clock.z80, docs/SCREENS.md): one place in spring, summer,
+"""mkclock.py OUT.SCR OUT.inc [PREVIEW.png] - the pictures of TWCLOCK.COM
+(src/test/cpm/twclock.z80, docs/SCREENS.md): one place in spring, summer,
 autumn and winter as a .SCR file of four frames, and sprites (asl source).
 
 Colour 0 is see-through: the sky, and the lake, where the program puts the

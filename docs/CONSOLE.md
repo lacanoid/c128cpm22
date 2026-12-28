@@ -426,8 +426,8 @@ A Commodore 1351 in **control port 1**, in its proportional mode
   the right button types the copy through the type-ahead buffer, so any
   program gets it. `MODE MOUSE ON` turns it on, `COPY=OFF` leaves it out.
   - It is not in the BIOS (2.2 has no room): MODE.COM and CONFIG.COM load
-    it to bank 0, 1C00 (790 bytes, then the text up to 21FF: 746
-    characters), and put a JP to it at MXHOOK, the end of the mouse's
+    it to bank 0, 1C00 (798 bytes; the text is at D500-DBFF, 1792
+    characters, on CP/M 3 at 1100-12FF, 512: tests/test_clip_room.py), and put a JP to it at MXHOOK, the end of the mouse's
     tick. CONMODE 10 with E = 5 (version 10) gives the driver's variables
     and routines. The byte into the type-ahead buffer goes through a stub
     at FFA0 in common memory. CP/M 3's directory buffers gave up 1 KB

@@ -1,5 +1,5 @@
 ;=====================================================================
-; clkdate.inc - dates for CLOCK.COM: day, month, year from the days since
+; clkdate.inc - dates for TWCLOCK.COM: day, month, year from the days since
 ; 1.1.1978 (= 1, as CP/M 3 counts) and back, the weekday, the moon.
 ; 1978-2077. tests/test_clock.py tries every day.
 ;=====================================================================

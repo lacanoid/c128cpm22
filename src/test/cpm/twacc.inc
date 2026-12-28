@@ -1,13 +1,14 @@
 ;=====================================================================
 ; twacc.inc - run a desk accessory from a TWIN program (accapi.inc)
 ;
-; ACCRUN: HL = its name, 8+3. Looks on A: in the current user area, 4 and
+; ACCRUN: HL = its name, 8+3. Looks on ACCDRV (1 = A:) in the current user area, 4 and
 ; 0 (sysopen.inc). A = 0: it ran; 1: not there; 2: not an accessory, too
 ; long, or no room for it here. The memory from ACCTAB to ACCEND must be
 ; free at that moment, and nothing in VSAVE.
 ; Needs FCB, BDOS, sysopen.inc, twin.z80, twshell.inc's hourglass, UNFOC.
 ;=====================================================================
         INCLUDE "accapi.inc"
+ACCDRV: DB    1
 ACCRUN: PUSH  HL
         LD    HL,(6)            ; the memory is there?
         LD    DE,ACCEND
@@ -17,7 +18,7 @@ ACCRUN: PUSH  HL
         LD    A,2
         RET   C
         LD    DE,FCB
-        LD    A,1
+        LD    A,(ACCDRV)
         LD    (DE),A
         INC   DE
         LD    BC,11

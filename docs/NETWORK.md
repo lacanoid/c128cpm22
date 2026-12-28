@@ -31,7 +31,7 @@ itself. It is on the CP/M 2.2, ZSDOS and CP/M 3 disks (and ZPM3's).
 ## The clock
 
 `NET TIME SET` puts the network's time into the C128's clock; on CP/M 3 and ZPM3 the
-date as well (`DATE`, date stamps). CP/M 2.2 and ZSDOS keep no date, so there `CLOCK NET`
+date as well (`DATE`, date stamps). CP/M 2.2 and ZSDOS keep no date, so there `TWCLOCK NET`
 asks for time and date itself. On CP/M 3 it sets the system's clock too.
 
 - **The time zone** is the WiC64's own setting. Its firmware adds one fixed offset and

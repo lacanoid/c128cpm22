@@ -96,7 +96,7 @@ BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, nearly
 full; bios8502.cfg), the sector cache 3000-CFFF, the
 font copy D000-D4FF (00-7F, whose inverse is 80-FF, and MouseText;
-D500-DBFF free), the sound slots DC00-DFFF, the CCP+BDOS copy
+D500-DBFF the text copied with the mouse), the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part 1300-1BFF** (src/bios/bank0.z80; its
 stack is under FC00, F600-FB7F free). 0400-07FF is the rest of BIOS8502
 (segment LOW: the CBM file commands): only the 8502 can use bank 0

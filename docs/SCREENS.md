@@ -61,29 +61,31 @@ chip's own block copy moves 16K, the text or the low-res picture, to C000 in the
 memory, and seven bytes about the mode go to A000. SHOT.COM reads them there. CONMODE's
 version is 16 since then.
 
-## CLOCK
+## TWCLOCK
 
 A clock to leave running, in a shop window say: a lake, a house and a tree, the time in
 large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
 which is full); low-res, so it needs the 64K video chip.
 
-    CLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [DEMO]
-    CLOCK NET [+h[:mm]] [CAL | NOCAL]
+    TWCLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [ANALOG] [DEMO]
+    TWCLOCK NET [+h[:mm]] [CAL | NOCAL]
 
-- `CLOCK 14:30 27.12.2026` sets both. CP/M 3 knows them already (DATE SET). On 2.2 the
+- `TWCLOCK 14:30 27.12.2026` sets both. CP/M 3 knows them already (DATE SET). On 2.2 the
   C128's clock keeps the time until it is switched off, but there is no date: without
   one there is no calendar, and each hour shows another season.
-- `CLOCK NET` takes both from a WiC64 (NETWORK.md "The clock"); `+1` if it is an hour
+- `TWCLOCK NET` takes both from a WiC64 (NETWORK.md "The clock"); `+1` if it is an hour
   behind.
 - The **season** goes by the month. The sky follows the hour, with sunrise and sunset by
   the season; the **moon** has its real phase. Snow, petals, leaves, smoke,
   butterflies or fireflies, a boat, a bird, a cat now and then; from 6 December to 6
   January there are lights on the tree.
-- Keys: C the calendar (now and then, always, never), S the next season, F fast (a day
+- **ANALOG** (or the key A) shows a face with an hour, a minute and a second hand, the date
+  beside it.
+- Keys: A hands or digits, C the calendar (now and then, always, never), S the next season, F fast (a day
   in some minutes; `DEMO` starts so), SPACE the cat, Q ends.
 
-The four landscapes are drawn by `tools/mkclock.py` into CLOCK.SCR (user area 4), four
-frames of an ordinary .SCR whose sky and lake are see-through: `SHOT CLOCK` there shows them,
+The four landscapes are drawn by `tools/mkclock.py` into TWCLOCK.SCR (user area 4), four
+frames of an ordinary .SCR whose sky and lake are see-through: `SHOT TWCLOCK` there shows them,
 and another picture of that kind works as well. The colours of the day,
-dusk and night are made from the same drawing (src/test/cpm/clock.z80).
-`tests/test_clock.py` checks its dates, weekdays and moon for every day of 1978-2077.
+dusk and night are made from the same drawing (src/test/cpm/twclock.z80).
+`tests/test_twclock.py` checks its dates, weekdays and moon for every day of 1978-2077.

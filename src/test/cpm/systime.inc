@@ -1,6 +1,6 @@
 ;=====================================================================
 ; systime.inc - set the system's clock, also from a WiC64 (wic64.inc), for
-; NET.COM and CLOCK.COM. Needs clkdate.inc; BDOS.
+; NET.COM and TWCLOCK.COM. Needs clkdate.inc; BDOS.
 ;
 ; The C128's clock is CIA1's time of day. CP/M 3 keeps its time in it too,
 ; and the date in the SCB; CP/M 2.2 has no date.

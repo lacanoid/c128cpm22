@@ -5,7 +5,7 @@ Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
 MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
-CAL CLOCK; 3: CWORDLE CPMTRIS.
+CAL TWCLOCK; 3: CWORDLE CPMTRIS.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
@@ -90,15 +90,15 @@ USERS - what is in each user area of the system disk
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
   2  applications: TE, a text editor (TE.TXT), KCALC, a calculator
-     (KCALC.TXT), CAL, a calendar (CAL.TXT), CLOCK, a clock with a
-     picture: HELP TE, HELP KCALC, HELP CAL, HELP CLOCK.
+     (KCALC.TXT), CAL, a calendar (CAL.TXT), TWCLOCK, a clock with a
+     picture: HELP TE, HELP KCALC, HELP CAL, HELP TWCLOCK.
 {SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
   3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
      CPMTRIS, falling blocks: HELP CPMTRIS.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
-     CLOCK.SCR, the clock's pictures.
+     TWCLOCK.SCR, the clock's pictures.
 {BBC}  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
 {BBC}     HELP BASIC.
  13  TWDESK's trash
@@ -141,18 +141,6 @@ KCALC - a scientific calculator (user area 2, by Kevin Boone)
 CAL - a month's calendar (user area 2, by Kevin Boone)
 
   CAL 12 2026        /S: weeks from Sunday. It needs month and year
-@CLOCK
-CLOCK - a clock with a picture (user area 2; not on the ZPM3 disk)
-
-  CLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [DEMO]
-  CLOCK NET [+h:mm]    the time and date from a WiC64 (HELP NET)
-  Example: CLOCK 14:30 27.12.2026
-The season goes by the month, the sky by the hour, the moon is the real
-one. Without a date there is no calendar, and each hour is another
-season. The C128 keeps the time until it is switched off.
-Keys: C the calendar (now and then, always, never), S the next season,
-F fast (DEMO starts so), SPACE the cat, Q ends.
-It needs a VDC with 64K, as low-res (HELP LOWRES).
 {BBC}@BASIC
 BASIC - BBC BASIC (Z80) 5.00, by R. T. Russell
 
@@ -646,6 +634,19 @@ hex with the characters (H switches). Cursor keys a line or a page,
 SPACE a page on, DEL or B a page back, T and E the top and the end, ESC back; a click:
 lower half a page on, upper half back, the right button back.
 See also TWDESK, XDIR, TWDEMO.
+@TWCLOCK
+TWCLOCK - a clock with a picture (user area 2; not on the ZPM3 disk)
+
+  TWCLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [ANALOG] [DEMO]
+  TWCLOCK NET [+h:mm]  the time and date from a WiC64 (HELP NET)
+  Example: TWCLOCK 14:30 27.12.2026
+The season goes by the month, the sky by the hour, the moon is the real
+one. Without a date there is no calendar, and each hour is another
+season. The C128 keeps the time until it is switched off.
+Keys: A hands or digits (ANALOG starts with hands), C the calendar (now
+and then, always, never), S the next season, F fast (DEMO starts so),
+SPACE the cat, Q ends.
+It needs a VDC with 64K, as low-res (HELP LOWRES).
 @TWDESK
 TWDESK - a desktop with windows and icons (a prototype)
 
@@ -679,7 +680,8 @@ the first start of TWDESK; on CP/M 3 it is the system's time). Options > Save de
 the View settings, the open windows, the folders' names and the files
 on the desktop in DESKTOP.INI on A:, user 14, a text file.
 The Desk menu has small programs that run over the desktop, the .ACC
-files on A: in user 4 or 0 (8 at most):
+files in user 4 or 0 (8 at most) on A:, else on the drive TWDESK was
+started from, else on M:. Opening an .ACC file in a window runs it, too:
 Calc         whole numbers, decimal and hex
 Charmap      the fonts on the screen now, with codes; TAB: the other set
 Notepad      8 pages that stay as you left them (NOTEPAD.TXT, user 14).

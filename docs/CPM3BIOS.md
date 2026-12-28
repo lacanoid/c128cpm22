@@ -145,6 +145,7 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | Bank 0, 8800-DFFF | the banked BDOS and the banked BIOS (from 8F00 now: 1.8 KB to grow) |
 | Bank 0, 0400-07FF | BIOS8502's low part (only the 8502 can: the Z80 sees its ROM below 1000) |
 | Bank 0, 1000-10FF | MouseText, for colour mode |
+| Bank 0, 1100-12FF | the text copied with the mouse (clip.z80) |
 | Bank 0, 1300-1BFF | the BDOS's directory buffers (GENCPM's MEMSEG00) |
 | Bank 0, 1C00-1F1F | the mouse's copy and paste (docs/CONSOLE.md) |
 | Bank 0, 3800-87FF | the sector cache, 80 sectors (160 in 2.2) |

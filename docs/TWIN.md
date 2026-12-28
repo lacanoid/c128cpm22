@@ -227,8 +227,10 @@ whole numbers, decimal and hex side by side.
   hides its last line until there is room; nothing is lost.
 - accwin.inc is the window the three share. tests/test_notepad.py types at
   random on both and compares with a model.
-- Not there: a menu made from the .ACC files on the disk, accessories in
-  TWFILES and SETUP, a clipboard to the program.
+- **Where TWDESK looks** (the Desk menu is made from the directory, 8 at most):
+  user areas 4 and 0 on A:, else on the drive TWDESK was started from, else on
+  M:. An .ACC file opened from a folder runs too (2026-12-27).
+- Not there: accessories in TWFILES and SETUP, a clipboard to the program.
 
 ## TWDESK, a desktop (a prototype, 2026-12-26)
 

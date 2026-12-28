@@ -1916,7 +1916,34 @@ OPI3:   CALL  SELCUR
 RUNIT:  LD    HL,MSTART
         CALL  BUSYF1
         JP    RUNF
-OPI4:   LD    HL,MOPNG
+OPI4:   LD    HL,FTAB+8         ; an accessory: it runs over the desktop
+        LD    DE,MACC+9
+        LD    B,3
+OPI4B:  LD    A,(DE)
+        CP    (HL)
+        JR    NZ,OPI4C
+        INC   HL
+        INC   DE
+        DJNZ  OPI4B
+        LD    A,(USR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    HL,ACCDRV
+        LD    A,(HL)
+        PUSH  AF
+        LD    A,(DRV)
+        INC   A
+        LD    (HL),A
+        LD    HL,FTAB
+        CALL  DDACC1
+        POP   AF
+        LD    (ACCDRV),A
+        LD    A,(OLDUSR)
+        LD    E,A
+        LD    C,32
+        JP    BDOS
+OPI4C:  LD    HL,MOPNG
         CALL  BUSYF1
         CALL  FINDOP
         LD    A,(OPPRG)
@@ -4469,7 +4496,7 @@ DD1:    OR    A
         JP    QUITQ
 ; a desk accessory: in the viewer's buffer, which nothing uses now
 DDACC:  CALL  ACCADR
-        CALL  ACCRUN
+DDACC1: CALL  ACCRUN
         PUSH  AF
         LD    A,1
         CALL  SETFOC
@@ -4509,12 +4536,18 @@ ASORT:  SUB   3
 ; areas 4 and 0), by their names in the directory alone (the user: opening
 ; each is slow)
 ;---------------------------------------------------------------------
-MKDESK: XOR   A
-        LD    (ACCNT),A
-        LD    E,4
-        CALL  MKDU
-        LD    E,0
-        CALL  MKDU
+MKDESK: XOR   A                 ; A:; none there: the drive TWDESK was started
+        CALL  MKDR              ; from; none: M:
+        JR    NZ,MKD0
+        LD    A,(RETF)
+        OR    A
+        LD    A,(OLDDRV)
+        JR    Z,MKD0B
+        LD    A,(RETDRV)
+MKD0B:  CALL  MKDR
+        LD    A,12
+        CALL  Z,MKDR
+MKD0:
         LD    A,(OLDUSR)
         LD    E,A
         LD    C,32
@@ -4568,6 +4601,23 @@ MKDCP:  LD    A,(HL)
         OR    A
         JR    NZ,MKDCP
         RET
+; MKDR - the accessories on drive A; Z: there are none
+MKDR:   LD    B,A
+        XOR   A
+        LD    (ACCNT),A
+        LD    A,B
+        INC   A
+        LD    (ACCDRV),A
+        LD    A,B
+        CALL  HASDRV
+        RET   Z
+        LD    E,4
+        CALL  MKDU
+        LD    E,0
+        CALL  MKDU
+        LD    A,(ACCNT)
+        OR    A
+        RET
 ; MKDU - those of user area E into ACCNM, not twice
 MKDU:   LD    C,32
         CALL  BDOS
@@ -4577,6 +4627,8 @@ MKDU:   LD    C,32
         LD    HL,MACC
         LD    BC,16
         LDIR
+        LD    A,(ACCDRV)
+        LD    (FCB),A
         POP   DE
         LD    C,17
 MKU1:   CALL  BDOS
@@ -5857,7 +5909,7 @@ PREC:   DB    0
 MSAVG:  DB    "Saving ",0
 MNSAV:  DB    "Not saved: no room on A:.",0
 
-MNOACC: DB    "It is not on A:, or not this TWDESK's",0
+MNOACC: DB    "It is gone, or not this TWDESK's",0
 AABOUT: DB    "TWDESK ",TDVER,0
         DB    "a desktop in GEM's manner",0
         DB    "for CP/M on the Commodore 128",0

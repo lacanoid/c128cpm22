@@ -17,10 +17,16 @@
 ;
 ; INCLUDEd by mode.z80, which fills in the first lines (CLVEC) from the
 ; driver's table (MXTAB) and copies it to bank 0. CLSTUB goes to the
-; common area. The text is after the code, to CLBEND.
+; common area. The text is somewhere else (CLTX, set by mode.z80): where
+; 2.2 and CP/M 3 have room. (It was after the code once, where the disk
+; cache's tables came to be: 1F20.)
 ;=====================================================================
 CLORG   EQU   1C00h             ; bank 0: free in CP/M 2.2 and 3
-CLBEND  EQU   2200h             ; (the disk cache's tables)
+CLBEND  EQU   1F20h             ; the disk cache's tables (bios8502.s cdev)
+CLT22   EQU   0D500h            ; the text in 2.2: up to DBFF (1792 bytes)
+CLL22   EQU   0DBh
+CLT30   EQU   1100h             ; in CP/M 3: up to 12FF (512 bytes)
+CLL30   EQU   12h
 CLSTUB  EQU   0FFA0h            ; common, 48 bytes free
 CLVDC   EQU   0D600h
 CLATR   EQU   0800h             ; attribute RAM (vdc.z80 VDCATRB)
@@ -81,7 +87,7 @@ CLT0:   CALL  FEED
         RET
 CLT1:   BIT   1,B
         JR    Z,CLT2
-        LD    HL,CLTEXT         ; right: paste
+        LD    HL,(CLTX)         ; right: paste
         LD    (PPTR),HL
         LD    (IX+OKEYH),0      ; (a key from now on stops it)
         LD    A,1
@@ -367,7 +373,7 @@ SEL1:   IN    A,(C)
         INC   C
         RET
 
-; GRAB - the marked text to CLTEXT: rows without the spaces at their
+; GRAB - the marked text to CLTX: rows without the spaces at their
 ; ends, a CR between them; a row full to the edge goes on in the next
 GRAB:   LD    HL,(ANCH)
         LD    DE,(CUR)
@@ -383,7 +389,7 @@ GR1:    LD    (GLAST),DE        ; HL = the first cell, DE = the last
         LD    A,(IX+OCOLS)
         SUB   L
         LD    (GLEFT),A         ; cells left in the row
-        LD    DE,CLTEXT
+        LD    DE,(CLTX)
         LD    (GROW),DE
 GR3:    LD    HL,(GCELL)
         CALL  GETC
@@ -395,7 +401,8 @@ GR3:    LD    HL,(GCELL)
         SBC   HL,BC
         JR    Z,GR8
         LD    A,D               ; no room left (a byte for the CR)
-        CP    (CLBEND-1)>>8
+        LD    HL,CLLIM
+        CP    (HL)
         JR    C,GR6
         LD    A,E
         CP    0FFh
@@ -439,8 +446,10 @@ CLA:    DB    0
 CLIN:   DB    0                 ; 1: in MARK
 CLBUT:  DB    0                 ; the buttons at the last tick
 PSTG:   DB    0                 ; 1: pasting, from
-PPTR:   DW    CLTEXT
-CLEND:  DW    CLTEXT            ; the text's end
+PPTR:   DW    0
+CLTX:   DW    CLT22             ; the text (mode.z80 CLIPON: CP/M 3's)
+CLEND:  DW    CLT22             ; its end
+CLLIM:  DB    CLL22             ; its last page
 DBLT:   DB    0                 ; ticks left for a second click
 DCEL:   DW    0                 ; where the first was
 WORDF:  DB    0                 ; not 0: a word is marked
@@ -452,7 +461,9 @@ GCELL:  DW    0
 GLAST:  DW    0
 GROW:   DW    0
 GLEFT:  DB    0
-CLTEXT:                         ; the text (not in the file)
+        IF    $ > CLBEND
+          error "clip.z80 runs into the disk cache's tables"
+        ENDIF
         DEPHASE
 CLIMGL  EQU   $-CLIMG
 

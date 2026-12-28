@@ -1,4 +1,4 @@
-"""CLOCK.COM's dates and moon (src/test/cpm/clkdate.inc) on tests/z80run.c, every
+"""TWCLOCK.COM's dates and moon (src/test/cpm/clkdate.inc) on tests/z80run.c, every
 day of 1978-2077 against Python's; .SCR files (tools/scr.py) there and back."""
 import datetime
 import os

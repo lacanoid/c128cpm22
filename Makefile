@@ -208,7 +208,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/clock.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/twclock.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
@@ -221,12 +221,12 @@ $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twfiles.cp $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp $(B)/twfiles.cp: src/test/cpm/kdrive.inc
 $(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twfiles twdesk setup config vi shot clock)): src/test/cpm/c128.inc
-$(B)/shot.cp $(B)/clock.cp: src/test/cpm/scr.inc
+$(B)/shot.cp $(B)/twclock.cp: src/test/cpm/scr.inc
 # the clock's pictures and sprites
 $(B)/clkspr.inc: tools/mkclock.py tools/mkpic.py tools/scr.py | $(B)
-	$(PYTHON) tools/mkclock.py $(B)/clock.scr $@
-$(B)/clock.scr: $(B)/clkspr.inc ;
-$(B)/clock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
+	$(PYTHON) tools/mkclock.py $(B)/twclock.scr $@
+$(B)/twclock.scr: $(B)/clkspr.inc ;
+$(B)/twclock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(B)/net.cp: src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twfiles twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
@@ -281,7 +281,7 @@ BBCFILES = --cpmfile BASIC.COM=$(B)/basic.com --cpmfile 5:BBCBASIC.COM/S=$(BBDIR
 BBC3FILES = --cpmfile 5:BASIC.COM/S=$(B)/basic.com
 endif
 # the clock and its pictures (not on ZPM3's disk: it is full)
-CLOCKFILES = --cpmfile 2:CLOCK.COM=$(B)/clock.com --cpmfile 4:CLOCK.SCR=$(B)/clock.scr
+CLOCKFILES = --cpmfile 2:TWCLOCK.COM=$(B)/twclock.com --cpmfile 4:TWCLOCK.SCR=$(B)/twclock.scr
 CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \

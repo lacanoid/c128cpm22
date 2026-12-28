@@ -1,6 +1,6 @@
 ;=====================================================================
 ; wic64.inc - requests to a WiC64 on the user port (docs/NETWORK.md), for
-; NET.COM and CLOCK.COM. How the wires work: net.z80.
+; NET.COM and TWCLOCK.COM. How the wires work: net.z80.
 ;
 ; The program has: CIA2, CTRLC; BCONST, BCONIN (the BIOS's; BCONIN: A = the
 ; key); WSTOP (^C while it waits) and NOWIC (no answer), where it goes on

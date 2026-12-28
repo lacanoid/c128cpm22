@@ -18,7 +18,7 @@ or starts from BASIC as one program.
 | <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
 | **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
 | <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A lake and a house in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on a winter night with a full moon"></a> |
-| **CLOCK**, through the seasons ... | ... and through the night, with the real moon |
+| **TWCLOCK**, through the seasons ... | ... and through the night, with the real moon |
 
 **BBSs of today**, called with NET and a WiC64:
 
@@ -76,7 +76,7 @@ or starts from BASIC as one program.
 - **NET**, with a WiC64: files from the web, telnet, and BBSs in
   colour from a list you can change
   ([how](docs/NETWORK.md)).
-- **CLOCK**: a landscape through the seasons with the time (also from the
+- **TWCLOCK**: a landscape through the seasons with the time (also from the
   Internet), a calendar and the real moon.
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 

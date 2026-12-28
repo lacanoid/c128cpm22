@@ -1,14 +1,15 @@
 ;=====================================================================
-; clock.z80 - CLOCK.COM: a clock for the shop window (the user,
+; twclock.z80 - TWCLOCK.COM: a clock for the shop window (the user,
 ; 2026-12-27: "a colorful picture ... with clock / calendar overlay ...
 ; seasons, maybe? ... moving sprites for sun, moon. be creative!")
 ;
-;   CLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [DEMO]
-;   CLOCK NET [+h[:mm]]    the time and date from a WiC64
-;   keys: C the calendar (now and then, always, never), S the next
+;   TWCLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [ANALOG] [DEMO]
+;   TWCLOCK NET [+h[:mm]]    the time and date from a WiC64
+; ANALOG: a face with hands.
+;   keys: A hands or digits, C the calendar (now and then, always, never), S the next
 ;   season, F fast, SPACE the cat, Q ends
 ;
-; One place through the year (tools/mkclock.py: CLOCK.SCR, four low-res
+; One place through the year (tools/mkclock.py: TWCLOCK.SCR, four low-res
 ; frames whose sky is see-through). Each minute a picture is made in
 ; BASE: the sky for the hour, stars, sun or moon (its real phase),
 ; clouds; upside down in the lake; the landscape in the colours of the
@@ -26,7 +27,7 @@ CTRLC   EQU   3
 
 LUT     EQU   3100h             ; a landscape byte in the hour's colours
 MAP16   EQU   3200h             ; the same, a colour
-FILE    EQU   3800h             ; CLOCK.SCR
+FILE    EQU   3800h             ; TWCLOCK.SCR
 FILEND  EQU   7C00h
 LAND    EQU   7C00h             ; the season's frame, unpacked
 BASE    EQU   9C02h             ; the picture without what moves (2 bytes
@@ -174,7 +175,14 @@ QUIT:   LD    C,9
         JP    0
 
 ; SECOND - each second: the colon; the calendar comes and goes
-SECOND: RRA
+SECOND: LD    B,A
+        LD    A,(ANALOG)
+        OR    A
+        JR    Z,SEC0
+        CALL  SECHND
+        JR    SEC1B
+SEC0:   LD    A,B
+        RRA
         LD    A,15
         JR    NC,SEC1
         LD    A,14
@@ -184,7 +192,7 @@ SEC1:   CALL  COLON
         LD    H,22
         LD    L,8
         CALL  SHOWR
-        LD    A,(CALMOD)
+SEC1B:  LD    A,(CALMOD)
         OR    A
         JR    NZ,SEC2
         LD    A,(SEC)
@@ -230,13 +238,17 @@ KEYS:   LD    E,0FFh
         LD    HL,CALMOD
         CP    'C'
         JR    Z,KY3
-        LD    HL,SEAOFF
+        CP    'A'               ; hands or digits
+        JR    NZ,KY1
+        LD    HL,ANALOG
+        JR    KY2
+KY1:    LD    HL,SEAOFF
         CP    'S'
         JR    Z,KY4
         CP    'F'
         JR    NZ,KY9
         LD    HL,DEMO
-        LD    A,(HL)
+KY2:    LD    A,(HL)
         XOR   1
         LD    (HL),A
         JR    KY8
@@ -352,6 +364,10 @@ AR1:    LD    A,(HL)
         JR    C,ARNUM
         LD    DE,TDEMO
         LD    BC,DEMO
+        CALL  ARWORD
+        JR    Z,AR1
+        LD    DE,TANA
+        LD    BC,ANALOG
         CALL  ARWORD
         JR    Z,AR1
         LD    DE,TNET
@@ -968,7 +984,10 @@ OVL4:   INC   HL
 ;---------------------------------------------------------------------
 ; the time and the date over it, black round the letters
 ;---------------------------------------------------------------------
-TIMEDR: LD    HL,5*256+4        ; dots 5 wide, 4 high
+TIMEDR: LD    A,(ANALOG)
+        OR    A
+        JP    NZ,DIAL
+        LD    HL,5*256+4        ; dots 5 wide, 4 high
         LD    (DOTW),HL
         LD    DE,5*256+5
         LD    A,(HOUR)
@@ -1182,6 +1201,209 @@ BASEAD: LD    L,D
         LD    BC,BASE
         ADD   HL,BC
         RET
+;---------------------------------------------------------------------
+; DIAL - the time as a clock's face with hands (the user), the date to the
+; right of it. A dot is a bit wider than high: 23 by 20 dots
+;---------------------------------------------------------------------
+DIALX   EQU   29                ; its middle
+DIALY   EQU   26
+DIAL:   LD    HL,TDIAL1         ; the rim, then the face in it
+        LD    BC,21*256+15
+        CALL  DISC
+        LD    HL,TDIAL2
+        LD    BC,19*256+0
+        CALL  DISC
+        LD    HL,TMARK          ; the hours: 12, 3, 6, 9 brighter
+        LD    B,12
+DIA1:   PUSH  BC
+        LD    D,(HL)
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        PUSH  HL
+        LD    A,B
+        LD    C,3
+DIA2:   SUB   C
+        JR    Z,DIA3
+        JR    NC,DIA2
+        LD    A,14
+        LD    HL,1*256+1
+        JR    DIA4
+DIA3:   LD    A,13
+        LD    HL,2*256+2
+DIA4:   CALL  BOX
+        POP   HL
+        POP   BC
+        DJNZ  DIA1
+        LD    A,(HOUR)          ; the hour: 5 minutes' room each
+        CP    12
+        JR    C,DIA5
+        SUB   12
+DIA5:   LD    B,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,B
+        LD    B,A
+        LD    A,(MIN)
+DIA6:   SUB   12
+        JR    C,DIA7
+        INC   B
+        JR    DIA6
+DIA7:   LD    A,B
+        LD    BC,11*256+11
+        CALL  HAND
+        LD    A,(MIN)
+        LD    BC,17*256+15
+        CALL  HAND
+        LD    HL,(DAYN)
+        LD    A,H
+        OR    L
+        RET   Z
+        LD    HL,2*256+2        ; SUN, 27, DEC under each other
+        LD    (DOTW),HL
+        LD    A,(WDAY)
+        LD    HL,TWDAY
+        CALL  ADD3
+        LD    DE,8*256+57
+        CALL  THREE
+        LD    DE,22*256+57
+        LD    A,(DAY)
+        CP    10
+        JR    NC,DIA8
+        ADD   A,'0'
+        CALL  CHR
+        JR    DIA9
+DIA8:   CALL  TWO
+DIA9:   LD    A,(MONTH)
+        DEC   A
+        LD    HL,TMONTH
+        CALL  ADDM
+        LD    DE,36*256+57
+        JP    THREE
+; DISC - B rows up and down from the middle, as wide as the table HL says,
+; colour C
+DISC:   LD    D,0
+DSC1:   PUSH  BC
+        PUSH  HL
+        PUSH  DE
+        LD    B,(HL)            ; half its width
+        LD    A,DIALY
+        SUB   D
+        CALL  DSCR
+        POP   DE
+        PUSH  DE
+        LD    A,DIALY
+        ADD   A,D
+        CALL  DSCR
+        POP   DE
+        POP   HL
+        POP   BC
+        INC   HL
+        INC   D
+        DJNZ  DSC1
+        RET
+DSCR:   PUSH  BC
+        LD    D,A
+        LD    A,DIALX
+        SUB   B
+        LD    E,A
+        LD    A,B
+        ADD   A,A
+        INC   A
+        LD    L,A
+        LD    H,1
+        LD    A,C
+        CALL  BOX
+        POP   BC
+        RET
+; HAND - to minute A, B dots long, colour C, two dots thick, in BASE
+HAND:   PUSH  BC
+        LD    HL,HANDP
+        CALL  LINE
+        POP   BC
+        RET
+HANDP:  LD    HL,2*256+2
+        JP    BOX
+; LINE - from the middle to minute A, B dots, colour C: (HL) draws each, at
+; D, E in colour A
+LINE:   LD    (LINEP+1),HL
+        LD    L,A               ; its step: x, y in 256ths
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,TVEC
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    (LINDX),DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    (LINDY),DE
+        LD    HL,DIALX*256+128
+        LD    DE,DIALY*256+128
+LIN1:   PUSH  BC
+        PUSH  HL
+        PUSH  DE
+        LD    E,H
+        LD    A,C
+LINEP:  CALL  0
+        POP   HL                ; y
+        LD    DE,(LINDY)
+        ADD   HL,DE
+        EX    (SP),HL           ; x
+        LD    DE,(LINDX)
+        ADD   HL,DE
+        POP   DE
+        POP   BC
+        DJNZ  LIN1
+        RET
+LINDX:  DW    0
+LINDY:  DW    0
+; SECHND - the second hand: only on the screen
+SECHND: LD    D,DIALY-21
+        LD    E,DIALX-25
+        LD    H,43
+        LD    L,52
+        CALL  CUT
+        LD    A,(SEC)
+        LD    BC,18*256+9
+        LD    HL,PSET
+        CALL  LINE
+        LD    DE,(TOX)
+        LD    HL,TMP
+        CALL  SHOWB
+        JP    TOBASE
+TDIAL1:
+        DB    23,23,23,23,23,22,22,22,21,21,20,19,19,18,17,16
+        DB    14,13,11,8,5
+TDIAL2:
+        DB    21,21,21,21,20,20,20,19,19,18,18,17,16,15,14,12
+        DB    10,8,4
+TMARK:
+        DB    9,29,12,39,18,46,26,48,34,46,40,39,43,29,40,19
+        DB    34,12,26,10,18,12,12,19
+TVEC:
+        DW    0,65280,31,65281,61,65286,91,65293
+        DW    120,65302,147,65314,173,65329,197,65346
+        DW    219,65365,238,65386,255,65408,269,65432
+        DW    280,65457,288,65483,293,65509,294,0
+        DW    293,27,288,53,280,79,269,104
+        DW    255,128,238,150,219,171,197,190
+        DW    173,207,147,222,120,234,91,243
+        DW    61,250,31,255,0,256,65505,255
+        DW    65475,250,65445,243,65416,234,65389,222
+        DW    65363,207,65339,190,65317,171,65298,150
+        DW    65281,128,65267,104,65256,79,65248,53
+        DW    65243,27,65242,0,65243,65509,65248,65483
+        DW    65256,65457,65267,65432,65281,65408,65298,65386
+        DW    65317,65365,65339,65346,65363,65329,65389,65314
+        DW    65416,65302,65445,65293,65475,65286,65505,65281
+ANALOG: DB    0
+TANA:   DB    "ANALOG",0
+
 ; COLON - in colour A
 COLON:  PUSH  AF
         LD    A,(INK)
@@ -1970,16 +2192,16 @@ TMONTH: DB    "JANUARY   FEBRUARY  MARCH     APRIL     MAY       JUNE      "
 TDEMO:  DB    "DEMO",0
 TCAL:   DB    "CAL",0
 TNOCAL: DB    "NOCAL",0
-FNAME:  DB    0,"CLOCK   SCR"
+FNAME:  DB    0,"TWCLOCK SCR"
 MON1:   DB    ESC,"V1$"
 MOFF:   DB    ESC,"V0$"
-MNOTUS: DB    "CLOCK needs CP/M for the C128.$"
-M16K:   DB    "CLOCK: only with a 64K VDC (the 80-column chip's memory).$"
-MNOPIC: DB    "CLOCK: its pictures, CLOCK.SCR, are not there.$"
-MHELP:  DB    "CLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [DEMO]",0Dh,0Ah
-        DB    "CLOCK NET [+h:mm]: the time from a WiC64, + or - hours",0Dh,0Ah
+MNOTUS: DB    "TWCLOCK needs CP/M for the C128.$"
+M16K:   DB    "TWCLOCK: only with a 64K VDC (the 80-column chip's memory).$"
+MNOPIC: DB    "TWCLOCK: its pictures, TWCLOCK.SCR, are not there.$"
+MHELP:  DB    "TWCLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [ANALOG] [DEMO]",0Dh,0Ah
+        DB    "TWCLOCK NET [+h:mm]: the time from a WiC64, + or - hours",0Dh,0Ah
         DB    "A clock in a landscape; the seasons and the hours pass.",0Dh,0Ah
-        DB    "Keys: C the calendar: now and then, always, never",0Dh,0Ah
+        DB    "Keys: A hands or digits, C the calendar: now and then, always, never",0Dh,0Ah
         DB    "      S the next season, F fast, SPACE the cat, Q ends$"
 
 TNET:   DB    "NET",0
@@ -2035,6 +2257,6 @@ PART:   DS    PMAX*5
         DS    80
 STACK:
         if    $ > LUT
-          error "CLOCK.COM runs into its tables"
+          error "TWCLOCK.COM runs into its tables"
         endif
         END
