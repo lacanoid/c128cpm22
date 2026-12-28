@@ -208,7 +208,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/twclock.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twfiles.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/twclock.com $(B)/twww.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twfiles.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
@@ -248,6 +248,14 @@ $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 
 $(B)/%.com: $(B)/%.cp
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $@
+
+# TWWW is in HZ/M (docs/LANGUAGE.md)
+$(B)/twww.z80: src/test/cpm/twww.hz src/test/cpm/twin.hzi tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/test/cpm/wic64.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/twww.lst -i src/test/cpm -i $(B) -o $(B)/twww.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/twww.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
 # sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
 $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
@@ -293,7 +301,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile REBOOT.COM=$(B)/reboot.com --cpmfile CLS.COM=$(B)/cls.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile SHOT.COM=$(B)/shot.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWWW.COM=$(B)/twww.com --cpmfile SHOT.COM=$(B)/shot.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -841,7 +849,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/vi.com $(B)/c.com
+test: $(B)/z80run $(B)/vi.com $(B)/c.com $(B)/twww.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------
@@ -852,7 +860,7 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET SHOT VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
+C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWWW SHOT VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
 C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
 
@@ -986,7 +994,7 @@ $(B)/zpm3/zpm3.d81: CKTESTS = ckspeed ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
 # (full: without ED, as VI is there, PUZZLE.ACC and two of the BASIC samples)
 $(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED,$(C3FILES))
-$(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWDEMO,$(C3OURS))
+$(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWDEMO TWWW,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
 $(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out phone tune,$(BBCSAMPLES))
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com

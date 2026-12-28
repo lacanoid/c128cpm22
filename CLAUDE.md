@@ -664,10 +664,25 @@ one table (split up, VICE shifts a column in 40 columns), written as a frame sta
 the next one; off: SETMOD sets R26 last. INIT_ORG BA00. CP/M 3's banked part: ~10 bytes free. Test disks built without local.mk start in monochrome:
 `MODE CO80` first, or the mouse is refused. The docs were checked against the code that
 day; COPYING.TXT (GPL 2) had been missing from the disks without SamaruX.
-**v0.8 released 2026-12-28** (build 87). Known: `TWCLOCK NET` prints "Asking the network ..."
-twice (seen in VICE, cause not found: ARGS runs once). CKTERM's low-res page no longer shows
+**v0.8 released 2026-12-28** (build 87). Its TWCLOCK
+stands still on a clock that was never set, and asks the network twice: TODRUN had lost its last
+line (JP SETTOD) and ran into ARGS; fixed the same day, not in build 87. CKTERM's low-res page no longer shows
 the text in between (the user took it for a glitch). Next, the user's idea: TWWW, a browser with
 a proxy shared with the C64's www64 (docs/PLAN.md); not TWWWW, "people will make error".
+**TWWW** (2026-12-28, first version; docs/WWW.md, twww.hz, tests/test_twww.py): the proxy
+is ~/src/wwwproxy (Python, not published, FORMAT.md version 1; the user: one proxy, shared
+with the C64 Ultimate's browser, shown there later; Node.js is fine too), so nothing of the
+C128 goes into it. z80run.c: `-v` a VDC, `-n http` real requests by curl. In VICE's warp a slow
+page fails (the WiC64's 60 s run out): real speed for those. Not on ZPM3's disk (full).
+**HZ/M, a language of our own** (named by the user; Zocky, a friend of the user):
+**built** the same day (docs/LANGUAGE.md): tools/hzm.py (the source), hzmgen.py (registers,
+instructions; tries places for locals), z80flow.py (checks assembler's promises; useful alone),
+twin.hzi (TWIN for HZ/M). Tests: tests/test_hzm.py + hzmrandom.py (HZM_RANDOM=n puts locals
+anywhere: fast, finds more). TWWW is in it (twww.hz; the user: "Use the HZ/M version"): 7699 bytes to 6832,
+drawing 1.11 times, 54% of the lines; the assembler one is gone.
+The user: comments in .hz sources, please. Pop-up
+accessories on CP/M 3 (an RSX, the user: "try") are still to do.
+**GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md, a list first; after TWWW.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with

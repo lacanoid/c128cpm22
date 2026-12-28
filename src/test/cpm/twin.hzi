@@ -1,0 +1,47 @@
+// twin.hzi - what twin.z80 has for a program in HZ/M (docs/LANGUAGE.md, docs/TWIN.md).
+// tools/hzm.py checks each promise here against what asl made of twin.z80.
+
+const EVKEY  = 1                // events (wait_event)
+const EVDOWN = 2
+const G_LEFT  = 0xAB            // glyphs, with attribute bit 7
+const G_RIGHT = 0xAC
+
+extern var TWNC: byte           // columns: 80 or 40
+extern var TWAT: byte           // the attribute drawn with
+extern var TWCH: byte           // VBAR's character
+extern var EVBUT: byte          // the mouse's buttons as TWEVNT saw them last
+
+extern proc TWINIT() -> bool in C                                   // true: not our BIOS
+extern proc TWCM(function: byte in C) trusted                       // CONMODE; some want E too
+extern proc CMCALL() trusted
+extern proc TWCST() -> byte in A trusted                            // CONST
+extern proc TWCIN() -> byte in A trusted                            // CONIN
+extern proc TWCOLS(columns: byte in A)
+extern proc TWMOUS() -> byte in A                keeps BC, DE       // its buttons
+extern proc TWSON(room: *byte in DE)                                // TWIN's sounds; 240 bytes for the old
+extern proc TWSOFF(room: *byte in HL)
+extern proc TWSND(slot: byte in E)               keeps BC, DE, HL
+extern proc TWBEG()                              keeps A, BC, DE, HL   // the draw lock
+extern proc TWEND()                              keeps A, BC, DE, HL
+
+extern proc VPOS(row: byte in D, col: byte in E) -> word in HL      keeps BC, DE
+extern proc VFILL(at: word in HL, count: byte in B, value: byte in A)  keeps BC, DE, HL
+extern proc VCELL(char: byte in A, row: byte in D, col: byte in E)  keeps BC, DE, HL
+extern proc VTEXT(s: *byte in HL, row: byte in D, col: byte in E) -> *byte in HL  keeps BC, D
+extern proc VBAR(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)  keeps BC, DE, HL
+
+struct Event {
+    row: byte
+    col: byte
+    key: byte                   // EVKEY
+    button: byte                // EVDOWN
+}
+var event: Event
+
+/// The next event's kind; the rest is in event.
+asm proc wait_event() -> byte in A {
+        CALL  TWEVNT
+        LD    (EVENT),HL
+        LD    (EVENT+2),BC
+        RET
+}

@@ -1,0 +1,138 @@
+"""HZ/M's compiler (tools/hzm.py, tools/hzmgen.py) and the checker of assembler
+code (tools/z80flow.py): docs/LANGUAGE.md."""
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import hzmrandom
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HZM = os.path.join(ROOT, "tools", "hzm.py")
+ASL = os.path.join(ROOT, "tools", "bin", "asl")
+P2BIN = os.path.join(ROOT, "tools", "bin", "p2bin")
+INC = os.path.join(ROOT, "src", "test", "cpm")
+PUTC = "asm proc putc(c: byte in E) {\n        LD    C,2\n        JP    5\n}\n"
+
+
+@unittest.skipUnless(os.path.exists(ASL) and shutil.which("cc"), "needs asl and cc")
+class Hzm(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.run80 = os.path.join(cls.dir, "z80run")
+        subprocess.run(["cc", "-O2", "-w", "-o", cls.run80, os.path.join(ROOT, "tests", "z80run.c")], check=True)
+        open(os.path.join(cls.dir, "none"), "w").close()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir)
+
+    def sh(self, *a, **env):
+        return subprocess.run(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=100, encoding="latin1",
+                              env=dict(os.environ, Z80MAX="60000000", **env))
+
+    def compile(self, text, name="t", *args, **env):
+        """-> the compiler's words if it says no, else None; NAME.com is made"""
+        b = os.path.join(self.dir, name)
+        if text is not None:
+            with open(b + ".hz", "w") as f:
+                f.write(text)
+        src = args[-1] if text is None else b + ".hz"
+        r = self.sh(sys.executable, HZM, *(args if text is not None else args[:-1]), src, "-o", b + ".z80", "-I", INC, **env)
+        if r.returncode:
+            return r.stdout
+        r = self.sh(ASL, "-q", "-L", "-OLIST", b + ".lst", "-i", INC, "-i", os.path.join(ROOT, "src", "bios"), "-o", b + ".p", b + ".z80")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.sh(P2BIN, "-q", "-l", "$00", "-r", "$0100-$", b + ".p", b + ".com")
+
+    def check(self, name="t"):
+        b = os.path.join(self.dir, name)
+        return self.sh(sys.executable, HZM, "--check", b + ".z80", b + ".com", b + ".lst")
+
+    def run_com(self, name="t"):
+        out = self.sh(self.run80, os.path.join(self.dir, name + ".com"), self.dir, os.path.join(self.dir, "none")).stdout
+        return "".join(l.strip() for l in out.split("\n")[:25])
+
+    def random(self, seed, **env):
+        try:
+            m = hzmrandom.make(seed)
+        except RecursionError:
+            m = None
+        if not m:
+            return
+        n = "r%d" % seed
+        self.assertIsNone(self.compile(m[0], n, **env), "seed %d" % seed)
+        self.assertEqual(self.run_com(n), m[1], "seed %d" % seed)
+        c = self.check(n)
+        self.assertEqual(c.returncode, 0, "seed %d: %s" % (seed, c.stdout))
+
+    def test_random_programs(self):
+        """random programs, locals anywhere, against what Python says"""
+        with concurrent.futures.ThreadPoolExecutor(4) as ex:
+            list(ex.map(lambda s: self.random(s, HZM_RANDOM=str(s)), range(1000, 1040)))
+
+    def test_same_again(self):
+        """the same source gives the same program"""
+        text, out = hzmrandom.make(1001)[0], set()
+        for i in "123":
+            self.assertIsNone(self.compile(text, "same", PYTHONHASHSEED=i, HZM_RANDOM="1"))
+            with open(os.path.join(self.dir, "same.com"), "rb") as f:
+                out.add(f.read())
+        self.assertEqual(len(out), 1)
+
+    def says(self, text, *want):
+        out = self.compile("program t\n" + text)
+        self.assertIsNotNone(out, "no complaint")
+        for w in want:
+            self.assertIn(w, out)
+
+    def test_mistakes(self):
+        """all of them in one run, each with its line"""
+        self.says("var bb: byte\nvar w: word\nproc main() {\n    w = bb\n    bb = 300\n    nix()\n    bb = w >> 9\n}\n",
+                  "t.hz:5: this is byte, not word: word(...)", "t.hz:6: 300 does not fit in a byte", "t.hz:7: no name nix here",
+                  "t.hz:8:")
+        self.says("proc ff() -> byte {\n    if true { return 1 }\n    f2()\n}\nproc f2() { ff() }\nproc main() { ff() }\n")
+        self.says("proc ff(n: byte) -> byte {\n    if n == 1 { return 1 }\n}\nproc main() { ff(1) }\n", "ff can end without a return")
+        self.says("var aa: byte[4]\nproc main() { aa[4] = 1 }\n", "4 is outside: 0 to 3")
+        self.says("data aa: byte[] = \"abc\"\nproc main() { aa[1] = 1 }\n", "data cannot be changed")
+
+    def test_circle(self):
+        out = self.compile("program t\nproc ff() { gg() }\nproc gg() { ff() }\nproc main() { ff() }\n")
+        self.assertIn("a circle of calls", out)
+
+    def broken(self, text, want):
+        self.assertIsNone(self.compile("program t\n" + PUTC + text))
+        c = self.check()
+        self.assertNotEqual(c.returncode, 0)
+        self.assertIn(want, c.stdout)
+
+    def test_promises(self):
+        """what an assembler proc says it keeps and needs is checked"""
+        self.broken("asm proc ff(n: byte in A) -> byte in A keeps D {\n        LD    D,A\n        ADD   A,D\n        RET\n}\n"
+                    "proc main() { putc(ff(65)) }\n", "ff: D is not kept")
+        self.broken("asm proc ff(n: byte in A) -> byte in A {\n        ADD   A,B\n        RET\n}\nproc main() { putc(ff(65)) }\n",
+                    "ff: uses B")
+        self.broken("asm proc ff() {\n        PUSH  HL\n        RET\n}\nproc main() { ff() }\n", "ff: ")
+        self.assertIsNone(self.compile("program t\nstack 8\n" + PUTC + "proc main() { putc('x') }\n"))
+        self.assertIn("the stack:", self.check().stdout)
+
+    def test_own_tests(self):
+        """test blocks: the line that fails is named"""
+        text = "program t\nvar aa: byte[3]\nproc put(i: byte) { aa[i] = 1 }\nproc main() { put(0) }\ntest \"one\" {\n    put(2)\n    check aa[2] == %d\n    put(%d)\n}\n"
+        for n, i, want in ((1, 1, "all 1 passed"), (2, 1, "failed at line 7"), (1, 3, "failed at line 3")):
+            self.assertIsNone(self.compile(text % (n, i), "t", "--test"))
+            self.assertIn(want, self.run_com())
+
+    def test_twww(self):
+        """the tests in twww.hz"""
+        self.assertIsNone(self.compile(None, "tw", "--test", os.path.join(INC, "twww.hz")))
+        self.assertIn("all 4 passed", self.run_com("tw"))
+
+
+if __name__ == "__main__":
+    unittest.main()

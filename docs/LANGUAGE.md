@@ -1,0 +1,233 @@
+# HZ/M, a small language for our programs
+
+Zocky's suggestion, 2026-12-28, built the same day. The name (the user's) is
+**HZ/M**, after CP/M; files are `.hz`. The first program in it is TWWW
+(`src/test/cpm/twww.hz`). It was in assembler for a day; "Result" below compares the two.
+
+    tools/hzm.py PROG.hz -o PROG.z80            source for asl
+    tools/hzm.py --check PROG.z80 PROG.com PROG.lst     after asl: promises, stack, size
+    tools/hzm.py --test PROG.hz -o TEST.z80     only the tests in the source
+
+`tools/hzm.py` reads and checks the source, `tools/hzmgen.py` chooses registers and
+writes instructions, `tools/z80flow.py` checks what asl made. `make build/twww.com`
+shows the steps; the made `.z80` has each line of the source as a comment.
+
+HZ/M is for our programs in the TPA (TWWW, later parts of TWDESK). The BIOS stays in
+assembler: room is counted in bytes there. A compiler in Python (`tools/hzm.py`,
+standard library only, as our other tools) turns a `.hz` file into source for `asl`.
+
+## What it is for
+
+TWWW is 1800 instructions and data lines, about 3.3K of code of its own. A third of
+the lines are `LD`; another 127 are `PUSH` and `POP`. They only move things to where
+the next routine wants them, and that is where the faults are:
+
+| Fault, 2026-12-28 | In HZ/M |
+| --- | --- |
+| TWWW never finished drawing: `VLINE` overwrote D, the row counter | cannot happen: the compiler keeps what is still needed |
+| TWWW's fields held one letter: `STMSG` overwrote the field's place | the same |
+| TWCLOCK stood still: `TODRUN` had lost its last line and ran into the next routine | cannot happen: no routine runs into the next |
+| CONFIG BOOT hung now and then (v0.4 to v0.6): the CCP's 8-word stack was too small | the compiler knows the deepest stack and says so |
+| TWWW could not go back past the kept screens: it asked for too few | **not** found: a mistake in the thinking, found by a test |
+
+So the aims, in this order:
+
+1. A routine can be read and changed by itself. What goes in, what comes out and what
+   it changes is in its first line, and the compiler checks it.
+2. Nothing is hidden: no runtime library, no heap, no surprise calls. The listing
+   shows each line with its instructions, bytes and cycles.
+3. All we have goes on working: `twin.z80`, `wic64.inc` and the rest are called as
+   they are, with their own registers.
+4. Tests are part of the source and run on the host (`tests/z80run.c`).
+
+Who writes it is mostly Claude. That asks for one way to write each thing, no rules
+that must be remembered from another file, and error messages that say file, line,
+what was expected and what was found, all of them in one run.
+
+## How it looks
+
+```
+program twww
+stack 160                       // an error if the program can need more
+
+const PROWS = 23
+const NONE  = 0xFF
+
+struct Hist {                   // 11 bytes, no gaps
+    name:   byte[8]
+    screen: word
+    place:  byte
+}
+
+var hist:  Hist[16]
+var histn: byte
+var sel:   byte = NONE
+
+/// This page goes on the list of pages to go back to; the oldest goes when it is full.
+proc hpush() {
+    if pageid[0] == 0 { return }
+    if histn == len(hist) {
+        copy(&hist[0], &hist[1], size(hist) - size(Hist))
+        histn -= 1
+    }
+    var h = &hist[histn]
+    copy(&h.name, &pageid, 8)
+    h.screen = cur
+    h.place = sel
+    histn += 1
+}
+
+/// Screen n, nothing chosen in it.
+proc goto_screen(n: word) -> bool {
+    sel = NONE
+    return show(n)
+}
+```
+
+The last one must come out as it is by hand, and the listing says so:
+
+```
+SCRGO:  LD    A,0FFh            ; sel = NONE            5 bytes
+        LD    (SEL),A
+        JP    SHOW              ; return show(n)        3 bytes
+```
+
+### Types
+
+- `byte` and `word`, without sign; `bool`; `*T`, the address of a T; `T[n]`; `struct`.
+- No silent changes: a `byte` becomes a `word` with `word(x)`, a `word` a `byte` with
+  `lo(x)` or `hi(x)`. A constant that does not fit is an error.
+- Sums wrap.
+- `x++` and `x--` give the old value (`*p++` reads and moves on).
+- `*` only with a number known at compile time, `/` and `%` only by 2, 4, 8 ...:
+  they become shifts and additions. Others are a routine that is called by its name.
+- `x as T` calls the same bits another type (`p as *word`).
+- An array's `align 256` puts it at the start of a page; indexed by a byte, that is
+  only `LD H,page / LD L,i`.
+- `free_memory` is the first address behind the program.
+
+### Statements
+
+`if`/`else`, `while`, `loop` (until `break` or `return`), `repeat n`,
+`for i in 0..n`, `return`, assignment, a call. A block is always in braces. No `goto`.
+`switch x { 3, 4 { ... } 5 { ... } else { ... } }`: a case never runs on into the next.
+`copy(to, from, n)` and `fill(to, value, n)` are LDIR.
+
+### Data
+
+```
+data keys: Key[] = {            // struct Key { code: byte; act: proc() }
+    { TAB,  next_place },
+    { ' ',  next_screen },
+}
+data title: byte[] = "TWWW"     // ends in 0
+```
+
+`uses "x.hzi"` reads declarations, `include "x.z80"` puts assembler source in. What has no value given is not in the .COM and is
+set to 0 at the start.
+
+## Registers
+
+**Our routines.** The compiler chooses: the first parameters go in registers, a
+result comes back in A, HL or the carry (`bool`). Locals stay in registers as long as
+nothing needs those, else in memory at a fixed address. Routines that are never active
+at the same time share these addresses. So nothing may call itself, directly or in a
+circle: an error.
+
+**Assembler routines** are declared once, in a file next to them (`twin.hzi`):
+
+```
+extern proc VCELL(ch: byte in A, row: byte in D, col: byte in E) keeps BC, DE, HL
+extern proc VPOS(row: byte in D, col: byte in E) -> word in HL    keeps BC, DE
+extern proc FETCH() -> bool in NC                                 keeps nothing
+```
+
+What is not in `keeps` counts as lost. In the assembler sources such promises are
+comments (`; keeps BC, DE, HL`), and nothing checked them. `hzm.py --check` does: it follows
+each path through the assembler routine, knows what every instruction changes, and
+names the line that breaks the promise, or uses a register no value is given in.
+`trusted` is for what cannot be followed (patched jumps). **This part is useful
+without the rest**, for the BIOS too.
+
+**Our own in assembler**, for loops where each cycle counts, says the same and is
+checked the same way:
+
+```
+asm proc vdc_write(to: word in HL, p: *byte in DE, n: byte in A) {
+VWR1:   IN    A,(C)
+        ...
+}
+```
+
+## Looking after room and speed
+
+- `--check` says the program's size and the deepest stack it can need; more than
+  `stack` or `limit` in the source is an error.
+- Which local lives where is found by trying: each proc is made again and again with
+  one local moved, as long as bytes and cycles (loops count more) get fewer. TWWW
+  takes 10 seconds.
+- What it must do well, as these are most of what we write by hand: a tail call as
+  `JP`, `RET cc`, `DJNZ`, `INC (HL)`, comparing with 0, walking through a struct with
+  `INC HL`, `JR` where it reaches.
+- What it will not do: move code about, or merge routines. The output stays in the
+  order of the source.
+
+- Two ways that end in the same instructions do share them.
+
+## Tests in the source
+
+```
+test "the oldest page goes" {
+    histn = 16
+    hist[1].place = 5
+    pageid[0] = 'A'
+    hpush()
+    check histn == 16
+    check hist[0].place == 5
+}
+```
+
+`hzm.py --test` makes a .COM with only these, for the host (`tests/z80run.c`). In such a build
+each index is checked against its array's length, and a fault stops with the line in
+the `.hz` file. The .COM for the disk has none of it.
+
+## Why not an existing one
+
+- **SDCC** (C) is the serious other choice: a grown-up compiler, for nothing. Against
+  it: our routines take values in their own registers, so each needs a wrapper; stack
+  frames through IX are slow and long; what a routine destroys is not in the language;
+  and it would be a large tool that all who build this must install.
+- **BDS C**, which is on our own disk, makes 8080 code with a runtime library.
+- **Forth** is small, but hides more, and is hard to read back.
+- **Macros for `asl`** give nicer loops but cannot check anything.
+
+## Result (2026-12-28)
+
+| | The aim | By hand | HZ/M |
+| --- | --- | --- | --- |
+| Size of TWWW.COM | at most 8.5K | 6832 | 7699 (1.13 times) |
+| Drawing a screen, in cycles | at most 1.3 times | 729,826 | 811,404 (1.11 times) |
+| The next link, in cycles | | 17,825 | 10,899 (0.61 times) |
+| Lines of source, without comments | half or less | 1811 | 973 (54%) |
+
+Lines are just over the aim. TWIN and wic64.inc, 3.5K of both, are the same assembler
+source in both. `tests/test_twww.py` passed with both; in VICE the same on CP/M 2.2 (80
+and 40 columns, a faked mouse) and CP/M 3. Not tried on a real C128, as TWWW itself.
+
+`PUSH` and `POP` are gone but for one pair in an assembler part, and none of the faults in the table above
+came back. The one fault the first version had was of the thinking kind: a buffer in
+the wrong order in memory.
+
+The compiler's own tests (`tests/test_hzm.py`): random programs, with the locals put
+anywhere, against what Python says they print. That found seven faults in the compiler
+that the first small programs had not shown.
+
+The user chose the HZ/M version (2026-12-28); the assembler one is gone.
+
+Programs that work are not rewritten for its own sake; new ones, and parts that must
+change anyway, may be.
+
+## Open
+
+- Whether the compiler becomes a project of its own (the C64 Ultimate browser would
+  need a 6502 output; nothing here is planned for that).

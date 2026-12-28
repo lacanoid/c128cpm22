@@ -111,6 +111,22 @@ class Clock(unittest.TestCase):
             self.assertLess(abs(off), .75, day)
             day += datetime.timedelta(1)
 
+    @unittest.skipUnless(os.path.exists(os.path.join(BIN, "asl")) and
+                         os.path.exists(os.path.join(ROOT, "build/twclock.com")), "not built")
+    def test_standing(self):
+        """a clock that stands is started, and the network asked once"""
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t)
+        cc = shutil.which("cc") or "cc"
+        subprocess.run([cc, "-O2", "-w", "-o", t + "/z80run", os.path.join(ROOT, "tests/z80run.c")], check=True)
+        for args, stands in (("NET", True), ("NET", False), ("", True), ("", False)):
+            d = tempfile.mkdtemp(dir=t)
+            out = subprocess.run([t + "/z80run", "-t", os.path.join(ROOT, "build/twclock.com"), d, *args.split(),
+                                  "-n", d, *["-s"] * stands], capture_output=True, timeout=60).stdout.decode("latin-1")
+            self.assertEqual(out.count("Asking the network"), len(args.split()), (args, stands, out))
+            self.assertIn("TWCLOCK.SCR, are not there", out)
+            self.assertEqual(os.path.exists(d + "/TOD"), stands or args == "NET")
+
     def test_scr(self):
         rnd = random.Random(1)
         for w, h in ((2, 1), (24, 10), (160, 100)):

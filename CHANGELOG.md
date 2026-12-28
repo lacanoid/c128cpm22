@@ -5,7 +5,20 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
-Nothing yet.
+### Programs
+
+- **`TWWW`, a web browser** (a first version): today's pages as text in colour,
+  with links, forms and search, by keys or mouse, in 80 or 40 columns, through a
+  WiC64 and a proxy on another computer. docs/WWW.md, HELP TWWW.
+- `TWCLOCK` starts the C128's clock when it stands: started right after
+  power-on without a time, it stood still. `TWCLOCK NET` asks the network
+  once, not twice.
+
+### For those who build it
+
+- **HZ/M, a small language for our programs**, suggested by Zocky: the compiler
+  (`tools/hzm.py`) chooses registers, and checks what assembler routines promise to
+  keep. TWWW is written in it. docs/LANGUAGE.md.
 
 ## v0.8 (2026-12-28): writing to Commodore disks, the Internet, pictures of the screen
 

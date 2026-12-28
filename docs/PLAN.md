@@ -84,37 +84,24 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 - Configuration utility (colours, keyboard, drives).
 - Release disk images.
 
-## Idea: TWWW, a web browser
+## TWWW, a web browser
 
-(The user, 2026-12-28; not built.) After the user's design for `www64`, a
-browser for run64 on the C64 Ultimate: a proxy on a Linux machine fetches the
-pages and turns them into screens, the computer only shows them. Ours is called
-`TWWW`, a TWIN program (`www64` is the C64's), and there is **one proxy for both projects** (the
-user): it knows nothing of either computer, only what a request asks for. What
-differs here is in the last column.
+First version built 2026-12-28: docs/WWW.md. Next, if it proves useful:
 
-| Part | The design | Here |
-| --- | --- | --- |
-| Network | the Ultimate's | a WiC64: `NET` can already fetch from a URL (docs/NETWORK.md), so the proxy speaks plain HTTP |
-| Request | URL, width, other wishes | 80 or 40 columns, colour or monochrome, which character set |
-| Page | a series of screens, each fetched when needed | the same |
-| Kept | a few screens, the next ones fetched ahead; long jumps too | many: M: or the REU holds the whole of most pages |
-| Encoding | light, only what can be shown | text, runs of VDC attributes, a table of links with their places |
-| Packing | quick to unpack | run lengths first (as .SCR files, docs/SCREENS.md); more only if it is measured to help |
-| Display | bitmap | text: the VDC has 80 columns, colours and 512 characters; pictures in low-res |
-| Back | forms and input fields | fields on the page, sent as one request |
+- packing (zlib would halve what is sent; an unpacker for the Z80 first);
+- pages kept on M: or in the REU, so more is there without asking;
+- pictures in low-res; bookmarks; saving a page as text;
+- the same proxy for run64's `www64` on the C64 Ultimate.
 
-- The proxy is a project of its own, in neither repository's tree.
-- To agree on before either side is written: the request and the encoding, in one
-  document both projects use, with a version number in it.
-- The proxy sees everything that is read or typed, so it is the user's own, on
-  their network; no passwords through it.
-- For the rest of the system: a scrolling text area with links, and an input
-  line, in TWIN; viewers that keep long files on M: (now 41K in TWFILES, 11K in
-  TWDESK).
-- First step: the proxy with one request (URL, width, screen number) and text
-  with numbered links, tried with `NET GET` and `TYPE`. No new program is needed
-  to see how today's pages look.
+## HZ/M, a small language for our programs
+
+Zocky's suggestion, 2026-12-28; built the same day; TWWW is written in it:
+docs/LANGUAGE.md. Open: whether the checker is run over the BIOS too.
+
+## Hi-res graphics and GSX
+
+The user's idea, 2026-12-28: docs/GRAPHICS.md (the list of modes; which of them VICE
+shows is the first thing to find out). After HZ/M and TWWW.
 
 ## Bring-up order rule
 

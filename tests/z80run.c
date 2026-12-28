@@ -19,6 +19,7 @@
  * keys of KEYFILE (CONST says so from then on), what the program sends goes
  * to the file TCPOUT.
  */
+#include <sys/wait.h>
 #include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -203,6 +204,12 @@ static void wrun(const u8 *d, size_t n) {
     case 0x2D: if (n != 1 || !d[0]) die("timeout"); wanswer(0, "", 0); break;
     case 0x2A: for (k = 0; werr[k]; k++) p[k] = isupper((u8)werr[k]) ? werr[k] + 128 : islower((u8)werr[k]) ? werr[k] - 32 : werr[k]; p[k++] = 0; wanswer(0, p, k); break;
     case 0x01:
+        if (!strcmp(web, "http")) {     /* -n http: really, with curl */
+            char f[] = "/tmp/z80runXXXXXX"; int fd = mkstemp(f), st; snprintf(p, sizeof p, "%.*s", (int)n, d);
+            if (!fork()) { execlp("curl", "curl", "-s", "-g", "-m", "60", "-o", f, p, (char *)0); _exit(9); }
+            wait(&st); h = fdopen(fd, "rb"); k = fread(b, 1, sizeof b, h); fclose(h); remove(f);
+            if (st) wfail(2, "no connection"); else wanswer(0, b, k); break;
+        }
         q = strstr(s, "://"); if (!q) { wfail(2, "Malformed URL"); break; }
         q = strchr(q + 3, '/'); snprintf(p, sizeof p, "%s%s", web, q && q[1] ? q : "/index"); if (strchr(p, '?')) *strchr(p, '?') = 0;
         if (!(h = fopen(p, "rb"))) { wfail(5, "http response: 404"); break; }
@@ -217,9 +224,17 @@ static void wrun(const u8 *d, size_t n) {
     }
 }
 static u8 cia1[16]; /* its time of day, as set: the file TOD */
+static int tstand; /* -s: it stands until its tenths are written */
+/* -v: the VDC (64K, colour), and keys asked for by CONST; what is shown at the
+ * end is its screen: 25 rows, then their attributes. A key FF: "not yet" */
+static int vdc; static u8 vr[256], VM[65536], vsel; static u16 vup(void) { return vr[18] << 8 | vr[19]; }
+static void vset(u16 a) { vr[18] = a >> 8; vr[19] = a; }
+static void vblock(int n) { u16 a = vup(), b = vr[32] << 8 | vr[33]; if (!n) n = 256; while (n--) VM[a++] = vr[24] & 128 ? VM[b++] : vr[31]; vset(a); vr[32] = b >> 8; vr[33] = b; }
 static void ioout(u16 a, u8 v) {
+    if (vdc && a == 0xD600) { vsel = v; return; }
+    if (vdc && a == 0xD601) { vr[vsel] = v; if (vsel == 31) { VM[vup()] = v; vset(vup() + 1); } if (vsel == 30) vblock(v); return; }
     if (web && a >> 4 == 0xDC0) {
-        char p[600]; FILE *h; cia1[a & 15] = v; snprintf(p, sizeof p, "%s/TOD", web);
+        char p[600]; FILE *h; cia1[a & 15] = v; if (a == 0xDC08) tstand = 0; snprintf(p, sizeof p, "%s/TOD", web);
         if ((h = fopen(p, "wb"))) { fwrite(cia1 + 8, 1, 4, h); fclose(h); } return;
     }
     if (!web) die("OUT");
@@ -234,7 +249,9 @@ static void ioout(u16 a, u8 v) {
 }
 static u8 ioin(u16 a) {
     u8 v = 0;
-    if (a >> 4 == 0xDC0) { if (a == 0xDC08) cia1[8] = (cia1[8] + 1) % 10; return cia1[a & 15]; }
+    if (vdc && a == 0xD600) return 0x80;
+    if (vdc && a == 0xD601) { if (vsel == 31) { v = VM[vup()]; vset(vup() + 1); return v; } return vr[vsel]; }
+    if (a >> 4 == 0xDC0) { if (a == 0xDC08 && !tstand) cia1[8] = (cia1[8] + 1) % 10; return cia1[a & 15]; }
     if (!web) die("IN");
     if (a == 0xDD0D) { v = wflag ? 0x10 : 0; wflag = 0; }
     else if (a == 0xDD00) v = wpa2 << 2;
@@ -382,6 +399,10 @@ static const char *fcb(u16 f, const char *s) {
     return s;
 }
 static void show(const char *why) {
+    if (vdc && why[0] == 'k') {
+        for (int i = 0; i < 25; i++) { fwrite(VM + i * cols, 1, cols, stdout); putchar('\n'); }
+        for (int i = 0; i < 25; i++) { for (int j = 0; j < cols; j++) printf("%02x", VM[0x800 + i * cols + j]); putchar('\n'); }
+    } else
     for (int i = 0; i < 25; i++) { fwrite(scr[i], 1, cols, stdout); putchar('\n'); }
     printf("%s %d %d bells %d cycles %llu\n", why, row, col, bells, cyc); exit(0);
 }
@@ -395,6 +416,8 @@ int main(int argc, char **argv) {
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "-c")) cols = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-n")) web = argv[++i];
+        else if (!strcmp(argv[i], "-s")) tstand = 1;
+        else if (!strcmp(argv[i], "-v")) vdc = 1;
         else if (!strcmp(argv[i], "-3")) cpm3 = 1;
         else if (!strcmp(argv[i], "-f")) full = atol(argv[++i]);
         else { strcat(args, " "); strcat(args, argv[i]); }
@@ -411,14 +434,15 @@ int main(int argc, char **argv) {
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
-        if (cyc > 20000000000ull) die("too long");
+        if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");
         switch (PC) {
         case 0: if (tty) return 0; show("exit"); break;
         case 0xDA06: case 5: bdos(); PC = pop(); break;
-        case 0xE806: r[7] = wtcp == 2 && k < nk ? 255 : 0; PC = pop(); break;
+        case 0xE806: if (vdc) { static int turn; if (k == nk) show("keys"); if (keys[k] == 255) { static int w; r[7] = 0; if (++w == 200) { w = 0; k++; } } else r[7] = ++turn & 1 ? 0 : 255; PC = pop(); break; }
+            r[7] = wtcp == 2 && k < nk ? 255 : 0; PC = pop(); break;
         case 0xE809: r[7] = nextkey(); PC = pop(); break;
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
-        case 0xE833: s16(2, 0xF000); PC = pop(); break;
+        case 0xE833: r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); PC = pop(); break;
         default: if (PC >= 0xD000) die("ran off"); step();
         }
     }

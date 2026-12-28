@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO
+MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES TWDEMO
 SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK; 3: CWORDLE CPMTRIS.
@@ -84,7 +84,7 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE CLS FONT
-     REU REBOOT SOUND SHOT XDIR CBM NET TWDESK TWFILES TWDEMO SETUP
+     REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES SETUP
      CONFIG, HELP.COM, HELP.HLP, README.TXT; the tests CK*.COM are there too,
      with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
@@ -546,6 +546,22 @@ they stay as typed. ^C stops, and an unfinished file goes.
 In the terminal ^A Q leaves and ^A E shows what you type; [E] at the end
 is for servers that want whole lines, [R] leaves ANSI codes alone. After
 MODE CO80 BBSs have their colours and frames.
+@TWWW
+TWWW - a web browser, through a WiC64 on the user port
+
+  TWWW                 the start page
+  TWWW address         a page. The letters become small; ^ before one keeps
+                       it big
+
+The pages come from a proxy, a program on another computer (wwwproxy). Its
+address is a line in CONFIG.INI:  PROXY=192.168.1.10:8064
+
+TAB and the cursor keys go from link to link, RETURN follows one, DEL goes
+back. SPACE and B turn the screens, < and > go to the first and last. G asks
+for an address, H is the start page, R loads again, Q quits.
+In a field: RETURN types into it, and RETURN again sends the form; TAB goes on.
+Mouse: a click follows a link, the right button goes back.
+The proxy sees all you read and type: use your own, and no passwords.
 @MOUSE
 MOUSE - a 1351 mouse in port 1
 

@@ -1,0 +1,1209 @@
+// twww.hz - TWWW.COM: a web browser (docs/WWW.md), in HZ/M (docs/LANGUAGE.md)
+//
+//   TWWW [address]     without one: the proxy's start page. The CCP makes
+//                      letters big: all become small, ^ before one keeps it
+//
+// A proxy (wwwproxy, a project of its own) fetches the pages and lays them
+// out; what comes are screens of rows with styles and a table of what can be
+// chosen (its FORMAT.md, version 1). It is asked through a WiC64 (wic64.inc).
+// Its address: PROXY=host:port in CONFIG.INI.
+//
+// As many screens as fit are asked for at once. The first is shown when it is
+// there; the others come while nothing else happens.
+// Needs colour mode (switched to if not, and back at the end), 80 or 40
+// columns.
+//
+// Procs that say bool: true is "it worked".
+
+program twww
+stack 160
+limit 8704
+
+uses "twin.hzi"
+
+const ROWS    = 23              // rows of a page: 1-23 of the screen
+const BOTTOM  = 24              // the bottom row
+const NONE    = 0xFF            // no place chosen
+const URLMAX  = 160
+const MINROOM = 8000            // a screen is 7K at most
+
+const TAB   = 9
+const CR    = 13
+const ESC   = 27
+const CTRLU = 0x15
+const DEL   = 0x7F
+const EOF   = 0x1A
+
+const A_BAR   = 0x4F            // attributes: black on white
+const A_STAT  = 0x06
+const A_KEY   = 0x0F
+const A_MSG   = 0x0D
+const A_TEXT  = 0x0E
+const A_SEL   = 0x47            // the chosen link
+const A_SELF  = 0x4D            // the chosen field or button
+
+const S_TICK  = 38                // TWIN's sounds
+const S_CLICK = 39
+const S_BOING = 47
+
+// what a style looks like
+data styles: byte[] = {
+    A_TEXT,                     // 0 text: grey
+    0x27,                       // 1 link: cyan, underlined
+    0x0D,                       // 2 the first heading: yellow
+    0x0F,                       // 3 a heading: white
+    0x0F,                       // 4 strong
+    0x2E,                       // 5 emphasis: underlined
+    0x05,                       // 6 program text: green
+    0x06,                       // 7 a quotation
+    0x06,                       // 8 lines
+    0x0C,                       // 9 a picture's description
+    0x4E,                       // 10 a field: reverse
+    0x46,                       // 11 a button
+    0x06,                       // 12 the proxy's notes
+}
+
+// --- the page ---------------------------------------------------------------
+
+const LINK  = 0                 // kinds of places
+const FIELD = 1
+const OTHER = 2                 // above this: goes on from the one before, or is new to us
+
+struct Place {                  // as they come
+    row:    byte                // 0-22
+    col:    byte
+    width:  byte
+    kind:   byte
+    number: word
+}
+
+struct Page {                   // as in a page's head
+    screens: word               // in all
+    first:   word               // the first one here
+    count:   byte               // how many are here
+    row:     word               // the row to go to
+    name:    byte[8]
+}
+
+var page:    Page
+var here:    word               // which screen is shown
+var shown:   *byte              // and where it is
+var places:  *Place             // its places
+var nplaces: byte
+var sel:     byte               // the chosen one, or NONE
+
+const buf = free_memory         // the page as it comes
+var room:    word               // so much fits
+var loaded:  *byte              // it is there up to here
+var screens: *byte              // its first screen
+
+struct Past {                   // a page to go back to
+    name:   byte[8]
+    screen: word
+    place:  byte
+}
+var past:   Past[16]
+var npast:  byte
+var pushed: bool                // the last push did put one there
+
+struct Field {                  // a field that was filled in
+    number: word                // 0: free
+    text:   byte[62]
+}
+const FIELDMAX = 60
+var fields: Field[8]
+
+// --- the requests -------------------------------------------------------------
+
+const REQMAX = 900
+var number: byte[14]            // (put goes there too, so it must be before req)
+var req:   byte[REQMAX + 1]
+var reqp:  *byte
+var proxy: byte[61]
+var url:   byte[URLMAX + 1]
+
+/// One character more; what does not fit is left out.
+proc put(c: byte) {
+    if reqp < &req[REQMAX] {
+        *reqp = c
+        reqp++
+    }
+}
+
+proc put_text(s: *byte) {
+    while *s != 0 {
+        put(*s)
+        s++
+    }
+}
+
+proc put_name(name: *byte) {
+    repeat 8 {
+        put(*name)
+        name++
+    }
+}
+
+data tens: word[] = { 10000, 1000, 100, 10, 1 }
+
+/// n in decimal.
+proc put_number(n: word) {
+    var began = false
+    for i in 0..5 {
+        var digit: byte = '0'
+        while n >= tens[i] {
+            n -= tens[i]
+            digit++
+        }
+        if digit != '0' || i == 4 { began = true }
+        if began { put(digit) }
+    }
+}
+
+proc put_hex(n: byte) {
+    if n > 9 { n += 7 }
+    put(n + '0')
+}
+
+/// c as %xx
+proc put_escaped(c: byte) {
+    put('%')
+    put_hex(c >> 4)
+    put_hex(c & 15)
+}
+
+/// http://proxy and s: every request starts so.
+proc begin(s: *byte) {
+    reqp = &req
+    put_text("http://")
+    put_text(&proxy)
+    put_text(s)
+}
+
+/// &m= our room
+proc put_room() {
+    put_text("&m=")
+    put_number(room)
+}
+
+/// An address; blanks and the like as %xx.
+proc put_url(s: *byte) {
+    while *s != 0 {
+        var c = *s
+        s++
+        if c <= ' ' || c >= 0x7F || c == '"' { put_escaped(c) } else { put(c) }
+    }
+}
+
+proc letter_or_digit(c: byte) -> bool {
+    if c >= 'a' { c -= 0x20 }
+    return c >= '0' && c <= '9' || c >= 'A' && c <= 'Z'
+}
+
+/// What was typed into the fields: &vN=text
+proc put_fields() {
+    for i in 0..len(fields) {
+        var f = &fields[i]
+        if f.number == 0 { return }
+        put_text("&v")
+        put_number(f.number)
+        put('=')
+        var s = &f.text[0]
+        while *s != 0 {
+            var c = *s
+            s++
+            if c == ' ' { put('+') } else if letter_or_digit(c) { put(c) } else { put_escaped(c) }
+        }
+    }
+}
+
+// --- the network ----------------------------------------------------------------
+// wic64.inc does not come back when nothing answers or ^C is pressed: it jumps to
+// NOWIC or WSTOP. Each proc that calls it therefore keeps the stack's place first,
+// and those two return from that proc, with fault saying why.
+
+const WHTTP = 1                 // the WiC64's commands: a page
+const WTTMO = 0x2D              //   its patience
+
+extern proc WSTOP() trusted
+extern proc NOWIC() trusted
+extern proc WREQ(command: byte in A, data_: *byte in DE, count: word in BC)
+extern proc WANSW() -> bool in Z
+extern proc WLEFT() -> bool in Z                    // true: nothing is left
+extern proc WGETB() -> byte in A
+extern proc WBLK(to: *byte in HL, count: word in BC) -> *byte in HL
+extern proc WIDLE()
+
+var whdr:  byte[6]              // these are wic64.inc's
+var wstat: byte
+var wsize: word[2]
+var wprot: byte = 'R'
+var fsp:   word                 // the stack's place
+var fault: byte                 // 1 stopped, 2 no WiC64
+var patience: byte
+
+asm {
+CIA2    EQU   0DD00h
+CTRLC   EQU   3
+BCONST: JP    TWCST
+BCONIN: JP    TWCIN
+WSTOP:  LD    A,1
+        JR    NETOUT
+NOWIC:  LD    A,2
+NETOUT: LD    SP,(FSP)
+        LD    (FAULT),A
+        OR    A                 ; (NZ: false)
+        RET
+}
+include "wic64.inc"
+
+/// A command and its answer's first bytes.
+asm proc net_request(command: byte in A, data_: *byte in DE, count: word in BC) -> bool in Z {
+        LD    (FSP),SP
+        CALL  WREQ
+        JP    WANSW
+}
+/// n bytes more of the page.
+asm proc net_read(n: word in BC) {
+        LD    (FSP),SP
+        LD    HL,(LOADED)
+        CALL  WBLK
+        LD    (LOADED),HL
+        RET
+}
+/// The rest of an answer nobody wants.
+asm proc net_drain() {
+        LD    (FSP),SP
+NDR1:   CALL  WLEFT
+        RET   Z
+        CALL  WGETB
+        JR    NDR1
+}
+
+/// Says s; false, for its caller to return.
+proc complain(s: *byte) -> bool {
+    wstat = 0
+    message(s)
+    TWSND(S_BOING)
+    return false
+}
+
+/// If the network failed: says why. True if not.
+proc net_fine() -> bool {
+    if fault == 0 { return true }
+    wsize[0] = 0
+    WIDLE()
+    if fault == 1 { return complain("Stopped") }
+    return complain("No answer from a WiC64")
+}
+
+proc drain() {
+    fault = 0
+    net_drain()
+    net_fine()
+}
+
+/// n bytes more of the page, or what is left.
+proc load(n: word) -> bool {
+    if n > wsize[0] { n = wsize[0] }
+    if n == 0 { return true }
+    wsize[0] -= n
+    fault = 0
+    net_read(n)
+    return net_fine()
+}
+
+/// All of the page below p is there, or false: it will not come.
+proc have(p: *byte) -> bool {
+    while loaded < p {
+        if wsize[0] == 0 { return false }
+        if !load(p - loaded) { return false }
+    }
+    return true
+}
+
+proc no_page() -> bool {
+    if fault != 0 { return net_fine() }
+    return complain("No answer from the proxy (HELP TWWW)")
+}
+
+/// Sends req and takes the answer's head. What is there stays until the new page
+/// comes.
+proc fetch() -> bool {
+    message("Asking the network ... (^C stops)")
+    drain()
+    patience = 60               // we may be slow to take it
+    if !net_request(WTTMO, &patience, 1) { return no_page() }
+    drain()
+    if !net_request(WHTTP, &req, reqp - &req) { return no_page() }
+    if wsize[0] > room { return no_page() }
+
+    page.screens = 0
+    loaded = buf
+    if !have(buf + 23) { return no_page() }     // the head, up to the title's length
+    if buf[0] != 'W' || buf[1] != 'W' || buf[2] != 'W' || buf[3] != '1' { return no_page() }
+    var p = buf + 23 + buf[22]                  // over the title and the address
+    if !have(p + 1) { return no_page() }
+    p += *p
+    p++
+    if !have(p) { return no_page() }
+    copy(&page, buf + 7, size(Page))
+    screens = p
+    status()
+    return true
+}
+
+/// Asks for this page from screen n on.
+proc ask_screen(n: word) -> bool {
+    begin("/page?p=")
+    put_name(&page.name)
+    put_text("&n=")
+    put_number(n)
+    put_room()
+    return fetch()
+}
+
+/// Where screen n is, all of it there; 0 if it is not here.
+proc find_screen(n: word) -> *byte {
+    if page.screens == 0 || n < page.first { return 0 }
+    n -= page.first
+    if n >= word(page.count) { return 0 }
+    var i = lo(n)
+    var p = screens
+    loop {
+        if !have(p + 2) { return 0 }
+        var next = p + 2 + *(p as *word)
+        p += 2
+        if i == 0 {
+            if have(next) { return p }
+            return 0
+        }
+        i--
+        p = next
+    }
+}
+
+// --- drawing ------------------------------------------------------------------------
+
+var line: byte[512] align 256   // a row: characters, then attributes
+var ended: bool                 // the screen has no more rows
+
+/// n bytes at p to the VDC's memory.
+asm proc vdc_write(to: word in HL, p: *byte in DE, n: byte in A) {
+        PUSH  AF
+        CALL  VADR
+        LD    A,31
+        CALL  VSEL
+        DEC   C
+        EX    DE,HL
+        POP   AF
+        LD    E,A
+VWR1:   IN    A,(C)
+        RLA
+        JR    NC,VWR1
+        INC   C
+        LD    A,(HL)
+        OUT   (C),A
+        DEC   C
+        INC   HL
+        DEC   E
+        JR    NZ,VWR1
+        RET
+}
+
+/// The row at p into line; what comes after it.
+proc decode(p: *byte) -> *byte {
+    fill(&line[0], ' ', 256)
+    fill(&line[256], A_TEXT, 256)
+    if ended { return p }
+    var i: byte = 0             // (never outside: it wraps at 256)
+    var a: byte = A_TEXT
+    loop {
+        var c = *p
+        p++
+        if c >= ' ' {
+            line[i] = c
+            line[256 + word(i)] = a
+            i++
+            continue
+        }
+        if c == 1 { return p }                  // the row ends
+        if c == 0 {
+            ended = true
+            return p
+        }
+        var n = *p
+        p++
+        if c == 2 || c == 3 {                   // n times a character, n spaces
+            c = ' '
+            if *(p - 2) == 2 {
+                c = *p
+                p++
+            }
+            repeat n {
+                line[i] = c
+                line[256 + word(i)] = a
+                i++
+            }
+        } else if c == 4 {                      // a style
+            a = A_TEXT
+            if n < len(styles) { a = styles[n] }
+        } else if c >= 0x10 {                   // later versions': so many bytes; 05-0F: one
+            p += n
+        }
+    }
+}
+
+/// The screen at shown, with what was typed and what is chosen.
+proc draw() {
+    nplaces = *shown
+    places = (shown + 1) as *Place
+    var p = (&places[nplaces]) as *byte
+    ended = false
+    TWBEG()
+    for row in 1..ROWS + 1 {
+        p = decode(p)
+        var at = VPOS(row, 0)
+        vdc_write(at, &line[0], TWNC)
+        vdc_write(at + 0x800, &line[256], TWNC)
+    }
+    TWEND()
+    draw_fields()
+    if sel != NONE { select(sel) }
+}
+
+/// Place i, all its parts, as chosen or not.
+proc mark(i: byte, chosen: bool) {
+    if i >= nplaces { return }
+    var number = places[i].number
+    var q = places              // (its parts can be anywhere, in columns)
+    repeat nplaces {
+        if q.number == number {
+            var kind = q.kind & 0x7F
+            var a: byte = A_SELF
+            if kind == LINK { a = A_SEL }
+            if !chosen {
+                a = styles[11]
+                if kind == LINK { a = styles[1] }
+                if kind == FIELD { a = styles[10] }
+            }
+            VFILL(VPOS(q.row + 1, q.col) + 0x800, q.width, a)
+        }
+        q++
+    }
+}
+
+/// Place i is the chosen one.
+proc select(i: byte) {
+    TWBEG()
+    mark(sel, false)
+    sel = i
+    mark(i, true)
+    TWEND()
+}
+
+/// The field with this number, or 0.
+proc find_field(number: word) -> *Field {
+    var f = &fields[0]
+    repeat len(fields) {
+        if f.number == number { return f }
+        f++
+    }
+    return 0
+}
+
+/// What was typed, over the fields.
+proc draw_fields() {
+    for i in 0..nplaces {
+        var q = &places[i]
+        if q.kind == FIELD {
+            var f = find_field(q.number)
+            if f != 0 {
+                TWAT = styles[10]
+                if i == sel { TWAT = A_SELF }
+                draw_edit(&f.text, q.row + 1, q.col, q.width, false)
+            }
+        }
+    }
+}
+
+/// s (its end if it is longer) at row, col, so wide, in TWAT, and a cursor behind it.
+proc draw_edit(s: *byte, row: byte, col: byte, width: byte, cursor: bool) {
+    var n = length(s)
+    if cursor { n++ }
+    if n > width { s += n - width }     // what does not fit is left out in front
+    TWBEG()
+    repeat width {
+        var c = *s
+        if c != 0 {
+            s++
+            VCELL(c, row, col)
+        } else if cursor {
+            var a = TWAT
+            TWAT = 0x0F
+            VCELL(' ', row, col)
+            TWAT = a
+            cursor = false
+        } else {
+            VCELL(' ', row, col)
+        }
+        col++
+    }
+    TWEND()
+}
+
+proc length(s: *byte) -> byte {
+    var n: byte = 0
+    while *s != 0 {
+        s++
+        n++
+    }
+    return n
+}
+
+/// Type into s, at most most characters. RETURN, TAB or ESC ends it: that key.
+/// DEL takes one away, ^U all.
+proc edit(s: *byte, most: byte, row: byte, col: byte, width: byte) -> byte {
+    loop {
+        TWAT = A_SELF
+        draw_edit(s, row, col, width, true)
+        var c = TWCIN()
+        if c == 3 { c = ESC }
+        if c == CR || c == TAB || c == ESC { return c }
+        var n = length(s)
+        var end = s + n
+        if c == CTRLU {
+            *s = 0
+        } else if c == DEL || c == 8 {
+            if n != 0 { *(end - 1) = 0 }
+        } else if c >= ' ' && n < most {
+            *end = c
+            *(end + 1) = 0
+        }
+    }
+}
+
+// --- the bar and the bottom row
+
+/// A bar of blanks, all columns, in attribute a.
+proc blank(row: byte, rows: byte, a: byte) {
+    TWAT = a
+    TWCH = ' '
+    VBAR(row, 0, rows, TWNC)
+}
+
+proc clear() {
+    blank(1, ROWS, A_TEXT)
+    status()
+}
+
+/// The title, and which screen of how many.
+proc bar() {
+    TWBEG()
+    blank(0, 1, A_BAR)
+    if page.screens == 0 {
+        VTEXT("TWWW", 0, 1)
+        TWEND()
+        return
+    }
+    var n = buf[22]                     // the title: length, text
+    if n > TWNC - 16 { n = TWNC - 16 }
+    var s = buf + 23
+    var col: byte = 1
+    repeat n {
+        VCELL(*s, 0, col)
+        s++
+        col++
+    }
+    reqp = &number                      // 12/345, at the right
+    put_number(here + 1)
+    put('/')
+    put_number(page.screens)
+    put(0)
+    col = TWNC - 3 - length(&number)
+    VTEXT(&number, 0, col)
+    TWAT = A_BAR + 0x80                 // the arrows
+    if more_after() { VCELL(G_RIGHT, 0, TWNC - 2) }
+    if here != 0 { VCELL(G_LEFT, 0, col - 2) }
+    TWEND()
+}
+
+var saying: bool                // a message is in the bottom row
+
+/// s in the bottom row, until status.
+proc message(s: *byte) {
+    saying = true
+    blank(BOTTOM, 1, A_STAT)
+    TWAT = A_MSG
+    VTEXT(s, BOTTOM, 1)
+}
+
+// the keys: what a click types, its name, 1, what it does, 0
+data keys80: byte[] = " SPACE\x01 more\0BB\x01 before\0\rRETURN\x01 open\0\bDEL\x01 back\0GG\x01 address\0??\x01 help\0QQ\x01 quit\0"
+data keys40: byte[] = " SPC\x01 more\0\bDEL\x01 back\0GG\x01 go\0??\x01 help\0QQ\0"
+
+proc status_keys() -> *byte {
+    if TWNC < 80 { return &keys40 }
+    return &keys80
+}
+
+/// The keys, in the bottom row.
+proc status() {
+    saying = false
+    TWBEG()
+    blank(BOTTOM, 1, A_STAT)
+    var s = status_keys()
+    var col: byte = 1
+    while *s != 0 {
+        TWAT = A_KEY
+        loop {
+            s++
+            var c = *s
+            if c == 0 { break }
+            if c == 1 {
+                TWAT = A_STAT
+            } else {
+                VCELL(c, BOTTOM, col)
+                col++
+            }
+        }
+        s++
+        col += 2
+    }
+    TWEND()
+}
+
+// --- which screen, which place -------------------------------------------------------
+
+proc more_after() -> bool {
+    return here + 1 < page.screens
+}
+
+/// Screen n, fetched if it is not here.
+proc show(n: word) -> bool {
+    var p = find_screen(n)
+    if p == 0 {
+        var from = n
+        if n < page.first {             // backwards: some before it, too
+            from = 0
+            if n >= 6 { from = n - 6 }
+        }
+        if !ask_screen(from) { return false }
+        p = find_screen(n)
+        if p == 0 {                     // (they were big: it did not fit)
+            if !ask_screen(n) { return false }
+            p = find_screen(n)
+            if p == 0 {                 // (the page is another by now)
+                n = page.first
+                p = find_screen(n)
+                if p == 0 { return no_page() }
+            }
+        }
+    }
+    shown = p
+    here = n
+    bar()
+    draw()
+    return true
+}
+
+/// Screen n, nothing chosen in it.
+proc go_to(n: word) -> bool {
+    sel = NONE
+    return show(n)
+}
+
+/// The first place from i on that can be chosen; nplaces or more: none.
+proc choice_from(i: byte) -> byte {
+    while i < nplaces && places[i].kind > OTHER { i++ }
+    return i
+}
+
+/// The same from i back; NONE: none.
+proc choice_before(i: byte) -> byte {
+    while i != NONE && places[i].kind > OTHER { i-- }
+    return i
+}
+
+/// A page has come: its first screen here, and the first place from the row it says.
+proc new_page() -> bool {
+    fill(&fields, 0, size(fields))
+    if !go_to(page.first) { return false }
+    var row = page.row                  // its row in this screen
+    var n = here
+    while n != 0 {
+        if row < ROWS {
+            row = 0
+            break
+        }
+        row -= ROWS
+        n--
+    }
+    var i: byte = 0
+    while i < nplaces && places[i].row < lo(row) { i++ }
+    if i >= nplaces { i = 0 }           // none from there on: the first at all
+    i = choice_from(i)
+    if i < nplaces { select(i) }
+    return true
+}
+
+// --- the pages to go back to
+
+/// This page, if there is one; the oldest goes when it is full.
+proc push() {
+    pushed = page.name[0] != 0
+    if !pushed { return }
+    if npast == len(past) {
+        copy(&past[0], &past[1], size(past) - size(Past))
+        npast--
+    }
+    var h = &past[npast]
+    copy(&h.name, &page.name, 8)
+    h.screen = here
+    h.place = sel
+    npast++
+}
+
+/// The last one off again: the new page did not come.
+proc unpush() {
+    if pushed { npast-- }
+}
+
+/// The page with the address s; "": the start page.
+proc open_url(s: *byte) -> bool {
+    begin("/page?h=23&w=")
+    put_number(word(TWNC))
+    put_room()
+    put_text("&u=")
+    put_url(s)
+    return fetch() && new_page()
+}
+
+/// The same, and this one can be gone back to.
+proc visit(s: *byte) {
+    push()
+    if !open_url(s) { unpush() }
+}
+
+// --- the keys ----------------------------------------------------------------------------
+
+proc boing() { TWSND(S_BOING) }
+
+proc next_place() {
+    var i = choice_from(sel + 1)        // (none, FF: the first)
+    if i < nplaces {
+        select(i)
+        TWSND(S_TICK)
+        return
+    }
+    if !more_after() { boing(); return }
+    if go_to(here + 1) {
+        i = choice_from(0)
+        if i < nplaces { select(i) }
+    }
+}
+
+proc last_place() {
+    var i: byte = NONE
+    if sel != NONE { i = choice_before(sel - 1) }
+    if i != NONE {
+        select(i)
+        TWSND(S_TICK)
+        return
+    }
+    if here == 0 { boing(); return }
+    if go_to(here - 1) {
+        i = choice_before(nplaces - 1)
+        if i != NONE { select(i) }
+    }
+}
+
+proc next_screen() {
+    if more_after() { go_to(here + 1) } else { boing() }
+}
+
+proc screen_before() {
+    if here != 0 { go_to(here - 1) } else { boing() }
+}
+
+proc first_screen() { go_to(0) }
+
+proc last_screen() {
+    if page.screens != 0 { go_to(page.screens - 1) } else { boing() }
+}
+
+/// Follows a link or presses a button: /go?p=name&l=number[&vN=text...]&m=
+proc send(number: word) {
+    begin("/go?p=")
+    put_name(&page.name)
+    put_text("&l=")
+    put_number(number)
+    put_fields()
+    put_room()
+    push()
+    if fetch() { new_page() } else { unpush() }
+}
+
+proc open_place() {
+    if sel == NONE { boing(); return }
+    var q = &places[sel]
+    if q.kind == FIELD { fill_in(q) } else { send(q.number) }
+}
+
+/// Type into the field; RETURN sends, TAB does not.
+proc fill_in(q: *Place) {
+    message("RETURN sends, TAB goes on, ^U clears")
+    var f = find_field(q.number)
+    if f == 0 {
+        f = find_field(0)               // a new one
+        if f == 0 { boing(); return }
+        f.number = q.number
+    }
+    var c = edit(&f.text, FIELDMAX, q.row + 1, q.col, q.width)
+    status()
+    select(sel)
+    draw_fields()
+    if c == CR { send(q.number) }
+    if c == TAB { next_place() }
+}
+
+proc go_back() {
+    if npast == 0 { boing(); return }
+    var h = &past[npast - 1]
+    begin("/page?p=")
+    put_name(&h.name)
+    put_text("&n=")
+    put_number(h.screen)
+    put_room()
+    if !fetch() { return }
+    npast--
+    new_page()
+    if h.place < nplaces { select(h.place) }
+}
+
+proc again() {
+    if page.name[0] != 0 {              // (no page yet: what was asked for last)
+        begin("/page?p=")
+        put_name(&page.name)
+        put_text("&r=1&n=")
+        put_number(here)
+        put_room()
+    }
+    if fetch() { new_page() }
+}
+
+proc home() { visit("") }
+
+proc ask_url() {
+    message("Address:")
+    url[0] = 0
+    var c = edit(&url, URLMAX, BOTTOM, 10, TWNC - 11)
+    status()
+    if c == CR && url[0] != 0 { visit(&url) }
+}
+
+data help_text: byte[] = "TWWW\0\0TAB, cursor keys  the next link\0RETURN            follow it\0DEL               back\0SPACE, B          a screen on, back\0< >               first, last screen\0G                 go to an address\0H                 the start page\0R                 load it again\0Q                 quit\0\0Mouse: click a link; right: back\0Pages come through a proxy\0on another computer: HELP TWWW\0\xFF"
+
+proc help() {
+    TWBEG()
+    blank(1, ROWS, A_TEXT)
+    var s = &help_text[0]
+    var row: byte = 2
+    while *s != 0xFF {
+        s = VTEXT(s, row, 2)
+        row++
+    }
+    TWEND()
+    message("Any key")
+    loop {
+        var e = wait_event()
+        if e == EVKEY || e == EVDOWN { break }
+    }
+    status()
+    if page.screens == 0 { clear() } else { draw() }
+}
+
+struct Key {
+    code: byte
+    act:  proc()
+}
+data keys: Key[] = {
+    { TAB,  next_place },
+    { 0x18, next_place },               // down
+    { 4,    next_place },               // right
+    { 5,    last_place },
+    { 0x13, last_place },
+    { ' ',  next_screen },
+    { '+',  next_screen },
+    { '.',  next_screen },
+    { 'B',  screen_before },
+    { '-',  screen_before },
+    { ',',  screen_before },
+    { '<',  first_screen },
+    { '>',  last_screen },
+    { CR,   open_place },
+    { 8,    go_back },
+    { DEL,  go_back },
+    { 'G',  ask_url },
+    { 'R',  again },
+    { 'H',  home },
+    { '?',  help },
+    { 'Q',  quit },
+    { ESC,  quit },
+}
+
+proc do_key(c: byte) {
+    if c >= 'a' && c <= 'z' { c -= 0x20 }
+    var k = &keys[0]
+    repeat len(keys) {
+        if k.code == c {
+            k.act()
+            return
+        }
+        k++
+    }
+    boing()
+}
+
+/// A button: event says where and which.
+proc do_click() {
+    var row = event.row
+    var col = event.col
+    if event.button & 2 != 0 { go_back(); return }
+    if row == 0 {                       // the bar: the arrows round the number
+        if col > TWNC - 3 { next_screen() } else if col > TWNC - 13 { screen_before() }
+        return
+    }
+    if row == BOTTOM { click_status(col); return }
+    if row > BOTTOM { return }
+    for i in 0..nplaces {
+        var q = &places[i]
+        if q.row == row - 1 && col >= q.col && col - q.col < q.width {
+            select(i)
+            TWSND(S_CLICK)
+            open_place()
+            return
+        }
+    }
+}
+
+/// The keys: a click is the key (as status draws them).
+proc click_status(col: byte) {
+    if saying { status(); return }
+    var s = status_keys()
+    var at: byte = 1
+    while *s != 0 {
+        var key = *s
+        if col < at { return }
+        s++
+        while *s != 0 {
+            if *s != 1 { at++ }
+            s++
+        }
+        if col < at { do_key(key); return }
+        s++
+        at += 2
+    }
+}
+
+/// The next event; while nothing happens the rest of the page comes in.
+proc next_event() -> byte {
+    while wsize[0] != 0 && TWCST() == 0 && TWMOUS() == EVBUT { load(64) }
+    return wait_event()
+}
+
+// --- the start and the end ---------------------------------------------------------------
+
+/// CP/M's calls.
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A {
+        JP    5
+}
+asm proc exit() trusted {
+        JP    0
+}
+
+struct Mode {                   // CONMODE's
+    colour:  byte
+    columns: byte
+    options: byte
+}
+var old_mode:   byte[3]
+var old_mouse:  byte
+var old_sounds: byte[240]
+
+asm proc get_mode() -> *Mode in HL {
+        LD    C,0
+        JP    TWCM
+}
+asm proc set_mode() {
+        LD    C,1
+        JP    TWCM
+}
+/// 0 off, 1 on, 4 on but seen only when it moves; FF asks: FF if it is off
+asm proc mouse(how: byte in E) -> byte in A {
+        LD    C,10
+        JP    TWCM
+}
+
+proc quit() {
+    drain()
+    TWSOFF(&old_sounds)
+    if old_mouse == 0xFF { mouse(0) } else { mouse(1) }
+    copy(get_mode(), &old_mode, 3)
+    set_mode()
+    bdos(2, 0x1A)                       // clear the screen
+    exit()
+}
+
+/// The address from the command line to url.
+proc command_line() {
+    var s = 0x81 as *byte
+    var to = &url[0]
+    var quoted = false
+    repeat *(0x80 as *byte) {
+        var c = *s
+        s++
+        if c <= ' ' {
+            if to != &url[0] { break }  // (blanks before it do not count)
+        } else if c == '^' && !quoted {
+            quoted = true
+        } else {
+            if c >= 'A' && c <= 'Z' && !quoted { c += 0x20 }
+            *to = c
+            to++
+            quoted = false
+        }
+    }
+    *to = 0
+}
+
+const FCB = 0x5C as *byte
+data ini_name: byte[] = "\0CONFIG  INI"
+
+/// Opens CONFIG.INI in this user area.
+proc open_ini(user: byte) -> bool {
+    bdos(32, word(user))
+    fill(FCB + 12, 0, 24)
+    return bdos(15, 0x5C) != 0xFF
+}
+
+/// s starts with word_, which is in capitals: what comes after it, else 0.
+proc after(s: *byte, word_: *byte) -> *byte {
+    while *word_ != 0 {
+        var c = *s
+        if c >= 'a' { c -= 0x20 }
+        if c != *word_ { return 0 }
+        s++
+        word_++
+    }
+    return s
+}
+
+/// PROXY= from CONFIG.INI, in user area 14, else 0.
+proc read_ini() {
+    copy(&proxy, "127.0.0.1:8064", 15)
+    copy(FCB, &ini_name, 12)
+    var user = bdos(32, 0xFF)
+    if open_ini(14) || open_ini(0) {
+        var p = buf
+        repeat 32 {                     // 4K at most
+            bdos(26, p as word)
+            if bdos(20, 0x5C) != 0 { break }
+            p += 128
+        }
+        *p = EOF
+        p = buf
+        while *p != EOF {
+            var value = after(p, "PROXY=")
+            if value != 0 {
+                var to = &proxy[0]
+                while *value > ' ' && *value != ';' && to < &proxy[len(proxy) - 1] {
+                    *to = *value
+                    to++
+                    value++
+                }
+                *to = 0
+                break
+            }
+            while *p != 10 && *p != EOF { p++ }
+            if *p == 10 { p++ }
+        }
+    }
+    bdos(32, word(user))
+    bdos(26, 0x80)
+}
+
+proc fatal(s: *byte) {
+    bdos(9, s as word)
+    exit()
+}
+
+proc main() {
+    command_line()                      // (before 80h is a buffer)
+    var top = *(6 as *word)
+    if top < (buf as word) + MINROOM + 300 { fatal("TWWW: not enough memory.$") }
+    room = top - (buf as word) - 300
+    if room > 24000 { room = 24000 }    // (more would take too long)
+    if TWINIT() { fatal("TWWW needs CP/M for the C128.$") }
+    read_ini()
+
+    var mode = get_mode()               // colour mode, no cursor
+    copy(&old_mode, mode, 3)
+    mode.colour = 1
+    mode.options = mode.options & 0x9F | 0x20
+    set_mode()
+    TWCOLS(get_mode().columns)
+    old_mouse = mouse(0xFF)
+    mouse(4)
+    TWSON(&old_sounds)
+
+    clear()
+    bar()
+    open_url(&url)
+    loop {
+        var e = next_event()
+        if e == EVKEY { do_key(event.key) }
+        if e == EVDOWN { do_click() }
+    }
+}
+include "twin.z80"
+
+// --- tests (hzm.py --test) -----------------------------------------------------------------
+
+test "the oldest page goes" {
+    npast = 16
+    past[1].place = 5
+    page.name[0] = 'A'
+    here = 300
+    push()
+    check npast == 16
+    check past[0].place == 5
+    check past[15].screen == 300
+    unpush()
+    check npast == 15
+}
+
+test "numbers" {
+    reqp = &req
+    put_number(0)
+    put_number(10203)
+    put_number(65535)
+    put(0)
+    check after(&req, "01020365535") != 0
+    check length(&req) == 11
+}
+
+test "addresses" {
+    reqp = &req
+    put_url("a/b?c=d e~\"")
+    put(0)
+    check req[7] == '%' && req[8] == '2' && req[9] == '0'
+    check length(&req) == 15
+}
+
+test "a row" {
+    var next = decode("a\x04\x01b\x03\x02\x02\x03xZ\x01!")
+    check *next == '!'
+    check line[0] == 'a' && line[1] == 'b' && line[3] == ' ' && line[4] == 'x' && line[7] == 'Z'
+    check line[256] == A_TEXT && line[257] == 0x27 && line[256 + 7] == 0x27 && line[256 + 8] == A_TEXT
+}

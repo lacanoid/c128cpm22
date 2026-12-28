@@ -329,6 +329,7 @@ TDR1:   IN    A,(C)
         OR    E
         JR    NZ,TDR1
         LD    HL,0
+        JP    SETTOD
 ; ARGS - the command line; carry: not understood. The date: DAYN, days
 ; from 1.1.1978 = 1 as CP/M 3 counts them, 0 none
 ARGS:   LD    A,(CMV3)
