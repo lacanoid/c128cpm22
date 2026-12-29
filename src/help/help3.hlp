@@ -4,7 +4,7 @@ CP/M 3 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED
 GET PUT SAVE. Ours: SET SHOW VI DUMP MODE CLS FONT REU REBOOT SOUND SHOT
-XDIR CBM DUP NET MOUNT TWDESK OPEN COMPILE SETUP CONFIG;
+XDIR CBM DUP NET TWWW MOUNT TWDESK OPEN COMPILE SETUP CONFIG;
 user area 2: TWCLOCK GSXDRAW; 6: demos.
 {BBC}BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS SCREEN.
@@ -65,7 +65,7 @@ A program in user 0 runs from the other user areas only if it has the
 SYS attribute: SET MODE.COM [SYS] (HELP SET). On this disk: 0 programs
 and HELP, 2 TWCLOCK, GSXDRAW, 4 fonts, sounds and desk accessories,
 {BBC}5 BBC BASIC and its samples,
-13 TWDESK's trash, 14 the settings (CONFIG.INI).
+6 demos, 13 TWDESK's trash, 14 the settings (CONFIG.INI).
 @SUBMIT
 SUBMIT - run commands from a file
 

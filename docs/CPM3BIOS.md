@@ -21,19 +21,18 @@ What works, checked in VICE:
 - **The clock:** CIA1's time of day, 50 Hz on PAL and 60 on NTSC
   machines. A reset sets it to 1 January 1978, 00:00. The tick notices
   midnight. DATE shows and sets it.
-- **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWDESK TWDEMO SETUP
-  CONFIG HELP DUMP, on the disk with CONFIG.INI, the fonts and sounds.
+- **Our programs:** those of the 2.2 disk (but for the assemblers and the free programs), on the disk with CONFIG.INI, the fonts and sounds.
   The same .COM files run on both systems (c128.inc's CMV3, cpm3.inc).
   Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
 - **K:** a Commodore disk as a drive, through an RSX (CBMDISK.md).
-- DRI's: DIR TYPE ERASE PIP SHOW DATE DEVICE. SET SETDEF SUBMIT RENAME ED
-  GET PUT SAVE are on the disk, not tried.
+- DRI's: DIR TYPE ERASE PIP SHOW DATE DEVICE SET (the last three words of ours: SHOW and SET start
+  DRISHOW and DRISET). SETDEF SUBMIT RENAME ED GET PUT SAVE are on the disk, not tried.
 - CKSPEED: BDOS 743 characters a second (Commodore's 263, our 2.2 1236),
   CONOUT 2152; the timer interrupt 3.2%.
 
 Not there yet, or not tried:
 
-- Starting from a 1571 (the disk is a .d81). The mouse. A real C128.
+- Starting from a 1571 (the disk is a .d81). A real mouse. A real C128.
 
 images/cpm3.d81 is this disk (`make images`), with its own readme;
 images/cpm3.prg is the system as one program (docs/DESIGN.md "CP/M as one
@@ -47,7 +46,8 @@ and loads the directory names and our terminal description
 (tools/mktcap.py, for ZFILER and the like). TPA 60.25K before ZCCP's
 environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
-VI. Not tried: the other Z-System programs, SETUP's "Use".
+VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
+full, so it lacks TWWW, DUP, TWCLOCK, GSX, ED and some samples.
 
 - ZPM3's data buffer must not be in common memory: its read then jumps to
   the copy without setting the byte count (BA28 in the BDOS; the write at
@@ -75,7 +75,7 @@ cpm3.prg do.
 
 Room left: 4 bytes of common memory (the resident BIOS may end at FB00 at
 most: the data buffer follows it, and FC00 is ours), and in bank 0 what is
-left of the BIOS's last page (about 10 bytes: build 87); the next page down is the sector
+left of the BIOS's last page (about 25 bytes: 2026-12-29); the next page down is the sector
 cache's.
 To make room (2026-12-26, smooth scrolling) the keyboard's and sounds'
 variables and KINT's stack lie over VDCINIT and the font builder, which run

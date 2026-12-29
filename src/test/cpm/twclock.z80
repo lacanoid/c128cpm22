@@ -15,6 +15,7 @@
 ; clouds; upside down in the lake; the landscape in the colours of the
 ; day, the dusk or the night; the time and the date. On top of it, on the
 ; screen only: snow, leaves, petals, smoke, butterflies, a bird, a cat.
+; Where these are goes with the picture: LEAFX to CATY, SPTREE in clkspr.inc.
 ; Without a date (CP/M 2.2, none given) each hour has another season.
 ;=====================================================================
         CPU   Z80
@@ -939,7 +940,7 @@ BOAT:   LD    A,(LIGHT)
         LD    A,L
         SUB   20
         LD    E,A
-        LD    D,58
+        LD    D,BOATY
         LD    HL,SPBOAT
         JP    BLIT
 
@@ -1937,11 +1938,11 @@ PNW1:   CALL  RND
         RET
 PNW2:   CALL  RND               ; out of the tree
         AND   1Fh
-        ADD   A,10
+        ADD   A,LEAFX
         LD    (IX+1),A
         CALL  RND
         AND   0Fh
-        ADD   A,50
+        ADD   A,LEAFY
         LD    (IX+2),A
         LD    HL,TPETAL
         LD    A,(SEASON)
@@ -1949,8 +1950,8 @@ PNW2:   CALL  RND               ; out of the tree
         JR    Z,PNWC
         LD    HL,TLEAF
         JR    PNWC
-PNW3:   LD    (IX+1),134        ; the chimney
-        LD    (IX+2),49
+PNW3:   LD    (IX+1),CHIMX      ; the chimney
+        LD    (IX+2),CHIMY
         LD    (IX+3),14
         RET
 PNW4:   CALL  RND
@@ -2031,7 +2032,7 @@ PSMOKE: LD    A,(IX+4)
         ADD   A,(IX+1)
         LD    (IX+1),A
         LD    A,(IX+2)
-        CP    34
+        CP    SMOKTOP
         CALL  C,PNEW
         JR    PDRAW
 PLAMP:  LD    A,(IX+4)          ; another colour now and then
@@ -2160,12 +2161,21 @@ CAT:    LD    A,(CATON)
         LD    (CATON),A
         RET
 CAT1:   LD    E,A
-        LD    D,88
+        LD    A,(LIGHT)
+        CP    2
         LD    A,(STEPS)
+        JR    C,CAT2
+        LD    D,CATY
         AND   2
         LD    HL,SPCAT1
         JP    Z,MOVE
         LD    HL,SPCAT2
+        JP    MOVE
+CAT2:   LD    D,WALKY           ; at night who goes by then, if the picture has one
+        AND   4
+        LD    HL,SPWLK1
+        JP    Z,MOVE
+        LD    HL,SPWLK2
         JP    MOVE
 
         INCLUDE "c128.inc"

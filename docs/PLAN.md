@@ -1,7 +1,8 @@
 # Plan
 
-**This is the first plan (December 2026), kept as history.** All of it but the hard
-disks has been done since; what the system is now: README.md and docs/DESIGN.md.
+**What comes next** is from "TWWW, a web browser" on. Steps 0 to 4 before it are the first plan (December 2026), kept
+as history: all of it but the hard disks has been done since, whatever the boxes say. What the system is
+now: README.md and docs/DESIGN.md.
 
 The port is a new **non-banked CP/M 2.2 BIOS** under the stock DRI CCP and
 BDOS. Most hardware problems are solved in Commodore's CP/M 3 BIOS
@@ -110,8 +111,8 @@ TWIN programs share, would be next, with the first of them that is remade. The B
 ## Hi-res graphics and GSX
 
 The user's idea, 2026-12-28. The modes: docs/VDCMODES.md. The GSX driver is built: docs/GRAPHICS.md, with what comes next.
-For the coming release too (the user, 2026-12-29): the 1351 as GSX's locator (done), GSXDRAW, a small drawing program like
-DR Draw (done), and DR Graph on our driver, with example graphs. The release after: a much better GSXDRAW, with file dialogs, desk
+In v0.9 (the user, 2026-12-29): the 1351 as GSX's locator, GSXDRAW, a small drawing program like
+DR Draw, and DR Graph on our driver, with example graphs. The release after: a much better GSXDRAW, with file dialogs, desk
 accessories, and GEM's formats, vectors (.GEM) and bitmaps (.IMG; only two colours a cell of 8 x 2).
 A call "set mode n" like the PC BIOS's (the user's comparison) would need room: the resident BIOS has some 50 bytes free.
 

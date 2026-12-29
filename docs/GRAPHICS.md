@@ -48,7 +48,7 @@ What may be passed on: DRDOS's permission of July 2022 (http://www.cpm.z80.de/li
   on the host.
 - **The loader**: GENGRAF puts it in front of a program's .COM. At the start it reads ASSIGN.SYS, loads
   the first driver below the BDOS and GSX.SYS below that, and lowers the address at 0006h. So nothing
-  is resident without a graphics program, and CP/M 2.2 and 3 are alike to it (not tried).
+  is resident without a graphics program, and CP/M 2.2 and 3 are alike to it.
 - **ASSIGN.SYS**: a line for each driver, at most five: `01 A:DDC128`. The largest must be first:
   it sets the room for all.
 - **A driver** is a page-relocatable .PRL, begun on a page boundary, right behind GSX.SYS. It is
@@ -135,7 +135,7 @@ or the last one it got, the mouse goes on from where it is. Tried in VICE with a
 **Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes
 and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.SYS: colours on CP/M 2.2 and
 CP/M 3; on 2.2 also fills, bars, arcs, pies, lines, markers and text, looked at, not measured. Under our own GSX.SYS: its
-menu, lines (2.2) and cell arrays (CP/M 3). Not yet: circles there, DR Graph, DR Draw, a real C128.
+menu, lines (2.2) and cell arrays (CP/M 3). Not yet: circles there, DR Draw, a real C128.
 
 ### Our core and loader: GSX.SYS, GSX.COM (2026-12-29)
 

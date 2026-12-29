@@ -15,6 +15,8 @@ be made again when the programs have changed.
 | [narrate.py](narrate.py) | speaks the lines with the Mac's voices |
 | [screens.py](screens.py) | the first and the last screen, and their tunes |
 | [cut.py](cut.py) | puts a film together |
+| [describe.py](describe.py) | writes the text for YouTube beside a film: title, description, chapters, links |
+| [planned.md](planned.md) | scripts of films not made yet |
 | [sheet.py](sheet.py) | a take on one sheet of pictures with times, to choose the cuts from |
 
 ## Making a film
@@ -33,7 +35,9 @@ python3 films/cut.py copy-and-paste
 Take CA is always needed: its low-res picture is behind the first and last
 screens. `cut.py -n FILM` only prints the scenes, with those marked that are too
 short for their lines. The takes and all that is in between go to `build/film/`,
-the films to `build/video/`, with the date in the name.
+the films to `build/video/`, with the release
+(`RELEASE` in films.py) and the date in the name: `the-desktop-v0.9-2026-12-29.mp4`. Beside each is a `.txt`
+for YouTube, from `ABOUT` in films.py; one that is there already is not changed.
 
 - A take runs at the C128's own speed, and a picture gets the time the C128 had,
   not the Mac's: on a busy Mac there are fewer pictures, but the film keeps time.

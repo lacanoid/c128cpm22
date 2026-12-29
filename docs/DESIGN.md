@@ -168,7 +168,7 @@ today's are in "Room".
 - **Now (build 87, 2026-12-28)**, bytes free: resident BIOS 50, bank 0 part 209
   (to 1BFF) and 481 (to FB7F), cold-boot part 165, BIOS8502 274 (CP/M 3: 247), its
   low part 45, the drive lights' pages 4. CP/M 3: docs/CPM3BIOS.md "Room left".
-  Lending the cache (below, 2026-12-29) took 15 of the resident BIOS's and 1 of BIOS8502's.
+  On 2026-12-29, after lending the cache (below) and the function keys: resident BIOS 64, BIOS8502's low part 45.
 - **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
 
   (measured before pictures of the screen, sounds and the printer were added)
@@ -219,7 +219,7 @@ A program that needs room in bank 0 can borrow the cache's last set of 40 sector
 3. The warm boot sets NLINE again (vdc.z80 CACHEB): nothing to give back. (Not in a build with LOWRES=0, where
    the GSX driver does not start either: the cache stays smaller until the next cold boot.)
 
-One program at a time. CKLEND.COM (test disk) reads and writes files while it is lent.
+One program at a time. CKLEND.COM (diagnostics disk) reads and writes files while it is lent.
 
 ## Boot
 
@@ -341,6 +341,8 @@ BIOS8502 does the command and returns through FFD0:
 | 6-9 | CBM files: open, read, write, close (CBM.COM) |
 | 10 | a character to the printer |
 | 11, 12 | RS-232: send, receive |
+| 13 | call the code at 0D00, which a program put there (GSX's lines and boxes: docs/GRAPHICS.md) |
+| 14 | call the code at the address in the mailbox (it copies itself down to 0D00) |
 
 The parameters are at the top of src/boot/bios8502.s.
 
@@ -452,9 +454,10 @@ CCP. Moving this code out of the resident BIOS saved about 1.7 KB
   resumes after its own $D505 write), as CP/M 3 does with ?fun65. The
   BIOS provides CAPSRD in src/bios/b85.z80 (BIOS8502 command 1);
   kbdtest has its own, served by src/boot/kbdboot.s. The C= key sends
-  nothing.
+  nothing by itself; with P, C, V, X see docs/CONSOLE.md.
   Cursor keys send the WordStar keys, INST/DEL ^H, RUN/STOP ^C. Function
-  keys, HELP, CLR/HOME and ALT send nothing yet.
+  keys, HELP, CLR/HOME and ALT type what CONFIG.INI or MODE KEY gave them
+  (docs/CONSOLE.md "Function keys").
 - **Disks**: DPH/DPB tables (src/bios/diskdefs.z80); the 1581 driver
   with DEBLOCK (src/bios/fd1581.z80); sector I/O through BIOS8502
   commands 2 and 3 and the KERNAL, as fast8502.asm does
@@ -467,6 +470,4 @@ CCP. Moving this code out of the resident BIOS saved about 1.7 KB
     CIA1 timer B (the Z80's tick) while the KERNAL runs and sets the
     timer up again on the way out, as CP/M 3 does.
 - **REU**: src/bios/reu.z80, CP/M 3's layout (docs/STORAGE.md).
-
-## Open questions
 

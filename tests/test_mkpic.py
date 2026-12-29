@@ -7,20 +7,39 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import mkd64  # noqa: E402
 import mkpic  # noqa: E402
+import pictures  # noqa: E402
 
 
 class Pic(unittest.TestCase):
+    """each release's (tools/pictures/): the old ones must still build"""
     def test_packed_picture_is_whole(self):
-        rows = mkpic.bytes_of(mkpic.scene())
-        self.assertEqual([len(r) for r in rows], [80] * 100)
-        packed = b"".join(mkpic.pack(r) for r in rows) + b"\0"
-        self.assertEqual(mkpic.unpack(packed), b"".join(rows))
+        for r in pictures.releases():
+            with self.subTest(r):
+                rows = mkpic.bytes_of(pictures.get(r).beach())
+                self.assertEqual([len(b) for b in rows], [80] * 100)
+                packed = b"".join(mkpic.pack(b) for b in rows) + b"\0"
+                self.assertEqual(mkpic.unpack(packed), b"".join(rows))
 
     def test_sprites_fit_ckterm(self):
-        for name in mkpic.SPRITES:          # lores.inc: LRSV, LRCMP
-            rows = mkpic.sprite(name)
-            self.assertLessEqual(len(rows[0]) // 2, 12)
-            self.assertLessEqual((len(rows[0]) // 2 + 1) * (len(rows) + 1), 143)
+        for r in pictures.releases():
+            p = pictures.get(r)
+            for name in p.SPRITES:              # lores.inc: LRSV, LRCMP
+                with self.subTest(r + " " + name):
+                    rows = mkpic.sprite(p.SPRITES, name)
+                    self.assertLessEqual(len(rows[0]) // 2, 12)
+                    self.assertLessEqual((len(rows[0]) // 2 + 1) * (len(rows) + 1), 143)
+            for name, (x, y, end) in p.BEACH["sprites"].items():
+                with self.subTest(r + " " + name + "'s way"):
+                    rows = mkpic.sprite(p.SPRITES, name)
+                    self.assertLessEqual(max(x, end) + len(rows[0]), 160)
+                    self.assertLessEqual(y + len(rows) + 3 * ("bob" in p.BEACH["moves"][name][0]), 100)
+                    if end:                     # it comes to LRLEFT by twos
+                        self.assertEqual((x - p.BEACH["left"]) % 2, 0)
+
+    def test_each_release_differs(self):
+        seen = [pictures.get(r).beach() for r in pictures.releases()]
+        self.assertTrue(all(a != b for i, a in enumerate(seen) for b in seen[:i]))
+        self.assertRaises(SystemExit, pictures.get, "v0.1")
 
 
 class Track40(unittest.TestCase):

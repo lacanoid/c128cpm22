@@ -52,7 +52,7 @@ BIOS+90 with the signature at BIOS+99 (our CP/M 3 build,
 docs/CPM3BIOS.md), also under XSUB (the fixed address E800); on another
 BIOS they say so and stop. `C=0` returns `HL` = the
 console's settings block, `DE` = the keyboard's, `BC` = the drives'
-devices and `A` = CONMODE's version (16); `C=1` programs the VDC from
+devices and `A` = CONMODE's version (17); `C=1` programs the VDC from
 the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`
 load / read glyphs (FONT.COM), `C=5` (version 4) puts the built-in font
 back (FONT DEFAULT; cold boot keeps a copy of 00-7F at D000 in bank 0),

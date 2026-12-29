@@ -6,6 +6,8 @@ many seconds of the scene. Options: fast=n, that many times as fast (then
 without the C128's sound); crop, the part of the picture (cut.py CROP); vol,
 the C128's volume."""
 
+RELEASE = "v0.9"                # the CP/M in the films, for their names and texts
+
 TITLES = {
     'desk-accessories': 'The desk accessories',
     'introduction': 'What it can do',
@@ -166,6 +168,74 @@ FILMS = {
         ('YC', 31.5, 61.5, ['y8', ('y9', 18.7)], {'vol': 0.6}),
         ('HD', 36.3, 51.5, ['y10'], {'vol': 0.7}),
     ],
+}
+
+# For YouTube (describe.py): what the film is about, and its chapters: the
+# number of the scene each begins with, and its name.
+ABOUT = {
+    'introduction': (
+        "A Commodore 128 from 1985, and a new CP/M for it: five times as fast on the screen as Commodore's own, "
+        "with colour, a desktop, copy and paste, Commodore disks as drives, the Internet, C and BASIC.",
+        [(0, "A new CP/M"), (2, "Speed and colour"), (4, "The desktop, copy and paste"),
+         (7, "Commodore disks and the Internet"), (9, "C and BASIC"), (12, "Games and a clock"),
+         (15, "How to start it")]),
+    'the-console': (
+        "The 80-column screen of the Commodore 128 under CP/M: more than 1300 characters a second, sixteen colours, "
+        "smooth scrolling, four character sets, pictures, and one clipboard for all programs.",
+        [(0, "Next to Commodore's CP/M"), (1, "Attributes, codes, smooth scrolling"), (3, "Characters and 40 columns"),
+         (5, "Pictures by printing"), (6, "Fonts, drive lights"),
+         (8, "Pictures of the screen"), (10, "The clipboard")]),
+    'copy-and-paste': (
+        "Mark text with the mouse and paste it: on this Commodore 128 that works in every CP/M program, even in "
+        "those from the seventies.",
+        [(0, "Copy a command and run it"), (1, "A word by double click"), (2, "In the editor"),
+         (3, "Several lines into a new file"), (5, "In a program from the seventies"),
+         (6, "Between the calculator and the notepad")]),
+    'commodore-disk': (
+        "A disk from a Commodore 64 becomes a CP/M drive: every CP/M program can read its files and write new ones, "
+        "and a Commodore 64 reads them. For the 1541, 1571 and 1581.",
+        [(0, "A Commodore 64's disk"), (1, "It becomes drive K:"), (4, "Writing to it"),
+         (6, "On the desktop"), (7, "Back in a Commodore 64")]),
+    'calling-a-bbs': (
+        "A Commodore 128 calls today's bulletin boards from CP/M, with a WiC64 on the user port. It also reads the "
+        "web, saves files, and asks the Internet for the time.",
+        [(0, "Choosing a board"), (1, "Black Flag"), (2, "Your own list, The Pharcyde"),
+         (4, "RC-BOX, and one just for fun"), (6, "Reading the web, saving a file"),
+         (8, "The time from the Internet")]),
+    'the-desktop': (
+        "TWDESK, a desktop for CP/M on the Commodore 128: windows, icons, folders and a trash can, with a mouse or "
+        "with the keys alone.",
+        [(0, "Windows and icons"), (1, "Copying a file"), (2, "The trash"), (3, "Pictures"), (5, "Icons or a list"),
+         (7, "Without a mouse")]),
+    'desk-accessories': (
+        "Small programs that run on top of the desktop, on a Commodore 128 with CP/M: a calculator, a notepad, "
+        "a character map, a calendar, a control panel, key caps, sounds and a puzzle.",
+        [(0, "Calculator"), (1, "Notepad"), (2, "Characters"), (3, "Calendar"), (4, "Control panel"),
+         (5, "Key caps and sounds"), (7, "Puzzle")]),
+    'c-compiler': (
+        "Programming in C on a Commodore 128: BDS C, a classic from 1979, with a menu and a vi editor around it. "
+        "A mistake is found and corrected, and there are examples to learn from.",
+        [(0, "The menu and the editor"), (2, "Compiling, and a mistake"), (4, "Correcting it"), (7, "Help and examples"),
+         (10, "Life and Snake"), (12, "The Mandelbrot set")]),
+    'bbc-basic': (
+        "BBC BASIC (Z80) by R. T. Russell on a Commodore 128, and why it is good: loops, named procedures, and a "
+        "Z80 assembler inside. With games, music and pictures.",
+        [(0, "Loops"), (1, "Procedures"), (3, "The assembler inside"), (5, "How much faster?"), (7, "Menus and a curve"),
+         (9, "Music"), (10, "The Mandelbrot set")]),
+    'the-clock': (
+        "A clock for the shop window, on a Commodore 128: a landscape through the four seasons, day and "
+        "night, with the real moon. The time comes from the Internet.",
+        [(0, "The time from the Internet"), (2, "Spring"), (3, "Summer"), (4, "The cat"), (5, "With hands"),
+         (6, "Winter"), (8, "Day and night")]),
+    'power-on': (
+        "How CP/M starts on a Commodore 128: from one disk, from the RAM disk, or as a single program, and how to "
+        "set it up as you like it.",
+        [(0, "Starting from the disk"), (2, "The RAM disk"), (4, "CP/M as one program"), (7, "Settings")]),
+    'games-and-music': (
+        "Games and music under CP/M on a Commodore 128: falling blocks, a word game, Snake in BASIC and in C, "
+        "sounds, and some Beethoven.",
+        [(0, "Falling blocks"), (1, "A word game"), (2, "Snake in BASIC"), (3, "Snake in C"), (4, "Sounds"),
+         (5, "Beethoven")]),
 }
 
 # The speed comparison: (take, when its text begins), ours and Commodore's.

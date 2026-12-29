@@ -3,7 +3,7 @@
 ;
 ; 160 x 100 pixels, 16 colours: first bands printed with the escape
 ; codes, then a picture by CONMODE 13, and
-; sprites moving over the picture: the boat by 13 alone (put back, read,
+; sprites moving over the picture: one (the boat, the mist) by 13 alone (put back, read,
 ; draw see-through), the others put together in memory, so they don't
 ; flicker, while stars twinkle by printing. About 20 s, a key ends it.
 ;=====================================================================
@@ -152,10 +152,12 @@ LRNEXT: PUSH  IX
 LRMOVE: BIT   2,(IX+4)          ; bit 2: by CONMODE 13 alone
         CALL  NZ,LRBACK         ; what was under it back
         LD    A,(IX+0)
+        BIT   3,(IX+4)          ; bit 3: it stays, and only changes its shape
+        JR    NZ,LRM1
         ADD   A,2
         CP    (IX+2)
         JR    C,LRM1
-        XOR   A
+        LD    A,LRLEFT
 LRM1:   LD    E,(IX+0)          ; where it was
         LD    D,(IX+1)
         LD    (LROLD),DE
@@ -173,10 +175,16 @@ LRM1:   LD    E,(IX+0)          ; where it was
 LRM2:   LD    A,(IX+0)          ; bit 1: two shapes, by turns
         BIT   1,(IX+4)
         JR    Z,LRM3
-        AND   4
-        LD    HL,LRCAT1
+        BIT   3,(IX+4)
+        JR    Z,LRM5
+        LD    A,(LRFRM)         ; (in its place: by the time)
+        RRCA
+LRM5:   AND   4
+        LD    L,(IX+9)
+        LD    H,(IX+10)
         JR    Z,LRM4
-        LD    HL,LRCAT2
+        LD    L,(IX+11)
+        LD    H,(IX+12)
 LRM4:   LD    (IX+5),L
         LD    (IX+6),H
 LRM3:   BIT   2,(IX+4)
@@ -190,10 +198,10 @@ LRDRAW: LD    B,1               ; see-through
 ; a row larger than the shape, the shape over it, and out in one call
 LRCOMP: LD    DE,(LROLD)
         LD    A,(IX+0)
-        OR    A
+        CP    LRLEFT
         JR    NZ,LRC1
-        CALL  LRPART            ; back to column 0: first the old place
-        LD    E,0
+        CALL  LRPART            ; back to the left: first the old place
+        LD    E,LRLEFT
         LD    D,(IX+1)
         LD    (LROLD),DE
         JR    LRC2
@@ -321,22 +329,9 @@ LRBK4:  PUSH  IX
         POP   IX
         RET
 
-; the sprites: column, row, the column to start again at, the frames it
-; moves in, flags, the shape, the place for what is under it
-LROBJS: DB    20,24,134,0,1
-        DW    LRUFO,LRSV+130
-        DB    4,61,140,7,4
-        DW    LRBOAT,LRSV
-        DB    0,87,136,1,2
-        DW    LRCAT1,LRSV+130
-        DB    60,87,136,1,2
-        DW    LRCAT2,LRSV+130
-LROBJL  EQU   9
-LRNOBJ  EQU   ($-LROBJS)/LROBJL
-LRBOB:  DB    24,24,25,25,26,26,27,27,27,27,26,26,25,25,24,24
-LRSTRS: DB    20h+3,20h+92, 20h+8,20h+104, 20h+2,20h+117, 20h+10,20h+126
-        DB    20h+4,20h+135, 20h+9,20h+147, 20h+2,20h+154, 20h+14,20h+88
-LRTWNK: DB    "?72;"            ; white, cyan, the sky, purple
+; LROBJS, the sprites and where they start, LRNOBJ, LRLEFT, LRBOB, LRSTRS and LRTWNK, the stars:
+; lrpic.inc (tools/mkpic.py), as they go with the picture
+LROBJL  EQU   13
 LRSTR:  DB    ESC,"=  ?",0
 LRCO:   COLR  0
         DB    "    ",0

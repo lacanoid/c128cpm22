@@ -476,7 +476,7 @@ REU - the RAM expansion and the RAM disk M:
                      file of the same name is replaced), then BOOT ON.
                      User areas 0, 14 (the settings) and 1 go first; files
                      of the others that don't fit are left out: this
-                     disk needs about 600K (REU SIZE 1024). M: is full then:
+                     disk needs about 700K (REU SIZE 1024). M: is full then:
                      erase what you don't need
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
@@ -845,7 +845,8 @@ CKGSX - pictures drawn with GSX
   or space draws a line to it from the last point, the right button
   begins a new one. 1-7 colour, C clear, ESC back.
 
-It needs a VDC with 64K, and GSX.SYS and DDC128.PRL beside it.
+It needs a VDC with 64K, and GSX.SYS and DDC128.PRL, which are in user
+area 0.
 @CKHIRES
 CKHIRES - hi-res modes and test cards
 
@@ -925,7 +926,7 @@ JUMP - call an address (ZSDOS disk, ZCPR)
 @LIST
 LIST - a file to the printer (ZSDOS disk, ZCPR)
 
-  LIST X.TXT       as TYPE, but to LST: (no printer driver yet)
+  LIST X.TXT       as TYPE, but to LST: (HELP PRINTER)
 @DFU
 DFU - the default user area (ZSDOS disk, ZCPR)
 

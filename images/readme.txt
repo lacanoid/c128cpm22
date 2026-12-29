@@ -75,32 +75,33 @@ MODE.COM             console settings: MODE CO80 (colour), MODE CO40
                      MODE ?
 SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,
                      colours, keys, sounds, mouse, font, first drive,
-                     and what TWFILES opens files with: HELP SETUP
+                     and what TWDESK opens files with: HELP SETUP
 CONFIG.COM           does what CONFIG.INI says, at each start
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 SHOT.COM             pictures of the screen: C= P takes one, SHOT
-                     saves it, SHOT name shows it. HELP SHOT
+                     saves it, SHOT name shows it, SHOT PRINT prints
+                     it. HELP SHOT
+DUP.COM              copies, formats and checks whole disks. HELP DUP
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a
                      file, NET BBS for boards from a list. HELP NET
+TWWW.COM             a web browser, with a WiC64 and a proxy on another
+                     computer. HELP TWWW
 OPEN.COM             opens a file with its program, or starts a program
                      from any user area: OPEN README.TXT, OPEN CWORDLE
-TWFILES.COM          a file browser with windows and the mouse:
-                     drives, user areas, details, a text and hex viewer;
-                     RETURN runs a program, or opens a file with one
+COMPILE.COM          makes a program from its source: COMPILE HELLO.ASM
+SET.COM, SHOW.COM    the settings, one word for each thing: SET SCREEN
+                     CO80, SET FONT LATIN1, SHOW TERM, SHOW MEM. HELP SET
 TWDESK.COM           a desktop with windows and icons: HELP TWDESK
 6:TWDEMO.COM         TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
 6:CKTERM.COM         shows the screen's features, from a menu: attributes,
                      colours, line drawing, smooth scrolling, a moving
                      low-res picture, the screen modes, the fonts
-CKHELLO CKWRITE CKSPEED CKCUR CKBELL CKMOUSE CKWBOOT CKTOP
-                     test programs (SYS: DIR leaves them out, XDIR [S]
-                     shows them); CKSPEED times console output,
-                     CKCUR checks ESC ? (read the cursor), CKBELL
-                     the bell and the ESC D/L skip
+6:CKHIRES.COM        the hi-res modes, with test cards
+6:CKGSX.COM          pictures drawn with GSX; M: draw with the mouse
 COPY ZXD ZSCONFIG FILEATTR RELOG
                      only on zsdos.d81: ZSDOS's programs
 
@@ -120,6 +121,8 @@ CAL.COM, CAL.TXT     a calendar: CAL 12 2026
 COPYING.TXT, GPL3.TXT
                      the GNU GPL, versions 2 and 3
 TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
+GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
+                     are the graphics system it uses)
 
 User 3:
 CWORDLE.COM, .LST, .TXT

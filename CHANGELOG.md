@@ -3,10 +3,14 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## v0.9 (2026-12-29): a web browser, drawing with GSX, function keys, copies of whole disks
 
 ### Programs
 
+- **New pictures**: CKTERM's low-res page is a tarot card now, IX, the Hermit, with an
+  owl, a wolf and mist; TWCLOCK shows a windmill by a canal, and at night the Hermit
+  walks by. Each release gets its own from now on; the old ones stay
+  (`make PICTURES=v0.8`, docs/SCREENS.md)
 - **SET and SHOW**, one word for each setting: `SET SCREEN CO80`, `SET FONT LATIN1`, `SET MOUSE ON`,
   `SHOW TERM` (all of the terminal's settings), `SHOW MEM`, `SHOW KEYS`, `SHOW FONT`. They start MODE, FONT and
   the others. Digital Research's options work too: `SET X.TXT [RO]`, `SHOW B:`. docs/CONFIG.md, HELP SET.
@@ -43,7 +47,6 @@ released yet is under "Unreleased". Dates are when the work was done.
 - `TWCLOCK` starts the C128's clock when it stands: started right after
   power-on without a time, it stood still. `TWCLOCK NET` asks the network
   once, not twice.
-
 - **A screen driver for GSX**, Digital Research's graphics extension (DR Graph, DR Draw):
   640 x 200 in 16 colours, on CP/M 2.2 and 3 alike. With a core and
   loader of our own: `GSX PROGRAM` starts a program that draws with GSX. The driver
@@ -62,15 +65,14 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **MODE, CONFIG and SETUP are in HZ/M** now, checked against the assembler ones on thousands of command lines and files
   (docs/LANGUAGE.md). SETUP keeps up to 17 file types; it lost those after the 14th when it saved.
 - `make clean` keeps what make cannot build again: films, trials, disks that were used.
-- **CKOPS** on the test disk times the console's operations (docs/SPEED.md "Operations"); docs/CONSOLE.md compares
+- **CKOPS** on the diagnostics disk times the console's operations (docs/SPEED.md "Operations"); docs/CONSOLE.md compares
   other terminals (VT52, H19, Amstrad, MSX, Televideo, VT100) with ours.
-
 - **A program can borrow 10 KB of bank 0** from the disk cache until the next warm boot:
-  docs/DESIGN.md "Borrowing from the disk cache". `CKLEND` on the test disk checks it.
+  docs/DESIGN.md "Borrowing from the disk cache". `CKLEND` on the diagnostics disk checks it.
 - **HZ/M, a small language for our programs**, suggested by Zocky: the compiler
   (`tools/hzm.py`) chooses registers, and checks what assembler routines promise to
   keep. TWWW is written in it. docs/LANGUAGE.md.
-- `CKHIRES` on the test disk shows the VDC's hi-res modes with test pictures. **docs/VDCMODES.md** lists
+- `CKHIRES` (user area 6) shows the VDC's hi-res modes with test pictures. **docs/VDCMODES.md** lists
   the modes with numbers, memory and registers, for other projects too.
 - Links to the manuals we use: docs/REFERENCES.md.
 

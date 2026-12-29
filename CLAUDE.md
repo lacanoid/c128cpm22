@@ -630,7 +630,10 @@ first in the row (columns 0-7), then the even drive (9), the odd one (19), the R
 **Pictures of the screen, TWCLOCK, sounds** (2026-12-27; docs/SCREENS.md): C= P (kbscan.z80,
 request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only), SHOT.COM,
 .SCR files (scr.inc, tools/scr.py; sprites too), TWCLOCK.COM (twclock.z80, clkdate.inc,
-tools/mkclock.py draws the four seasons; tests/test_twclock.py). MODE MOUSE ON finds the
+tools/mkclock.py draws the four seasons; tests/test_twclock.py). **Pictures by release** (the user, 2026-12-29: "a different beach/clock picture
+for each release. keep archive of old ones", "tarock themed, like cards ... or tarot. we could choose one for each
+release", "even a different sprite animation in ckterm"): tools/pictures/vN_N.py, PICTURES in config.mk; v0.9 = IX, the
+Hermit; docs/SCREENS.md. MODE MOUSE ON finds the
 key buffer by the first bytes of CONST (setmode.hz set_copying): C= P's code there broke pasting in
 build 83 (fixed; tests/test_paste.py). CONMODE version 16. New
 bell; slots 23-27 ASK OOPS READY DING GONG, 28-35 their further notes; SNDHSH before a
@@ -664,6 +667,10 @@ one table (split up, VICE shifts a column in 40 columns), written as a frame sta
 the next one; off: SETMOD sets R26 last. INIT_ORG BA00. CP/M 3's banked part: ~10 bytes free. Test disks built without local.mk start in monochrome:
 `MODE CO80` first, or the mouse is refused. The docs were checked against the code that
 day; COPYING.TXT (GPL 2) had been missing from the disks without SamaruX.
+**v0.9 is ready** (build 103, 2026-12-29; publishing it is the user's word). The system disk has 74K free, the test disks
+less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
+`-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and
+Jamie; the user chooses the pair. Sound crackles while several VICEs run (coreaudiod), the files are fine.
 **v0.8 released 2026-12-28** (build 87). Its TWCLOCK
 stands still on a clock that was never set, and asks the network twice: TODRUN had lost its last
 line (JP SETTOD) and ran into ARGS; fixed the same day, not in build 87. CKTERM's low-res page no longer shows

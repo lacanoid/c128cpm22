@@ -12,6 +12,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mkclock  # noqa: E402
+import pictures  # noqa: E402
 import scr  # noqa: E402
 
 BIN = os.path.join(ROOT, "tools", "bin")
@@ -148,10 +149,13 @@ class Clock(unittest.TestCase):
         self.assertEqual(scr.read_png(t + "/a.png"), pic)
 
     def test_seasons(self):
-        for s in range(4):
-            p = mkclock.scene(s)
-            self.assertEqual((len(p), {len(r) for r in p}), (100, {160}))
-            self.assertTrue(all(c == 0 for c in p[10]), "the sky is see-through")
+        for release in pictures.releases():
+            place = pictures.get(release)
+            for s in range(4):
+                p = place.clock(s)
+                self.assertEqual((len(p), {len(r) for r in p}), (100, {160}))
+                self.assertTrue(all(c == 0 for c in p[10][2:-2]), "the sky is see-through")
+                self.assertTrue(all(c for r in p[78:] for c in r), "only the sky and the water are")
 
 
 if __name__ == "__main__":

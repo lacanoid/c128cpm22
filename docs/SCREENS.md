@@ -74,8 +74,8 @@ version is 16 since then.
 
 ## TWCLOCK
 
-A clock to leave running, in a shop window say: a lake, a house and a tree, the time in
-large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
+A clock to leave running, in a shop window say: a windmill, a cottage and
+a tree by a canal (each release has another place, below), the time in large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
 which is full); low-res, so it needs the 64K video chip.
 
     TWCLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [ANALOG] [DEMO]
@@ -88,7 +88,7 @@ which is full); low-res, so it needs the 64K video chip.
   behind.
 - The **season** goes by the month. The sky follows the hour, with sunrise and sunset by
   the season; the **moon** has its real phase. Snow, petals, leaves, smoke,
-  butterflies or fireflies, a boat, a bird, a cat now and then; from 6 December to 6
+  butterflies or fireflies, a boat, a bird, a cat now and then (at night the Hermit); from 6 December to 6
   January there are lights on the tree.
 - **ANALOG** (or the key A) shows a face with an hour, a minute and a second hand, the date
   beside it.
@@ -96,7 +96,32 @@ which is full); low-res, so it needs the 64K video chip.
   in some minutes; `DEMO` starts so), SPACE the cat, Q ends.
 
 The four landscapes are drawn by `tools/mkclock.py` into TWCLOCK.SCR (user area 4), four
-frames of an ordinary .SCR whose sky and lake are see-through: `SHOT TWCLOCK` there shows them,
+frames of an ordinary .SCR whose sky and water are see-through: `SHOT TWCLOCK` there shows them,
 and another picture of that kind works as well. The colours of the day,
 dusk and night are made from the same drawing (src/test/cpm/twclock.z80).
 `tests/test_twclock.py` checks its dates, weekdays and moon for every day of 1978-2077.
+
+## A picture for each release
+
+CKTERM's low-res page and TWCLOCK get new pictures with each release, after a card of
+the tarot. The old ones stay:
+
+| release | card | CKTERM | TWCLOCK |
+|---|---|---|---|
+| v0.6 - v0.8 | (none yet) | a beach at sunset, with a boat, a UFO and two cats | a house by a lake below the mountains (since v0.8) |
+| v0.9 | IX, the Hermit | the old man with his lantern in the mountains, with an owl, a wolf and mist | a windmill by a canal; at night the Hermit walks by |
+
+Each release is a file in `tools/pictures/`: `beach()`, CKTERM's picture; `SPRITES` and
+`BEACH`, what moves over it, where and how, and the stars; `clock(season)`, TWCLOCK's
+place in spring, summer, autumn and winter; `CLOCK`, where its leaves, smoke, boat,
+Christmas lights and walker go. `PICTURES` in config.mk says which are used:
+
+    make PICTURES=v0.8 build/cpm22.d81        with the old ones
+    python3 tools/mkpic.py -p v0.8 x.inc x.png        a look at one, without building
+
+For a new release, add a file and set `PICTURES`. The limits: 160 x 100 pixels in the
+VDC's 16 colours; a sprite at most 24 pixels wide and 10 rows high, and one picture has
+at most one that bobs and one that is `alone`. In TWCLOCK's, black is see-through (sky
+above row 58, water from 58 to 71, nothing from 78 down), light red is a window (dark by
+day, lit at night), and the time is at the top left, the calendar at the top right.
+`tools/pictures/ideas.py` has a harbour with a lighthouse, drawn for the Moon (XVIII).

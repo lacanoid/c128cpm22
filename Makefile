@@ -102,7 +102,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) PICTURES=$(PICTURES) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -229,8 +229,9 @@ $(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu
 $(B)/shot.cp $(B)/twclock.cp: src/test/cpm/scr.inc
 $(B)/shot.cp: src/test/cpm/shotprt.inc
 # the clock's pictures and sprites
-$(B)/clkspr.inc: tools/mkclock.py tools/mkpic.py tools/scr.py | $(B)
-	$(PYTHON) tools/mkclock.py $(B)/twclock.scr $@
+PICSRC = tools/mkpic.py tools/scr.py $(wildcard tools/pictures/*.py)
+$(B)/clkspr.inc: tools/mkclock.py $(PICSRC) $(CFG) | $(B)
+	$(PYTHON) tools/mkclock.py -p $(PICTURES) $(B)/twclock.scr $@
 $(B)/twclock.scr: $(B)/clkspr.inc ;
 $(B)/twclock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(B)/net.cp: src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
@@ -238,8 +239,8 @@ $(addprefix $(B)/,$(addsuffix .cp,twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/reu.cp $(B)/reboot.cp: src/test/cpm/reboot.inc
 $(B)/font.cp $(B)/ckterm.cp: src/test/cpm/chars.inc
 $(B)/ckterm.cp: src/test/cpm/lores.inc $(B)/lrpic.inc
-$(B)/lrpic.inc: tools/mkpic.py | $(B)
-	python3 tools/mkpic.py $@
+$(B)/lrpic.inc: $(PICSRC) $(CFG) | $(B)
+	$(PYTHON) tools/mkpic.py -p $(PICTURES) $@
 # tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
 $(B)/z80run: tests/z80run.c | $(B)
 	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
@@ -529,7 +530,9 @@ $(B)/diag.d81: $(SYSDEPS) $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addpre
 
 # cpmtest.d81: the system disk plus test files and a $$$.SUB that the
 # CCP runs at boot; `make shots` boots a copy (cpmtest-run.d81, which
-# VICE writes to) and tests/check_cpmtest.py checks what was written
+# VICE writes to) and tests/check_cpmtest.py checks what was written.
+# Without the clock: the tests write 50K, and the disk is nearly full
+TESTSYS = $(subst $(CLOCKFILES),,$(SYSDISK))
 CPMTEST = $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	  --cpmfile TEST.TXT=src/test/cpm/test.txt \
 	  --cpmfile FAR.TXT=src/test/cpm/far.txt@380 \
@@ -537,7 +540,7 @@ CPMTEST = $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) 
 	  --sub CKWRITE --sub CKLEND --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
 	  --sub "ERA Y.COM" --sub DIR
 $(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 TEST" $(CPMTEST)
+	$(PYTHON) tools/mkd64.py $@ $(TESTSYS) --name "CPM22 TEST" $(CPMTEST)
 
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py
 # utiltest: in user 1 (our CCP reads $$$.SUB in user 0, so USER works
@@ -628,7 +631,7 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 
 # cpmrun.d81: the same without a boot sector, started by RUN"CPM"
 $(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com
-	$(PYTHON) tools/mkd64.py $@ $(SYSFILES) --name "CPM22 RUN" $(CPMTEST)
+	$(PYTHON) tools/mkd64.py $@ $(subst $(CLOCKFILES),,$(SYSFILES)) --name "CPM22 RUN" $(CPMTEST)
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
 smoke: $(B)/smoke.d81
@@ -822,7 +825,7 @@ $(B)/reuinst.d81: $(SYSDEPS)
 	  --sub "REU INSTALL" --sub "REU INSTALL"
 $(B)/reuinst2.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 INST" \
-	  --sub "REU" --sub "ERA CK*.COM" --sub "PIP HERE.TXT=README.TXT"
+	  --sub "REU" --sub "ERA HELP.*" --sub "PIP HERE.TXT=README.TXT"
 $(B)/reuinst.png: $(B)/reuinst.d81 $(B)/reuinst2.d81 $(B)/cpmimg tools/vicetest.sh
 	cp $< $(B)/reuinst-run.d81
 	cp $(B)/reuinst2.d81 $(B)/reuinst2-run.d81
@@ -873,7 +876,7 @@ $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh
 # -autostart stops at BASIC's sign-on when a disk is in the drive)
 $(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com
 	tail -c +3 $(B)/cpm22.prg > $(B)/onefile.bin
-	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(SYSFILES)) --name "CPM22 ONE" $(CPMTEST)
+	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(subst $(CLOCKFILES),,$(SYSFILES))) --name "CPM22 ONE" $(CPMTEST)
 $(B)/onefile.png: $(B)/onefile.d81 tools/vicetest.sh
 	cp $< $(B)/onefile-run.d81
 	VICE_OPTS='-keybuf run"cpm"\n' X128=$(X128) tools/vicetest.sh $(B)/onefile-run.d81 $@ 400000000

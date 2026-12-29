@@ -138,7 +138,7 @@ virtual consoles, the loadable extension.
   clock), TWMOUS, TWSND (CONMODE 9), TWDLY. Its header lists the
   registers.
 - **TWDEMO.COM** (src/test/cpm/twdemo.z80, on the system disk in user
-  0; HELP TWDEMO): a menu bar with a clock, four windows (text, the 16
+  6; HELP TWDEMO): a menu bar with a clock, four windows (text, the 16
   colours, MouseText and the line glyphs, the mouse live), pull-down
   menus with check marks and lines, alert boxes, a desktop pattern,
   its own sounds (slots 36-47, put back at the end), a tour at the

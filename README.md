@@ -7,7 +7,7 @@ or starts from BASIC as one program.
 
 | | |
 | :---: | :---: |
-| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: a beach at sunset"></a> |
+| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: the Hermit, a tarot card"></a> |
 | **TWDESK**, a desktop with icons, windows and a mouse | **Low-res graphics**, 160 x 100 in 16 colours |
 | <a href="docs/pictures/twin.png"><img src="docs/pictures/twin.png" width="400" alt="Overlapping windows in colour"></a> | <a href="docs/pictures/mandel.png"><img src="docs/pictures/mandel.png" width="400" alt="The Mandelbrot set"></a> |
 | **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
@@ -17,7 +17,7 @@ or starts from BASIC as one program.
 | **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
 | <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
 | **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
-| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A lake and a house in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on a winter night with a full moon"></a> |
+| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A windmill by a canal in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on a winter night, with the moon"></a> |
 | **TWCLOCK**, through the seasons ... | ... and through the night, with the real moon |
 
 **BBSs of today**, called with NET and a WiC64:
@@ -55,8 +55,10 @@ or starts from BASIC as one program.
 - Colour or monochrome, 80 or 40 columns, switched at any time.
 - ADM-3A, ADM-31 and Kaypro codes, line drawing, MouseText, four fonts,
   smooth scrolling.
-- Low-res graphics a program draws by printing.
-- **Pictures of the screen**: C= P in any program, then `SHOT` saves or shows them
+- **Function keys**: any key can type a text, in every program.
+- Low-res graphics a program draws by printing, and **GSX**, Digital Research's graphics
+  system: 640 x 200 in 16 colours, for DR Graph and our GSXDRAW ([how](docs/GRAPHICS.md)).
+- **Pictures of the screen**: C= P in any program, then `SHOT` saves, shows or prints them
   ([how](docs/SCREENS.md)).
 - Drive lights at the bottom of the screen, sounds and key clicks, a 1351
   mouse.
@@ -79,6 +81,12 @@ or starts from BASIC as one program.
   ([how](docs/NETWORK.md)).
 - **TWCLOCK**: a landscape through the seasons with the time (also from the
   Internet), a calendar and the real moon.
+- **TWWW**, a web browser for today's pages, as text in colour, with a WiC64 and a proxy
+  on another computer ([how](docs/WWW.md)).
+- **GSXDRAW** draws with the mouse: lines, circles, polygons, text, to move, copy and colour.
+- **DUP** copies, formats, checks and compares whole disks, with one drive, too.
+- **OPEN** starts the right program for a file, **COMPILE** makes a program from its source,
+  **SET** and **SHOW** have one word for each setting ([how](docs/CONFIG.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.
 
 **The build**
@@ -118,25 +126,29 @@ Using it:
 5. [CBMDISK.md](docs/CBMDISK.md): files on ordinary Commodore disks, `K:`
 6. [DEVICES.md](docs/DEVICES.md): the printer and the serial port
 7. [NETWORK.md](docs/NETWORK.md): files from the web and BBSs with a WiC64
-8. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
-9. [SCREENS.md](docs/SCREENS.md): pictures of the screen, .SCR files, the clock
-10. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
-11. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
-12. [APL.md](docs/APL.md): the APL character set
+8. [WWW.md](docs/WWW.md): TWWW, the web browser
+9. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
+10. [SCREENS.md](docs/SCREENS.md): pictures of the screen, .SCR files, printing, the clock
+11. [GRAPHICS.md](docs/GRAPHICS.md): GSX, GSXDRAW, DR Graph
+12. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
+13. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
+14. [APL.md](docs/APL.md): the APL character set
 
 Building and changing it:
 
-13. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
-14. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
+15. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
+16. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
     processors share the work
-15. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
-16. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+17. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
+18. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+19. [LANGUAGE.md](docs/LANGUAGE.md): HZ/M, the language our newer programs are written in
+20. [VDCMODES.md](docs/VDCMODES.md): the 80-column chip's graphics modes, for other projects too
 
 Background:
 
-17. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-18. [REFERENCES.md](docs/REFERENCES.md): sources
-18. [PLAN.md](docs/PLAN.md): the first plan, kept as history
+21. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+22. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
+23. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
 
 The scripts of the films about it, with what is said and what is typed, are in
 [films/](films/).
@@ -167,7 +179,8 @@ build-essential`). More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | `images/` | the built disks and programs |
 | `src/bios/` | the BIOS, in Z80 code: `bios.z80` (2.2), `bios3.z80` (CP/M 3) and their shared drivers (screen, keyboard, drives, REU, sound, mouse, low-res) |
 | `src/boot/` | the 8502's half: the loader, `bios8502.s`, the drive code, CP/M as one program |
-| `src/test/cpm/` | our CP/M programs (TWDESK, VI, MODE, SETUP, CBM ...) and the test programs |
+| `src/test/cpm/` | our CP/M programs (TWDESK, VI, MODE, SETUP, CBM ...) and the test programs; `.z80` is assembler, `.hz` HZ/M |
+| `src/gsx/` | GSX: the core, the loader and the screen driver |
 | `src/basic/`, `src/c/` | samples for BBC BASIC and C |
 | `src/help/` | the text of HELP and the disks' readmes |
 | `tools/` | makes disk images, fonts and sounds, fetches the sources, runs VICE unattended; `cpmimg.c` copies files to and from disk images |

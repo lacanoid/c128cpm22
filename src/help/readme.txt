@@ -87,6 +87,8 @@ CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a
                      file, NET BBS for boards from a list. HELP NET
+TWWW.COM             a web browser, with a WiC64 and a proxy on another
+                     computer. HELP TWWW
 OPEN.COM             opens a file with its program, or starts a program
                      from any user area: OPEN README.TXT, OPEN CWORDLE
 COMPILE.COM          makes a program from its source: COMPILE HELLO.ASM
@@ -98,6 +100,8 @@ TWDESK.COM           a desktop with windows and icons: HELP TWDESK
 6:CKTERM.COM         shows the screen's features, from a menu: attributes,
                      colours, line drawing, smooth scrolling, a moving
                      low-res picture, the screen modes, the fonts
+6:CKHIRES.COM        the hi-res modes, with test cards
+6:CKGSX.COM          pictures drawn with GSX; M: draw with the mouse
 COPY ZXD ZSCONFIG FILEATTR RELOG
                      only on zsdos.d81: ZSDOS's programs
 

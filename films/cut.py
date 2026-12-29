@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """cut.py [-n] FILM...: a film of films.py from its takes and the voices, 4:3,
-to build/video/DATE-FILM.mp4 (never over one that is there). -n only prints
+to build/video/FILM-RELEASE-DATE.mp4 (never over one that is there), with a text
+for YouTube beside it (describe.py). -n only prints
 where each scene is, and marks those too short for what is said."""
 import concurrent.futures
 import os
@@ -10,6 +11,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import describe  # noqa: E402
 import films  # noqa: E402
 
 WORK = os.environ.get("FILMDIR", os.path.join(HERE, "../build/film"))
@@ -130,13 +132,13 @@ def film(name, dry):
         fc += f"[{k + i}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={int(t * 1000)}:all=1[v{i}];"
     fc += "[c]" + "".join(f"[v{i}]" for i in range(len(voices)))
     fc += f"amix=inputs={len(voices) + 1}:normalize=0:duration=first,alimiter=limit=0.9[a]"
-    out = os.path.join(OUT, time.strftime("%Y-%m-%d-") + name + ".mp4")
+    out = os.path.join(OUT, name + "-" + films.RELEASE + time.strftime("-%Y-%m-%d.mp4"))
     if os.path.exists(out):
         out = out[:-4] + time.strftime("-%H%M%S.mp4")
     ffmpeg(*[x for p in parts + [f for f, _ in voices] for x in ("-i", p)], "-filter_complex", fc, "-map", "[v]",
            "-map", "[a]", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac",
            "-b:a", "192k", "-movflags", "+faststart", out)
-    print(" ", os.path.relpath(out))
+    print(" ", os.path.relpath(out), os.path.relpath(describe.describe(out)))
 
 
 if __name__ == "__main__":
