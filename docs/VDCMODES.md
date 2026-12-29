@@ -1,8 +1,8 @@
 # The C128's 80-column screen: graphics modes
 
 For anyone who wants pictures on the 8563/8568 (the VDC), also outside this project. Each mode has a
-number, as on an IBM PC, so that programs, files and streams can name it. The numbers 1 to 11 are
-CKHIRES.COM's, which shows them all (`src/test/cpm/ckhires.hz`: a complete example).
+number, as on an IBM PC, so that programs, files and streams can name it. CKHIRES.COM shows 1 to 11
+and 14, in this order (`src/test/cpm/ckhires.hz`: a complete example).
 
 There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX driver uses mode 4
 (docs/GRAPHICS.md), and CKHIRES sets the registers itself, as described here.
@@ -25,15 +25,17 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
 | 11 | 320 x 400 interlaced | 16 | 8 x 8 | 16000 | 2000 | 64K | **wrong** |
 | 12 | **160 x 100** ("low-res", ESC V 1) | 16, any point any colour | 4 x 2 is a point | (8000, always F0h) | 8000 | 64K | right |
 | 13 | text, 40 x 25 | 16, or two | 8 x 8 | 1000 | 1000 | 16K | right |
+| 14 | 320 x 200 | 16 | 8 x 4 | 8000 | 2000 | 16K | right |
 
-- **Right**: in modes 1 to 7 every point of a test picture was compared with a screenshot; 0, 12 and 13 are
+- **Right**: in modes 1 to 7 and 14 every point of a test picture was compared with a screenshot; 0, 12 and 13 are
   in daily use. **None of this was tried
   on a real C128 yet**, and on 16K none of the pictures: "16K" says only that they fit.
 - Two colours: for the whole screen. 16 colours: any two of them in each cell.
 - Points: at 640 x 200 about twice as high as wide, at 320 x 200 about square.
 - More than 80 cells across works on many monitors, but not in VICE.
 - **More with less**: a bitmap that never changes, and only the colour bytes are written: mode 12, and the
-  mixed patterns and blocks of KINO, a video format (its own project, docs/KINO.md there).
+  mixed patterns and blocks of KINO, a video format (its own project, docs/KINO.md there). KINO's `DMIX50` and
+  `DPIX50` are mode 14, its `DPIX100` mode 4.
 
 ## Memory
 
@@ -84,6 +86,8 @@ What helps:
 
 - **4** for drawings, charts and text with pictures: the most points that are sure, with colours nearly where you want them.
 - **7** for photographs and games: half the bytes, square points.
+- **14** for moving pictures on every C128: only 2000 colour bytes a picture, and in 16K there is room for two sets of
+  them, so that R20, R21 can switch from one picture to the next.
 - **12** where any point must have any colour, or where a whole picture must change quickly.
 - **1** or **5** for a C128 with 16K. The text's characters are overwritten by mode 1 and have to be made again.
 - **8 to 11**: not before someone has seen them on a real C128 (run CKHIRES).

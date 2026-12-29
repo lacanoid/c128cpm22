@@ -14,7 +14,7 @@
 program ddc128
 driver
 stack 120
-limit 8704
+limit 9216
 
 const WIDTH  = 640
 const HEIGHT = 200
@@ -77,6 +77,8 @@ extern proc VDC_READ(at: word in HL) -> byte in A keeps DE, HL trusted
 extern proc VDC_FILL(at: word in HL, value: byte in E, n: byte in D) keeps DE, HL trusted   // n 0: 256
 extern proc CELL(row: byte in A, col: byte in E) trusted
 extern proc LINE() trusted
+extern proc LEVEL() trusted
+extern proc UPRIGHT() trusted
 extern proc GET_ROWS(at: word in HL) trusted
 
 /// R24's bit 7 must be 0 for that: a fill, no copy.
@@ -256,6 +258,12 @@ var ln_x:   byte                // where it starts (the low bits)
 var ln_dir: byte                // 1 to the right, 2 down, 4 more level than upright
 var ln_maj: word                // points in the longer direction,
 var ln_min: word                //   in the other
+// for LEVEL and UPRIGHT, in the cell and row held_col, held_row:
+var ln_from: word               // the first point,
+var ln_many: word               //   so many
+var ln_mask: byte               // the point in its cell,
+var ln_row:  byte               //   from this row down
+var ln_rows: byte               //   so many
 
 proc line_to(x1: word, y1: word) {
     var x = pen_x
@@ -265,7 +273,8 @@ proc line_to(x1: word, y1: word) {
     var inside = x < WIDTH && x1 < WIDTH && y < HEIGHT && y1 < HEIGHT
     var right = x1 + BIAS >= x + BIAS
     var down = y1 + BIAS >= y + BIAS
-    if inside && y == y1 && dash == SOLID {     // a run
+    var solid = dash == SOLID
+    if inside && y == y1 && (right || solid) {  // level: a run, or cell by cell
         flush()
         var from = x1
         var to = x + 1
@@ -277,10 +286,33 @@ proc line_to(x1: word, y1: word) {
             if right { from += 1 } else { to -= 1 }
         }
         fresh = false
-        pattern = 0xFF
-        run(y, from, to)
         held_row = lo(y)
         held_col = lo(x1 >> 3)
+        if solid && mode != XOR_ {
+            pattern = 0xFF
+            run(y, from, to)
+        } else if to > from {
+            ln_from = from
+            ln_many = to - from
+            LEVEL()
+        }
+        return
+    }
+    if inside && x == x1 && solid && mode != XOR_ {     // upright
+        flush()
+        var top = y1
+        var end = y
+        if down {
+            top = y
+            end = y1
+        }
+        fresh = false                           // (its first point twice does no harm)
+        ln_mask = bit_of(lo(x))
+        ln_row = lo(top)
+        ln_rows = lo(end - top) + 1
+        held_row = lo(y1)
+        held_col = lo(x >> 3)
+        UPRIGHT()
         return
     }
     if fresh { dot(x, y) }
@@ -1447,37 +1479,7 @@ CE1:    LD    A,B
         OR    C
         RET   Z
         PUSH  BC
-        LD    A,D               ; row / 2 * 80
-        SRL   A
-        LD    L,A
-        LD    H,0
-        LD    B,H
-        LD    C,L
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,BC
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        LD    B,H
-        LD    C,L
-        ADD   HL,HL             ; the bitmap: twice that, and a row
-        BIT   0,D
-        LD    D,0
-        JR    Z,CE2
-        LD    A,E
-        ADD   A,80
-        LD    E,A
-        ADD   HL,DE
-        SUB   80
-        LD    E,A
-        JR    CE3
-CE2:    ADD   HL,DE
-CE3:    SET   6,H               ; + BITMAP
-        EX    DE,HL
-        ADD   HL,BC
-        SET   7,H               ; + ATTRS
+        CALL  CADDR
         POP   BC
         PUSH  DE                ; the bitmap's address, then the attribute's
         PUSH  HL
@@ -1609,6 +1611,173 @@ CEX3:   LD    A,E
         LD    E,A
         JR    CE9
 CEROW:  DB    0
+
+; CADDR - row D, cell E: DE = its place in the bitmap, HL = its colours'. BC changed
+CADDR:
+        LD    A,D               ; row / 2 * 80
+        SRL   A
+        LD    L,A
+        LD    H,0
+        LD    B,H
+        LD    C,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,BC
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    B,H
+        LD    C,L
+        ADD   HL,HL             ; the bitmap: twice that, and a row
+        BIT   0,D
+        LD    D,0
+        JR    Z,CAD1
+        LD    A,E
+        ADD   A,80
+        LD    E,A
+        ADD   HL,DE
+        SUB   80
+        LD    E,A
+        JR    CAD2
+CAD1:    ADD   HL,DE
+CAD2:    SET   6,H               ; + BITMAP
+        EX    DE,HL
+        ADD   HL,BC
+        SET   7,H               ; + ATTRS
+        RET
+
+; LEVEL - LN_MANY points from LN_FROM on to the right in HELD_ROW, in the style
+; DASH: a cell at a time
+LEVEL:  LD    A,(LN_FROM)
+        AND   7
+        LD    B,A               ; B = the first point in this cell
+        LD    A,8
+        SUB   B
+        LD    C,A               ; C = so many there
+        LD    HL,(LN_MANY)
+        LD    A,H
+        OR    A
+        JR    NZ,LEV1
+        LD    A,L
+        CP    C
+        JR    NC,LEV1
+        LD    C,A
+LEV1:   LD    E,C               ; what is left
+        LD    D,0
+        OR    A
+        SBC   HL,DE
+        LD    (LN_MANY),HL
+        LD    A,C               ; D = the points: C ones, B to the right
+        LD    D,0
+LEV2:   SCF
+        RR    D
+        DEC   A
+        JR    NZ,LEV2
+        LD    HL,(DASH)
+        LD    E,H               ; E = the style's bits for them
+        INC   B
+        JR    LEV4
+LEV3:   SRL   D
+        SRL   E
+LEV4:   DJNZ  LEV3
+        LD    A,E
+        AND   D
+        LD    (FORE_MASK),A
+        LD    A,E
+        CPL
+        AND   D
+        LD    (BACK_MASK),A
+        LD    B,C               ; the style goes on
+LEV5:   ADD   HL,HL
+        JR    NC,LEV6
+        INC   L
+LEV6:   DJNZ  LEV5
+        LD    (DASH),HL
+        LD    HL,(LN_FROM)
+        LD    D,H
+        LD    E,L
+        ADD   HL,BC             ; (B = 0)
+        LD    (LN_FROM),HL
+        SRL   D                 ; / 8: at most 79
+        RR    E
+        SRL   D
+        RR    E
+        SRL   E
+        LD    A,(HELD_ROW)
+        CALL  CELL
+        LD    HL,(LN_MANY)
+        LD    A,H
+        OR    L
+        JR    NZ,LEVEL
+        RET
+
+; UPRIGHT - LN_ROWS points LN_MASK from LN_ROW down in the cell HELD_COL. Two rows have
+; their colours in common, so these are looked at once
+UPRIGHT:
+        LD    A,(MODE)
+        CP    4
+        LD    A,(INK)
+        JR    NZ,UPR0
+        LD    A,(PAPER)
+UPR0:   LD    (UPRINK+1),A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    (UPRFST+1),A
+        LD    A,(LN_ROW)
+        LD    D,A
+        LD    A,(HELD_COL)
+        LD    E,A
+        CALL  CADDR
+UPR1:   CALL  VDC_READ          ; HL the colours', DE the bitmap's place
+        PUSH  DE
+        LD    D,A
+        AND   0F0h
+        LD    E,A
+UPRFST: CP    0                 ; it is the first colour: 0s
+        LD    A,(LN_MASK)
+        LD    BC,0FF00h         ; B = and, C = or
+        JR    NZ,UPR2
+        CPL
+        LD    B,A
+        JR    UPR3
+UPR2:   LD    C,A
+UPR3:   LD    (UPROR+1),BC      ; (OR n; AND n: below)
+        JR    Z,UPR4
+        LD    A,E
+UPRINK: OR    0
+        CP    D
+        LD    E,A
+        CALL  NZ,VDC_WRITE
+UPR4:   LD    DE,80
+        ADD   HL,DE
+        POP   DE
+        EX    DE,HL
+UPR5:   CALL  VDC_READ
+UPROR:  LD    BC,0
+        OR    C
+        AND   B
+        PUSH  DE
+        LD    E,A
+        CALL  VDC_WRITE
+        LD    DE,80
+        ADD   HL,DE
+        POP   DE
+        LD    BC,LN_ROWS
+        LD    A,(BC)
+        DEC   A
+        LD    (BC),A
+        RET   Z
+        LD    BC,LN_ROW
+        LD    A,(BC)
+        INC   A
+        LD    (BC),A
+        RRA
+        JR    C,UPR5            ; the lower one of two
+        EX    DE,HL
+        JR    UPR1
 
 ; LINE - from the point before to the last one: LN_MAJ steps. The registers:
 ; C the point in its cell, B the cell's points in ink; HL below 0, DE is

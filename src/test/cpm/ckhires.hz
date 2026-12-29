@@ -48,6 +48,7 @@ data modes: Mode[] = {
     { 80,  50, 8, LACE + COLOUR },      // 9
     { 80, 100, 4, LACE + COLOUR },      // 10
     { 40,  50, 8, LACE + COLOUR },      // 11 320 x 400
+    { 40,  50, 4, COLOUR },     // 14 320 x 200 (12 and 13 are low-res and 40-column text)
 }
 
 // the registers' number and value for 80 and for 40 columns, as in vdc.z80

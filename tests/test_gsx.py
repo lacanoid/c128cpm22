@@ -65,6 +65,29 @@ class Gsx(unittest.TestCase):
             p = line((5, 50), (105, 90)) + line((105, 90), (105, 20))[1:]
             self.assertEqual(self.lit(r), {q for i, q in enumerate(p) if bits << i % 16 & 0x8000}, n)
 
+    def test_level_styles(self):
+        """dashed and level, from any point, both ways, after another line; XOR and replace"""
+        for a, b, c in (((5, 50), (105, 50), (200, 50)), ((8, 51), (15, 51), (17, 51)), ((3, 9), (4, 9), (4, 9)), ((630, 7), (50, 7), (639, 7))):
+            for n, bits in ((2, 0xFE00), (4, 0xFE38)):
+                p = line(a, b) + line(b, c)[1:]
+                on = [q for i, q in enumerate(p) if bits << i % 16 & 0x8000]
+                got = self.lit(self.run_((15, [], [n]), (32, [], [2]), (6, [a, b, c], [])))
+                self.assertEqual(got, set(on), (a, b, c, n))
+        r = self.run_((32, [], [3]), (6, [(5, 50), (305, 50), (100, 50)], []))
+        self.assertEqual(self.lit(r), set(line((5, 50), (99, 50))) | {(305, 50)})
+
+    def test_upright_colours(self):
+        """over a box in another colour, over its own, and erased (the box fills whole cells: a third colour in one would win)"""
+        box = [(23, [], [1]), (25, [], [2]), (11, [(50, 50), (199, 101)], [], {5: 1})]
+        for a, b in (((77, 20), (77, 151)), ((77, 151), (77, 20)), ((64, 51), (64, 52))):
+            r = self.run_(*box, (17, [], [1]), (6, [a, b], []))
+            self.assertEqual(self.lit(r, RED), set(line(a, b)))
+            self.assertEqual(len(self.lit(r, GREEN) | {q for q in line(a, b) if 50 <= q[1] <= 101}), 150 * 52)
+        plain = self.run_(*box)
+        self.assertEqual(plain.rows(), self.run_(*box, (17, [], [2]), (6, [(77, 60), (77, 90)], [])).rows())
+        r = self.run_(*box, (32, [], [4]), (6, [(77, 60), (77, 90)], []))
+        self.assertEqual(self.lit(plain) - self.lit(r), set(line((77, 60), (77, 90))))
+
     def test_xor_twice(self):
         """what is drawn twice in XOR is gone, and what was there is back"""
         box = [(23, [], [1]), (25, [], [2]), (11, [(50, 50), (200, 100)], [], {5: 1})]

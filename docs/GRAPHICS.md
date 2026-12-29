@@ -10,7 +10,7 @@ GSX driver is built (below).
 | Mode | In VICE |
 | --- | --- |
 | 640 x 200: two colours; colours by cells 8, 4 and 2 lines high | **exact** |
-| 320 x 200: two colours; colours by cells 8 and 2 lines high | **exact** |
+| 320 x 200: two colours; colours by cells 8, 4 and 2 lines high | **exact** |
 | 640 x 400 and 320 x 400 interlaced | **not right** |
 
 "Exact": each point of the test picture was compared with a screenshot. Going into a mode and
@@ -70,6 +70,7 @@ A screen driver must have:
 
 `make build/ddc128.prl`; the source is src/gsx/ddc128.hz, in HZ/M, with the inner loops in assembler. Mode 4 of
 docs/VDCMODES.md: 640 x 200, 16 colours, a cell of 8 x 2 points. It needs a VDC with 64K.
+The name is as DRI's: DD for device driver, then the machine.
 
 To use it: GSX.SYS, a program prepared with GENGRAF, `DDC128.PRL`, and `ASSIGN.SYS` with the line
 `01 A:DDC128`, on one disk. The same files work on CP/M 2.2 and CP/M 3.
@@ -79,15 +80,26 @@ To use it: GSX.SYS, a program prepared with GENGRAF, `DDC128.PRL`, and `ASSIGN.S
   string input; the graphics cursor, a cross.
 - **Not there**: wide lines, more fonts, reading the picture back, hard copy, the mouse (next).
 - **It draws straight into the VDC's memory.** A copy of the picture would take 16 KB of the TPA. Level lines and fills go by
-  the VDC's own fills. The driver takes 10.3 KB, GSX 1 KB.
+  the VDC's own fills. The driver takes 10.7 KB, GSX 1 KB.
 - **Colours clash** where a cell would need three: the last one wins. A cell filled in both its lines keeps the fill as
   its first colour, so that what is drawn on top costs nothing.
 - **XOR** turns the points of a cell round in the cell's own colours, so drawing twice leaves no trace. Only a cell
   that was never drawn in gets the ink.
 - **After a program ends** without closing: a warm boot brings the text back.
 
-Times, counted on the host's Z80 at 2 MHz (the VDC's waits come on top): a level line across the screen 4 ms, a slanted one
-200 ms, a filled box of 400 x 150 half a second, 40 characters 0.8 s.
+Times, counted on the host's Z80 at 2 MHz (the VDC's waits come on top):
+
+| | ms |
+| --- | --- |
+| level line, 600 points | 4 |
+| the same dashed; in XOR | 76; 103 |
+| slanted line, 600 points | 198 |
+| upright line, 150 points | 65 |
+| filled box, 400 x 150 | 475 |
+| 40 characters | 851 |
+
+Drawing by the 8502 at 2 MHz (the user's idea): it writes the VDC 1.4 times as fast (docs/SPEED.md), but a handoff costs half a
+millisecond, so only for whole jobs: a slanted line, an area, a string. Not tried; one line routine to be measured first.
 
 **Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes
 and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.SYS: colours on CP/M 2.2 and
