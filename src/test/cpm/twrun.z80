@@ -4,7 +4,7 @@
 ;
 ;   TWRUN 03B A:VI B:NOTES.TXT     A:VI, with user 3 and drive B: current
 ;
-; TWDESK and TWFILES use it (twshell.inc RUNF): CP/M 3's CCP looks for a
+; TWDESK uses it (twshell.inc RUNF): CP/M 3's CCP looks for a
 ; program in the current user area, and in user 0 only if it has the SYS
 ; attribute, so from user 3 neither VI nor TWDESK itself would be found.
 ; The program is looked for in the given user area, then in user 0. The
@@ -46,7 +46,7 @@ NOROOM: LD    DE,MNOT
         LD    C,9
         CALL  BDOS
         JP    0
-MNOT:   DB    "TWRUN: for TWDESK and TWFILES on CP/M 3.",0Dh,0Ah,"$"
+MNOT:   DB    "TWRUN: for TWDESK on CP/M 3.",0Dh,0Ah,"$"
 
 IMG:
         PHASE RUNORG

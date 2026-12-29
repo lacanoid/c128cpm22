@@ -41,7 +41,7 @@
 ; starts a comment. Also: SCREEN before the mode's word, FONT=name (a
 ; .FNT or .FN1 file on A:, user 0 or 4), START=d (the first drive; cold boot only),
 ; SHELL=command (run at the end of a cold boot), PATH=d,d (CP/M 3: where the
-; CCP looks for commands), OPEN typ=program (TWFILES's, skipped here). A bad line is reported,
+; CCP looks for commands), OPEN typ=program (TWDESK's, skipped here). A bad line is reported,
 ; the others are used.
 ;
 ; Several in one line: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE.
@@ -644,7 +644,7 @@ CPT3:   LD    (HL),A
         RET                     ; (a fifth one: the next word, an error)
 
 CFSCR:  RET                     ; SCREEN CO80: the word is enough
-CFOPEN: LD    HL,LBNUL          ; OPEN: the line is TWFILES's
+CFOPEN: LD    HL,LBNUL          ; OPEN: the line is TWDESK's
         LD    (TP),HL
         RET
 CFFONT: CALL  GETTOK            ; FONT name

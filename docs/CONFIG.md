@@ -40,7 +40,8 @@ DELAY=20
 | | `PATH=M:,A:` | CP/M 3: the drives where commands are looked for (below) |
 | | `PRT=4` | the printer's device; `PRT=4,ASCII`, `PRT=OFF` ([DEVICES.md](DEVICES.md)) |
 | | `BAUD=1200` | the serial port; `PARITY=EVEN`, `CTS=OFF` too |
-| `[OPEN]` | `TXT=VI` | OPEN, TWDESK and TWFILES open `.TXT` files with VI |
+| `[OPEN]` | `TXT=VI` | OPEN and TWDESK open `.TXT` files with VI |
+| `[COMPILE]` | `PAS=PC *!LINK *` | how COMPILE makes a program from a `.PAS` file (below) |
 | `[RUN]` | `CWORDLE=CO40` | what OPEN sets up before it starts that program: `CO80`, `CO40`, `BW80` (`MONO`), `BW40`, `USER 5` |
 
 The lines are MODE's words: a section only puts its word before each of
@@ -51,7 +52,7 @@ first section are whole MODE settings: an old `CONFIG.SYS` works as it is
 after `REN CONFIG.INI=CONFIG.SYS`. A section with another name is left
 alone.
 
-**SHELL** is the environment you like to work in: `TWDESK`, `TWFILES`, or any
+**SHELL** is the environment you like to work in: `TWDESK`, or any
 command with its words (`SHELL=TWDESK M:`). It runs once, after the other
 settings, at each cold boot; when it ends there is the prompt. SETUP has it as
 "Start with". With `START=M:` a command without a drive is A:'s; `SHELL=M:TWDESK`
@@ -65,7 +66,7 @@ its command line has no path; ZPM3 has its own (SETPTH, in STARTZPM).
 
 A line with an error is reported with its number, and the others are
 used. A program in an `OPEN` line is taken from A: (or the drive it
-names, `M:VI`), from the file's user area or user 0. In TWFILES, V
+names, `M:VI`), from the file's user area or user 0. In TWDESK, V
 still views a file with the built-in viewer.
 
 ## OPEN
@@ -89,6 +90,42 @@ A command as the Mac's (the user, 2026-12-29; `src/test/cpm/open.hz`):
 - SETDEF is not needed for this. On CP/M 3 `PATH=` does what is left of it.
 - tests/test_open.py runs it on a real BDOS on the host.
 
+## COMPILE
+
+`src/test/cpm/compile.hz` (the user, 2026-12-29: "make an executable from a source"). `COMPILE HELLO.ASM` runs ASM and
+LOAD, `COMPILE HELLO.C` runs CC and CLINK; without a type it takes the first there is of .ASM .C .PAS .FOR
+.Z80 .MAC. It looks at no dates: it always makes the program.
+
+- A source with MACLIB or MACRO goes to MAC. Other types, or other compilers: `[COMPILE]` in CONFIG.INI,
+  `TYPE=STEP *!STEP *` (`*` is the name, with its drive if one was given).
+- The compilers need the memory, so COMPILE ends for each step and is started again after it (`COMPILE *1 HELLO.ASM`):
+  through `$$$.SUB` on A:, on CP/M 3 by one command line. Programs in other user areas start with OPEN.
+- After the first step it looks whether there were mistakes: ASM and MAC put a letter before such a line in the .PRN
+  file; CC makes no .CRL. Then it stops, and what else was in `$$$.SUB` is not done. The old .COM is
+  deleted only before the last step. In the end .HEX, .PRN, .SYM and .CRL are deleted, but not with a rule
+  of your own.
+- MAC looks for Z80.LIB only in the current user area.
+
+## SET and SHOW
+
+One word for each thing, whatever program does it (the user: "set could be entry for mode and font at least"):
+`src/test/cpm/setshow.hz`, one source for the two, with a table of words and commands. They end by handing the
+command to the CCP (`handover.hz`), so MODE, FONT and the others stay as they are.
+
+| | |
+| --- | --- |
+| `SET SCREEN CO80`, `MOUSE ON`, `KEY F1=DIR^M`, `VOLUME 8` ... | MODE |
+| `SET FONT LATIN1`, `SHOW FONT` | FONT, `FONT CHARS` |
+| `SET TIME 14:30` | TWCLOCK |
+| `SET X.TXT [RO]`, `SHOW B:` | Digital Research's SET and SHOW on CP/M 3 (on the disk as DRISET and DRISHOW), STAT on 2.2 |
+| `SHOW TERM` | all of the terminal's settings: MODE |
+| `SHOW MEM` | where programs, CCP, BDOS and BIOS are; then the REU |
+| `SHOW FILES`, `SHOW *.TXT` | XDIR |
+| `SET PATH`, `SHOW PATH` | SETDEF (CP/M 3) |
+
+`SET ?` and `SHOW ?` list the words. On 2.2 a file gets one attribute at a time, as with STAT.
+tests/test_compile.py runs all three with the real CCP and BDOS on the host.
+
 ## How it works
 
 - The BIOS has no part in it but one line: cold boot (COLD in
@@ -98,7 +135,7 @@ A command as the Mac's (the user, 2026-12-29; `src/test/cpm/open.hz`):
   a warm boot reloads is made before, so this happens once.
 - CP/M 3: the BIOS loads CONFIG.COM with the tail BOOT before the CCP
   first starts (BOOT in bios3.z80); START goes to the SCB; SETUP's "Use"
-  and TWFILES start programs with BDOS 47.
+  and TWDESK start programs with BDOS 47.
 - CONFIG BOOT (CONFIG.COM: config.z80, MODE's source without its help
   and display) reads the file twice: the first pass is quiet and
   collects the settings, which are applied together; the second one
@@ -108,7 +145,7 @@ A command as the Mac's (the user, 2026-12-29; `src/test/cpm/open.hz`):
 - It adds about 2.5 s to a cold boot from a 1581 (measured in VICE; 5 s
   when MODE.COM did it and ended with a warm boot). CONFIG goes back to
   the CCP with a RET; only START ends with a warm boot.
-- TWFILES reads the `OPEN` lines when a file is opened.
+- TWDESK reads the `OPEN` lines when a file is opened.
 - SETUP writes only what was changed, in its section (made at the end of
   the file if it is not there). Comments, empty lines and lines it does
   not know stay; a line with words it does not know (`BELL=0 PITCH=500`)

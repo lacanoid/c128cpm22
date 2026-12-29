@@ -1,0 +1,252 @@
+// setshow.hz - SET.COM and SHOW.COM (the user, 2026-12-29): one word for each thing, whatever program does it. Two
+// programs from one source (SHOWCOM = 1: SHOW). In HZ/M (docs/LANGUAGE.md); docs/CONFIG.md "SET and SHOW".
+//
+//   SET SCREEN CO80        MODE CO80          SHOW TERM     MODE: all of the terminal's settings
+//   SET FONT LATIN1        FONT LATIN1        SHOW MEM      memory, and the REU
+//   SET X.TXT [RO]         STAT, or DRI's SET SHOW B:       free space: STAT, or DRI's SHOW
+//
+// They hand over to the program that knows how. On CP/M 3 Digital Research's own two are there as DRISET and DRISHOW.
+
+program setshow
+stack 80
+limit 4096
+uses "shell.hz"
+uses "handover.hz"
+
+asm proc is_show() -> bool in NZ trusted {
+        LD    A,SHOWCOM
+        OR    A
+        RET
+}
+var out:  byte[160]             // the line, its length first
+var word_: byte[16]
+var rest: *byte                 // what comes after the word
+var all:  *byte                 // all of it
+
+// A row: the words, the command, CP/M 3's if it is another. In a command * is what comes after the word, # all of
+// it. "-": only CP/M 3 has it.
+data set_table: byte[] =
+    "SCREEN|MODE|TERM\x00MODE *\x00\x00" +
+    "FONT\x00FONT *\x00\x00" +
+    "KEY|KEYS\x00MODE KEY *\x00\x00" +
+    "KEYBOARD\x00MODE KBD *\x00\x00" +
+    "VOLUME\x00MODE SOUND VOL=*\x00\x00" +
+    "PRINTER\x00MODE PRT *\x00\x00" +
+    "MONO|CO80|CO40|BW80|BW40|80|40|COLOR|CURSOR|KBD|SHIFT|DRIVE|SMOOTH|LIGHTS|VIC|MOUSE|SOUND|BELL|CLICK|PRT|BAUD|PARITY|CTS\x00MODE #\x00\x00" +
+    "TIME|DATE|CLOCK\x00TWCLOCK *\x00\x00" +
+    "REU|RAMDISK\x00REU *\x00\x00" +
+    "PATH\x00-\x00SETDEF *\x00" +
+    "DEVICE\x00STAT *\x00DEVICE *\x00"
+data show_table: byte[] =
+    "TERM|SCREEN|MODE|KEYBOARD|KBD|LIGHTS|SMOOTH|SOUND|PRINTER|CURSOR|COLOR|DRIVES\x00MODE\x00\x00" +
+    "MOUSE\x00MODE MOUSE\x00\x00" +
+    "KEY|KEYS\x00MODE KEY\x00\x00" +
+    "FONT|FONTS\x00FONT CHARS\x00\x00" +
+    "SOUNDS\x00SOUND\x00\x00" +
+    "REU|RAMDISK\x00REU\x00\x00" +
+    "CONFIG\x00PIP CON:=A:CONFIG.INI[G14]\x00\x00" +
+    "FILES\x00XDIR *\x00\x00" +
+    "SPACE|DISKS\x00STAT *\x00DRISHOW *\x00" +
+    "USERS\x00STAT USR:\x00DRISHOW [USERS]\x00" +
+    "DEVICE|DEVICES\x00STAT DEV:\x00DEVICE\x00" +
+    "TIME|DATE|CLOCK\x00TWCLOCK\x00DATE\x00" +
+    "PATH\x00-\x00SETDEF\x00" +
+    "PICTURE\x00SHOT *\x00\x00"
+
+data set_usage: byte[] =
+    "SET SCREEN CO80, CO40, MONO ...   the screen        SET FONT LATIN1     the letters\r\n" +
+    "SET MOUSE ON   LIGHTS ON   SMOOTH ON   COLOR f,b    SET KEY F1=DIR^M    a key's text\r\n" +
+    "SET VOLUME 8   DRIVE B=10  PRINTER 4   BAUD 2400    SET TIME 14:30      the clock\r\n" +
+    "SET X.TXT [RO]    a file: RO, RW, SYS or DIR        The rest: HELP MODE\r\n$"
+data show_usage: byte[] =
+    "SHOW TERM    the screen, keyboard, mouse, sounds    SHOW MEM      memory and the REU\r\n" +
+    "SHOW KEYS    what the function keys type            SHOW FONT     all characters\r\n" +
+    "SHOW B:      free space                             SHOW FILES    the files\r\n" +
+    "SHOW CONFIG  CONFIG.INI     SHOW USERS  DEVICES  SOUNDS  TIME\r\n$"
+data only_3: byte[] = "Only with CP/M 3\r\n$"
+data one_only: byte[] = "One at a time: RO, RW, SYS or DIR\r\n$"
+
+/// Is the word one of those at s ("A|B|C")?
+proc is_word(s: *byte) -> bool {
+    var p = s
+    loop {
+        var q = &word_[0]
+        while *q != 0 && *p == *q {
+            p += 1
+            q += 1
+        }
+        if *q == 0 && (*p == '|' || *p == 0) { return true }
+        while *p != '|' {
+            if *p == 0 { return false }
+            p += 1
+        }
+        p += 1
+    }
+}
+proc after_text(s: *byte) -> *byte {
+    var p = s
+    while *p++ != 0 { }
+    return p
+}
+/// Does the command; no return.
+proc do_command(s: *byte) {
+    if *s == '-' { fail(&only_3[0]) }
+    var p = s
+    var q = command(&out[1], s)
+    while *p > ' ' { p += 1 }
+    while *p != 0 {
+        if *p == '*' { q = add(q, rest) } else if *p == '#' { q = add(q, all) } else { *q++ = *p }
+        p += 1
+    }
+    *q = 0
+    out[121] = 0
+    hand_over(&out[0])
+}
+proc look_in(table: *byte) {
+    var p = table
+    while *p != 0 {
+        var c = after_text(p)
+        var d = after_text(c)
+        if is_word(p) {
+            if cpm3 && *d != 0 { do_command(d) }
+            do_command(c)
+        }
+        p = after_text(d)
+    }
+}
+/// Where the [ is, or 0.
+proc bracket() -> *byte {
+    var p = all
+    while *p != 0 {
+        if *p == '[' { return p }
+        p += 1
+    }
+    return 0 as *byte
+}
+/// SET FILE [RO] by STAT.
+proc attributes(b: *byte) {
+    var o = b + 1
+    while *o == ' ' { o += 1 }
+    var c = *o
+    var d = *(o + 1)
+    var end = o
+    while *end > ' ' && *end != ',' && *end != ']' { end += 1 }
+    var what: *byte = 0 as *byte
+    if c == 'R' && d == 'O' { what = "R/O" }
+    if c == 'R' && d == 'W' { what = "R/W" }
+    if c == 'S' && d == 'Y' { what = "SYS" }
+    if c == 'D' && d == 'I' { what = "DIR" }
+    if what as word == 0 { fail(&only_3[0]) }
+    if *end == ',' || *end == ' ' && *(end + 1) > ' ' && *(end + 1) != ']' { fail(&one_only[0]) }
+    var e = b
+    while *(e - 1) == ' ' && e as word > all as word { e = e - 1 }
+    *e = 0
+    if e as word == all as word { fail(&only_3[0]) }
+    var q = command(&out[1], "STAT")
+    q = add(q, " ")
+    q = add(q, all)
+    if *(e - 1) == ':' { q = add(q, "=") } else { q = add(q, " $") }
+    add(q, what)
+    hand_over(&out[0])
+}
+/// SHOW B:[DRIVE] and so on by STAT.
+proc disk(b: *byte) {
+    var c = *(b + 1)
+    if c == 'U' { do_command("STAT USR:") }
+    if c == 'L' { fail(&only_3[0]) }
+    *b = 0
+    var q = command(&out[1], "STAT")
+    q = add(q, " ")
+    q = add(q, all)
+    if c == 'D' { add(q, "DSK:") }
+    hand_over(&out[0])
+}
+proc hex(n: byte) {
+    var d = n >> 4
+    repeat 2 {
+        var c = d + '0'
+        if d > 9 { c = d + 'A' - 10 }
+        bdos(2, word(c))
+        d = n & 15
+    }
+}
+proc address(a: word) {
+    hex(hi(a))
+    hex(lo(a))
+}
+proc number(n: byte) {
+    var a = n
+    var t: byte = 0
+    while a >= 10 {
+        a -= 10
+        t += 1
+    }
+    if t != 0 { bdos(2, word(t + '0')) }
+    bdos(2, word(a + '0'))
+}
+/// Memory: from where to where, what for.
+proc area(from: word, to: word, what: *byte) {
+    address(from)
+    bdos(2, '-')
+    address(to)
+    print("  $")
+    var k = hi(to - from + 1) >> 2                      // (whole K)
+    if k < 10 { bdos(2, ' ') }
+    number(k)
+    var part = hi(to - from + 1) & 3                    // (and quarters)
+    if part == 0 { print("K   $") }
+    if part == 1 { print(".25K$") }
+    if part == 2 { print(".5K $") }
+    if part == 3 { print(".75K$") }
+    print("  $")
+    print(what)
+}
+proc memory() {
+    var bdos_ = *(6 as *word) & 0xFF00
+    var bios = *(1 as *word) & 0xFF00
+    area(0x100, bdos_ - 1, "programs\r\n$")
+    if !cpm3 { area(bdos_ - 0x800, bdos_ - 1, "of these the CCP, read again when a program ends\r\n$") }
+    area(bdos_, bios - 1, "BDOS\r\n$")
+    area(bios, 0xFFFF, "BIOS, and what both processors share\r\n\r\n$")
+    do_command("REU")
+}
+
+proc main() {
+    start_up()
+    var n = *(0x80 as *byte) & 0x7F
+    *((0x81 + word(n)) as *byte) = 0
+    var p = 0x81 as *byte
+    while *p == ' ' { p += 1 }
+    all = p
+    var i: byte = 0
+    while *p > ' ' && *p != '=' && i < 15 {
+        word_[i] = upper(*p++)
+        i += 1
+    }
+    word_[i] = 0
+    while *p == ' ' || *p == '=' { p += 1 }
+    rest = p
+    var b = bracket()
+    if is_show() {
+        if word_[0] == '?' { fail(&show_usage[0]) }
+        look_in(&show_table[0])
+        if is_word("MEM|MEMORY|RAM") { memory() }
+        if word_[0] == 0 || word_[i - 1] == ':' || b as word != 0 {
+            if cpm3 { do_command("DRISHOW #") }
+            if b as word == 0 { do_command("STAT #") }
+            disk(b)
+        }
+        p = &word_[0]
+        while *p != 0 {
+            if *p == '.' || *p == '*' { do_command("XDIR #") }
+            p += 1
+        }
+        fail(&show_usage[0])
+    }
+    if b as word != 0 {
+        if cpm3 { do_command("DRISET #") }
+        attributes(b)
+    }
+    look_in(&set_table[0])
+    fail(&set_usage[0])
+}

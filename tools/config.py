@@ -56,7 +56,7 @@ OPTIONS = [
         ("yes", {"MOUSE": "1"}),
         ("no", {"MOUSE": "0"})],
      "A 1351 mouse in port 1, with copy and paste (MODE MOUSE ON). Without it "
-     "TWDESK, TWFILES and SETUP work with the keys only."),
+     "TWDESK and SETUP work with the keys only."),
     ("Smooth scrolling", [
         ("yes", {"SMOOTH": "1"}),
         ("no", {"SMOOTH": "0"})],

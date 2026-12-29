@@ -13,6 +13,7 @@ one program.
 | [zsdos.d81](zsdos.d81) | as cpm22.d81, but with ZSDOS 1.1 and ZCPR 1.0 in place of Digital Research's BDOS and CCP, and with ZSDOS's tools |
 | [bdsc.d81](bdsc.d81) | **the C compiler** BDS C with a menu, vi and examples, on CP/M 2.2. It starts CP/M itself: type `C` |
 | [bdsc-cpm3.d81](bdsc-cpm3.d81) | the same on CP/M 3 |
+| [diag.d81](diag.d81) | **diagnostics**: test programs for the disks, screen, keyboard, mouse and sound. It starts CP/M 2.2 |
 | [cpm22.prg](cpm22.prg) | CP/M 2.2 as **one program**: `LOAD` and `RUN` it from any disk |
 | [cpm3.prg](cpm3.prg) | CP/M 3 as one program |
 

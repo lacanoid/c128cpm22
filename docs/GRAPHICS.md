@@ -75,11 +75,11 @@ The name is as DRI's: DD for device driver, then the machine.
 To use it: `DDC128.PRL`, GSX.SYS and GSX.COM (below) on the disk, then `GSX PROGRAM`. The same files work on CP/M 2.2 and CP/M 3.
 
 - **There**: all of the table above; also bars, arcs, pies and circles; text in 8 sizes and four directions; 6
-  halftones and 6 hatches; the four writing modes; the cell array; locator (cursor keys, any other key ends it) and
+  halftones and 6 hatches; the four writing modes; the cell array; locator (the mouse and the cursor keys, below) and
   string input; the graphics cursor, a cross.
-- **Not there**: wide lines, more fonts, reading the picture back, hard copy, the mouse (next).
+- **Not there**: wide lines, more fonts, reading the picture back, hard copy.
 - **It draws straight into the VDC's memory.** A copy of the picture would take 16 KB of the TPA. Level lines and fills go by
-  the VDC's own fills. The driver takes 10.7 KB, GSX 1 KB.
+  the VDC's own fills. Slanted lines and filled boxes are the 8502's (below).
 - **Colours clash** where a cell would need three: the last one wins. A cell filled in both its lines keeps the fill as
   its first colour, so that what is drawn on top costs nothing.
 - **XOR** turns the points of a cell round in the cell's own colours, so drawing twice leaves no trace. Only a cell
@@ -94,7 +94,8 @@ Times, counted on the host's Z80 at 2 MHz (the VDC's waits come on top):
 | the same dashed; in XOR | 76; 103 |
 | slanted line, 600 points | 198 |
 | upright line, 150 points | 65 |
-| filled box, 400 x 150 | 475 |
+| filled box, 400 x 150 | 475; with the 8502 92 |
+| filled box, the whole screen; 40 x 20 | 336 and 77; with the 8502 42 and 24 |
 | 40 characters | 851 |
 
 **Slanted lines by the 8502** (the user's idea; measured 2026-12-29 in VICE, by CIA2's timers, VDC waits included). The same
@@ -113,9 +114,23 @@ VDC addresses carried along from cell to cell, not worked out for each. Millisec
 | 30 x 10 | 20 | 17 | 16 | 1.3 |
 | 59 lines of 8 x 6 | 483 | 388 | 357 | 1.35 |
 
-All three drew the same picture each time. A handoff alone is 0.24 ms. Not built into the driver: it needs about 790 bytes in
-bank 0, which are there since the driver moved (below).
-Carrying the addresses along would help the Z80 too (perhaps a tenth, not measured).
+All three drew the same picture each time. A handoff alone is 0.24 ms. The last one is in the driver now.
+
+**The 8502's part** (the user: "speed up the 8502 drawing code", "filled areas then"; src/gsx/ddcfast.s): slanted lines in the
+replace mode, and all solid boxes: whole cells two rows at a time by the VDC's own fill, the cells at the sides point by point,
+their colours looked at once for two rows. It lives at 0B00 and 0D00-0FFF in bank 0, which are BASIC's and which the Z80 can neither read
+nor write (it has its ROM there): the driver loads it higher up, and BIOS8502's command 14 (run the code at the address in the
+mailbox) has it copy itself down. Command 13 calls it. So the driver needs a BIOS8502 of build 98 or later; with an older one it says it
+cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c, each instruction counted as 4 cycles, so its times are rough).
+36 pictures of random lines and boxes were the same, point by point, as the Z80's.
+
+**The mouse** (2026-12-29): the locator follows a 1351 in port 1. A button that goes down ends it, as a key does: 20h (a space)
+for the left one, 21h for the right one, as GEM's VDI has it. The cursor keys work as before. The mouse is turned on for as long as GSX is open, if it
+was off; in monochrome (MODE MONO) there is none. When a program asks again and again (sample mode) and gives the place it began with,
+or the last one it got, the mouse goes on from where it is. Tried in VICE with a faked mouse, not with a real one.
+
+**CKGSX.COM** (user area 6; src/test/cpm/ckgsx.hz) shows what GSX can do: filled boxes, counted, through GSX and straight to the VDC (11 and
+41 a second in VICE; 8 before the 8502 drew them), moving lines, string art, a field of bars, charts; M: draw lines with the mouse.
 
 **Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes
 and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.SYS: colours on CP/M 2.2 and
@@ -145,7 +160,7 @@ program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SY
 The driver took 10.7 KB of the program's memory; now it takes 2.6. DDC128.PRL holds two programs:
 
 - **ddc128.hz**, 2.6 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
-- **ddcdraw.hz**, 9.4 KB in bank 0: everything that draws. 880 bytes are left there, enough for the 8502's lines.
+- **ddcdraw.hz**, 9.5 KB in bank 0: everything that draws. 260 bytes are left there.
 
 **Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
 10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
@@ -166,9 +181,10 @@ The numbers in the tables above were measured before the move.
 ### Next
 
 1. DR Graph and DR Draw with it (the user's own copies, or a download the user agrees to).
-2. The mouse as locator. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
+2. The mouse is there. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
    ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the cursor keys.
-3. A drawing program of our own, like DR Draw (the user's idea). Later: the printer as device 21, a picture saved as a file.
+3. **GSXDRAW**, a drawing program of our own, like DR Draw (the user's idea and name): a small one first, for the coming release;
+   later file dialogs, desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
 name GSX. We read them to know the interface; no code of theirs goes into ours.

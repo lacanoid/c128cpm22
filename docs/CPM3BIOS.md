@@ -21,7 +21,7 @@ What works, checked in VICE:
 - **The clock:** CIA1's time of day, 50 Hz on PAL and 60 on NTSC
   machines. A reset sets it to 1 January 1978, 00:00. The tick notices
   midnight. DATE shows and sets it.
-- **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWFILES TWDESK TWDEMO SETUP
+- **Our programs:** MODE FONT REU SOUND XDIR CBM VI TWDESK TWDEMO SETUP
   CONFIG HELP DUMP, on the disk with CONFIG.INI, the fonts and sounds.
   The same .COM files run on both systems (c128.inc's CMV3, cpm3.inc).
   Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
@@ -46,7 +46,7 @@ settings in 14 (CONFIG), with our CONFIG.INI and DESKTOP.INI. STARTZPM.COM sets 
 and loads the directory names and our terminal description
 (tools/mktcap.py, for ZFILER and the like). TPA 60.25K before ZCCP's
 environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
-SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR, TWFILES,
+SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. Not tried: the other Z-System programs, SETUP's "Use".
 
 - ZPM3's data buffer must not be in common memory: its read then jumps to
@@ -183,7 +183,7 @@ on ZPM3 1031, on 2.2 1347 now.
    from LINK's, with Commodore's BIOS).
 2. A BIOS that boots to `A>` in VICE: console, keyboard, 1581 (done).
 3. The rest of the drives: 1571, B:, M:; the clock (done).
-4. Our programs on it (MODE, FONT, TWFILES, ...: done); `make images`
+4. Our programs on it (MODE, FONT, TWDESK, ...: done); `make images`
    writes images/cpm3.d81.
 5. ZPM3, built locally (done).
 6. The speed comparison (done: SPEED.md).

@@ -14,7 +14,7 @@ has saved it, the next one, a reset or the end of the power. Then, at the prompt
 | `SHOT PLOT` | print it dot by dot, as it looks; `SHOT PLOT name` a file |
 | `SHOT name` | show a .SCR file; `SHOT *` all of them, a key for the next, ESC ends |
 
-TWDESK and TWFILES open .SCR files too (`SCR=SHOT` in CONFIG.INI's `[OPEN]`; an older
+TWDESK opens .SCR files too (`SCR=SHOT` in CONFIG.INI's `[OPEN]`; an older
 CONFIG.INI needs that line).
 
 - Text in 80 or 40 columns, monochrome or colour, or low-res. Text keeps the glyphs it

@@ -250,6 +250,8 @@ static void ioout(u16 a, u8 v) {
         if (wqn == hl + n) wrun(wq + hl, n); else if (wqn > hl + n) die("request too long");
     } else if (a != 0xDD02 && a != 0xDD03) die("OUT port");
 }
+static u8 ioin(u16 a);
+static void run8502(u16 at);
 static u8 ioin(u16 a) {
     u8 v = 0;
     if (vdc && a == 0xD600) return 0x80;
@@ -459,6 +461,81 @@ static void show(const char *why) {
 }
 #define k k_
 static u8 nextkey(void) { if (k == nk) show("keys"); return keys[k++]; }
+/* BIOS8502's command 13: a program in bank 0 for the 8502 (the GSX driver's), up to its last RTS. I/O at D000-DFFF. The
+ * instructions such programs have used; another one stops the run. Its time is counted as the Z80's, 2 MHz for both. */
+static u8 rd65(u16 a) { return a >> 12 == 13 ? ioin(a) : M[a]; }
+static void wr65(u16 a, u8 v) { if (a >> 12 == 13) ioout(a, v); else M[a] = v; }
+static void run8502(u16 pc) {
+    u8 a = 0, x = 0, y = 0, s = 0xFF, c = 0, nf = 0, zf = 0, v = 0; int depth = 0; long n = 0;
+#define NZ(q) (nf = (q) >> 7, zf = !(u8)(q))
+#define PU(q) (M[0x100 + s--] = (q))
+#define PO() (M[0x100 + ++s])
+    for (;;) {
+        u8 op = M[pc], b = M[(u16)(pc + 1)]; u16 w = b | M[(u16)(pc + 2)] << 8, ea = 0; int t;
+        if (++n > 5000000) die("the 8502 does not end");
+        cyc += 4;
+#define BR(q) { pc += 2; if (q) pc += (signed char)b; continue; }
+        switch (op) {
+        case 0x10: BR(!nf) case 0x30: BR(nf) case 0x90: BR(!c) case 0xB0: BR(c) case 0xD0: BR(!zf) case 0xF0: BR(zf)
+        case 0x20: PU((pc + 2) >> 8); PU((pc + 2) & 255); pc = w; depth++; continue;
+        case 0x4C: pc = w; continue;
+        case 0x60: if (!depth--) return; pc = PO(); pc |= PO() << 8; pc++; continue;
+        case 0x08: PU(nf << 7 | v << 6 | zf << 1 | c); pc++; continue;
+        case 0x28: t = PO(); nf = t >> 7; v = t >> 6 & 1; zf = t >> 1 & 1; c = t & 1; pc++; continue;
+        case 0x48: PU(a); pc++; continue; case 0x68: a = PO(); NZ(a); pc++; continue;
+        case 0x18: c = 0; pc++; continue; case 0x38: c = 1; pc++; continue;
+        case 0xAA: x = a; NZ(x); pc++; continue; case 0xA8: y = a; NZ(y); pc++; continue;
+        case 0x8A: a = x; NZ(a); pc++; continue; case 0x98: a = y; NZ(a); pc++; continue;
+        case 0xCA: x--; NZ(x); pc++; continue; case 0xE8: x++; NZ(x); pc++; continue;
+        case 0x88: y--; NZ(y); pc++; continue; case 0xC8: y++; NZ(y); pc++; continue;
+        case 0x0A: c = a >> 7; a <<= 1; NZ(a); pc++; continue; case 0x4A: c = a & 1; a >>= 1; NZ(a); pc++; continue;
+        case 0x2A: t = a << 1 | c; c = a >> 7; a = t; NZ(a); pc++; continue; case 0x6A: t = a >> 1 | c << 7; c = a & 1; a = t; NZ(a); pc++; continue;
+        case 0xA0: y = b; NZ(y); pc += 2; continue; case 0xA2: x = b; NZ(x); pc += 2; continue;
+        case 0xE0: t = x - b; c = t >= 0; NZ(t); pc += 2; continue; case 0xC0: t = y - b; c = t >= 0; NZ(t); pc += 2; continue;
+        }
+        { int mode = op >> 2 & 7, imm = 0;
+          int xy = (op & 0xDF) == 0x96 || (op & 0xDF) == 0x9E;   /* LDX, STX: by Y */
+          switch (mode) {
+          case 1: ea = b; pc += 2; break; case 3: ea = w; pc += 3; break;
+          case 5: ea = (u8)(b + (xy ? y : x)); pc += 2; break; case 7: ea = w + (xy ? y : x); pc += 3; break;
+          case 2: if ((op & 3) != 1) goto bad; imm = 1; ea = pc + 1; pc += 2; break;
+          case 6: if ((op & 3) != 1) goto bad; ea = w + y; pc += 3; break;
+          case 4: if ((op & 3) != 1) goto bad; ea = (M[b] | M[(u8)(b + 1)] << 8) + y; pc += 2; break;
+          default: goto bad;
+          }
+          if ((op & 3) == 1) {
+              if (op >> 5 == 4) { wr65(ea, a); continue; }
+              t = imm ? M[ea] : rd65(ea);
+              switch (op >> 5) {
+              case 0: a |= t; break; case 1: a &= t; break; case 2: a ^= t; break; case 5: a = t; break;
+              case 6: t = a - t; c = t >= 0; NZ(t); continue;
+              case 7: t ^= 255; /* fall through */
+              case 3: { int q = a + t + c; v = (~(a ^ t) & (a ^ q)) >> 7 & 1; c = q > 255; a = q; } break;
+              }
+              NZ(a); continue;
+          }
+          if ((op & 3) == 2) {
+              if (op >> 5 == 4) { wr65(ea, x); continue; }
+              t = rd65(ea);
+              switch (op >> 5) {
+              case 0: c = t >> 7; t <<= 1; break; case 1: { int q = t << 1 | c; c = t >> 7; t = q; } break;
+              case 2: c = t & 1; t >>= 1; break; case 3: { int q = t >> 1 | c << 7; c = t & 1; t = q; } break;
+              case 5: x = t; NZ(x); continue; case 6: t--; break; case 7: t++; break;
+              }
+              t &= 255; NZ(t); wr65(ea, t); continue;
+          }
+          if ((op & 3) == 0) {
+              if (op >> 5 == 4) { wr65(ea, y); continue; }
+              t = rd65(ea);
+              if (op >> 5 == 1) { nf = t >> 7; v = t >> 6 & 1; zf = !(a & t); continue; }
+              if (op >> 5 == 5) { y = t; NZ(y); continue; }
+              if (op >> 5 == 6) { t = y - t; c = t >= 0; NZ(t); continue; }
+              if (op >> 5 == 7) { t = x - t; c = t >= 0; NZ(t); continue; }
+          }
+        }
+bad:    die("an 8502 instruction this does not know");
+    }
+}
 int main(int argc, char **argv) {
     FILE *h; char args[128] = "";
     if (argc > 1 && !strcmp(argv[1], "-t")) { tty = 1; argv[1] = argv[2]; argv[2] = argv[3]; argv[3] = "/dev/null"; }
@@ -499,9 +576,16 @@ int main(int argc, char **argv) {
         case 0xE809: r[7] = nextkey(); PC = pop(); break;
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
         case 0xE833:
-            if (banks && (r[1] == 7 || r[1] == 8)) { u8 *b = B0 + (r[1] == 7 ? DE : HL), *m = M + (r[1] == 7 ? HL : DE); if (r[1] == 7) memcpy(b, m, r[0]); else memcpy(m, b, r[0]); }
+            if (banks && (r[1] == 7 || r[1] == 8)) { if ((r[1] == 7 ? DE : HL) < 0x1000) die("the Z80's ROM is there"); u8 *b = B0 + (r[1] == 7 ? DE : HL), *m = M + (r[1] == 7 ? HL : DE); if (r[1] == 7) memcpy(b, m, r[0]); else memcpy(m, b, r[0]); }
+            if (banks && r[1] == 10 && getenv("MOUSE")) { /* MOUSE="dx,dy,buttons ...": a step each time the buttons are read; B0 2100 on: as bank0.z80's MX to MBUT */
+                static const char *mo; static int mon; int dx, dy, bu, len; if (!mo) mo = getenv("MOUSE");
+                if (r[3] == 5) { s16(2, 0x2107); PC = pop(); break; }
+                if (r[3] == 255 && mon) { if (sscanf(mo, " %d,%d,%d%n", &dx, &dy, &bu, &len) == 3) { mo += len; dx += B0[0x2100] | B0[0x2101] << 8; dy += B0[0x2102]; B0[0x2100] = dx; B0[0x2101] = dx >> 8; B0[0x2102] = dy; B0[0x2107] = bu; } r[7] = B0[0x2107]; }
+                else if (r[3] == 255) r[7] = 255; else { mon = r[3]; r[7] = 0; }
+                PC = pop(); break; }
             r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); if (drives) { M[0xF020] = 8; M[0xF021] = 9; s16(0, 0xF020); } PC = pop(); break;
-        case 0xFD20: if (!drives) goto run; b85(); PC = pop(); break;
+        case 0xFD20: if (banks && (r[7] == 13 || r[7] == 14)) { int was = bank; setbank(0); run8502(r[7] == 13 ? 0x0D00 : M[0xFD09] | M[0xFD0A] << 8); setbank(was); if (iff) iff = 1; PC = pop(); break; }
+            if (!drives) goto run; b85(); PC = pop(); break;
         case 0xE81B: s16(2, drives && getenv("DRAM") && r[1] == 12 ? 0xF030 : 0); PC = pop(); break;
         default: run:
             if (PC >= 0xDA00 && !(banks && ((PC >= 0xF100 && PC < 0xF120) || PC >= 0xFD00))) die("ran off");

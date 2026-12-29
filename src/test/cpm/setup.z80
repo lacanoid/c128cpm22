@@ -2,7 +2,7 @@
 ; setup.z80 - SETUP.COM: edit A:CONFIG.INI with TWIN (twin.z80)
 ;
 ; CONFIG.INI (user 14, else 0) is what CONFIG.COM applies at a cold boot, and where
-; TWFILES finds the programs that open files (docs/CONFIG.md). SETUP
+; TWDESK finds the programs that open files (docs/CONFIG.md). SETUP
 ; shows its settings on two pages:
 ;   Settings  a line each: the cursor keys (or the mouse) choose a line
 ;             and change it; "not set" leaves it to the BIOS
@@ -2100,7 +2100,7 @@ LSHP:   DB    "ARROW",0,"arrow",0,"BLOCK",0,"block",0,"LINE",0,"line",0
 LSTA:   DB    "A:",0,"A:, the disk",0,"M:",0,"M:, the REU",0,0
 LSMO:   DB    "OFF",0,"off",0,"ON",0,"on",0,"1",0,"slow",0
         DB    "2",0,"medium",0,"4",0,"fast",0,0
-LSHL:   DB    "TWDESK",0,"TWDESK",0,"TWFILES",0,"TWFILES",0,0
+LSHL:   DB    "TWDESK",0,"TWDESK",0,0
 LOFF:   DB    "OFF",0
 MOFF:   DB    "off",0,0
 
@@ -2147,7 +2147,7 @@ MWITH:  DB    "opens with ",0
 MHLP0:  DB    " Cursor keys: choose, change. TAB: page",0
         DB    " S save, U save and use now, Q quit",0
         DB    " not set: as the system starts",0
-MHLP1:  DB    " For TWFILES. RETURN: edit; empty: away",0
+MHLP1:  DB    " For TWDESK. RETURN: edit; empty: away",0
         DB    " S save, Q quit, TAB: the other page",0
         DB    " The program: on A:, in user area 0",0
 MNONE:  DB    0

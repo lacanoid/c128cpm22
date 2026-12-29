@@ -27,7 +27,7 @@ One disk at a time; it stays until UNMOUNT or a reset. Then:
 
 ![CBM MOUNT, CBM DIR, DIR K: and TYPE K:LETTER](pictures/cbmdisk.png)
 
-Programs run from it, VI and TWFILES open its files, and TWDESK has an icon for
+Programs run from it, VI opens its files, and TWDESK has an icon for
 it. The disk can be changed at any time, but not while a program writes to it; the
 next DIR or open notices.
 

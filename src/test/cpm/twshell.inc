@@ -1,8 +1,8 @@
 ;=====================================================================
-; twshell.inc - what TWFILES and TWDESK share: reading a directory,
+; twshell.inc - TWDESK's file part (until v0.8 TWFILES used it too): reading a directory,
 ; "Reading ..." boxes, the viewer, running a program and coming back.
 ; INCLUDE it with TWSEC = the section wanted. The program has the
-; variables (twfiles.z80, at its end), and:
+; variables (twdesk.z80, at its end), and:
 ;   CMD2, CMD2N   the command that starts it again, and where its
 ;                 arguments go; HFCB its own file
 ;   UNBUSY, BOING, DRAWALL
@@ -1123,7 +1123,7 @@ UPPER:  CP    'a'
 ;---------------------------------------------------------------------
 ; RUNF - run the .COM at VREC, then come back: two commands at the end of
 ; $$$.SUB on A: (the CCP takes the last record first, so a submit file
-; that is running goes on after us), then TWFILES ends with the program's
+; that is running goes on after us), then TWDESK ends with the program's
 ; drive and user area the current ones. DRI's CCP (ours, patched) reads
 ; $$$.SUB in user 0, ZCPR in the current user area.
 ;---------------------------------------------------------------------
@@ -1300,7 +1300,7 @@ FOSEP:  CP    '='               ; Z: a separator (or a control code)
         CP    A
         RET
 
-RUNF:   LD    HL,HFCB+12        ; where TWFILES is: the drive it was
+RUNF:   LD    HL,HFCB+12        ; where TWDESK is: the drive it was
         CALL  FZERO             ; started from, user 0 or the program's,
         LD    A,(OLDDRV)        ; else A:
         INC   A
@@ -1387,7 +1387,7 @@ RU1B:   CALL  RUNAM
 RU1C:
         LD    HL,CMD1
         CALL  CMDEND
-        LD    DE,CMD2+CMD2N        ; "A:TWFILES B:NAME.COM RA00-03"
+        LD    DE,CMD2+CMD2N        ; "A:TWDESK B:NAME.COM RA00-03"
         CALL  RUNAM
         CALL  RUTYP
         LD    HL,MRUNC
@@ -1616,7 +1616,7 @@ RUWR:   LD    C,26
         CALL  BDOS
         OR    A
         RET
-; HOPEN - NZ: TWFILES.COM is in user E of HFCB's drive
+; HOPEN - NZ: TWDESK.COM is in user E of HFCB's drive
 HOPEN:  LD    C,32
         CALL  BDOS
         LD    HL,HFCB+12

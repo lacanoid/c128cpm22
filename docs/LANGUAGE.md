@@ -1,7 +1,7 @@
 # HZ/M, a small language for our programs
 
 Zocky's suggestion, 2026-12-28, built the same day. The name (the user's) is
-**HZ/M**, after CP/M; files are `.hz`. The first program in it is TWWW
+**HZ/M**, after CP/M: Hardly Zilog Mnemonics; files are `.hz`. The first program in it is TWWW
 (`src/test/cpm/twww.hz`). It was in assembler for a day; "Result" below compares the two.
 
     tools/hzm.py PROG.hz -o PROG.z80            source for asl
@@ -121,9 +121,11 @@ data keys: Key[] = {            // struct Key { code: byte; act: proc() }
     { ' ',  next_screen },
 }
 data title: byte[] = "TWWW"     // ends in 0
+data usage: byte[] = "one line\r\n" +        // a long one, in parts
+    "and the next\r\n$"
 ```
 
-`uses "x.hzi"` reads declarations, `include "x.z80"` puts assembler source in. What has no value given is not in the .COM and is
+`uses "x.hzi"` reads declarations, `uses "shell.hz"` whole routines that several programs share, `include "x.z80"` puts assembler source in. What has no value given is not in the .COM and is
 set to 0 at the start.
 
 ## Registers

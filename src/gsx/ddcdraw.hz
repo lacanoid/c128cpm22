@@ -243,11 +243,53 @@ proc run(row: word, x0: word, x1: word) {
 
 // ------------------------------------------------------------- lines
 
-var dash:     word              // the line's style from here on; bit 15 is the next point
-var held_row: byte              // points of one cell wait here
-var held_col: byte
-var held_on:  byte
-var held_off: byte
+// Points of one cell wait here. With what follows it is what the 8502 is told, and tells us (ddcfast.s): a line's, or
+// a box's
+extern var held_col: byte
+extern var held_row: byte
+extern var ln_x:     byte       // where a line starts (the low bits); a box's rows
+extern var held_on:  byte
+extern var held_off: byte
+extern var ln_maj:   word       // points in the longer direction; a box's whole cells
+extern var ln_min:   word       //   in the other
+extern var ln_dir:   byte       // 1 to the right, 2 down, 4 more level than upright
+extern var dash:     word       // the line's style from here on; bit 15 is the next point
+asm {
+FASTB:  DB    0
+HELD_COL: DB  0
+HELD_ROW: DB  0
+LN_X:   DB    0
+HELD_ON: DB   0
+HELD_OFF: DB  0
+LN_MAJ: DW    0
+LN_MIN: DW    0
+LN_DIR: DB    0
+FASTC:  DB    0                 ; both colours
+DASH:   DW    0
+; FAST - the 8502 does A (0 are you there? 1 a line, 2 a box): BIOS8502's command 13
+FAST:   LD    (FASTB),A
+        LD    A,(PAPER)
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    HL,INK
+        OR    (HL)
+        LD    (FASTC),A
+        LD    HL,FASTB
+        LD    DE,0FD09h
+        LD    BC,14
+        LDIR
+        LD    A,13
+        CALL  0FD20h
+        LD    HL,0FD09h
+        LD    DE,FASTB
+        LD    BC,14
+        LDIR
+        LD    A,(FASTB)
+        RET
+}
+extern proc FAST(what: byte in A) -> byte in A trusted
 
 proc flush() {
     fore_mask = held_on
@@ -282,11 +324,6 @@ proc move_to(x: word, y: word) {
     pen_y = y
     fresh = true
 }
-// for LINE:
-var ln_x:   byte                // where it starts (the low bits)
-var ln_dir: byte                // 1 to the right, 2 down, 4 more level than upright
-var ln_maj: word                // points in the longer direction,
-var ln_min: word                //   in the other
 // for LEVEL and UPRIGHT, in the cell and row held_col, held_row:
 var ln_from: word               // the first point,
 var ln_many: word               //   so many
@@ -364,7 +401,7 @@ proc line_to(x1: word, y1: word) {
             ln_dir = ln_dir | 4
             ln_min = dy
         }
-        LINE()
+        if mode == REPLACE { FAST(1) } else { LINE() }
         return
     }
     var ex = many >> 1
@@ -532,6 +569,7 @@ proc fill_run(row: word, x0: word, x1: word) {
 
 /// The points as a filled area with its outline.
 proc polygon() {
+    last_row = 0xFF                             // (the row before is not of this area)
     if n_pts < 2 { return }
     ink = map[lo(now.fill_colour)]
     n_edges = 0
@@ -665,6 +703,40 @@ proc degrees(tenths: word) -> word {
     return divide(tenths + 5, 10)
 }
 
+var box_x0: word                // from here to before there
+var box_x1: word
+/// A box all in the ink: the 8502's (the user: boxes as fast as possible).
+proc solid_box(row: word, end: word) {
+    var x0 = box_x0
+    var to = box_x1
+    if row >= HEIGHT || x0 >= WIDTH { return }
+    flush()
+    if to > WIDTH { to = WIDTH }
+    var n: word = HEIGHT - row
+    if end < HEIGHT { n = end + 1 - row }
+    held_row = lo(row)
+    ln_x = lo(n)
+    var col = lo(x0 >> 3)
+    var last = lo(to >> 3)
+    held_on = (bit_of(lo(x0)) << 1) - 1         // from this point on
+    held_off = 0                                // and before this one
+    if to & 7 != 0 { held_off = ~((bit_of(lo(to)) << 1) - 1) }
+    if held_on == 0xFF { held_on = 0 } else {
+        col += 1
+        if col > last {                         // all in one cell
+            held_on = held_on & held_off
+            held_off = 0
+            last = col
+        }
+    }
+    held_col = col
+    ln_maj = word(last - col)
+    FAST(2)
+    held_on = 0
+    held_off = 0
+    last_row = 0xFF
+}
+
 /// An upright box: its runs, without looking for them; corners 0 and 2.
 proc bar() {
     ink = map[lo(now.fill_colour)]
@@ -680,6 +752,12 @@ proc bar() {
         if row > end {
             row = end
             end = y_of(0)
+        }
+        if now.fill_kind == 1 && (mode == REPLACE || mode == TRANSPARENT) {
+            box_x0 = x0
+            box_x1 = x1 + 1
+            solid_box(row, end)
+            return
         }
         while row <= end {
             fill_run(row, x0, x1 + 1)

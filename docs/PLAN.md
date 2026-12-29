@@ -102,9 +102,16 @@ First version built 2026-12-28: docs/WWW.md. Next, if it proves useful:
 Zocky's suggestion, 2026-12-28; built the same day; TWWW is written in it:
 docs/LANGUAGE.md. Open: whether the checker is run over the BIOS too.
 
+**More of our programs in it** (the user, 2026-12-29), those that still change often: SETUP and MODE first (approved), after the
+mouse for GSX and DR Graph. CONFIG.COM is made from MODE's source and has to stay small, or booting takes longer: compare
+sizes and speed before the assembler ones go. The BIOS and its drivers stay in assembler.
+
 ## Hi-res graphics and GSX
 
 The user's idea, 2026-12-28. The modes: docs/VDCMODES.md. The GSX driver is built: docs/GRAPHICS.md, with what comes next.
+For the coming release too (the user, 2026-12-29): the 1351 as GSX's locator (done), GSXDRAW, a small drawing program like
+DR Draw, and DR Graph on our driver, with example graphs. The release after: a much better GSXDRAW, with file dialogs, desk
+accessories, and GEM's formats, vectors (.GEM) and bitmaps (.IMG; only two colours a cell of 8 x 2).
 A call "set mode n" like the PC BIOS's (the user's comparison) would need room: the resident BIOS has some 50 bytes free.
 
 ## Terminals and keys (the user's ideas, 2026-12-29)
@@ -122,12 +129,15 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
      512 bytes a track, whatever is on it, and a file of 737280 bytes is not taken for a 1581 disk. So a FAT disk with
      10 sectors a track (800K, which FAT allows) can be tested there; 720K, with 9, only on a real 1581. The number of
      sectors must come from the disk's first sector (its BPB), nowhere fixed.
+     **On hold** (the user, 2026-12-29: no such hardware here to test on). Atari ST and MSX disks are the same thing. What
+     two sources say, Craig Bruce's Little Red Reader (http://csbruce.com/cbm/hacking/hacking04.txt and hacking05.txt)
+     and the 1581's ROM (https://github.com/mist64/cbmsrc, DOS_1581): log in with QUERY DISK FORMAT (`U0` 1Ah), as INQUIRE takes a
+     512-byte disk for one with 10 sectors a side; read `U0` 00h, cylinder 0-79, sector from 1, count, write 02h, with 10h more
+     for the PC's *first* side; a read of several sectors goes on to the other side; a login can take 12 s; use
+     channel 15 only. A trial in BIOS8502 (512-byte sectors through the cache, about 250 bytes) was written, not run.
   5. Later: **other CP/M formats** (Kaypro, Osborne, ... on a 1571). They need the BIOS's sector reads and disk
      tables, below what an RSX sees, so more likely a build option.
-- **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW, COMPILE as OPEN is: they work out the program and hand
-  over to it (CP/M 3: BDOS 47; 2.2: the CCP's buffer). COMPILE by file type first. SET and SHOW: our words (screen, keys,
-  mouse, drives: MODE's) and DRI's options too (the user): `SET FILE.TXT [RO]`, `SHOW B: [SPACE]` go on to DRI's own
-  programs on CP/M 3, kept apart under other names (decided 2026-12-29: ours stay small); on 2.2 ours do attributes and free space themselves.
+- **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW and COMPILE: done (docs/CONFIG.md, docs/CONSOLE.md).
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
 

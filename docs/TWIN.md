@@ -144,20 +144,12 @@ virtual consoles, the loadable extension.
   its own sounds (slots 36-47, put back at the end), a tour at the
   start. Windows: to the front, closed by their box, moved by their
   title (an outline while dragging) or the cursor keys.
-- **TWFILES.COM** (was FILES.COM) (src/test/cpm/twfiles.z80; HELP TWFILES; the user asked,
-  2026-12-20): a file browser, the library's second program. It finds
-  the drives with the BIOS's SELDSK (E = 1: no login; the BDOS's drive
-  selected again after), so picking one can't end in "Bdos Err ...
-  Select". A viewer: RETURN or a second click, text (LF ends a line,
-  tabs, ^Z ends the text) or hex (16 or 8 bytes a row) with the
-  characters; the file read whole into the TPA above FILES (the CCP's
-  room too), about 47K. `TWFILES NAME.TYP [H]` views one at once.
-  2026-12-25 (the user): a directory is read in one pass, sizes and
-  sorting included (4.9 s -> 0.4 s for the system disk's user 0, it asked
-  BDOS 35 for each file); opening a .COM runs it and comes back (two
-  commands at the end of $$$.SUB, RUNF); V views any file; DEL pages
-  back in the viewer. Checked
-  in VICE: 80 and 40 columns, system files on, a text and a hex view.
+- **TWFILES.COM**, a file browser, was the library's second program (2026-12-20). It is gone since 2026-12-29 (the
+  user: "we can get rid of twfiles entirely"): TWDESK does all of it, with the same code, `twshell.inc`. From it:
+  the drives are found with the BIOS's SELDSK (E = 1: no login; the BDOS's drive selected again after), so picking
+  one can't end in "Bdos Err ... Select"; a directory is read in one pass, sizes and sorting included (4.9 s to
+  0.4 s for the system disk's user 0); opening a .COM runs it and comes back (two commands at the end of
+  $$$.SUB, RUNF).
 - **Speed**: the VDC's register accesses are the cost. A whole redraw
   (desktop, four windows) is about 0.34 s (`TWDEMO B`: 20 redraws,
   timed with CKWBOOT S / CKWBOOT; `TWDEMO C` the same with no windows).
@@ -260,7 +252,7 @@ whole numbers, decimal and hex side by side.
   - SOUNDS.ACC: the sound slots that have a name as buttons; B and K choose
     the bell and the key click.
   tests/test_accs.py runs all five on the host (the calendar against Python's).
-- Not there: accessories in TWFILES and SETUP.
+- Not there: accessories in SETUP.
 
 ## TWDESK, a desktop (a prototype, 2026-12-26)
 
@@ -269,8 +261,7 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 
 - **Shared code**: TWDEMO's window manager, menus, frames and alerts are
   now `twaes.inc`, TWFILES's directory reader, viewer and program start
-  `twshell.inc`. A program INCLUDEs a file once for each section (TWSEC),
-  so TWFILES stayed the same byte for byte.
+  `twshell.inc`. A program INCLUDEs a file once for each section (TWSEC).
 - **Windows**: twaes.inc's records plus 16 bytes each (WXT: drive, user
   area, first row, full size, totals). Each window keeps its files (200 at
   most) as 16-byte records in WTAB, so redrawing never reads the disk.
@@ -289,7 +280,7 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   timing), so a drag can start on the first click.
 - **BBC BASIC programs** (.BBC, 2026-12-27) have a program's icon and open
   with BASIC (`BBC=BASIC` in CONFIG.INI), in any user area. No "a key: back
-  to TWDESK" after them: BASIC ends only when told to. TWFILES the same.
+  to TWDESK" after them: BASIC ends only when told to.
 - **Copying** reads as much as fits below the BDOS (about 18K), then
   writes; the bar counts records read and written. It gives the copy no
   attributes. A copy that runs out of room is deleted again.
@@ -357,7 +348,7 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - Not there: disk copy and format,
   a mouse-dragged scroll thumb, 40 columns.
 - BDOS errors (no disk, write-protected) are the BDOS's own text over the
-  desktop, as in TWFILES.
+  desktop.
 
 ## TWDESK.OVL (the user's idea, 2026-12-29)
 

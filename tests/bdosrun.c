@@ -8,6 +8,9 @@
  * user 0. ADD="2:TE.COM=path;14:..." puts files of the host there too; USER_=n: the user
  * area at the start. At the end: the console's text, then a line for each file on A:,
  * "user NAME.TYP records sum".
+ *
+ * CCP=path KEYS="DIR^MB:^M": no program, but the CCP itself, at D200, with these keys (^M: RETURN); it is read again at each
+ * warm boot, as the BIOS does. The end is when it wants another key. (PROG.COM, "TAIL": "-")
  */
 #define main z80run_main
 #include "z80run.c"
@@ -57,13 +60,15 @@ int main(int c, char **v) {
     if (getenv("ADD")) add(strdup(getenv("ADD")));
     if (!(h = fopen(v[1], "rb"))) return 2;
     fread(M + 0xDA00, 1, 3584, h); fclose(h);
-    if (!(h = fopen(v[2], "rb"))) return 2;
-    fread(M + 0x100, 1, 0xC000, h); fclose(h);
+    const char *ccp = getenv("CCP"), *k = getenv("KEYS"); static u8 cb[2048];
+    if (ccp) { if (!(h = fopen(ccp, "rb"))) return 2; fread(cb, 1, 2048, h); fclose(h); }
+    else { if (!(h = fopen(v[2], "rb"))) return 2; fread(M + 0x100, 1, 0xC000, h); fclose(h); }
     memcpy(M + 0xF100, dpb, 15);
     for (int i = 0; i < 2; i++) { u16 p = 0xF000 + 16 * i; ww(p + 8, 0xF200); ww(p + 10, 0xF100); ww(p + 12, 0xF300 + 64 * i); ww(p + 14, 0xF400 + 64 * i); }
     M[0] = 0xC3; ww(1, 0xE803); M[5] = 0xC3; ww(6, 0xDA06);
     snprintf(a, sizeof a, " %s", v[3]); M[0x80] = strlen(a); strcpy((char *)M + 0x81, a); fcb(0x6C, fcb(0x5C, a)); M[0x7C] = 0;
     memcpy(M + 0xD000, st, sizeof st); if (getenv("USER_")) M[0xD009] = atoi(getenv("USER_")); PC = 0xD000;
+    if (ccp) { M[4] = getenv("USER_") ? atoi(getenv("USER_")) << 4 : 0; PC = 0; }
     for (;;) {
         if (cyc > 2000000000ull) die("too long");
         if (tr && PC == 5 && r[1] >= 13) {
@@ -71,12 +76,14 @@ int main(int c, char **v) {
             if (r[1] >= 15 && r[1] <= 40 && r[1] != 25 && r[1] != 26 && r[1] != 32) for (int i = 0; i < 33; i++) fprintf(stderr, i == 1 || i == 12 || i == 16 || i == 32 ? " %02X" : "%02X", M[(u16)(f + i)]);
         }
         if (in && PC == ret) { fprintf(stderr, " -> %02X\n", r[7]); in = 0; }
+        if ((PC == 0 || PC == 0xE803) && ccp) { memcpy(M + 0xD200, cb, 2048); dma = 0x80; r[1] = M[4]; SP = 0xD000; PC = 0xD203; continue; }
         if (PC == 0 || PC == 0xE803) { puts(""); list(); return 0; }
         if (PC >= 0xE800 && PC < 0xE833) {
             u16 bc = BC;
             switch ((PC - 0xE800) / 3) {
             case 2: r[7] = 0; break;
-            case 3: die("the program asks for a key"); break;
+            case 3: if (!ccp) die("the program asks for a key"); if (!k || !*k) { puts(""); list(); return 0; }
+                if (*k == '^') { k++; r[7] = *k & 31; } else r[7] = *k; k++; break;
             case 4: putchar(r[1] & 127); break;
             case 8: t = 0; break;
             case 9: if (r[1] > 1) s16(2, 0); else { d = r[1]; s16(2, 0xF000 + 16 * d); } break;

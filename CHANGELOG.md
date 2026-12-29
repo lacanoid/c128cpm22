@@ -7,6 +7,14 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
+- **SET and SHOW**, one word for each setting: `SET SCREEN CO80`, `SET FONT LATIN1`, `SET MOUSE ON`,
+  `SHOW TERM` (all of the terminal's settings), `SHOW MEM`, `SHOW KEYS`, `SHOW FONT`. They start MODE, FONT and
+  the others. Digital Research's options work too: `SET X.TXT [RO]`, `SHOW B:`. docs/CONFIG.md, HELP SET.
+- **COMPILE** makes a program from its source: `COMPILE HELLO.ASM` (ASM or MAC, then LOAD), `COMPILE HELLO.C`
+  on the C disk; other languages by a line in CONFIG.INI. It stops at mistakes. HELP COMPILE.
+- **A diagnostics disk**, diag.d81, has the test programs; they are no longer on the other disks (the demos
+  CKTERM and CKHIRES stay there).
+- **TWFILES is gone**: TWDESK does what it did.
 - **Function keys**: any key can type a text, in all programs: `[KEYS]` in CONFIG.INI, or
   `MODE KEY F1=DIR^M`. On the disks HELP, F1 (DIR), F3 (XDIR) and F7 (TWDESK) have one.
   docs/CONSOLE.md "Function keys", HELP KEYS.
@@ -34,8 +42,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **A screen driver for GSX**, Digital Research's graphics extension (DR Graph, DR Draw):
   640 x 200 in 16 colours, on CP/M 2.2 and 3 alike. With a core and
   loader of our own: `GSX PROGRAM` starts a program that draws with GSX. The driver
-  draws from bank 0, so it takes only 2.6 KB from the program. Not on the disks yet.
-  docs/GRAPHICS.md.
+  draws from bank 0, so it takes only 3 KB from the program; the 8502 draws slanted lines and
+  filled boxes (a big one 5 times as fast as the Z80). The mouse is GSX's pointer. docs/GRAPHICS.md.
+- **CKGSX**, a demo of it, in user area 6: boxes, lines, bars and charts; M: draw with the mouse.
 
 ### For those who build it
 

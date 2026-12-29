@@ -643,6 +643,9 @@ MXTAB0: DW   MTICK0,MUND,MCELL,B0UA,MXHOOK ; MXTAB (clip.z80 knows the
         if   MXTAB0-MBUT <> 13
           error "MXTAB moved: clip.z80's offsets from MBUT"
         endif
+        if   MBUT-MX <> 7
+          error "MX moved: src/gsx/ddc128.hz has it 7 before MBUT"
+        endif
         ENDIF
         DB   0
 

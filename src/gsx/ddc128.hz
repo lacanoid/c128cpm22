@@ -65,10 +65,12 @@ proc key() -> byte { return bdos(6, 0xFF) }
 
 /// The other half does what the block's control says.
 extern proc CALL0(block: *word in DE) trusted
+extern proc CALL85(command: byte in A) trusted
 extern var CMV3: byte
 extern var TRAPAGE: byte        // the page it was loaded to
 
 asm {
+CALL85  EQU   0FD20h            ; BIOS8502 (src/bios/b85.z80)
 CALL0:  DI
         PUSH  DE
         LD    HL,TRIMG
@@ -212,6 +214,15 @@ proc bring() -> bool {
     var groups = piece[4]
     var page = TRAPAGE
     var to = word(page) << 8
+    repeat 8 {                                          // first the 8502's part, and it puts it
+        if !next() { return false }                     // where we cannot (ddcfast.s COPYIN)
+        to_bank0(&piece[0], to, RECORD)
+        to += RECORD
+    }
+    to = word(page) << 8
+    *(0xFD09 as *word) = to + 0x3C0
+    *(0xFD0B as *byte) = page
+    CALL85(14)
     page -= 1
     repeat groups {
         if !next() { return false }
@@ -232,7 +243,9 @@ proc bring() -> bool {
             to += RECORD
         }
     }
-    return true
+    *(0xFD09 as *byte) = 0
+    CALL85(13)                                          // is it there, with a BIOS that knows of it?
+    return *(0xFD09 as *byte) == 0xA5
 }
 /// The cache's last set is ours, and the other half in it.
 proc load() -> bool {
@@ -321,6 +334,70 @@ proc steer(k: byte) -> bool {
 proc spot_at_point() {
     spot_x = *pts_in
     spot_y = HEIGHT - 1 - *(pts_in + 1)
+}
+
+// ------------------------------------------------------------- the mouse
+
+/// CONMODE 10: what FFh reads the buttons (FFh: it is off), 4 turns it on, 0 off
+asm proc mouse(what: byte in E) -> byte in A trusted {
+        LD    C,10
+        JP    CMCALL
+}
+/// Where bank 0 has the buttons; before them, at -7, the place: across 0-319 (a word), down 0-199
+asm proc mouse_place() -> word in HL trusted {
+        LD    E,5
+        LD    C,10
+        JP    CMCALL
+}
+struct Place {
+    x: word
+    y: byte
+}
+var place_now: Place
+var mouse_at:  word             // 0: there is none
+var ours:      bool             // we turned it on
+var held:      byte             // the buttons, the last time
+var asked_x:   word             // where the program had us begin
+var asked_y:   word
+
+/// Is there a mouse? Then it is where the cross is.
+proc mouse_here() {
+    if mouse_at == 0 {
+        if mouse(0xFF) == 0xFF {                        // off, or a BIOS without one
+            if mouse(4) != 0 { return }                 // (in monochrome there is none)
+            ours = true
+        }
+        mouse_at = mouse_place() - 7
+        held = mouse(0xFF)                              // a button that is down already does not count
+    }
+    place_now.x = spot_x >> 1
+    place_now.y = lo(spot_y)
+    to_bank0((&place_now) as *byte, mouse_at, 3)
+}
+/// It moved: then the cross's new place is in place_now.
+proc mouse_moved() -> bool {
+    if mouse_at == 0 { return false }
+    from_bank0(mouse_at, (&place_now) as *byte, 3)
+    return place_now.x != spot_x >> 1 || word(place_now.y) != spot_y
+}
+proc follow() {
+    spot_x = place_now.x << 1
+    spot_y = word(place_now.y)
+}
+/// The button that went down: 20h the left one, 21h the right one, as the later VDIs have it; 0 none
+proc button() -> byte {
+    if mouse_at == 0 { return 0 }
+    var now = mouse(0xFF)
+    var new = now & ~held
+    held = now
+    if new & 1 != 0 { return 0x20 }
+    if new & 2 != 0 { return 0x21 }
+    return 0
+}
+proc mouse_away() {
+    if ours { mouse(0) }
+    ours = false
+    mouse_at = 0
 }
 
 // ------------------------------------------------------------- answers
@@ -421,18 +498,49 @@ proc open() {
 
 var waits: bool = true          // request mode: until there is something
 
-/// Locator, function 28.
+/// Locator, function 28: the mouse, and the cursor keys. A button or any other key ends it.
 proc locator() {
-    spot_at_point()
+    if !waits && mouse_at != 0 {
+        // A program that asks again and again gives the place it began with, or the one it had from us:
+        // then the mouse goes on from where it is.
+        var x = *pts_in
+        var y = HEIGHT - 1 - *(pts_in + 1)
+        var again = (x == asked_x && y == asked_y) || (x == spot_x && y == spot_y)
+        asked_x = x
+        asked_y = y
+        if !again {
+            spot_at_point()
+            mouse_here()
+        }
+    } else {
+        spot_at_point()
+        asked_x = spot_x
+        asked_y = spot_y
+        mouse_here()
+    }
     if !waits {
-        var k = key()
+        if mouse_moved() {
+            follow()
+            point_out()
+        }
+        var k = button()
+        if k == 0 { k = key() }
         if k == 0 { return }
-        if steer(k) { point_out() } else { answer(word(k)) }
+        if steer(k) {
+            mouse_here()
+            point_out()
+        } else { answer(word(k)) }
         return
     }
     spot()
     loop {
-        var k = key()
+        if mouse_moved() {
+            spot()
+            follow()
+            spot()
+        }
+        var k = button()
+        if k == 0 { k = key() }
         if k != 0 {
             spot()
             if !steer(k) {
@@ -440,6 +548,7 @@ proc locator() {
                 point_out()
                 return
             }
+            mouse_here()
             spot()
         }
     }
@@ -486,7 +595,10 @@ proc main(pb: *word) {
     var what = lo(*ctl)
     switch what {
         1 { open() }
-        2 { text_mode() }
+        2 {
+            mouse_away()
+            text_mode()
+        }
         5 { escape() }
         28 { if on { locator() } }
         31 { string() }

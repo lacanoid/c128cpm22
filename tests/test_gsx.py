@@ -189,6 +189,21 @@ class Gsx(unittest.TestCase):
         self.assertEqual(r.answers[1], ([308, 104], [32]))
         self.assertEqual(self.lit(r), set())
 
+    def test_mouse(self):
+        """the locator follows the mouse; a button that goes down ends it, or a key"""
+        r = self.run_((28, [(300, 100)], [1]), keys=b"\xff", mouse="0,0,0 10,5,0 -3,-10,0 0,0,1")
+        self.assertEqual(r.answers[1], ([314, 105], [0x20]))
+        self.assertEqual(self.lit(r), set())
+        r = self.run_((28, [(300, 100)], [1]), keys=b"\xff", mouse="0,0,1 10,0,1 0,0,0 0,0,2")     # one held from before
+        self.assertEqual(r.answers[1], ([320, 100], [0x21]))
+        r = self.run_((28, [(300, 100)], [1]), keys=b"\xff\x04\x20", mouse="0,0,0 1,1,0")
+        self.assertEqual(r.answers[1], ([310, 99], [32]))
+        # asking again and again: moves between two calls are not lost
+        one = (28, [(300, 100)], [1])
+        r = self.run_((33, [], [1, 2]), one, one, one, keys=b"\xff", mouse="0,0,0 4,0,0 4,0,0 0,0,1")
+        self.assertEqual([a[0][:1] for a in r.answers[3:5]], [[308], [316]])
+        self.assertEqual(r.answers[4][1], [0x20])
+
 
 if __name__ == "__main__":
     unittest.main()

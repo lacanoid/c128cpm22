@@ -559,6 +559,14 @@ class Parser:
 
     def init(self):
         at = self.at()
+        if self.peek()[0] == "str" and self.t[self.i + 1][:2] == ("op", "+"):
+            text = list(self.next()[1])         # "one line" +
+            while self.got("+"):                # "and the next"
+                self.nls()
+                if self.peek()[0] != "str":
+                    raise Bad(self.at(), "expected a string after +")
+                text += self.next()[1]
+            return ("str", text, at)
         if not self.got("{"):
             return self.expr()
         out = []

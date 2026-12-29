@@ -3,17 +3,17 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK TWFILES
-OPEN SETUP CONFIG;
+SET SHOW MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK
+OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK; 3: CWORDLE CPMTRIS; 6:
-TWDEMO CKTERM CKHIRES.
+TWDEMO CKTERM CKHIRES CKGSX.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
-About this system: C128 DISKS KEYS SCREEN. Tests: CKSPEED CKCUR
-CKBELL CKHELLO CKWRITE CKMOUSE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
-FILEATTR RELOG, and ZCPR's own GO GET JUMP LIST DFU.
+About this system: C128 DISKS KEYS SCREEN. The settings: SET, SHOW.
+On the ZSDOS disk also: COPY ZXD ZSCONFIG FILEATTR RELOG, and
+ZCPR's own GO GET JUMP LIST DFU.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
 Topics:
@@ -84,11 +84,9 @@ area of the system disk holds: HELP USERS.
 @USERS
 USERS - what is in each user area of the system disk
 
-  0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE CLS FONT
-     REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK TWFILES OPEN
-     SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT; the tests CK*.COM are
-     there too, with the SYS attribute (DIR leaves them out, XDIR [S] shows
-     them).
+  0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP SET SHOW MODE CLS
+     FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK OPEN COMPILE
+     SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT.
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
@@ -106,11 +104,11 @@ USERS - what is in each user area of the system disk
 {BBC}  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
 {BBC}     HELP BASIC.
   6  demos: TWDEMO, windows; CKTERM, what the screen can do; CKHIRES, the
-     hi-res modes with test cards.
+     hi-res modes with test cards; CKGSX, pictures by GSX.
  13  TWDESK's trash
  14  settings: CONFIG.INI (HELP CONFIG), DESKTOP.INI (HELP TWDESK)
 Programs in user 0 run from every user area; the others run only
-from their own (USER 1, then MAC ...). TWFILES shows each area: + and -.
+from their own (USER 1, then MAC ...), or with OPEN from any.
 @VI
 VI - a small vi, the Unix text editor
 
@@ -166,7 +164,7 @@ is made.
   SNAKE    a game: I J K M                 SIEVE  BASIC against Z80 code
   PAINT    draw with the mouse (colour)    PHONE  a list kept in a file
 MANDEL and PAINT draw in low-res, 160 x 100, with a 64K video chip.
-In TWDESK or TWFILES open one with RETURN or a double click: it comes
+In TWDESK open one with RETURN or a double click: it comes
 back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).
 @CPMTRIS
 CPMTRIS - falling blocks (user area 3, by Russell Marks)
@@ -408,7 +406,7 @@ The screen: 80 or 40 columns (MODE), codes for programs
   ESC : or ESC *  clear screen         ESC E  insert line  ESC R  delete
   ESC Q  insert character              ESC W  delete character
   ESC ?  read the cursor: row+20h, column+20h and CR come back as
-         keyboard input (CKCUR checks it)
+         keyboard input 
   ESC G n  n = 1 underline + 2 blink + 4 reverse, ESC G 0 off;
            + 8: line drawing: - | \ ^ ~ [ { ] } < > print as
            lines and corners (ESC G 8 on, ESC G 0 off)
@@ -530,7 +528,7 @@ SHOT - pictures of the screen
                    name what was taken (the printer: MODE PRT)
   SHOT name        show a .SCR file; SHOT * all, a key: the next, ESC ends
 Text with its colours and glyphs, or low-res. The next C= P replaces the
-picture, so save it first. TWDESK and TWFILES open .SCR files too. It
+picture, so save it first. TWDESK opens .SCR files too. It
 needs a VDC with 64K (a C128D has it).
 @DUP
 DUP - whole disks
@@ -603,13 +601,12 @@ MOUSE - a 1351 mouse in port 1
                        character reversed, as on a PC), LINE, BOX,
                        CROSS or HOURGLASS
   MODE MOUSE COPY=OFF  no copy and paste (below)
-  CKMOUSE              shows where it points and its buttons
 
 Copy and paste: hold the left button and drag over the text; letting go
 copies it (up to 1788 characters, 508 on CP/M 3). A double click copies a
 word. The right button types the copy, as if from the keyboard, into
 whatever program reads it; a key stops it. While you drag, the computer
-waits. Programs with a mouse of their own (TWFILES, TWDEMO) keep the
+waits. Programs with a mouse of their own (TWDESK, TWDEMO) keep the
 buttons.
 C= V pastes too. In TWDESK's desk accessories C= C copies, C= V pastes,
 C= X cuts, as ^K, ^V and ^Y do; what is copied there can be pasted here.
@@ -646,6 +643,49 @@ then A:. Programs are .COM or .APP.
   TE=USER 2 CO80       the user area, too
 The screen's mode stays when the program has ended.
 See also CONFIG, USERS, TWDESK.
+@COMPILE
+COMPILE - make a program from its source
+
+  COMPILE HELLO.ASM    ASM, or MAC if it has macros; then LOAD: HELLO.COM
+  COMPILE HELLO.C      BDS C, on the C disk
+  COMPILE HELLO        looks for HELLO.ASM, HELLO.C ...
+The assemblers are found in any user area. If there are mistakes it stops:
+their lines are above, for assembler in HELLO.PRN, too, and the
+old HELLO.COM stays. Files that only the steps between need are deleted.
+Other languages: a line for each type in CONFIG.INI, for example
+  [COMPILE]
+  PAS=PC *!LINK *      * is the name; ! goes between the steps
+MAC finds Z80.LIB only if it is in your user area.
+See also ASM, MAC, OPEN.
+@SET
+SET - the settings, one word for each thing
+
+  SET SCREEN CO80      the screen: MONO CO80 CO40 BW80 BW40 (HELP MODE)
+  SET COLOR WHITE,BLUE     SET CURSOR LINE     SET SMOOTH ON
+  SET FONT LATIN1      the letters (HELP FONT)
+  SET KEY F1=DIR^M     what a key types (HELP KEYS)
+  SET MOUSE ON         SET LIGHTS ON
+  SET VOLUME 8         SET BELL 3   SET CLICK OFF
+  SET PRINTER 4        SET BAUD 2400
+  SET TIME 14:30       SET DRIVE B=10
+  SET X.TXT [RO]       a file: RO read only, RW, SYS not in DIR, DIR
+  SET B:[RO]           a drive, until ^C
+It starts the program that does it: MODE, FONT, TWCLOCK, REU, STAT. Until
+the power is off; CONFIG.INI keeps settings (SETUP). See also SHOW.
+@SHOW
+SHOW - the settings and what there is
+
+  SHOW TERM            screen, colours, cursor, keyboard, mouse, sounds
+  SHOW KEYS            what the function keys type
+  SHOW MOUSE           SHOW SOUNDS
+  SHOW FONT            all characters
+  SHOW MEM             the memory: programs, CCP, BDOS, BIOS; the REU
+  SHOW     SHOW B:     free space; SHOW B:[DRIVE] the drive's format
+  SHOW USERS           user areas with files
+  SHOW FILES   SHOW *.TXT    the files, with sizes (XDIR)
+  SHOW CONFIG          CONFIG.INI
+  SHOW TIME            SHOW DEVICES
+See also SET, MODE, STAT.
 @CONFIG
 CONFIG.INI - settings for each cold boot (A:, user 14)
 
@@ -663,7 +703,8 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
   [SYSTEM]     SHELL=TWDESK: start with it, or any command, at a cold
                boot; PATH=M:,A: where CP/M 3 looks for commands
   [SYSTEM]     PRT=4, BAUD=1200, PARITY=NONE (HELP PRINTER)
-  [OPEN]       TXT=VI: OPEN, TWDESK, TWFILES open .TXT files with VI
+  [OPEN]       TXT=VI: OPEN and TWDESK open .TXT files with VI
+  [COMPILE]    PAS=PC *!LINK *: how COMPILE makes a program (HELP COMPILE)
   [RUN]        CWORDLE=CO40: what OPEN sets up first (HELP OPEN)
 Each on a line of its own. An old CONFIG.SYS works after
 REN CONFIG.INI=CONFIG.SYS.
@@ -672,40 +713,13 @@ uses the file again now (not START and SHELL).
 @SETUP
 SETUP - change the settings in A:CONFIG.INI
 
-  SETUP    two pages: Settings, and Files (what opens a file in TWFILES)
+  SETUP    two pages: Settings, and Files (what opens a file in TWDESK)
 Keys: up and down choose a line, left and right change it, TAB or P and
 F: the other page. On the Files page RETURN edits a line (TXT=VI); an
 empty line takes it away. S saves (for the next boot), U saves and uses
 the settings now, Q quits. The mouse: click a line, its arrows, the bar.
 "not set" leaves a setting as the system starts. Comments and lines
 SETUP does not know stay in the file. HELP CONFIG: the file.
-@TWFILES
-TWFILES - browse the files of the drives and user areas
-
-  TWFILES [d:] [S]     start on drive d:, with system files (S)
-  TWFILES NAME.TYP [H] view that file (H: in hex)
-Sorted, in four columns (two in 40 columns), with their size in K,
-coloured by type; system files grey. At the bottom: how many, their
-size, the free space. The bar's buttons: Drive, User, System, Quit
-(click; the right button goes back). The window's top line: the
-drives (80 columns) and user areas 0-15 to click.
-Keys: A-P a drive, 0-9 a user area, + and - the next or the one
-before, S system files on or off, the cursor keys choose a file,
-, and . a page up or down, < and > the first or last file, / and a
-letter the next file starting with it, RETURN opens it, V views any
-file, I shows its records, size and attributes, Q or ESC quits. Mouse:
-click a file to choose it, click it again to open it.
-Opening a .COM file runs it, with its drive and user area the current
-ones; then a key, and TWFILES comes back. On CP/M 2.2 it uses $$$.SUB
-on A: for this, as SUBMIT does, so A: must have room and not be
-write-protected.
-Files with a type in CONFIG.INI ([OPEN], TXT=VI; SETUP changes these) are
-opened by that program the same way; others are viewed.
-The viewer (files up to about 41K; longer ones: the start): text, or hex
-with the characters (H switches). Cursor keys a line or a page, SPACE a
-page on, DEL or B a page back, T and E the top and the end, ESC back; a
-click: lower half a page on, upper half back, the right button back.
-See also TWDESK, XDIR, TWDEMO.
 @TWCLOCK
 TWCLOCK - a clock with a picture (user area 2; not on the ZPM3 disk)
 
@@ -726,8 +740,9 @@ TWDESK - a desktop with windows and icons (a prototype)
   TWDESK d:            start, with only drive d:'s window open
 The drives are icons; user areas with files are folders in a drive's
 window. A click chooses an icon, another click opens it: a drive or
-folder shows its files, a program runs and comes back, a file opens as in
-TWFILES. Up to 4 windows.
+folder shows its files, a program runs and comes back; a file opens with
+the program for its type (CONFIG.INI, [OPEN]), or in the viewer. Up to 4
+windows.
 Drag a file to a drive, a folder or another window to copy it (it asks
 first, then shows how far it is), or to the trash. Drop it on a program
 to open it with that program, or on the desktop to have it at hand there
@@ -776,9 +791,9 @@ Puzzle       fifteen tiles; S shuffles
 Sounds       a button for each sound; B makes it the bell, K the key click
 ^K copies, ^V pastes, ^Y cuts (or C= C, V, X): between them, and at the
 prompt with the mouse on. See MOUSE.
-On CP/M 2.2 running a program uses $$$.SUB on A:, as TWFILES. After a
-program only its drive's window is open again.
-See also TWFILES, SETUP.
+On CP/M 2.2 running a program uses $$$.SUB on A:, so A: must have room.
+After a program only its drive's window is open again.
+See also OPEN, SETUP.
 @TWDEMO
 TWDEMO - TWIN, text-mode windows: a demo
 
@@ -798,12 +813,17 @@ colour, and the arrow or block pointer.
 It switches to 80-column colour mode with the mouse on, and back at
 the end. TWIN is a library for programs (docs/TWIN.md).
 See also MOUSE.
-@CKMOUSE
-CKMOUSE - try the mouse
+@CKGSX
+CKGSX - pictures drawn with GSX
 
-  CKMOUSE   turns the mouse on (colour mode), then shows its column,
-            row and buttons as they change; any key ends it
-See also MOUSE.
+  CKGSX   boxes, as many a second as go; lines, bars and charts, over
+          and over. A key: the next picture. ESC or Q ends
+
+  M: draw. The mouse or the cursor keys move the cross, the left button
+  or space draws a line to it from the last point, the right button
+  begins a new one. 1-7 colour, C clear, ESC back.
+
+It needs a VDC with 64K, and GSX.SYS and DDC128.PRL beside it.
 @CKHIRES
 CKHIRES - hi-res modes and test cards
 
@@ -827,39 +847,6 @@ While a test runs: ESC the menu, Q or ^C the end, another key goes on.
   4  low-res graphics (HELP LOWRES)
   5  each screen mode for about 3 s; a key: the next
   6  the fonts
-
-A test program: the SYS attribute hides it from DIR.
-@CKSPEED
-CKSPEED - console speed
-
-Times console output (the 8502's cycles, so real time on PAL and
-NTSC): characters a second through the BDOS (mono, colour), through
-the BIOS, and without scrolling; then the share of the CPU that the
-timer interrupt (keyboard, cursor, sounds) takes. A test program.
-@CKCUR
-CKCUR - checks ESC ? (read the cursor)
-
-Moves the cursor, sends ESC ?, and checks the answer that comes back
-through the keyboard buffer (row+20h, column+20h, CR). Prints OK or
-what was wrong. A test program.
-@CKBELL
-CKBELL - checks the bell
-
-Prints A, ESC D and 4 bytes, B, ESC L and 4 bytes, C: the console
-skips CP/M 3's ESC D/L, so the screen shows "CKBELL: ABC". Then rings
-^G three times, a second apart. A test program; the bell's sound is
-MODE BELL (HELP MODE).
-@CKHELLO
-CKHELLO - the smallest test
-
-Prints a line through the BDOS and ends: CP/M loads and runs programs.
-A test program.
-@CKWRITE
-CKWRITE - a disk test
-
-Writes CKWRITE.DAT (200 records, each a known pattern), reads it back
-and checks every byte and the end of the file. Prints OK or what
-failed. A test program; it leaves CKWRITE.DAT on the disk.
 @COPY
 COPY - copy files (ZSDOS disk only)
 

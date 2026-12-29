@@ -1,0 +1,614 @@
+// ckgsx.hz - CKGSX.COM: pictures drawn with GSX (docs/GRAPHICS.md), in HZ/M (docs/LANGUAGE.md). The user, 2026-12-29:
+// "make some more graphics demos", "a program that draws boxes as quickly as possible".
+//
+//   CKGSX     boxes, filled, as fast as GSX goes, and counted; the same without GSX; a moving line; string art;
+//             a field of bars; charts. Over and over. A key: the next one; ESC or Q ends
+//             M: draw with the mouse
+//
+// It needs GSX.SYS and DDC128.PRL beside it, and a VDC with 64K. The loader is in front of it already (GSX /A, Makefile).
+//
+// GSX measures the screen from 0 to 32767 both ways, from the bottom left corner. Colours are numbers: 1 red, 2 green,
+// 3 blue, 4 cyan, 5 yellow, 6 magenta, 7 white.
+
+program ckgsx
+stack 100
+limit 7000
+
+const ESC = 27
+
+// ------------------------------------------------------------- GSX
+
+var control: word[12]
+var ints:    word[80]
+var points:  word[40]
+var ints_out:   word[80]
+var points_out: word[24]
+var block: word[5]
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+/// Calls GSX: so many points and numbers are in `points` and `ints`.
+proc gsx(function: word, n_points: word, n_ints: word) {
+    control[0] = function
+    control[1] = n_points
+    control[3] = n_ints
+    bdos(115, (&block) as word)
+}
+proc set(function: word, value: word) {
+    ints[0] = value
+    gsx(function, 0, 1)
+}
+proc line_colour(c: word) { set(17, c) }
+proc text_colour(c: word) { set(22, c) }
+/// A filled area's colour; 0: solid, 1-6 a halftone.
+proc paint(c: word, tone: word) {
+    if tone == 0 { set(23, 1) } else {
+        set(23, 2)
+        set(24, tone)
+    }
+    set(25, c)
+}
+proc clear() { gsx(3, 0, 0) }
+proc bar(x0: word, y0: word, x1: word) {        // (its top: points[3])
+    points[0] = x0
+    points[1] = y0
+    points[2] = x1
+    control[5] = 1
+    gsx(11, 2, 0)
+}
+/// Text from x, y on; its height is set with 12.
+proc text(x: word, y: word, s: *byte) {
+    points[0] = x
+    points[1] = y
+    var n: word = 0
+    var p = s
+    while *p != 0 {
+        ints[n] = word(*p++)
+        n += 1
+    }
+    gsx(8, 1, n)
+}
+proc height(h: word) {
+    points[0] = 0
+    points[1] = h
+    gsx(12, 1, 0)
+}
+
+// ------------------------------------------------------------- numbers
+
+var seed: word = 12345
+asm proc random() -> word in HL {
+        LD    HL,(SEED)
+        LD    A,H               ; xorshift
+        RRA
+        LD    A,L
+        RRA
+        XOR   H
+        LD    H,A
+        LD    A,L
+        RRA
+        LD    A,H
+        RRA
+        XOR   L
+        LD    L,A
+        XOR   H
+        LD    H,A
+        LD    (SEED),HL
+        RET
+}
+/// a * b, both -127 to 127.
+asm proc product(a: byte in E, b: byte in A) -> word in HL {
+        LD    L,A
+        XOR   E
+        PUSH  AF                ; the sign
+        LD    A,E
+        OR    A
+        JP    P,PRO1
+        NEG
+PRO1:   LD    E,A
+        LD    D,0
+        LD    A,L
+        OR    A
+        JP    P,PRO2
+        NEG
+PRO2:   LD    HL,0
+        LD    B,8
+PRO3:   ADD   HL,HL
+        RLCA
+        JR    NC,PRO4
+        ADD   HL,DE
+PRO4:   DJNZ  PRO3
+        POP   AF
+        RET   P
+        XOR   A
+        SUB   L
+        LD    L,A
+        SBC   A,A
+        SUB   H
+        LD    H,A
+        RET
+}
+data quarter: byte[] = {        // a quarter of a turn, 64 steps a turn
+    0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117, 122, 125, 126, 127
+}
+/// The sine of so many 64ths of a turn, -127 to 127.
+proc sine(a: byte) -> byte {
+    var i = a & 31
+    if i > 16 { i = 32 - i }
+    var s = quarter[i]
+    if a & 32 != 0 { return 0 - s }
+    return s
+}
+
+// ------------------------------------------------------------- time and keys
+
+/// CIA2's timers, one counting the other: about 15.3 a second.
+asm proc clock_start() {
+        LD    BC,0DD0Eh
+        XOR   A
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    A,0FFh
+        LD    C,04h
+CLS1:   OUT   (C),A
+        INC   C
+        BIT   3,C
+        JR    Z,CLS1
+        LD    C,0Fh
+        LD    A,51h
+        OUT   (C),A
+        DEC   C
+        LD    A,11h
+        OUT   (C),A
+        RET
+}
+asm proc clock() -> byte in A keeps DE, HL {
+        LD    BC,0DD06h
+        IN    A,(C)
+        CPL
+        RET
+}
+var ended: bool
+/// A key? ESC and Q end it all, another one this picture.
+var wants_drawing: bool
+proc key() -> bool {
+    var k = bdos(6, 0xFF)
+    if k == 0 { return false }
+    if k == ESC || k == 'q' || k == 'Q' || k == 3 { ended = true }
+    if k == 'm' || k == 'M' { wants_drawing = true }
+    return true
+}
+/// So long, or until a key.
+proc pause(ticks: byte) {
+    clock_start()
+    while clock() < ticks { if key() { return } }
+}
+
+// ------------------------------------------------------------- boxes
+
+const TICKS = 92                // 6 seconds
+
+proc caption(s: *byte) {
+    paint(0, 0)
+    points[3] = 2600
+    bar(0, 0, 32767)
+    text_colour(7)
+    text(700, 900, s)
+}
+data number: byte[] = "     filled boxes a second"
+/// n boxes in TICKS, as a number a second.
+proc tell(n: word, how: *byte) {
+    var a = n
+    var t: word = 0
+    while a >= 6 {
+        a -= 6
+        t += 1
+    }
+    var p = &numbers[0]
+    var q = how
+    while *q != 0 { *p++ = *q++ }
+    *p = 0
+    var digits: byte[4]
+    var k: byte = 0
+    loop {                              // from the last digit
+        var d: byte = 0
+        var rest = t
+        t = 0
+        while rest >= 10 {
+            rest -= 10
+            t += 1
+        }
+        d = lo(rest)
+        digits[k] = d + '0'
+        k += 1
+        if t == 0 || k == 4 { break }
+    }
+    while k != 0 {
+        k -= 1
+        *p++ = digits[k]
+    }
+    q = &number[4]
+    while *q != 0 { *p++ = *q++ }
+    *p = 0
+    caption(&numbers[0])
+}
+var numbers: byte[80]
+
+proc boxes() {
+    var n: word = 0
+    clock_start()
+    while clock() < TICKS {
+        fill_colour(random() & 7)
+        var x = random() & 0x7FFF
+        points[3] = random() & 0x7FFF
+        bar(x, random() & 0x7FFF, random() & 0x7FFF)
+        n += 1
+        if key() { return }
+    }
+    tell(n, "GSX: ")
+    pause(60)
+}
+proc fill_colour(c: word) { set(25, c) }
+
+// The same without GSX: boxes of whole cells, by three fills of the VDC's for each two rows. The driver's screen is
+// 640 x 200 at 4000h, the colours of each 8 x 2 points at 8000h.
+asm {
+; D times E from HL on
+OWNF:   LD    BC,0D600h
+        LD    A,18
+        OUT   (C),A
+OWN1:   IN    A,(C)
+        RLA
+        JR    NC,OWN1
+        INC   C
+        OUT   (C),H
+        DEC   C
+        LD    A,19
+        OUT   (C),A
+OWN2:   IN    A,(C)
+        RLA
+        JR    NC,OWN2
+        INC   C
+        OUT   (C),L
+        DEC   C
+        LD    A,31
+        OUT   (C),A
+OWN3:   IN    A,(C)
+        RLA
+        JR    NC,OWN3
+        INC   C
+        OUT   (C),E
+        DEC   C
+        LD    A,30
+        OUT   (C),A
+OWN4:   IN    A,(C)
+        RLA
+        JR    NC,OWN4
+        INC   C
+        LD    A,D
+        DEC   A
+        RET   Z
+        OUT   (C),A
+        LD    BC,80
+        ADD   HL,BC
+        RET
+}
+var own_wide:   byte
+var own_pairs:  byte
+var own_colour: byte
+asm proc own_box(at: word in HL, attrs: word in DE) trusted {
+        LD    A,(OWN_PAIRS)
+        LD    B,A
+OBX1:   PUSH  BC
+        PUSH  DE
+        LD    A,(OWN_WIDE)
+        LD    D,A
+        LD    E,0
+        CALL  OWNF
+        CALL  OWNF
+        EX    (SP),HL
+        LD    A,(OWN_COLOUR)
+        LD    E,A
+        CALL  OWNF
+        EX    DE,HL
+        POP   HL
+        POP   BC
+        DJNZ  OBX1
+        RET
+}
+data tones: byte[] = { 0x0F, 0x9F, 0x5F, 0x3F, 0x7F, 0xDF, 0xBF, 0xFF }
+/// A number from 0 to below - 1.
+proc below(n: byte) -> byte {
+    return hi(product_of(n, lo(random())))
+}
+asm proc product_of(a: byte in E, b: byte in A) -> word in HL {
+        LD    D,0
+        LD    HL,0
+        LD    B,8
+PDO1:   ADD   HL,HL
+        RLCA
+        JR    NC,PDO2
+        ADD   HL,DE
+PDO2:   DJNZ  PDO1
+        RET
+}
+proc own_boxes() {
+    var n: word = 0
+    clock_start()
+    while clock() < TICKS {
+        var x0 = below(79)
+        var x1 = below(79)
+        if x0 > x1 {
+            var t = x0
+            x0 = x1
+            x1 = t
+        }
+        var y0 = below(100)
+        var y1 = below(100)
+        if y0 > y1 {
+            var t = y0
+            y0 = y1
+            y1 = t
+        }
+        own_wide = x1 - x0 + 2          // (2 at least: the VDC repeats a byte it was given)
+        own_pairs = y1 - y0 + 1
+        own_colour = tones[lo(random()) & 7]
+        var at = product_of(80, y0) + word(x0)
+        own_box((product_of(80, y0) << 1) + word(x0) + 0x4000, at + 0x8000)
+        n += 1
+        if n & 7 == 0 { if key() { return } }
+    }
+    tell(n, "Straight to the video chip: ")
+    pause(60)
+}
+
+// ------------------------------------------------------------- lines
+
+const TAIL = 24                 // so many lines are to be seen
+
+var trail: word[96]             // their ends
+var place: word[4]
+var step:  word[4]              // (below 0: from 8000h on)
+
+/// The line number i of the trail: drawn in XOR, so the second time takes it away.
+proc trail_line(i: byte) {
+    var p = &trail[0] + (word(i) << 2)
+    copy(&points, p, 8)
+    gsx(6, 2, 0)
+}
+proc moving_line() {
+    clear()
+    set(32, 3)                          // XOR
+    for i in 0..4 {
+        place[i] = random() & 0x7FFF
+        step[i] = (random() & 0x1FF) + 300
+    }
+    var at: byte = 0
+    var full = false
+    var n: byte = 0
+    clock_start()
+    while clock() < 200 {
+        if full { trail_line(at) }
+        for i in 0..4 {
+            var to = place[i] + step[i]
+            if to >= 0x8000 {                   // back from the edge
+                step[i] = 0 - step[i]
+                to = place[i] + step[i]
+            }
+            place[i] = to
+        }
+        copy(&trail[0] + (word(at) << 2), &place, 8)
+        if n & 7 == 0 { line_colour(word(n >> 3 & 7)) }
+        if n >> 3 & 7 == 0 { line_colour(7) }
+        trail_line(at)
+        n += 1
+        at += 1
+        if at == TAIL {
+            at = 0
+            full = true
+        }
+        if key() { break }
+    }
+    set(32, 1)
+}
+/// Straight lines that make curves, in the four corners.
+proc string_art() {
+    clear()
+    var a: word = 0
+    var n: word = 1
+    while a <= 32000 {
+        line_colour(n)
+        var b = 32000 - a
+        points[0] = 383 + a
+        points[1] = 383
+        points[2] = 32383
+        points[3] = 383 + a
+        points[4] = 383 + b
+        points[5] = 32383
+        points[6] = 383
+        points[7] = 383 + b
+        points[8] = 383 + a
+        points[9] = 383
+        gsx(6, 5, 0)
+        if key() { return }
+        a += 1600
+        n += 1
+        if n == 8 { n = 1 }
+    }
+    pause(60)
+}
+
+// ------------------------------------------------------------- a field of bars
+
+/// A wave that runs from the middle: its height at column i, row j, 14-113.
+proc wave(i: byte, j: byte) -> byte {
+    var x = i - 11
+    var y = j - 6
+    y = y + y                                   // (rows are farther apart)
+    var d = lo((product(x, x) + product(y, y)) >> 1)
+    var h = sine(d + 16)                        // rings, as the square of the distance grows
+    return 64 + hi(product(h, 100 - (d >> 2)))  // lower and lower
+}
+proc field() {
+    clear()
+    set(23, 1)
+    var base: word = 14500                      // from the back to the front
+    var left: word = 410 * 12
+    for j in 0..12 {
+        var x = left
+        for i in 0..22 {
+            var h = wave(i, j)
+            var top = base + (word(h) << 7)
+            set(25, 0)                          // black round it, or they would run together
+            points[3] = top + 330
+            bar(x - 409, base, x + 818)
+            var c: word = 3                     // deep blue, cyan, white
+            if h > 48 { c = 4 }
+            if h > 76 { c = 7 }
+            set(25, c)
+            points[3] = top
+            bar(x, base, x + 818)
+            x += 1230
+            if key() { return }
+        }
+        base -= 1150
+        left -= 410
+    }
+    pause(90)
+}
+
+// ------------------------------------------------------------- charts
+
+data sales: byte[] = { 60, 85, 110, 95, 140, 175, 200, 230 }
+proc charts() {
+    clear()
+    text_colour(7)
+    height(3000)
+    text(1500, 29500, "CP/M ON THE C128")
+    height(1200)
+    text(1500, 27300, "GSX: bars, pies, halftones, text in eight sizes. M: draw with the mouse")
+    line_colour(7)
+    points[0] = 1500
+    points[1] = 25000
+    points[2] = 1500
+    points[3] = 4000
+    points[4] = 17500
+    points[5] = 4000
+    gsx(6, 3, 0)
+    var x: word = 2300
+    for i in 0..8 {
+        paint(word(i & 3) + 1 + (word(i & 4) >> 1), 0)
+        points[3] = 4000 + (word(sales[i]) << 6) + (word(sales[i]) << 4)
+        bar(x, 4100, x + 1300)
+        x += 1850
+        if key() { return }
+    }
+    var from: word = 0
+    for i in 0..5 {                             // a pie, in tenths of a degree
+        var to = from + 360 + word(i) * 180
+        paint(word(i) + 1, word(i))
+        points[0] = 25000
+        points[1] = 13500
+        points[2] = 0
+        points[3] = 0
+        points[4] = 0
+        points[5] = 0
+        points[6] = 6000
+        points[7] = 0
+        ints[0] = from
+        ints[1] = to
+        control[5] = 3
+        gsx(11, 4, 2)
+        from = to
+        if key() { return }
+    }
+    pause(90)
+}
+
+// ------------------------------------------------------------- drawing with the mouse
+
+/// GSX's locator says where: the mouse or the cursor keys. The left button (or space) draws a line from the last
+/// point to here, the right one begins a new line. ESC or another key: back to the show.
+proc drawing() {
+    var x: word = 16384
+    var y: word = 16384
+    var from_x: word = 0
+    var from_y: word = 0
+    var begun = false
+    wants_drawing = false
+    clear()
+    height(1200)
+    text_colour(7)
+    text(400, 400, "Left: a line to here  Right: a new line  1-7: colour  C: clear  ESC: back")
+    line_colour(7)
+    loop {
+        points[0] = x
+        points[1] = y
+        ints[0] = 1
+        gsx(28, 1, 1)
+        x = points_out[0]
+        y = points_out[1]
+        var k = lo(ints_out[0])
+        switch k {
+            0x20 {
+                if begun {
+                    points[0] = from_x
+                    points[1] = from_y
+                    points[2] = x
+                    points[3] = y
+                    gsx(6, 2, 0)
+                }
+                begun = true
+                from_x = x
+                from_y = y
+            }
+            0x21 { begun = false }
+            'C', 'c' {
+                clear()
+                begun = false
+            }
+            else {
+                if k < '1' || k > '7' { return }
+                line_colour(word(k - '0'))
+            }
+        }
+    }
+}
+
+data no_gsx: byte[] = "This needs GSX: DDC128.PRL beside it, and a video chip (VDC) with 64K\r\n$"
+data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
+
+proc main() {
+    block[0] = (&control[0]) as word
+    block[1] = (&ints[0]) as word
+    block[2] = (&points[0]) as word
+    block[3] = (&ints_out[0]) as word
+    block[4] = (&points_out[0]) as word
+    copy(&ints, &about, 20)
+    gsx(1, 0, 10)
+    if ints_out[0] == 0 {
+        bdos(9, (&no_gsx) as word)
+        return
+    }
+    while !ended {
+        for scene in 0..6 {
+            if !ended {
+                clear()
+                height(1200)
+                set(23, 1)
+                switch scene {
+                    0 { boxes() }
+                    1 { own_boxes() }
+                    2 { moving_line() }
+                    3 { string_art() }
+                    4 { field() }
+                    5 { charts() }
+                }
+                if wants_drawing { drawing() }
+            }
+        }
+    }
+    gsx(2, 0, 0)
+}

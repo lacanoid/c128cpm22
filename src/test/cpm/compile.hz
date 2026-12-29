@@ -1,0 +1,245 @@
+// compile.hz - COMPILE.COM: makes a program from its source (the user, 2026-12-29). In HZ/M (docs/LANGUAGE.md);
+// docs/CONFIG.md "COMPILE".
+//
+//   COMPILE HELLO.ASM      ASM (or MAC, if there are macros in it), then LOAD: HELLO.COM
+//   COMPILE HELLO.C        CC, then CLINK
+//   COMPILE HELLO          finds HELLO.ASM, or HELLO.C ...
+//
+// [COMPILE] in CONFIG.INI says how other types go: PAS=PC *!LINK *  (* is the name, ! goes between the steps).
+//
+// The compilers need the memory, so COMPILE ends and comes back after each step, as "COMPILE *1 HELLO.ASM": through
+// $$$.SUB, with CP/M 3 by the CCP's command line. It looks whether the step went well, before the next. What was only needed on
+// the way (.HEX, .PRN, .CRL) is deleted at the end.
+
+program compile
+stack 80
+limit 4096
+uses "shell.hz"
+uses "handover.hz"
+
+const NONE = 0
+const ASM_ = 1
+const C_ = 2
+
+var file:   Fcb
+var other:  Fcb
+var stage:  byte
+var kind:   byte                // a type we know ourselves: what it leaves behind
+var first:  byte[128]           // the next step
+var again:  byte[128]           // and ourselves after it
+var tail:   *byte
+
+data usage: byte[] = "COMPILE NAME.TYP   makes NAME.COM from .ASM or .C\r\nOther types: CONFIG.INI, [COMPILE], as PAS=PC *!LINK *\r\n$"
+data types: byte[] = "ASMC  PASFORZ80MAC"
+data no_file: byte[] = " not found\r\n$"
+data no_rule: byte[] = "No compiler for this type. In CONFIG.INI, under [COMPILE]: \r\n  $"
+data no_rule2: byte[] = "=PROGRAM *\r\n$"
+data mistakes: byte[] = "There are mistakes: no program made.\r\n$"
+data no_disk: byte[] = "A: is full, or write protected\r\n$"
+data ready: byte[] = " is ready.\r\n$"
+data section: byte[] = "COMPILE"
+data asm_rule: byte[] = "ASM *!LOAD *"
+data mac_rule: byte[] = "MAC *!LOAD *"
+data c_rule: byte[] = "CC *!CLINK *"
+
+/// The file with another type.
+proc with_type(t: *byte) -> *Fcb {
+    copy(&other, &file, 12)
+    copy(&other.name[8], t, 3)
+    fill(&other.ex, 0, 24)
+    return &other
+}
+proc is_there(t: *byte) -> bool { return bdos(15, with_type(t) as word) != 0xFF }
+proc delete(t: *byte) { bdos(19, with_type(t) as word) }
+
+/// Text of the file with type t, through next_line's reader.
+proc read_text(t: *byte) -> bool {
+    if !is_there(t) { return false }
+    copy(&config, &other, 36)
+    at_byte = RECORD
+    return true
+}
+/// Has the source macros? Then it is one for MAC.
+proc has_macros() -> bool {
+    read_text("ASM")
+    while next_line() {
+        var p = &line[0]
+        while *p != 0 && *p != ';' {
+            if *p <= ' ' {
+                while *p != 0 && *p <= ' ' { p += 1 }
+                // (each word, wherever it is)
+                var q = p
+                var w: *byte = "MACLIB"
+                while *w != 0 && *q == *w {
+                    q += 1
+                    w += 1
+                }
+                if *w == 0 && *q <= ' ' { return true }
+                q = p
+                w = "MACRO"
+                while *w != 0 && *q == *w {
+                    q += 1
+                    w += 1
+                }
+                if *w == 0 && *q <= ' ' { return true }
+            } else { p += 1 }
+        }
+    }
+    return false
+}
+proc is_hex(c: byte) -> bool { return c >= '0' && c <= '9' || c >= 'A' && c <= 'F' }
+/// ASM and MAC put a letter in front of a line with a mistake in the listing: "U0102 C30000 JMP NOWHERE".
+proc listing_is_clean() -> bool {
+    if !read_text("PRN") { return false }
+    while next_line() {
+        if line[0] >= 'A' && line[0] <= 'Z' && (line[1] == ' ' || is_hex(line[1]) && is_hex(line[2])) { return false }
+    }
+    return true
+}
+
+/// How it is made, to `value`.
+proc find_rule() {
+    set_key(&file.name[8], 3)
+    kind = NONE
+    if look_up(&section[0]) { return }
+    var r: *byte = 0 as *byte
+    if is_type(&file.name[8], "ASM") {
+        kind = ASM_
+        r = &asm_rule[0]
+        if stage == 0 { if has_macros() { r = &mac_rule[0] } }
+    }
+    if is_type(&file.name[8], "C  ") {
+        kind = C_
+        r = &c_rule[0]
+    }
+    if r as word == 0 {
+        print(&no_rule[0])
+        print_text(&key[0])
+        fail(&no_rule2[0])
+    }
+    add(&value[0], r)
+}
+/// Did the last step go well?
+proc check_step() -> bool {
+    if stage != 1 { return true }
+    if kind == ASM_ { return listing_is_clean() }
+    if kind == C_ { return is_there("CRL") }
+    return true
+}
+proc clean_up() {
+    if kind == ASM_ {
+        delete("HEX")
+        delete("SYM")
+    }
+    if kind == C_ { delete("CRL") }
+}
+proc stop_here() {
+    clean_up()
+    if cpm3 { bdos(108, 0xFF00) } else {                // and whatever was to come after it
+        if !zsdos() { set_user(0) }
+        fill(&other, 0, 36)
+        other.drive = 1
+        copy(&other.name, &submit_, 11)
+        bdos(19, (&other) as word)
+    }
+    fail(&mistakes[0])
+}
+/// The step at p, to `first`: the program so that it is found, * as the file's name. More steps after it?
+proc write_step(s: *byte) -> bool {
+    var p = s
+    while *p == ' ' { p += 1 }
+    var q = command(&first[1], p)
+    while *p > ' ' { p += 1 }
+    while *p != 0 && *p != '!' && *p != ';' && q as word < (&first[110]) as word {
+        if *p == '*' {
+            if file.drive != 0 {
+                *q++ = file.drive + '@'
+                *q++ = ':'
+            }
+            for i in 0..8 { if file.name[i] != ' ' { *q++ = file.name[i] } }
+        } else { *q++ = *p }
+        p += 1
+    }
+    *q = 0
+    return *p == '!'
+}
+proc go() {
+    find_rule()
+    if stage != 0 { if !check_step() { stop_here() } }
+    if stage == 0 {
+        if kind == ASM_ { delete("PRN") }
+        clean_up()
+    }
+    // the step to do now
+    var p = &value[0]
+    repeat stage {
+        while *p != 0 && *p != '!' { p += 1 }
+        if *p != 0 { p += 1 }
+    }
+    if *p == 0 || *p == ';' {                           // none: that was the last one
+        if !is_there("COM") { stop_here() }
+        clean_up()
+        if kind == ASM_ { delete("PRN") }
+        write_name(with_type("COM"), &line[0])
+        var n = &line[1]
+        if file.drive == 0 { n = &line[3] }
+        print_text(n)
+        fail(&ready[0])
+    }
+    if !write_step(p) { delete("COM") }
+    p = command(&again[1], "COMPILE")
+    p = add(p, " *0")
+    *(p - 1) = stage + '1'
+    write_name(&file, p)                                // " @:NAME.TYP", or with its drive
+    if file.drive == 0 { add(p + 1, p + 3) }
+    if cpm3 {
+        p = &first[1]
+        while *p != 0 { p += 1 }
+        *p++ = '!'
+        if zccp() { *(p - 1) = ';' }
+        add(p, &again[1])
+        C3CHN(&first[1])
+    }
+    first[0] = length(&first[1])
+    again[0] = length(&again[1])
+    if !submit(&again[0]) { fail(&no_disk[0]) }
+    if !submit(&first[0]) { fail(&no_disk[0]) }
+    exit()
+}
+/// ZPM3, whose CCP has another separator: by its start program, as CONFIG does.
+proc zccp() -> bool {
+    parse_name("A:STARTZPM.COM", (&other) as *byte)
+    set_user(0)
+    var r = bdos(15, (&other) as word)
+    set_user(home)
+    return r != 0xFF
+}
+
+proc main() {
+    start_up()
+    var n = *(0x80 as *byte) & 0x7F
+    *((0x81 + word(n)) as *byte) = 0
+    var p = 0x81 as *byte
+    while *p == ' ' { p += 1 }
+    stage = 0
+    if *p == '*' && *(p + 1) >= '1' && *(p + 1) <= '9' {
+        stage = *(p + 1) - '0'
+        p += 2
+    }
+    parse_name(p, (&file) as *byte)
+    if file.name[0] == ' ' { fail(&usage[0]) }
+    for i in 0..11 { if file.name[i] == '?' { fail(&usage[0]) } }
+    if file.name[8] == ' ' {
+        var t = &types[0]
+        while *t != 0 {
+            if is_there(t) {
+                copy(&file.name[8], t, 3)
+                go()
+            }
+            t += 3
+        }
+    } else if is_there(&file.name[8]) { go() }
+    write_name(&file, &line[0])
+    print_text(&line[3])
+    fail(&no_file[0])
+}

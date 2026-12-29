@@ -325,9 +325,13 @@ cmds:   .word   c_nop           ; 0
         .word   c_stx           ; 11
         .word   c_srx           ; 12
 .endif
+        .res    cmds + 26 - *, 0
+        .word   $0D00           ; 13: the GSX driver's own (src/gsx/ddcfast.s)
+        .word   c_run           ; 14: a program's 8502 code, at the address in B85DAT
 NCMD    = (* - cmds) / 2
 
 c_nop:  rts
+c_run:  jmp     (B85DAT)
 
 .if VDCTEST
 ; c_vdct - command 10: r runs of n characters (and attributes) to the VDC

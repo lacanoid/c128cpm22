@@ -27,7 +27,7 @@ def glyph(i):
 class Run:
     """calls: (function, points, numbers) or (function, points, numbers, {control index: value})"""
 
-    def __init__(self, z80run, prl, calls, keys=b""):
+    def __init__(self, z80run, prl, calls, keys=b"", mouse=None):
         with open(prl, "rb") as f:
             whole = f.read()
         code = relocated(whole, AT)
@@ -63,7 +63,7 @@ class Run:
                     f.write(b)
             dump = os.path.join(d, "DUMP")
             r = subprocess.run([z80run, os.path.join(d, "T.COM"), d, os.path.join(d, "KEYS"), "-v"], capture_output=True,
-                               env=dict(os.environ, Z80DUMP=dump), timeout=60)
+                               env=dict(os.environ, Z80DUMP=dump, **({"MOUSE": mouse} if mouse else {})), timeout=60)
             self.said = r.stdout.decode("latin1")
             if r.returncode or not os.path.exists(dump):
                 raise RuntimeError(self.said[-300:] + r.stderr.decode("latin1"))

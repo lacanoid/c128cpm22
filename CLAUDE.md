@@ -704,6 +704,14 @@ the BIOS takes the last disk for the known one: a 1571 hung), shotprt.inc (print
 -devicebackend4 1 -pr4drv raw -pr4output text -pr4txtdev 0 -prtxtdev1 FILE`), ckops.hz (test disk). Terminals compared:
 docs/CONSOLE.md (a VT52-family translator first). ZPM3's disk is full: without DUP, TWWW, Snake. INSLIN is 3 times as slow as a
 delete: worth improving. VICE's .d81 always has 10 sectors a track: 720K FAT needs a real 1581 (docs/PLAN.md).
+**SET, SHOW, COMPILE** (2026-12-29): setshow.hz, compile.hz on shell.hz (what OPEN has too) and handover.hz (a line to the CCP); on
+CP/M 3 DRI's are DRISET, DRISHOW. tests/bdosrun.c with CCP= and KEYS= runs the real CCP. TWFILES is gone (the user). The CK* tests are
+only on build/diag.d81 (images/diag.d81) and the test disks; demos stay in user 6.
+**GSX, 8502 part** (2026-12-29): src/gsx/ddcfast.s, BIOS8502's commands 13 (its entry 0D00) and 14 (code at the address in the mailbox).
+**The Z80 can't write below 1000 in bank 0 either** (CONMODE 7 there does nothing): the 8502 has to copy. z80run.c has a small 8502
+now. The mouse is the locator (MX = MBUT-7). CKGSX (user 6) with GSX.SYS and DDC128.PRL; not on ZPM3's disk (full). In VICE with
+mp.py: `patch`, `at:c,r`, `btn:l` fake the mouse. Next: GSXDRAW, a small DR Draw first (the user; its manual's text: disks/gsx), then DR Graph
+(WinWorld's CP/M-80 disk, 157.5 KB, OK'd), SETUP and MODE in HZ/M. HZ/M: "Hardly Zilog Mnemonics" (the user).
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/

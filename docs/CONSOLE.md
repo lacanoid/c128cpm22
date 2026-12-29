@@ -425,13 +425,13 @@ A Commodore 1351 in **control port 1**, in its proportional mode
 (src/bios/bank0.z80, the user's spec, 2026-12-19):
 
 - **Hidden at first**: CONMODE 10 with E = 4 turns it on without the
-  pointer, which appears at the first move (TWFILES, 2026-12-25).
+  pointer, which appears at the first move (TWDESK; 2026-12-25).
 - **Off until asked**: `MODE MOUSE ON` (often `MODE CO80 MOUSE ON`),
   `MODE MOUSE OFF`; `MODE MOUSE COLOR=c` sets the pointer's colour
   (light red at boot, the user), `MODE MOUSE SHAPE=s` its shape (the user): ARROW
   (at boot), BLOCK (the whole cell inverted, as in PC text-mode
   programs), LINE (the cell's bottom two rows), BOX (its outline),
-  CROSS, HOURGLASS. CKMOUSE.COM shows the position and buttons.
+  CROSS, HOURGLASS. CKMOUSE.COM (the diagnostics disk) shows the position and buttons.
 - **Colour mode only**: the pointer is glyph FF of the alternate
   character set (attribute bit 7, VDC 3FF0), the shape put there once
   (at ON and when the shape changes). A move writes two bytes: the

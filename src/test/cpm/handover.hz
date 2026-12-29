@@ -1,0 +1,139 @@
+// handover.hz - for programs that only decide what is to be done, and hand over to the one that does it
+// (COMPILE, SET, SHOW). Needs shell.hz.
+//
+// command() writes a program's name so that the CCP finds it; hand_over() ends this program and has the CCP do a line.
+
+var cpm3: bool
+
+include "cpm3.inc"
+extern proc C3CHN(command: *byte in HL) trusted
+/// The line p (its length, the text, a 0) into the CCP's buffer, and to the CCP, which does it at once: as
+/// CONFIG does for SHELL= (mode.z80, SHRUN). Comes back if the CCP is not below the BDOS (XSUB).
+asm proc to_ccp(p: *byte in HL) trusted {
+        PUSH  HL
+        LD    HL,(0006h)
+        LD    DE,-0806h
+        ADD   HL,DE
+        LD    A,(HL)
+        CP    0C3h
+        POP   BC
+        RET   NZ
+        PUSH  HL                ; where the CCP starts: with the buffer's command
+        LD    DE,6
+        ADD   HL,DE
+        LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        CP    127
+        JR    NZ,TOC1
+        INC   HL                ; DRI's: its pointer to the text
+        EX    DE,HL
+        LD    HL,128
+        ADD   HL,DE
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+TOC1:   POP   DE
+        LD    H,B
+        LD    L,C
+        LD    BC,122
+        LDIR
+        LD    DE,0080h
+        LD    C,26
+        CALL  5
+        LD    A,(0004h)
+        LD    C,A
+        RET
+}
+
+proc start_up() {
+    home = bdos(32, 0xFF)
+    here = bdos(25, 0)
+    cpm3 = bdos(12, 0) >= 0x30
+}
+/// A text to `to`; its end, where a 0 is.
+proc add(to: *byte, s: *byte) -> *byte {
+    var p = to
+    var q = s
+    while *q != 0 { *p++ = *q++ }
+    *p = 0
+    return p
+}
+var probe: Fcb
+/// Is the program there? With CP/M 3 the CCP takes user area 0's from another only with the SYS attribute.
+proc is_in(drive: byte, u: byte) -> bool {
+    probe.drive = drive + 1
+    fill(&probe.ex, 0, 24)
+    set_user(u)
+    bdos(26, (&buffer[0]) as word)
+    var r = bdos(17, (&probe) as word)
+    set_user(home)
+    if r == 0xFF { return false }
+    return !cpm3 || u == home || buffer[((r & 3) << 5) + 10] & 0x80 != 0
+}
+/// 0: the CCP finds it by its name; 1: after A:; 2: not at all.
+proc place(name: *byte) -> byte {
+    parse_name(name, (&probe) as *byte)
+    copy(&probe.name[8], "COM", 3)
+    if is_in(here, home) || is_in(here, 0) { return 0 }
+    if is_in(0, home) || is_in(0, 0) { return 1 }
+    return 2
+}
+/// The program at s, up to a space, as the CCP finds it: in another user area by OPEN. The end.
+proc command(to: *byte, s: *byte) -> *byte {
+    var p = to
+    var w = place(s)
+    if w == 2 {
+        if place("OPEN") == 1 { p = add(p, "A:") }
+        p = add(p, "OPEN ")
+    } else if w == 1 { p = add(p, "A:") }
+    var q = s
+    while *q > ' ' { *p++ = *q++ }
+    *p = 0
+    return p
+}
+data submit_: byte[] = "$$$     SUB"
+/// A record for $$$.SUB, the CCP's list of what comes next. The last one is done first.
+proc append(p: *byte) -> bool {
+    parse_name(" ", (&probe) as *byte)
+    probe.drive = 1
+    copy(&probe.name, &submit_, 11)
+    fill(&probe.ex, 0, 24)
+    if bdos(15, (&probe) as word) == 0xFF {
+        fill(&probe.ex, 0, 24)
+        if bdos(22, (&probe) as word) == 0xFF { return false }
+    }
+    bdos(35, (&probe) as word)
+    if probe.size_[0] > 126 || probe.size_[1] != 0 { return false }
+    bdos(26, p as word)
+    if bdos(34, (&probe) as word) != 0 { return false }
+    return bdos(16, (&probe) as word) != 0xFF
+}
+/// ZSDOS's CCP reads $$$.SUB in the current user area, ours in 0.
+asm proc zsdos() -> bool in NZ trusted {
+        LD    C,48
+        CALL  5
+        LD    A,H
+        OR    L
+        RET
+}
+proc submit(p: *byte) -> bool {
+    if !zsdos() { set_user(0) }
+    var r = append(p)
+    set_user(home)
+    return r
+}
+/// p: a byte for the length, then the text. No return.
+proc hand_over(p: *byte) {
+    if cpm3 { C3CHN(p + 1) }
+    *p = length(p + 1)
+    to_ccp(p)
+    submit(p)
+    exit()
+}
+proc length(s: *byte) -> byte {
+    var n: byte = 0
+    var p = s
+    while *p++ != 0 { n += 1 }
+    return n
+}

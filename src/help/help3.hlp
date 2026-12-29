@@ -1,14 +1,13 @@
--ERA REN USERS TE KCALC CAL CWORDLE CPMTRIS SX STAT ASM LOAD DDT MAC RMAC LINK XREF ZSID XSUB COPY ZXD ZSCONFIG FILEATTR RELOG GO JUMP LIST DFU CKBELL
+-ERA REN USERS TE KCALC CAL CWORDLE CPMTRIS SX STAT ASM LOAD DDT MAC RMAC LINK XREF ZSID XSUB COPY ZXD ZSCONFIG FILEATTR RELOG GO JUMP LIST DFU
 CP/M 3 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
-Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
-DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE CLS FONT REU REBOOT SOUND SHOT
-XDIR CBM DUP NET MOUNT TWDESK TWFILES OPEN SETUP CONFIG;
+Digital Research's: DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED
+GET PUT SAVE. Ours: SET SHOW VI DUMP MODE CLS FONT REU REBOOT SOUND SHOT
+XDIR CBM DUP NET MOUNT TWDESK OPEN COMPILE SETUP CONFIG;
 user area 2: TWCLOCK; 6: demos.
 {BBC}BBC BASIC: BASIC.
-About this system: C128 DISKS KEYS SCREEN. Tests: CKSPEED CKCUR
-CKHELLO CKWRITE.
+About this system: C128 DISKS KEYS SCREEN.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
 Topics:
@@ -76,18 +75,40 @@ In NAME.SUB, $1 $2 ... are replaced by the arguments (a, b), $$ is a
 $. A line starting with < is typed into the program that runs. ^C at a
 command stops the rest. PROFILE.SUB, if there is one, runs at each start.
 @SHOW
-SHOW - the space on the disks, and more
+SHOW - the settings, the disks and what there is
 
+  SHOW TERM            screen, colours, cursor, keyboard, mouse, sounds
+  SHOW KEYS            what the function keys type
+  SHOW MOUSE           SHOW SOUNDS
+  SHOW FONT            all characters
+  SHOW MEM             the memory: programs, BDOS, BIOS; the REU
+  SHOW FILES   SHOW *.TXT    the files, with sizes (XDIR)
+  SHOW CONFIG          CONFIG.INI
+  SHOW PATH            where commands are looked for (SETDEF)
+  SHOW TIME            SHOW DEVICES
+Digital Research's SHOW (here DRISHOW.COM) does these:
   SHOW             free space on the drives used so far
   SHOW B:          on one drive
-  SHOW B:[DRIVE]   its format
+  SHOW B:[DRIVE]   its format; [LABEL] and [DIR], too
   SHOW [USERS]     files in each user area
+See also SET.
 @SET
-SET - file and drive attributes
+SET - the settings, and file and drive attributes
 
+  SET SCREEN CO80      the screen: MONO CO80 CO40 BW80 BW40 (HELP MODE)
+  SET COLOR WHITE,BLUE     SET CURSOR LINE     SET SMOOTH ON
+  SET FONT LATIN1      the letters (HELP FONT)
+  SET KEY F1=DIR^M     what a key types (HELP KEYS)
+  SET MOUSE ON         SET LIGHTS ON
+  SET VOLUME 8         SET BELL 3   SET CLICK OFF
+  SET PRINTER 4        SET BAUD 2400
+  SET TIME 14:30       SET DRIVE B=10
+  SET PATH M:,*        where commands are looked for (SETDEF)
+What has a [ goes to Digital Research's SET (here DRISET.COM):
   SET X.TXT [RO]   read only; [RW] read and write
   SET X.COM [SYS]  not listed by DIR; [DIR] listed. A SYS file in user
                    area 0 can be run from every user area
+CONFIG.INI keeps settings for each start (SETUP). See also SHOW.
 @SETDEF
 SETDEF - where commands are looked for
 
@@ -160,5 +181,5 @@ is made.
   SNAKE    a game: I J K M                 SIEVE  BASIC against Z80 code
   PAINT    draw with the mouse (colour)    PHONE  a list kept in a file
 MANDEL and PAINT draw in low-res, 160 x 100, with a 64K video chip.
-In TWDESK or TWFILES open one with RETURN or a double click: it comes
+In TWDESK open one with RETURN or a double click: it comes
 back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).
