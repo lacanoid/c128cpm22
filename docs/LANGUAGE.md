@@ -227,6 +227,13 @@ The user chose the HZ/M version (2026-12-28); the assembler one is gone.
 Programs that work are not rewritten for its own sake; new ones, and parts that must
 change anyway, may be.
 
+## Drivers
+
+`driver` after `program name` makes a program that another one calls at its first byte, as GSX calls its drivers:
+`main` takes one `*word`, what DE held. It runs on its own stack and returns to the caller; its variables stay from call to call. The
+origin is the assembler symbol `HZORG`, so that it can be assembled for two pages and made relocatable (tools/mkprl.py; the
+Makefile's `ddc128.prl`).
+
 ## Open
 
 - Whether the compiler becomes a project of its own (the C64 Ultimate browser would

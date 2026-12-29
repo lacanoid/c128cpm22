@@ -14,12 +14,18 @@ released yet is under "Unreleased". Dates are when the work was done.
   power-on without a time, it stood still. `TWCLOCK NET` asks the network
   once, not twice.
 
+- **A screen driver for GSX**, Digital Research's graphics extension (DR Graph, DR Draw):
+  640 x 200 in 16 colours, on CP/M 2.2 and 3 alike. It needs GSX itself, which is not on the
+  disks. docs/GRAPHICS.md.
+
 ### For those who build it
 
 - **HZ/M, a small language for our programs**, suggested by Zocky: the compiler
   (`tools/hzm.py`) chooses registers, and checks what assembler routines promise to
   keep. TWWW is written in it. docs/LANGUAGE.md.
-- `CKHIRES` on the test disk shows the VDC's hi-res modes with test pictures. docs/GRAPHICS.md.
+- `CKHIRES` on the test disk shows the VDC's hi-res modes with test pictures. **docs/VDCMODES.md** lists
+  the modes with numbers, memory and registers, for other projects too.
+- Links to the manuals we use: docs/REFERENCES.md.
 
 ## v0.8 (2026-12-28): writing to Commodore disks, the Internet, pictures of the screen
 

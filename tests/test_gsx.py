@@ -1,0 +1,171 @@
+"""DDC128.PRL, the GSX driver, on a host Z80 with a VDC (tests/gsxcalls.py)."""
+import os
+import random
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gsxcalls  # noqa: E402
+from gsxcalls import OPEN, Run  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+Z80RUN, PRL = os.path.join(ROOT, "build", "z80run"), os.path.join(ROOT, "build", "ddc128.prl")
+RED, GREEN, WHITE = 9, 5, 15
+
+
+def line(a, b):
+    """the points of a line, as the driver takes them, y from the bottom"""
+    (x, y), (x1, y1) = a, b
+    dx, dy = abs(x1 - x), abs(y1 - y)
+    many = max(dx, dy)
+    ex = ey = many >> 1
+    out = [(x, y)]
+    for _ in range(many):
+        ex, ey = ex + dx, ey + dy
+        if ex >= many:
+            ex, x = ex - many, x + (1 if x1 > x else -1)
+        if ey >= many:
+            ey, y = ey - many, y + (1 if y1 > y else -1)
+        out.append((x, y))
+    return out
+
+
+@unittest.skipUnless(os.path.exists(Z80RUN) and os.path.exists(PRL), "make build/z80run build/ddc128.prl first")
+class Gsx(unittest.TestCase):
+    def run_(self, *calls, **kw):
+        return Run(Z80RUN, PRL, [OPEN] + list(calls), **kw)
+
+    def lit(self, r, colour=None):
+        return {(x, 199 - i) for i, t in enumerate(r.rows()) for x, c in enumerate(t)
+                if (c != "0" if colour is None else int(c, 16) == colour)}
+
+    def test_open_and_close(self):
+        r = self.run_((2, [], []))
+        points, ints = r.answers[0]
+        self.assertEqual((len(ints), len(points)), (45, 12))
+        self.assertEqual(ints[:2], [639, 199])
+        self.assertTrue(r.text_kept, "the text's memory was written to")
+
+    def test_lines(self):
+        """each point, in all directions"""
+        rnd = random.Random(7)
+        for _ in range(6):
+            p = [(rnd.randrange(640), rnd.randrange(200)) for _ in range(4)]
+            want = {q for a, b in zip(p, p[1:]) for q in line(a, b)}
+            self.assertEqual(self.lit(self.run_((6, p, []))), want, p)
+
+    def test_level_and_upright(self):
+        for a, b in (((3, 9), (3, 9)), ((3, 9), (4, 9)), ((600, 0), (7, 0)), ((8, 199), (639, 199)),
+                     ((77, 0), (77, 199)), ((0, 5), (15, 5))):
+            self.assertEqual(self.lit(self.run_((6, [a, b], []))), set(line(a, b)), (a, b))
+
+    def test_styles(self):
+        for n, bits in enumerate((0xFFFF, 0xFE00, 0xE0E0, 0xFE38, 0xFFF0), 1):
+            r = self.run_((15, [], [n]), (6, [(5, 50), (105, 90), (105, 20)], []))
+            p = line((5, 50), (105, 90)) + line((105, 90), (105, 20))[1:]
+            self.assertEqual(self.lit(r), {q for i, q in enumerate(p) if bits << i % 16 & 0x8000}, n)
+
+    def test_xor_twice(self):
+        """what is drawn twice in XOR is gone, and what was there is back"""
+        box = [(23, [], [1]), (25, [], [2]), (11, [(50, 50), (200, 100)], [], {5: 1})]
+        over = [(32, [], [3]), (17, [], [1]), (6, [(10, 10), (300, 150), (120, 60), (10, 60)], [])]
+        plain = self.run_(*box).rows()
+        self.assertEqual(plain, self.run_(*box, *over, over[2]).rows())
+        self.assertNotEqual(plain, self.run_(*box, *over).rows())
+
+    def test_bar(self):
+        """all of it, in any order of its corners; one inside another"""
+        for a, b in (((10, 20), (90, 41)), ((90, 41), (10, 20)), ((13, 40), (14, 3)), ((0, 0), (639, 199))):
+            r = self.run_((23, [], [1]), (25, [], [1]), (11, [a, b], [], {5: 1}))
+            xs, ys = sorted((a[0], b[0])), sorted((a[1], b[1]))
+            self.assertEqual(self.lit(r, RED), {(x, y) for x in range(xs[0], xs[1] + 1) for y in range(ys[0], ys[1] + 1)})
+        r = self.run_((23, [], [1]), (25, [], [1]), (11, [(16, 20), (103, 61)], [], {5: 1}),
+                      (25, [], [2]), (11, [(41, 30), (78, 51)], [], {5: 1}))
+        self.assertEqual(len(self.lit(r, GREEN)), 38 * 22)
+        self.assertEqual(len(self.lit(r, RED)), 88 * 42 - 38 * 22)
+
+    def test_area(self):
+        """even-odd, against a rule of our own; the points next to the outline are left out"""
+        rnd = random.Random(3)
+        for _ in range(4):
+            p = [(rnd.randrange(640), rnd.randrange(200)) for _ in range(7)]
+            sides = list(zip(p, p[1:] + p[:1]))
+            got = self.lit(self.run_((23, [], [1]), (25, [], [2]), (9, p, [])))
+            edge = {(x + i, y + j) for a, b in sides for x, y in line(a, b) for i in range(-4, 5) for j in (-1, 0, 1)}
+            for x in range(0, 640, 3):
+                for y in range(200):
+                    if (x, y) in edge:
+                        continue
+                    n = sum((a[1] > y) != (b[1] > y) and x < a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])
+                            for a, b in sides)
+                    self.assertEqual((x, y) in got, n % 2 == 1, (p, x, y))
+
+    def test_circle(self):
+        """round: twice as many points across as up"""
+        r = self.lit(self.run_((23, [], [1]), (11, [(300, 100), (0, 0), (80, 0), (0, 0)], [], {5: 4})))
+        xs, ys = [x for x, _ in r], [y for _, y in r]
+        self.assertEqual((min(xs), max(xs), min(ys), max(ys)), (220, 380, 60, 140))
+        self.assertAlmostEqual(len(r) / (3.1416 * 80 * 40), 1, delta=0.05)
+
+    def glyphs(self, char, x, y, k=1, turn=0):
+        out = set()
+        g = [[gsxcalls.glyph(ord(char))[r] >> 7 - c & 1 for c in range(8)] for r in range(8)]
+        for r in range(8 * k):
+            for c in range(8 * k):
+                if g[r // k][c // k]:
+                    up, along = 7 * k - 1 - r, c
+                    out.add([(x + along, y + up), (x - up, y + along), (x - along, y - up), (x + up, y - along)][turn])
+        return out
+
+    def test_text(self):
+        """at any point, in sizes and turned"""
+        for k in (1, 2, 3):
+            for turn in range(4):
+                x, y = 203 + k, 101
+                step = [(8 * k, 0), (0, 8 * k), (-8 * k, 0), (0, -8 * k)][turn]
+                r = self.run_((12, [(0, 7 * k)], []), (13, [], [900 * turn]), (8, [(x, y)], [65, 77]))
+                want = self.glyphs("A", x, y, k, turn) | self.glyphs("M", x + step[0], y + step[1], k, turn)
+                self.assertEqual(self.lit(r), want, (k, turn))
+                self.assertEqual(r.answers[1][0], [7 * k, 7 * k, 8 * k, 8 * k])
+
+    def test_text_at_the_edge(self):
+        r = self.lit(self.run_((8, [(620, 196)], [65] * 9)))
+        self.assertTrue(r and max(x for x, _ in r) <= 639)
+
+    def test_cells(self):
+        r = self.run_((10, [(100, 10), (199, 59)], [1, 2, 3, 2, 1, 7], {5: 3, 6: 3, 7: 2, 8: 1}))
+        for x, y, c in ((104, 55, RED), (150, 55, GREEN), (195, 55, 3), (104, 14, GREEN), (150, 14, RED), (195, 14, WHITE)):
+            self.assertEqual(r.at(x, y), c, (x, y))
+        self.assertEqual(len(self.lit(r)), 100 * 50)
+
+    def test_colours(self):
+        """set, asked for, and used"""
+        r = self.run_((14, [], [1, 1000, 1000, 1000]), (14, [], [2, 0, 0, 500]), (26, [], [1, 0]), (26, [], [2, 1]),
+                      (17, [], [2]), (6, [(0, 50), (99, 50)], []))
+        self.assertEqual(r.answers[3][1], [1, 1000, 1000, 1000])
+        self.assertEqual(r.answers[4][1], [2, 0, 0, 667])
+        self.assertEqual(r.at(50, 50), 2)
+
+    def test_what_was_chosen(self):
+        """too much gives the nearest thing there is"""
+        for fn, n, want in ((15, 9, 1), (17, 99, 15), (18, 9, 3), (20, 3, 3), (22, 16, 15), (23, 2, 2), (24, 5, 5), (25, 7, 7), (32, 3, 3)):
+            self.assertEqual(self.run_((fn, [], [n])).answers[1][1], [want], fn)
+
+    def test_escapes(self):
+        r = self.run_((5, [], [], {5: 1}), (5, [], [], {5: 3}), (5, [], [5, 10], {5: 11}), (5, [], [72, 73], {5: 12}),
+                      (5, [], [], {5: 15}))
+        self.assertEqual(r.answers[1][1], [25, 80])
+        self.assertEqual(r.answers[5][1], [5, 12])
+
+    def test_cursor(self):
+        """the graphics cursor comes and goes without a trace; the locator moves it"""
+        one = (6, [(0, 100), (639, 100)], [])
+        r = self.run_(one, (5, [(300, 100)], [], {5: 18}), (5, [], [], {5: 19}))
+        self.assertEqual(r.rows(), self.run_(one).rows())
+        r = self.run_((28, [(300, 100)], [1]), keys=b"\xff\x04\x05\x20")
+        self.assertEqual(r.answers[1], ([308, 104], [32]))
+        self.assertEqual(self.lit(r), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

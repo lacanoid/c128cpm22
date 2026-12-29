@@ -128,6 +128,13 @@ class Hzm(unittest.TestCase):
             self.assertIsNone(self.compile(text % (n, i), "t", "--test"))
             self.assertIn(want, self.run_com())
 
+    def test_address_and_number(self):
+        """an array's address with a number that is not known yet (this lost the address once)"""
+        text = ("program t\n" + PUTC + "var aa: byte[8]\nproc main() {\n    var i = word(aa[7]) + 2\n    *(&aa[0] + i) = 'x'\n"
+                "    *(&aa[1] + i) = 'y'\n    putc(aa[2])\n    putc(aa[3])\n}\n")
+        self.assertIsNone(self.compile(text))
+        self.assertIn("xy", self.run_com())
+
     def test_twww(self):
         """the tests in twww.hz"""
         self.assertIsNone(self.compile(None, "tw", "--test", os.path.join(INC, "twww.hz")))

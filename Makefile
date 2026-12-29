@@ -265,6 +265,18 @@ $(B)/ckhires.com: $(B)/ckhires.z80 src/test/cpm/c128.inc tools/z80flow.py
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ckhires.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ckhires.lst
 
+# DDC128.PRL, the GSX driver (docs/GRAPHICS.md): assembled for two pages, so
+# that mkprl.py can tell what has to be moved
+$(B)/ddc128.z80: src/gsx/ddc128.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/ddc128.prl: $(B)/ddc128.z80 src/test/cpm/c128.inc tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/ddc1.lst -i src/test/cpm -D HZORG=0100h -o $(B)/ddc1.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc2.lst -i src/test/cpm -D HZORG=0200h -o $(B)/ddc2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddc1.cp $(B)/ddc1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/ddc2.cp $(B)/ddc2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/ddc1.bin $(B)/ddc1.lst
+	$(PYTHON) tools/mkprl.py $@ $(B)/ddc1.bin $(B)/ddc2.bin $(B)/ddc1.lst
+
 # sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
 $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 	python3 tools/mksfx.py $< $@
@@ -857,7 +869,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/vi.com $(B)/c.com $(B)/twww.com
+test: $(B)/z80run $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------

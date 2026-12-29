@@ -170,7 +170,7 @@ class Proc:
 
 REGNAMES = {"A", "B", "C", "D", "E", "H", "L", "BC", "DE", "HL"}
 RESERVED = REGNAMES | {"AF", "SP", "IX", "IY", "I", "R", "F", "NC", "Z", "NZ", "PO", "PE", "P", "M"}
-KEYWORDS = set("program stack limit const struct var data proc extern asm include uses test if else while loop repeat for in "
+KEYWORDS = set("program driver stack limit const struct var data proc extern asm include uses test if else while loop repeat for in "
                "switch return break continue check true false len size copy fill lo hi word byte bool as".split())
 
 
@@ -179,6 +179,7 @@ class Unit:
         self.paths = paths
         self.consts, self.structs, self.globals, self.procs = {}, {}, {}, {}
         self.order, self.vars, self.datas, self.tests, self.asmtext, self.includes = [], [], [], [], [], []
+        self.driver = False             # called by another program, at its first byte (GSX's)
         self.stack, self.limit, self.name, self.strings, self.used = 128, None, "program", {}, set()
         self.extconst = {}
         self.testing = False
@@ -474,6 +475,8 @@ class Parser:
         u = self.u
         if v == "program":
             u.name = self.ident()
+        elif v == "driver":
+            u.driver = True
         elif v == "stack":
             u.stack = self.next()[1]
         elif v == "limit":
@@ -1554,6 +1557,8 @@ def load(path, dirs, testing=False):
         u.procs.pop("main", None)
     elif "main" not in u.procs:
         err((0, 1), "no proc main")
+    elif u.driver and [p[1] for p in u.procs["main"].params] != [("ptr", "word")]:
+        err((0, 1), "a driver's main takes one *word")
     for p in own:
         c.proc(p)
     u.checker = c

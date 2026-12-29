@@ -271,6 +271,7 @@ static void out(u8 c) {
         else if (c == 'E') { memmove(scr[row + 1], scr[row], (24 - row) * 81); memset(scr[row], ' ', 80); }
         else if (c == 'Y') { memset(scr[row] + col, ' ', cols - col); for (int i = row + 1; i < 25; i++) memset(scr[i], ' ', 80); }
         else if (c == 'G') est = 4;
+        else if (c == 'V' && vdc) est = 6;
         else if (c == 27) est = 5;
         else if (c != '(' && c != ')') die("escape sequence");
         return;
@@ -278,6 +279,7 @@ static void out(u8 c) {
     if (est == 2) { row = c - 32; est = 3; if (row < 0 || row > 24) die("row"); return; }
     if (est == 3) { col = c - 32; est = 0; if (col < 0 || col >= cols) die("column"); return; }
     if (est == 4) { est = 0; return; }
+    if (est == 6) { est = 0; if (c == '1') { memset(VM + 0x4000, 0xF0, 8000); memset(VM + 0x8000, 0, 8000); } return; } /* low-res */
     if (est == 5) { est = c == 27 ? 4 : 0; return; }
     if (c == 27) est = 1;
     else if (c == 26) { memset(scr, ' ', sizeof scr); row = col = 0; }
@@ -305,6 +307,7 @@ static void bdos(void) {
     fname(f, n);
     switch (r[1]) {
     case 2: out(r[3]); break;
+    case 6: if (r[3] < 253) out(r[3]); else if (r[3] == 255) { if ((res = nextkey()) == 255) res = 0; } else die("BDOS 6"); break;
     case 9: while (M[f] != '$') out(M[f++]); break;
     case 10: res = nextkey(); for (pos = 0; res != 13; res = nextkey()) { M[f + 2 + pos++] = res; out(res); } M[f + 1] = pos; out(13); res = 0; break;
     case 11: break;
@@ -399,6 +402,7 @@ static const char *fcb(u16 f, const char *s) {
     return s;
 }
 static void show(const char *why) {
+    if (getenv("Z80DUMP")) { FILE *h = fopen(getenv("Z80DUMP"), "wb"); if (h) { fwrite(VM, 1, 65536, h); fwrite(M, 1, 65536, h); fclose(h); } } /* the VDC's memory, then ours */
     if (vdc && why[0] == 'k') {
         for (int i = 0; i < 25; i++) { fwrite(VM + i * cols, 1, cols, stdout); putchar('\n'); }
         for (int i = 0; i < 25; i++) { for (int j = 0; j < cols; j++) printf("%02x", VM[0x800 + i * cols + j]); putchar('\n'); }
@@ -432,6 +436,7 @@ int main(int argc, char **argv) {
     for (char *c = (char *)M + 0x81; *c; c++) *c = toupper(*c);
     if (tty) { fcb(0x6C, fcb(0x5C, args)); M[0x7C] = 0; }
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
+    if (vdc) { char p[600]; snprintf(p, sizeof p, "%s/VDC", dir); if ((h = fopen(p, "rb"))) { fread(VM, 1, 65536, h); fclose(h); } } /* what is in it before */
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
         if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");

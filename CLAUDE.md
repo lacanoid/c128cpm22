@@ -670,9 +670,9 @@ line (JP SETTOD) and ran into ARGS; fixed the same day, not in build 87. CKTERM'
 the text in between (the user took it for a glitch). Next, the user's idea: TWWW, a browser with
 a proxy shared with the C64's www64 (docs/PLAN.md); not TWWWW, "people will make error".
 **TWWW** (2026-12-28, first version; docs/WWW.md, twww.hz, tests/test_twww.py): the proxy
-is ~/src/wwwproxy (Python, FORMAT.md version 1; the user: one proxy, shared
+is ~/src/cbmproxy (Python, FORMAT.md version 1; the user: one proxy, shared
 with the C64 Ultimate's browser, shown there later; Node.js is fine too), so nothing of the
-C128 goes into it. Published 2026-12-28 (0.2, github.com/lacanoid/wwwproxy, MIT; pushed over HTTPS with gh's login,
+C128 goes into it. Published 2026-12-28 (0.2, github.com/lacanoid/cbmproxy, MIT; pushed over HTTPS with gh's login,
 the SSH key is this repo's only); its DESIGN.md has the plan and the decisions (two ways in: HTTP for the WiC64, WWW64's TCP frames
 for the Ultimate; video = KINO, ~/src/twplay/docs/KINO.md, another session's, for run64). The C64's browser, WWW64, comes first there (the user:
 "www64 might be far more popular then twww"); TWWW is kept working well. z80run.c: `-v` a VDC, `-n http` real requests by curl. In VICE's warp a slow
@@ -687,7 +687,10 @@ The user: comments in .hz sources, please. Pop-up
 accessories on CP/M 3 (an RSX, the user: "try") are still to do.
 **GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md. CKHIRES.COM (ckhires.hz, test disk) shows 11
 modes and two test cards (the user's idea): 640 x 200 and 320 x 200 are exact in VICE, interlaced ones not. Next:
-DRI's GSX manuals, then the driver. In HZ/M a proc takes at most 3 words and a byte or so.
+**DDC128.PRL is built** (2026-12-29; src/gsx/ddc128.hz, tests/test_gsx.py, GSXTEST in VICE on 2.2 and 3); next our own
+GSX.SYS + loader, the mouse, DR Graph; the user: a DR Draw clone, terminal translators, KEYFIG-like keys, Amstrad programs (docs/PLAN.md).
+docs/VDCMODES.md: the modes with numbers (the user: like the IBM PC BIOS; for other projects, KINO too). A bug fixed in HZ/M: `&a[0] + n` lost
+the address. DRI's guides and sources are in disks/gsx (never commit; confidential). In HZ/M a proc takes at most 3 words and a byte or so.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with

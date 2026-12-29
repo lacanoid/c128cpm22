@@ -3,7 +3,7 @@
 The user, 2026-12-28: a GSX driver for our system, with better graphics than
 low-res, and first a list of useful modes. Every mode of ours has to work in VICE.
 **CKHIRES.COM** (the test disk; `src/test/cpm/ckhires.hz`) shows them all; the
-driver is not built.
+GSX driver is built (below).
 
 ## What VICE 3.10 shows (2026-12-28)
 
@@ -28,42 +28,80 @@ television's (the user's idea), which show if circles are round. The round card 
 
 ## The VDC's modes
 
-Memory: a picture takes width / 8 x height bytes. Attributes (a foreground and a
-background colour for each cell) take one byte a cell. Without them there are two
-colours for the whole screen.
-
-| Mode | Picture | Attributes, by cell height | 16K VDC | 64K VDC | Good for |
-| --- | --- | --- | --- | --- | --- |
-| 320 x 200, two colours | 8000 | - | yes | yes | charts, games; square pixels, nearly |
-| 320 x 200, colour | 8000 | 8: 1000, 2: 4000 | yes, both | yes | pictures, games |
-| 640 x 200, two colours | 16000 | - | yes, 384 bytes left | yes | line graphics, text in it |
-| 640 x 176, colour | 14080 | 8: 1760 | yes, 544 bytes left | yes | as above with colours |
-| 640 x 200, colour | 16000 | 8: 2000, 2: 8000 | **no**: 18000 | yes | the everyday mode of a 64K VDC |
-| 640 x 400 interlaced, two colours | 32000 | - | no | yes | drawings, printing previews |
-| 640 x 400 interlaced, colour | 32000 | 8: 4000, 2: 16000 | no | yes | pictures |
-| 160 x 100, 16 colours (we have it) | - | 2: 16000 with its characters | no | yes | low-res, ESC V |
-
-- On a 16K VDC a picture of 640 x 200 or 640 x 176 also leaves no place for the text
-  screen and the fonts: they must be made again afterwards. On 64K all stay.
-- Interlaced pictures flicker on most monitors, single lines most of all.
-- More than 80 cells across works on many monitors, but VICE does not draw it
-  right, so no.
-- VDC Mode Mania (the user's hint) shows many more, such as changes of colour within
-  the picture by timing. Those need the processor all the time: for demos.
-
-For a start: 640 x 200 and 320 x 200, in colour on a 64K VDC. A 16K VDC (two colours, or 640 x
-176) was not tried: CKHIRES switches low-res on first, which needs 64K.
+A page of its own, with numbers, memory and registers: **docs/VDCMODES.md**.
 
 ## GSX
 
 Digital Research's Graphics System eXtension, about 1982: programs draw through BDOS
 function 115 with coordinates from 0 to 32767, and a driver, loaded from the disk, does
 it for one screen, printer or plotter. DR Graph and DR Draw use it; GEM's VDI
-came out of it. (From memory: DRI's manuals come first, and what is free to use.)
+came out of it. The manuals and sources: docs/REFERENCES.md "GSX".
 
-- Ours: the driver for the screen, in the modes above. DRI's own GSX.SYS or a small
-  one of ours in its place: to decide after reading.
-- It can be written in HZ/M (docs/LANGUAGE.md), its line and fill loops in assembler.
-- CKHIRES has a pen (`move_to`, `line_to`), circles, patterned fills and clipped bands in
-  HZ/M: a first draft of the driver's drawing.
-- Next: DRI's GSX manuals (what a driver must do), then what of GSX may be passed on.
+What may be passed on: DRDOS's permission of July 2022 (http://www.cpm.z80.de/license.html) is for
+"CP/M and its derivatives", and does not name GSX. A driver of ours is ours.
+
+### How it works (from DRI's guide of 1982 and its sources)
+
+- **GSX.SYS** (the GDOS) catches BDOS call 115 and passes the others on. It turns the program's
+  coordinates (0-32767) into the driver's points, at most 75 in a call, and loads another driver when a
+  program opens another device. It takes 1 KB, and assembles without errors with DRI's RMAC and LINK
+  on the host.
+- **The loader**: GENGRAF puts it in front of a program's .COM. At the start it reads ASSIGN.SYS, loads
+  the first driver below the BDOS and GSX.SYS below that, and lowers the address at 0006h. So nothing
+  is resident without a graphics program, and CP/M 2.2 and 3 are alike to it (not tried).
+- **ASSIGN.SYS**: a line for each driver, at most five: `01 A:DDC128`. The largest must be first:
+  it sets the room for all.
+- **A driver** is a page-relocatable .PRL, begun on a page boundary, right behind GSX.SYS. It is
+  called with DE = the addresses of five arrays: control, numbers in, points in, numbers out, points out.
+  All are words. y = 0 is at the bottom.
+
+A screen driver must have:
+
+| Function | |
+| --- | --- |
+| 1-4 | open, close, clear, update |
+| 5 | escapes: text size, text or graphics, cursor moves, erase, text at the cursor (1-12, 15), the graphics cursor (18, 19) |
+| 6, 7, 8, 9 | lines, markers, text, filled areas |
+| 10, 11 | cell array (an outline will do), bars |
+| 12, 14, 15, 17, 18, 20, 22, 25, 26 | text height, colours, line types, marker types |
+| 33 | input mode, only if there is input: 28 (locator) could be our mouse |
+
+### Our driver: DDC128.PRL (built 2026-12-29)
+
+`make build/ddc128.prl`; the source is src/gsx/ddc128.hz, in HZ/M, with the inner loops in assembler. Mode 4 of
+docs/VDCMODES.md: 640 x 200, 16 colours, a cell of 8 x 2 points. It needs a VDC with 64K.
+
+To use it: GSX.SYS, a program prepared with GENGRAF, `DDC128.PRL`, and `ASSIGN.SYS` with the line
+`01 A:DDC128`, on one disk. The same files work on CP/M 2.2 and CP/M 3.
+
+- **There**: all of the table above; also bars, arcs, pies and circles; text in 8 sizes and four directions; 6
+  halftones and 6 hatches; the four writing modes; the cell array; locator (cursor keys, any other key ends it) and
+  string input; the graphics cursor, a cross.
+- **Not there**: wide lines, more fonts, reading the picture back, hard copy, the mouse (next).
+- **It draws straight into the VDC's memory.** A copy of the picture would take 16 KB of the TPA. Level lines and fills go by
+  the VDC's own fills. The driver takes 10.3 KB, GSX 1 KB.
+- **Colours clash** where a cell would need three: the last one wins. A cell filled in both its lines keeps the fill as
+  its first colour, so that what is drawn on top costs nothing.
+- **XOR** turns the points of a cell round in the cell's own colours, so drawing twice leaves no trace. Only a cell
+  that was never drawn in gets the ink.
+- **After a program ends** without closing: a warm boot brings the text back.
+
+Times, counted on the host's Z80 at 2 MHz (the VDC's waits come on top): a level line across the screen 4 ms, a slanted one
+200 ms, a filled box of 400 x 150 half a second, 40 characters 0.8 s.
+
+**Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes
+and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.SYS: colours on CP/M 2.2 and
+CP/M 3; on 2.2 also fills, bars, arcs, pies, lines, markers and text, looked at, not measured. Not yet: circles and cell
+arrays there, DR Graph, DR Draw, a real C128.
+
+### Next
+
+1. **GSX.SYS**: DRI's was used for the tests; it is not in the repository or on a public disk as things are (below).
+   For those, 1 KB of our own and a loader, written from the guide.
+2. DR Graph and DR Draw with it (the user's own copies, or a download the user agrees to).
+3. The mouse as locator. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
+   ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the cursor keys.
+4. A drawing program of our own, like DR Draw (the user's idea). Later: the printer as device 21, a picture saved as a file.
+
+DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
+name GSX. We read them to know the interface; no code of theirs goes into ours.

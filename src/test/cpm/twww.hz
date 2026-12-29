@@ -3,7 +3,7 @@
 //   TWWW [address]     without one: the proxy's start page. The CCP makes
 //                      letters big: all become small, ^ before one keeps it
 //
-// A proxy (wwwproxy, a project of its own) fetches the pages and lays them
+// A proxy (cbmproxy, a project of its own) fetches the pages and lays them
 // out; what comes are screens of rows with styles and a table of what can be
 // chosen (its FORMAT.md, version 1). It is asked through a WiC64 (wic64.inc).
 // Its address: PROXY=host:port in CONFIG.INI.

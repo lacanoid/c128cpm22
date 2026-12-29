@@ -616,7 +616,7 @@ class Gen:
                 self.ev16(e, "HL", busy)
                 self.ev16(X("t", "word", t), d, busy)
             alts = [move]
-            if op == "+" and a[1].op == "k":
+            if op == "+" and a[1].op == "k" and not a[1].a[0]:   # (a number, no address)
                 alts.append(lambda: self.bump(e, d, busy))
             if op in ("&", "|", "^", "<<", ">>"):
                 alts.append(lambda: self.bytewise(e, d, busy))
@@ -645,7 +645,7 @@ class Gen:
                 if op == "+" and a[1].op != "k":
                     (alts if na else two).append(lambda rr=rr: both(a[1], a[0], rr, True))
                     (alts if nb else two).append(lambda rr=rr: both(a[1], a[0], rr, False))
-            if op == "+" and a[1].op == "k":
+            if op == "+" and a[1].op == "k" and not a[1].a[0]:   # (a number, no address)
                 alts.append(lambda: self.bump(e, d, busy))
             self.best(alts, two, [lambda: self.both(a[0], a[1], op, busy)])
         elif op == "*":
@@ -1739,11 +1739,13 @@ def program(u, files):
         for c in p.callees:
             base[c] = max(base.get(c, 0), b + n)
     total = max([base[p] + sum(size(v.t) for v in getattr(p, "frame", [])) for p in order] or [0])
-    o = ["; made by tools/hzm.py from %s.hz: change that, not this" % u.name, "        CPU   Z80", "        ORG   0100h",
+    o = ["; made by tools/hzm.py from %s.hz: change that, not this" % u.name, "        CPU   Z80", "        ORG   %s" % ("HZORG" if u.driver else "0100h"),
          "        LD    SP,HZSTK"]
+    if u.driver:                                        # called with DE = main's parameter, on the caller's stack
+        o[-1:] = ["        LD    (HZSP),SP", "        LD    SP,HZSTK", "        EX    DE,HL"]
     zero = [n for n in u.vars if u.globals[n][2] is None]
     nz = sum(size(u.globals[n][0]) for n in zero)
-    if nz:
+    if nz and not u.driver:                             # (a driver's are 0 in the file and stay from call to call)
         o += ["        LD    HL,HZBSS", "        LD    DE,HZBSS+1", "        LD    BC,HZBSSE-HZBSS-1", "        LD    (HL),0", "        LDIR"]
     if u.testing:
         for t in u.tests:
@@ -1751,7 +1753,7 @@ def program(u, files):
         o += ["        LD    DE,HZOK", "        LD    C,9", "        CALL  5"]
         o += ["        JP    0", 'HZOK:   DB    "all %d passed$"' % len(u.tests)]
     else:
-        o += ["        CALL  MAIN", "        JP    0"]
+        o += ["        CALL  MAIN"] + (["        LD    SP,(HZSP)", "        RET", "HZSP:   DW    0"] if u.driver else ["        JP    0"])
     where = {p: i for i, p in enumerate(u.order)}
     for p in sorted(order, key=lambda p: where.get(p, 1 << 30)):
         if p.kind == "extern":

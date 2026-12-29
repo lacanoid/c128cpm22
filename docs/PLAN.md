@@ -105,8 +105,17 @@ docs/LANGUAGE.md. Open: whether the checker is run over the BIOS too.
 
 ## Hi-res graphics and GSX
 
-The user's idea, 2026-12-28: docs/GRAPHICS.md. The modes are tried (640 x 200
-and 320 x 200 are right in VICE, interlaced ones not). Next: DRI's GSX manuals, then the driver.
+The user's idea, 2026-12-28. The modes: docs/VDCMODES.md. The GSX driver is built: docs/GRAPHICS.md, with what comes next.
+A call "set mode n" like the PC BIOS's (the user's comparison) would need room: the resident BIOS has some 50 bytes free.
+
+## Terminals and keys (the user's ideas, 2026-12-29)
+
+- **Terminal translators**: VT52, VT100, VT200 with sixel, ReGIS, Tektronix. First in NET's terminal, where they are of use at
+  once: VT52 and VT100 text, then Tektronix (lines only), then ReGIS and sixel (two colours a cell). The line and fill
+  code of the GSX driver does the drawing. For other programs' output, on CP/M 3 an RSX; on 2.2 there is no room.
+- **Redefinable keys**, like Commodore's KEYFIG: strings on the function keys first.
+- **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
+  VT52), so after the VT52 translator. Games that use the hardware will not.
 
 ## Bring-up order rule
 
