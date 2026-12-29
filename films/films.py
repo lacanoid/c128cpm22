@@ -21,26 +21,45 @@ TITLES = {
     'the-clock': 'A clock for the shop window',
     'power-on': 'From power on to work',
     'games-and-music': 'Games and music',
+    'drawing': 'Pictures, 1982 style',
+    'the-web': 'The web, on a Commodore 128',
+    'short-ways': 'Less typing',
+    'disks-and-paper': 'Copy a disk, print a picture',
+    'whats-new-0.9': 'What is new in 0.9',
 }
 
+# As one would watch them (playlist.py): what it is, using it, disks, pictures, the net, programming, fun.
+ORDER = ['introduction', 'whats-new-0.9', 'power-on', 'the-desktop', 'desk-accessories', 'copy-and-paste', 'short-ways',
+         'commodore-disk', 'disks-and-paper', 'the-console', 'drawing', 'calling-a-bbs', 'the-web', 'c-compiler',
+         'bbc-basic', 'games-and-music', 'the-clock']
+
 FILMS = {
-    'introduction': [
-        ('OA', 1.7, 10, ['i1']),
-        ('OA', 29.6, 37.5, ['i2']),
-        ('race', 0, 7, ['i3']),
-        ('CA', 94.9, 101, ['i4'], {'crop': 'f'}),
-        ('DA', 45, 52, ['i5']),
-        ('DG', 45, 53, []),
-        ('PA', 37.2, 46.5, ['i6']),
-        ('KA', 41.8, 50, ['i7']),
-        ('NA', 35.6, 45, ['i8']),
-        ('FA', 43.4, 52, ['i9']),
-        ('HF', 40.5, 46.6, ['i10']),
-        ('HG', 42, 46.5, []),
-        ('YB', 36.8, 41.5, ['i11']),
-        ('YA', 37.3, 42.3, []),
-        ('TC', 43, 49.5, ['i12'], {'crop': 'f'}),
-        ('OB', 5, 20, ['i13', ('i14', 13.8)]),
+    'introduction': [                           # renewed with each release
+        ('OA', 1.7, 11, ['j1']),
+        ('OA', 29.6, 38, ['j2']),
+        ('race', 0, 8, ['j3']),
+        ('CA', 51, 58, ['j4']),
+        ('CA', 98.5, 105, [], {'crop': 'f'}),
+        ('XB', 44, 58, ['j5'], {'fast': 1.5}),
+        ('DH', 48, 57, ['j6'], {'fast': 1.5}),
+        ('DP', 44, 50, []),
+        ('PA', 37, 46.5, ['j7']),
+        ('SA', 76, 95, ['j8'], {'fast': 2.5}),
+        ('GB', 97, 121, ['j9'], {'crop': 'f', 'fast': 4}),
+        ('GC', 86, 90.5, [], {'crop': 'f'}),
+        ('GD', 110, 126, ['j10'], {'crop': 'f', 'fast': 2.5}),
+        ('KA', 71, 97, ['j11', 'j12'], {'fast': 2.3}),
+        ('UB', 184, 235, ['j13'], {'fast': 9}),
+        ('UP', 0, 5, ['j14'], {'crop': 'p'}),
+        ('NA', 30, 48, ['j15'], {'fast': 2}),
+        ('WC', 47.5, 54, ['j16']),
+        ('FA', 38, 53, ['j17'], {'fast': 2.5}),
+        ('HF', 40.5, 46.5, ['j18']),
+        ('SD', 143, 162, [], {'fast': 4}),
+        ('YA', 36, 50, ['j19'], {'fast': 2.5}),
+        ('YB', 44, 54, [], {'fast': 2.5}),
+        ('TC', 38, 56, ['j20'], {'crop': 'f', 'fast': 2}),
+        ('OB', 5, 21, ['j21', 'j22']),
     ],
     'the-console': [
         ('race', 0, 15.5, ['d1', 'd2']),
@@ -168,6 +187,89 @@ FILMS = {
         ('YC', 31.5, 61.5, ['y8', ('y9', 18.7)], {'vol': 0.6}),
         ('HD', 36.3, 51.5, ['y10'], {'vol': 0.7}),
     ],
+    'drawing': [
+        ('GA', 41, 50, ['q1'], {'crop': 'f'}),
+        ('GA', 57.5, 72, ['q2'], {'crop': 'f', 'fast': 1.5}),
+        ('GA', 73, 86, ['q3'], {'crop': 'f', 'fast': 1.4}),
+        ('GA', 88.6, 97.4, ['q4'], {'crop': 'f'}),
+        ('GB', 32, 46.5, ['q5'], {'fast': 2}),
+        ('GB', 54, 90.5, ['q6'], {'crop': 'f', 'fast': 4}),
+        ('GB', 97, 121, [], {'crop': 'f', 'fast': 4}),
+        ('GB', 125, 157, [], {'crop': 'f', 'fast': 7}),
+        ('GB', 160, 199, ['q7'], {'crop': 'f', 'fast': 3.5}),
+        ('GB', 207, 259, ['q8'], {'crop': 'f', 'fast': 6}),
+        ('GB', 264, 282, [], {'crop': 'f', 'fast': 4}),
+        ('GC', 45, 66, ['q9'], {'fast': 3}),
+        ('GC', 84.5, 90.5, [], {'crop': 'f', 'fast': 1.5}),
+        ('GD', 56, 100, ['q10'], {'fast': 5}),
+        ('GD', 110, 126, ['q11'], {'crop': 'f', 'fast': 2}),
+        ('GE', 59, 92, ['q12'], {'crop': 'f', 'fast': 3.5}),
+    ],
+    'the-web': [
+        ('WA', 27, 37, ['w1']),
+        ('WA', 38, 53, ['w2'], {'fast': 1.5}),
+        ('WA', 60, 75.5, ['w3'], {'fast': 1.5}),
+        ('WA', 76, 87, ['w4']),
+        ('WB', 38, 46, [('w5', 1.5)]),
+        ('WB', 62, 67.5, []),
+        ('WC', 37.5, 55.5, ['w6', ('w7', 11.5)]),
+        ('WC', 57.5, 71, [], {'fast': 2}),
+        ('WE', 29.5, 46.5, ['w8', 'w9']),
+        ('WF', 28, 40, ['w10'], {'fast': 2}),
+        ('WF', 58, 69, [], {'fast': 1.8}),
+        ('WD', 39, 57, ['w11'], {'fast': 3.8, 'crop': 'w'}),
+        ('WD', 57, 81, ['w12'], {'fast': 3, 'crop': 'w'}),
+    ],
+    'short-ways': [
+        ('SA', 26.5, 34.5, ['s1']),
+        ('SA', 36, 70, ['s2'], {'fast': 4}),
+        ('SA', 75, 90, ['s3'], {'fast': 2}),
+        ('SA', 88.2, 95.7, ['s4']),
+        ('SB', 28, 44, ['s5'], {'fast': 1.9}),
+        ('SB', 56.5, 87.5, ['s6'], {'fast': 3.8}),
+        ('SB', 107.5, 137, ['s7'], {'fast': 3.7, 'crop': 'w'}),
+        ('SC', 28, 42, ['s8'], {'fast': 2.2}),
+        ('SC', 43, 65, ['s9'], {'fast': 3}),
+        ('SC', 69.4, 81, ['s10'], {'fast': 1.8}),
+        ('SD', 36.5, 78, ['s11'], {'fast': 5}),
+        ('SD', 78, 97, [], {'fast': 3}),
+        ('SD', 102.5, 156, ['s12'], {'fast': 8}),
+        ('SD', 157, 164.5, [], {'fast': 1.5}),
+        ('SE', 29, 51.5, ['s13'], {'fast': 3}),
+    ],
+    'disks-and-paper': [
+        ('UA', 26, 36, ['u1']),
+        ('UA', 36, 308, ['u2'], {'fast': 32}),
+        ('UE', 26, 40, ['u3'], {'fast': 2.5}),
+        ('UE', 296, 318, [], {'fast': 5}),
+        ('UB', 27, 184, ['u4'], {'fast': 20}),
+        ('UB', 184, 222, ['u5'], {'fast': 5}),
+        ('UC', 26, 209, ['u6'], {'fast': 24}),
+        ('UD', 48, 58, ['u7']),
+        ('UD', 64, 90, [], {'fast': 3}),
+        ('UP', 0, 7.5, ['u8'], {'crop': 'p'}),
+        ('UP', 7.5, 15, ['u9'], {'crop': 'p'}),
+        ('UF', 26, 48, ['u10'], {'fast': 2.5}),
+        ('UQ', 0, 3.5, [], {'crop': 'p'}),
+        ('UR', 0, 6, ['u11'], {'crop': 'p'}),
+    ],
+    'whats-new-0.9': [
+        ('XA', 27, 34, ['x1']),
+        ('WA', 41, 53, ['x2'], {'fast': 1.5}),
+        ('WC', 47.5, 55, []),
+        ('GB', 97, 121, ['x3'], {'crop': 'f', 'fast': 4}),
+        ('GB', 160, 199, [], {'crop': 'f', 'fast': 5}),
+        ('GD', 110, 126, ['x4'], {'crop': 'f', 'fast': 2}),
+        ('SA', 28, 50, ['x5'], {'fast': 3.3}),
+        ('SB', 57, 87, ['x6'], {'fast': 4}),
+        ('UB', 184, 260, ['x7'], {'fast': 9}),
+        ('UD', 69, 89, ['x8'], {'fast': 5}),
+        ('UP', 1, 8, [], {'crop': 'p'}),
+        ('XB', 44, 58, ['x9'], {'fast': 1.5}),
+        ('XB', 68, 78, ['x10']),
+        ('XC', 23, 33, ['x11'], {'fast': 1.5}),
+        ('GA', 88.6, 96, ['x12'], {'crop': 'f'}),
+    ],
 }
 
 # For YouTube (describe.py): what the film is about, and its chapters: the
@@ -176,9 +278,9 @@ ABOUT = {
     'introduction': (
         "A Commodore 128 from 1985, and a new CP/M for it: five times as fast on the screen as Commodore's own, "
         "with colour, a desktop, copy and paste, Commodore disks as drives, the Internet, C and BASIC.",
-        [(0, "A new CP/M"), (2, "Speed and colour"), (4, "The desktop, copy and paste"),
-         (7, "Commodore disks and the Internet"), (9, "C and BASIC"), (12, "Games and a clock"),
-         (15, "How to start it")]),
+        [(0, "A new CP/M"), (2, "Speed and colour"), (5, "The desktop, copy and paste"), (10, "Drawing and charts"),
+         (13, "Commodore disks, copies, paper"), (16, "The Internet"), (18, "C, BASIC, assembler"), (21, "Games and a clock"),
+         (24, "How to start it")]),
     'the-console': (
         "The 80-column screen of the Commodore 128 under CP/M: more than 1300 characters a second, sixteen colours, "
         "smooth scrolling, four character sets, pictures, and one clipboard for all programs.",
@@ -236,8 +338,27 @@ ABOUT = {
         "sounds, and some Beethoven.",
         [(0, "Falling blocks"), (1, "A word game"), (2, "Snake in BASIC"), (3, "Snake in C"), (4, "Sounds"),
          (5, "Beethoven")]),
+    'drawing': (
+        "Graphics under CP/M on a Commodore 128: GSX, Digital Research's graphics system of 1982, with a driver for the "
+        "C128's 80-column chip; GSXDRAW, a drawing program with a mouse; and DR Graph, unchanged from the 1980s.",
+        [(0, "What GSX is"), (4, "Drawing with GSXDRAW"), (11, "From the desktop"), (13, "DR Graph")]),
+    'the-web': (
+        "A web browser for CP/M on a Commodore 128. It uses a WiC64 (WiFi on the user port) and cbmproxy, a small free "
+        "program on another computer: https://github.com/lacanoid/cbmproxy",
+        [(0, "The first page"), (3, "Links"), (6, "Searching"), (8, "How it works"), (11, "Forty columns")]),
+    'short-ways': (
+        "Shorter ways to work with CP/M on a Commodore 128: function keys, OPEN, SHOW and SET, and COMPILE.",
+        [(0, "Function keys"), (4, "OPEN"), (7, "SHOW and SET"), (10, "COMPILE")]),
+    'disks-and-paper': (
+        "Copying whole disks with one drive or two, and printing the screen on a Commodore printer, under CP/M on a "
+        "Commodore 128.",
+        [(0, "Two drives"), (4, "One drive"), (7, "Print the screen"), (11, "As text")]),
+    'whats-new-0.9': (
+        "New in version 0.9 of CP/M for the Commodore 128: a web browser, drawing with a mouse, function keys, disk "
+        "copies, printing, and more.",
+        [(0, "The desktop"), (1, "The web"), (3, "Graphics"), (6, "Shorter ways"), (8, "Disks and paper"), (11, "Icons and demos")]),
 }
 
 # The speed comparison: (take, when its text begins), ours and Commodore's.
-# Not in takes.py: it needs Commodore's CP/M disk (README.md).
-RACE = ("race-new", 23.55), ("race-commodore", 210.41)
+# RC needs Commodore's CP/M disk (README.md).
+RACE = ("RN", 31.9), ("RC", 48.9)

@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import describe  # noqa: E402
 import films  # noqa: E402
+import playlist  # noqa: E402
 
 WORK = os.environ.get("FILMDIR", os.path.join(HERE, "../build/film"))
 OUT = os.environ.get("VIDEODIR", os.path.join(HERE, "../build/video"))
@@ -33,6 +34,7 @@ CROP = {"t": crop(656, 216, 104, 33),           # the text and the row of lights
         "w": crop(656, 216, 120, 33), "b": crop(672, 216, 104, 33),     # 40 columns
         "l": crop(656, 208, 104, 29, 1456),
         "f": crop(640, 200, 112, 33, 1400),     # 25 rows: a low-res picture
+        "p": "setsar=1",                        # paper.py's
         "c": "scale=1536:1088:flags=neighbor,scale=1440:1080:flags=area,setsar=1"}      # a C64
 
 
@@ -70,7 +72,8 @@ def pictures(take, a, b, out, fast=1):
 def scene(out, take, a, b, crop="t", fast=1, vol=.35):
     n = (b - a) / fast
     pictures(take, a, b, out + ".txt", fast)
-    if fast == 1 and vol:
+    wav = os.path.join(WORK, take, "s.wav")
+    if fast == 1 and vol and os.path.exists(wav) and os.path.getsize(wav) > 1000:    # (none in warp)
         with open(os.path.join(WORK, take, "woff")) as f:
             sound = ["-ss", str(max(a - float(f.read()), 0)), "-t", str(n), "-i", os.path.join(WORK, take, "s.wav")]
     else:
@@ -139,6 +142,7 @@ def film(name, dry):
            "-map", "[a]", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac",
            "-b:a", "192k", "-movflags", "+faststart", out)
     print(" ", os.path.relpath(out), os.path.relpath(describe.describe(out)))
+    playlist.write()
 
 
 if __name__ == "__main__":

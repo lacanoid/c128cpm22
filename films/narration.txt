@@ -1,21 +1,30 @@
-# What the films say: name, voice, text. The voices are the Mac's
-# Isha (Enhanced) and Jamie (Premium); tools: narrate.py
+# What the films say: name, voice, text. George and Alice are Kokoro's voices; Isha (Enhanced) and
+# Jamie (Premium), in the films up to v0.8, the Mac's. The tool: narrate.py
 
-# What it can do
-i1 Isha This is a Commodore 128, from 1985. And this is a new CP/M for it.
-i2 Jamie CP/M is the system that came before DOS. The C 128 has a second processor, just to run it.
-i3 Isha Commodore's own version was slow. Ours, at the top, is five times as fast.
-i4 Jamie It has sixteen colours, smooth scrolling, and pictures.
-i5 Isha A desktop, with windows and icons. For a mouse, or for the keys alone.
-i6 Jamie Copy and paste, in every program.
-i7 Isha Your Commodore disks are drives, too. To read, and to write.
-i8 Jamie A little WiFi board brings it to the Internet. Here, to a bulletin board.
-i9 Isha Write your own programs. In C, with an editor and a menu.
-i10 Jamie In BBC BASIC, or in assembler. Tools for both are on the disks.
-i11 Isha There are games, of course.
-i12 Jamie And when you are done for the day, it can be a clock.
-i13 Isha It starts from one disk, or from a single file. So far, we have tried it in an emulator. Try it on the real machine, and tell us how it goes.
-i14 Jamie It is free, with all its source. And here is where you find it.
+# What it can do: the introduction. For a new release: record its takes again, look through the lines
+# (the numbers too), and give it a scene or two of what is new.
+j1 George This is a Commodore 128, from 1985. And this is a new CP/M for it.
+j2 Alice CP/M is the system that came before DOS. The C 128 has a second processor, just to run it.
+j3 George Commodore's own version was slow. Ours, at the top, is five times as fast.
+j4 Alice It has sixteen colours, smooth scrolling, and pictures.
+j5 George There is a desktop, with folders and icons. Use a mouse, or just the keys.
+j6 Alice With little helpers. A calendar, for example. Or a puzzle.
+j7 George Copy and paste works in every program. Even in those from the seventies.
+j8 Alice And you can type less. One key, and a whole command is there.
+j9 George A drawing program is new. You draw with the mouse, and it is all in high resolution.
+j10 Alice And Digital Research's DR Graph, from the eighties, turns numbers into charts.
+j11 George Disks from a Commodore 64 are drives, too. To read, and to write.
+j12 Alice You see it here in our CP/M 3. That one comes on a disk of its own.
+j13 George Copy whole disks, even with a single drive.
+j14 Alice And put your screen on paper.
+j15 George A little WiFi board brings it to the Internet. To a bulletin board, as in the old days.
+j16 Alice Or to the web. In plain text, and quite readable.
+j17 George Write your own programs. In C, with an editor and a menu.
+j18 Alice In BBC BASIC. Or in assembler, if you like it fast.
+j19 George There are games, of course.
+j20 Alice And when you are done for the day, it can be a clock.
+j21 George It starts from one disk, or from a single file. So far, we have tried it in an emulator. Try it on the real machine, and tell us how it goes.
+j22 Alice It is free, with all its source. And here is where you find it.
 
 # The console
 d1 Isha This is the C 128's 80 column screen, under CP/M. At the top, ours. Below it, Commodore's.
@@ -173,3 +182,75 @@ y7 Isha And this one is in C. It has large letters, and an even larger appetite.
 y8 Jamie The C 128 has one of the best sound chips of its time. Here are some sounds that every program can use.
 y9 Isha A bell. And a gong.
 y10 Jamie And for the end, some Beethoven. Played by a small program in BASIC.
+
+# The films of v0.9, by Kokoro's voices: George and Alice
+
+# Pictures, 1982 style
+q1 George How do you draw on a computer that knows only text? In 1982, Digital Research had an answer.
+q2 Alice It is called GSX. A program says "line", or "circle", and a driver draws it. On any computer.
+q3 George This is our driver, for the Commodore 128. Six hundred and forty dots across, in sixteen colours.
+q4 Alice Its two processors share the work. The Z80 runs the program, and the 8502 fills the boxes.
+q5 George And this is GSX Draw. You choose from a menu, and draw with the mouse.
+q6 Alice Bars, lines, circles, polygons, and text in eight sizes.
+q7 George Everything you draw stays a thing of its own. So you can move it later, or give it another colour.
+q8 Alice Or copy it. Now there are two suns.
+q9 George Save it, and it is a file on your desktop. A double click opens it again.
+q10 Alice Old programs draw, too. This is DR Graph, from Digital Research. It never knew a Commodore 128.
+q11 George Here it compares five versions of CP/M. The long bar is ours.
+q12 Alice The driver and GSX Draw are on the disk. For DR Graph, bring your own copy.
+
+# The web, on a Commodore 128
+w1 George This is a web browser. On a computer from 1985, with 128 kilobytes.
+w2 Alice It shows the web of today. This page is from an encyclopedia, a second ago.
+w3 George Text, headings and links, in colour. The space bar turns the page.
+w4 Alice Tab goes to the next link, return follows it, and delete goes back.
+w5 George Or just click. The right button takes you back.
+w6 Alice Forms work, too. So you can search for something.
+w7 George Like a question that was hard to answer in 1985.
+w8 Alice How can it do that? A small WiFi board is on the user port. And another computer makes the pages small.
+w9 George That one speaks to the modern web, with all its scripts and secret codes. The 128 gets what is worth reading.
+w10 Alice The helper is a small program of ours, free as well. It runs on your own computer.
+w11 George It works in forty columns, too, for large letters.
+w12 Alice No pictures yet, and no passwords, please. But for reading, it is surprisingly nice.
+
+# Less typing
+s1 George CP/M is all about typing. So let us type less.
+s2 Alice F1 shows the disk. F3 shows it with sizes. And the help key does what it says, at last.
+s3 George You can give a key any text you like. Here, a whole command.
+s4 Alice One press, and it runs. It works in every program, because the program thinks that you are typing.
+s5 George With OPEN, you don't have to know which program goes with a file. A letter opens in the editor.
+s6 Alice A BASIC program starts in BASIC.
+s7 George And a game is found wherever it is. This one even asks for large letters.
+s8 Alice How was that setting called? Now there are two words to remember. Show, and set.
+s9 George Set colour. Set font. Set mouse. They know who does the work.
+s10 Alice And show mem draws a map of your memory.
+s11 George From source to program used to be three commands. Now it is one. It stops where the mistake is.
+s12 Alice Correct it, compile it again, and there is your program.
+s13 George All your keys and settings are in one text file. The computer reads it each time it starts.
+
+# Copy a disk, print a picture
+u1 George How old are your floppy disks? Then perhaps it is time for a copy.
+u2 Alice Dup copies a whole disk. The new one need not even be formatted. Dup does that, too.
+u3 George And it can tell you if the two are really the same.
+u4 Alice Only one drive? Then the RAM disk keeps the data while you change disks.
+u5 George And if you put in the wrong one, it notices.
+u6 Alice Commodore disks are fine as well. It checks if a disk can still be read. All of it.
+u7 George Now for paper. Any program, any screen. Press the Commodore key and P.
+u8 Alice Shot plot sends it to the printer. Dot by dot, as in the old days.
+u9 George Sixteen colours become shades of grey. On a Commodore printer, or an Epson.
+u10 Alice If it is only text, shot print is much quicker.
+u11 George Hang it on the wall. Nobody else has one.
+
+# What is new in 0.9
+x1 George CP/M for the Commodore 128 has a new version. Here is what's new.
+x2 Alice A web browser. Really.
+x3 George A drawing program, with a mouse.
+x4 Alice And Digital Research's own DR Graph draws your charts.
+x5 George Function keys that do something.
+x6 Alice Open finds the right program for a file.
+x7 George Dup copies whole disks, even with a single drive.
+x8 Alice Your screen, on paper.
+x9 George The programs have got their own little icons. A pencil, a clock, and an owl.
+x10 Alice And there is a folder full of demos. Start with those.
+x11 George The clock can set itself from the Internet.
+x12 Alice Download it, try it, and tell us what is still missing.

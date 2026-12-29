@@ -12,17 +12,22 @@ be made again when the programs have changed.
 | [takes.py](takes.py) | what is typed and clicked in each take, and when |
 | [data/](data/) | the small files seen on the disks (`b/`: those in drive 9) |
 | [record.py](record.py) | records takes: x128 at real speed, driven through VICE's monitor |
-| [narrate.py](narrate.py) | speaks the lines with the Mac's voices |
+| [narrate.py](narrate.py) | speaks the lines, with Kokoro's voices or the Mac's |
+| [paper.py](paper.py) | what the printer printed, as photographs of the paper on a desk: the takes UP, UQ, UR (the dots are real, the desk is not) |
 | [screens.py](screens.py) | the first and the last screen, and their tunes |
 | [cut.py](cut.py) | puts a film together |
 | [describe.py](describe.py) | writes the text for YouTube beside a film: title, description, chapters, links |
+| [GUIDE.md](GUIDE.md) | for other projects: how to make such films, and what went wrong with ours |
+| [playlist.py](playlist.py) | a playlist for VLC of the newest cut of each film, in a good order to watch |
 | [planned.md](planned.md) | scripts of films not made yet |
 | [sheet.py](sheet.py) | a take on one sheet of pictures with times, to choose the cuts from |
 
 ## Making a film
 
-It needs a Mac (the voices Isha (Enhanced) and Jamie (Premium), from System
-Settings), VICE and ffmpeg. First the disks, as in [docs/TOOLCHAIN.md](../docs/TOOLCHAIN.md):
+It needs a Mac, VICE and ffmpeg, and for the voices George and Alice
+[Kokoro](https://github.com/thewh1teagle/kokoro-onnx) (free, Apache 2.0): its `model.onnx` and `voices.npz` in
+`build/kokoro/`, and `narrate.py` started with the Python that has `kokoro_onnx`, `soundfile` and `numpy`. The films up
+to v0.8 have the Mac's own voices Isha (Enhanced) and Jamie (Premium), from System Settings. First the disks, as in [docs/TOOLCHAIN.md](../docs/TOOLCHAIN.md):
 
 ```
 make system cpm3 bdsc cpmimg
@@ -41,10 +46,16 @@ for YouTube, from `ABOUT` in films.py; one that is there already is not changed.
 
 - A take runs at the C128's own speed, and a picture gets the time the C128 had,
   not the Mac's: on a busy Mac there are fewer pictures, but the film keeps time.
-- Takes N*, and TG use a WiC64 in VICE, so they show the Internet of that day.
+- A step's time in takes.py is in the C128's seconds, or `+2`: so long after the step before is done, or `r1`: when the
+  prompt has waited for a key for so long. `WARP=1 python3 films/record.py TAKE` is a quick try, `PORT=` lets several
+  run at once (three or so: on a Mac that is too busy the WiC64 does not answer in time).
+- Takes W* are the web: [cbmproxy](https://github.com/lacanoid/cbmproxy) has to run on the same Mac.
+- GD needs one's own DR Graph (`DRGRAPH=` its folder): it is not ours to give away. GC opens `data/HOUSE.DRW`, which was
+  drawn in GB.
+- UD and UF print on VICE's MPS-801; `paper.py` makes the paper of it.
+- Takes N*, and TG and XC use a WiC64 in VICE, so they show the Internet of that day.
   Look at them before showing them: some boards print the caller's address.
 - C64 is take KA's disk in a C64, so record KA first.
 - The speed comparison (`race`) needs Commodore's CP/M disk, which is not ours to
-  give away. Both systems print the same text with BDOS call 2; the takes go to
-  `build/film/race-new` and `race-commodore`, and `RACE` in films.py says when
-  each text begins.
+  give away: put it in `disks/28may87-1.d64`. Both systems run the same program (data/race.asm)
+  in the takes RN and RC, and `RACE` in films.py says when each text begins.
