@@ -3,12 +3,13 @@
 ; can neither write nor read (its ROM is there). ddc128.hz loads it higher up, where COPYIN, started by BIOS8502's
 ; command 14, brings it here; ddcdraw.hz calls it by command 13.
 ;
-; The mailbox: 0 what: 0 are you there? (A5h comes back), 1 a line, 2 a box
+; The mailbox: 0 what: 0 are you there? (A5h comes back), 1 a line, 2 a box, 4 one with a pattern
 ;              1 cell across  2 row   11 colours: paper high, ink low
 ;   line       3 x, its low bits  4 5 points of this cell that wait: for the ink, for the paper
 ;              6 7 steps the long way  8 9 the other way  10 1 to the right, 2 down, 4 more across than down
 ;              12 13 the style, bit 15 the next point. All of it comes back as it is at the line's end
 ;   box        3 rows  4 points of the cell to the left of it, 5 to the right  6 whole cells
+;              7-10 the pattern: rows 0-3 of each 4, 1 the ink, 0 the paper
         .setcpu "6502"
 P       = $FD09
 VR      = $D600
@@ -361,10 +362,11 @@ put:    ldy     #ca-z
 
 ; ------------------------------------------------------------- a box
 ; First the points left and right of its whole cells, then these, two rows at a time: no points, and the ink
-; as their first colour. A row alone: all points, the ink as the second.
+; as their first colour. It begins with an even row, and ends with an odd one: the Z80 does what is over.
         .segment "BOX"           ; 0B00
 wide    = maj
 n       = cur
+pat     = maj+1
 box:    lda     on
         beq     b1
         dec     col
@@ -384,13 +386,11 @@ b1:     lda     off
 b2:     lda     wide
         beq     bret
         jsr     addr
-b3:     lda     row
-        lsr
-        bcs     b4
-        lda     n
-        lsr
-        beq     b4              ; one is left
-        lda     #0
+        lda     what
+        and     #4              ; (A = 0: not a pattern)
+        beq     b3
+        jmp     pbox
+b3:     lda     #0
         ldy     #at-z
         jsr     many
         jsr     next
@@ -402,18 +402,51 @@ b3:     lda     row
         ldy     #ca-z
         jsr     many
         dec     n
-        jmp     b5
-b4:     lda     #$FF
+        jsr     next
+        dec     n
+        bne     b3
+bret:   rts
+
+; the same with a pattern: every row's points, the ink as the cells' second colour
+        .segment "CODE"
+pbox:   lda     row
+        and     #3
+        tax
+        lda     pat,x
         ldy     #at-z
         jsr     many
+        lda     row             ; the colours: once for two rows
+        lsr
+        bcs     pb4
         lda     paphi
         ora     ink
         ldy     #ca-z
         jsr     many
-b5:     jsr     next
+pb4:    jsr     next
         dec     n
-        bne     b3
-bret:   rts
+        bne     pbox
+        rts
+; its edges: `flush` puts the points there, as a line's
+pedge:  lda     off             ; (the other edge)
+        pha
+        lda     on
+        sta     flag
+pe1:    lda     row
+        and     #3
+        tax
+        lda     pat,x
+        and     flag
+        sta     on
+        eor     flag
+        sta     off
+        jsr     flush
+        jsr     next
+        dec     n
+        bne     pe1
+        pla
+        sta     off
+        jmp     e6
+        .segment "BOX"
 
 ; A in all of the box's cells from z + Y on: the VDC repeats a byte itself
 many:   pha
@@ -436,6 +469,10 @@ edge:   lda     row
         lda     n
         pha
         jsr     addr
+        lda     what
+        and     #4
+        beq     e1
+        jmp     pedge
 e1:     ldy     #ca-z
         jsr     pnt
         lda     VD
@@ -474,7 +511,7 @@ e4:     sta     fg
         bcs     e3
         bcc     e1
 e5:     plp
-        pla
+e6:     pla
         sta     n
         pla
         sta     row

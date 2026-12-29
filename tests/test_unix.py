@@ -1,13 +1,16 @@
 """unix/cpm128: our disks booted on this computer (docs/UNIX.md). The Z80 against z80run.c's, then the real CP/M
 2.2 and 3 with keys and the mouse. build/cpm22.d81 and build/cpm3/cpm3.d81, or the images in images/."""
 import base64
+import fcntl
 import os
 import pty
 import re
 import select
 import shutil
+import struct
 import subprocess
 import tempfile
+import termios
 import time
 import unittest
 
@@ -149,6 +152,40 @@ expect CKGSX
         tap = b"\x1b[<0;4;4M\x1b[<0;4;4m"
         out = self.live("text", b"MODE CO80\r", b"TWDESK\r", b"\x1b[<35;4;4M" + tap + tap)
         self.assertIn(b"files,", out)
+        self.assertNotIn("\u2196".encode(), out)     # the C128's pointer: the terminal has its own
+
+    def test_terminal_pixels(self):
+        """a terminal that says the mouse's place in pixels, twice as fine as the size it gives (Retina)"""
+        pid, fd = pty.fork()
+        if not pid:
+            time.sleep(.2)                          # the window's size first
+            os.execv(RUN, [RUN, "-show", "text", image("cpm22.d81", "cpm22.d81")])
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 25, 80, 640, 400))
+
+        def say(data, wait):
+            os.write(fd, data)
+            out, end = b"", time.time() + wait
+            while time.time() < end:
+                if select.select([fd], [], [], .05)[0]:
+                    out += os.read(fd, 65536)
+            return out
+        try:
+            say(b"", 1.5)
+            say(b"MODE CO80\r", .8)
+            say(b"TWDESK\r", 1.2)
+            self.assertIn(b"\x1b[?1016h", say(b"\x1b[<35;10;5M", .3))
+            say(b"\x1b[0n\x1b[<35;154;146M", .3)        # the same place in pixels
+            tap = b"\x1b[<0;56;112M\x1b[<0;56;112m"       # drive A:'s icon
+            self.assertIn(b"files,", say(b"\x1b[<35;56;112M" + tap + tap, 1.5))
+            self.assertIn(b"\x1b[?1016l", say(b"\x1b[21~", .5))
+        finally:
+            os.close(fd)
+            os.waitpid(pid, 0)
+
+    def test_terminal_gsx_keys(self):
+        """a key typed while GSX has the disk cache's memory ends CKGSX"""
+        out = self.live("text", b"MODE CO80\r", b"USER 6\r", b"CKGSX\r", b"", b"q", b"", b"XDIR\r")
+        self.assertIn(b"CKGSX", out)
 
     def test_terminal_answers(self):
         """the terminal's answers to pictures, also in two pieces, are not typed text"""
@@ -171,6 +208,8 @@ expect CKGSX
             self.assertLessEqual(len(data), 4096)
             if b"a=T" in how:
                 new.append(b"")
+            if not new:
+                continue                            # the rest of one sent before
             new[-1] += data
             self.assertIn(b"m=", how)
         for rs in rows, new:

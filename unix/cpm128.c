@@ -16,6 +16,7 @@
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
@@ -135,13 +136,13 @@ static int find(const short *pat, int n, int at, int first, int *bank) {   /* `f
 }
 static int constpc = -1; static long polls;  /* where the BIOS's CONST is, how often a program asked it in vain */
 static int kbb, khead = -1, ktail, mxb, mxa = -1, mya, ktb, ktab = -1;
+static const short keytab[] = { 8, 0x7F, 13, 13, 4, 0x13 };                                                      /* KEYTAB's beginning */
 static void learn(void) {
     static const short c[] = { 0x3A, -1, -1, 0x21, -1, -1, 0x96, 0xC8, 0x3E, 0xFF, 0xC9 };                     /* CONST */
     static const short x[] = { 0xED, 0x5B, -1, -1, 0x19, 0x11, 0x40, 0x01 }, y[] = { 0x3A, -1, -1, 0x5F, 0x16, 0, 0x19, 0x11, 200, 0 }; /* MTICK0 */
-    static const short k[] = { 8, 0x7F, 13, 13, 4, 0x13 };                                                     /* KEYTAB */
     constpc = find(c, 11, -1, 1, &kbb); khead = find(c, 11, 1, 1, &kbb); if (khead >= 0) ktail = find(c, 11, 4, 1, &kbb);
     if (khead >= 0xFC00 || (rcr & 2 && khead >= 0xE000)) kbb = 0;
-    mxa = find(x, 8, 2, 0, &mxb); mya = find(y, 10, 1, 0, &mxb); ktab = find(k, 6, -1, 0, &ktb);
+    mxa = find(x, 8, 2, 0, &mxb); mya = find(y, 10, 1, 0, &mxb); ktab = find(keytab, 6, -1, 0, &ktb);
 }
 static int typed(void) { return kqh == kqt && !kheld; }
 static void presskey(int key, int mods) { if (kqh - kqt < 65535) { kq[kqh & 65535].key = key; kq[kqh++ & 65535].mods = mods; } }
@@ -152,7 +153,7 @@ static void presskey(int key, int mods) { if (kqh - kqt < 65535) { kq[kqh & 6553
 #define ALT 8
 static void presschar(int c) {
     static const u8 ct[] = { 0x2D, '{', 0x32, '}', 0x35, '~', 0x30, '`', 0x37, '\\', 0x39, 0x7F, 0 };
-    if (ktab < 0) learn();
+    for (int i = 0; i < 6; i++) if (ktab < 0 || ram[ktb][ktab + i] != keytab[i]) { learn(); break; }    /* (found while booting, it can be a copy in the disk cache, which GSX borrows) */
     if (c == 10) c = 13;
     if (ktab >= 0) for (int i = 0; i < 0x58; i++) for (int s = 0; s < 2; s++) if (ram[ktb][ktab + i * 2 + s] == c && c) { presskey(i, s); return; }
     for (int i = 0; ct[i]; i += 2) if (ct[i + 1] == c) { presskey(ct[i], CTRL); return; }
@@ -465,9 +466,13 @@ static const char *glyph(int code, int alt, int *inv) {
 }
 struct cell { const char *s; u8 fg, bg, ul, bl; };
 static int isgfx(void) { return vr[25] & 128 || cheight() < 6; }
+static int nopointer;                                          /* live: this computer's own pointer shows (covered()) */
+static void covered(int cell, int *ch, int *at);
 static void cellat(int r, int c, struct cell *q) {
-    int w = vr[1] + vr[27], a = (vr[12] << 8 | vr[13]) + r * w + c, b = (vr[20] << 8 | vr[21]) + r * w + c, at = vr[25] & 64 ? vm[b & 65535] : vr[26] >> 4, rev, inv; u8 t;
-    q->s = glyph(vm[a & 65535], at >> 7, &inv); q->fg = at & 15; q->bg = vr[26] & 15; q->ul = at >> 5 & 1; q->bl = at >> 4 & 1;
+    int w = vr[1] + vr[27], a = (vr[12] << 8 | vr[13]) + r * w + c, b = (vr[20] << 8 | vr[21]) + r * w + c, at = vr[25] & 64 ? vm[b & 65535] : vr[26] >> 4, ch = vm[a & 65535], rev, inv; u8 t;
+    if (vr[25] & 64) covered(a, &ch, &at);
+    q->s = glyph(ch, at >> 7, &inv);
+    if (nopointer && ch == 0xFF && at & 128) q->s = "⧗";      /* the one pointer that is shown: busy */ q->fg = at & 15; q->bg = vr[26] & 15; q->ul = at >> 5 & 1; q->bl = at >> 4 & 1;
     rev = (at >> 6 & 1) ^ inv ^ (vr[24] >> 6 & 1); if (rev) { t = q->fg; q->fg = q->bg; q->bg = t; }
     if (!strcmp(q->s, " ")) q->fg = 7;                          /* it does not show */
 }
@@ -484,14 +489,24 @@ static void text(FILE *f) {
 static int onscreen(const char *s) { char b[1024]; if (isgfx()) return 0; for (int r = 0; r < vr[6]; r++) { line(r, b, 0); if (strstr(b, s)) return 1; } return 0; }
 static int wide(void) { return vr[1] * 8 * (vr[25] & 16 ? 2 : 1); }
 static int high(void) { return vr[6] * cheight(); }
+/* Live, this computer's own pointer shows where the mouse is: the cell under the C128's is shown as the BIOS keeps it (bank0.z80:
+   MSFLG bit 1, MSADR; MSHAPE, MX ... MCHR, MATR around each other). Not under the hourglass: that one says something */
+static void covered(int cell, int *ch, int *at) {
+    int shape = mxa < 0 ? 0 : ram[mxb][mxa - 1];
+    if (!nopointer || mxa < 0 || (ram[0][0xFD02] | ram[0][0xFD03] << 8) != (cell & 65535) || shape == 5) return;
+    if (*ch != 0xFF && !(shape == 1 && ram[0][0xFD01] & 2)) return;    /* (FFh: also while it is half drawn; the block has no character) */
+    *ch = ram[mxb][mxa + 10]; *at = ram[mxb][mxa + 11];
+}
 static int dark;                        /* live: the half of the time when what blinks is off */
 static void pixels(int y, u8 *o) {
     int w = vr[1] + vr[27], h = cheight(), r = y / h, l = y % h, twice = vr[25] & 16 ? 2 : 1, cur = vr[14] << 8 | vr[15], on = (vr[10] >> 5 & 3) != 1 && !(vr[10] & 64 && dark);
     for (int c = 0; c < vr[1]; c++) {
-        int at = vr[25] & 64 ? vm[((vr[20] << 8 | vr[21]) + r * w + c) & 65535] : vr[26] >> 4, a = (vr[12] << 8 | vr[13]) + r * w + c, fg = at & 15, bg = vr[26] & 15; u8 b;
+        int at = vr[25] & 64 ? vm[((vr[20] << 8 | vr[21]) + r * w + c) & 65535] : vr[26] >> 4, a = (vr[12] << 8 | vr[13]) + r * w + c, fg, bg = vr[26] & 15, ch = vm[a & 65535]; u8 b;
+        if (nopointer && vr[25] & 64 && !(vr[25] & 128)) covered(a, &ch, &at);
+        fg = at & 15;
         if (vr[25] & 128) { a = (vr[12] << 8 | vr[13]) + y * w + c; b = vm[a & 65535]; if (vr[25] & 64) { bg = at >> 4; } }
         else {
-            b = l > (vr[23] & 31) ? 0 : vm[(fontat(vr[25] & 64 ? at >> 7 : 0) + vm[a & 65535] * (h > 16 ? 32 : 16) + l) & 65535];
+            b = l > (vr[23] & 31) ? 0 : vm[(fontat(vr[25] & 64 ? at >> 7 : 0) + ch * (h > 16 ? 32 : 16) + l) & 65535];
             if (vr[25] & 64) { if (at & 32 && l == (vr[29] & 31)) b = 255; if (at & 16 && dark) b = 0; if (at & 64) b = ~b; }
             if (on && (a & 65535) == cur && l >= (vr[10] & 31) && l <= (vr[11] & 31)) b = ~b;
         }
@@ -616,7 +631,7 @@ static int script(FILE *f) {
 
 /* ------------------------------------------------------------------ in a terminal */
 static struct termios tio; static int raw, pictures;
-static void untty(void) { if (raw) { raw = 0; if (pictures == 2) printf("\033_Ga=d,q=2\033\\"); tcsetattr(0, TCSANOW, &tio); printf("\033[?1003l\033[?1006l\033[?25h\033[0m\033[?1049l"); fflush(stdout); } }
+static void untty(void) { if (raw) { raw = 0; if (pictures == 2) printf("\033_Ga=d,q=2\033\\"); tcsetattr(0, TCSANOW, &tio); printf("\033[?1003l\033[?1016l\033[?1006l\033[?25h\033[0m\033[?1049l"); fflush(stdout); } }
 static double now(void) { struct timeval t; gettimeofday(&t, 0); return t.tv_sec + t.tv_usec / 1e6; }
 static void colour(int fg, int bg) { printf("\033[38;5;%d;48;5;%dm", x256[fg], x256[bg]); }
 static void paint(void) {
@@ -697,16 +712,36 @@ static void mousesaid(int x, int y, int b) {
 static void mousegoes(void) {
     static int x = -1, y = -1;
     if (mqh == mqt || mtx >= 0 || cyc < mqat) return;
-    if (mq[mqt & 255].x != x || mq[mqt & 255].y != y) { learn(); mouseto(x = mq[mqt & 255].x, y = mq[mqt & 255].y); return; }
+    if (mq[mqt & 255].x != x || mq[mqt & 255].y != y) { learn(); mtx = x = mq[mqt & 255].x; mty = y = mq[mqt & 255].y; mleft = 200; return; }
     if (mq[mqt & 255].b != buttons) { buttons = mq[mqt & 255].b; mqat = cyc + SEC / 7; }
     mqt++;
+}
+/* Where the mouse is, in the C128's 320 x 200. A terminal says the cell; asked for it (mode 1016), many say the pixel, but some
+   count points and some the screen's finer pixels. So: a cell first, then the mode, an answer that shows it is on (CSI 5 n), and
+   the first place after it is compared with the last cell. FINE: 0 cells, 1 asked, 2 to compare, 3 pixels, 4 no use, 5 going back */
+static int fine; static double finer;
+static void mouseat(int c, int r, int *x, int *y) {
+    static int lc, lr, lx, ly, tries; struct winsize z; double w = 0, h = 0;
+    if (!ioctl(1, TIOCGWINSZ, &z) && z.ws_col && z.ws_row) { w = (double)z.ws_xpixel / z.ws_col; h = (double)z.ws_ypixel / z.ws_row; }
+    if (fine == 2) {
+        static const double by[] = { 1, 2, .5, 3 }; fine = 5;
+        for (int i = 0; i < 4 && fine == 5; i++) { double a = c / ((lc - .5) * w * by[i]), b = r / ((lr - .5) * h * by[i]); if (a > .75 && a < 1.3 && b > .75 && b < 1.3) { fine = 3; finer = by[i]; } }
+        if (fine == 5 && abs(c - lc) < 3 && abs(r - lr) < 3) fine = 4;          /* still cells: it does not know the mode */
+        if (fine == 5) { printf("\033[?1016l\033[?1006h\033[5n"); fflush(stdout); }     /* it moved too far to tell: once more */
+    }
+    if (fine == 3) { lx = (c - 1) / (w * finer * 80) * 320; ly = (r - 1) / (h * finer * 25) * 200; }
+    else if (fine != 5) {
+        lc = c; lr = r; lx = (c - 1) * 4 + 1; ly = (r - 1) * 8 + 3;
+        if (!fine && w >= 4 && h >= 6 && c >= 8 && r >= 4 && tries++ < 20) { fine = 1; printf("\033[?1016h\033[5n"); fflush(stdout); }
+    }
+    *x = lx; *y = ly;
 }
 static int keys(void) {                 /* 0: the end */
     static u8 b[4096]; static int n, held; struct timeval z = { 0, 0 }; fd_set s; int i = 0;
     FD_ZERO(&s); FD_SET(0, &s);
     if (select(1, &s, 0, 0, &z) > 0) { int k = read(0, b + n, sizeof b - n); if (k <= 0) return 0; n += k; } else if (!n) return 1; else if (n == 1 && b[0] == 27) { keyname("ESC"); n = 0; return 1; }
     while (i < n) {
-        int k = b[i], a, c, r, m; char e;
+        int k = b[i], a, c, r, m, x, y; char e;
         if (k == 28) return 0;
         if (k == 27 && i + 1 == n) break;                       /* the rest may come */
         if (k == 27 && b[i + 1] == '_' && (i + 2 == n || b[i + 2] == 'G')) {   /* the terminal's answer to a picture (iTerm2 gives one though told not to): not typed */
@@ -719,13 +754,14 @@ static int keys(void) {                 /* 0: the end */
             if (sscanf((char *)b + i + 3, "%d;%d;%d%c%n", &a, &c, &r, &e, &m) < 4) break;
             i += 3 + m;
             if (!(a & 96)) { int w = (a & 3) == 2 ? 2 : 1; if (e == 'M') { held |= w; calm = now() + .45; } else held &= ~w; }
-            if (vr[1] == 40) c = (c + 1) / 2;
-            if (!(a & 64) && c <= vr[1] && r <= 25) mousesaid(c - 1, r - 1, held);
+            if (a & 64) continue;
+            mouseat(c, r, &x, &y); if (x < 320 && y < 200) mousesaid(x, y, held);
             continue;
         }
         if (k == 27 && (b[i + 1] == '[' || b[i + 1] == 'O')) {
             int j = i + 2, p = 0; while (j < n && (isdigit(b[j]) || b[j] == ';')) { if (b[j] != ';') p = p * 10 + b[j] - '0'; else p = 0; j++; }
             if (j >= n) break;
+            if (b[j] == 'n') fine = fine == 1 ? 2 : fine == 5 ? 0 : fine;
             switch (b[j]) { case 'A': keyname("UP"); break; case 'B': keyname("DOWN"); break; case 'C': keyname("RIGHT"); break; case 'D': keyname("LEFT"); break; case 'H': keyname("HOME"); break; case 'Z': keyname("SHIFT-TAB"); break;
             case 'P': case 'Q': case 'R': case 'S': { char t[3] = { 'F', b[j] - 'P' + '1', 0 }; keyname(t); } break;
             case '~': if (p == 15) keyname("F5"); else if (p > 16 && p < 20) { char t[3] = { 'F', p - 17 + '6', 0 }; keyname(t); } else if (p == 21) return 0; else if (p == 3) presschar(127); else if (p == 2) keyname("HELP"); break; }
@@ -786,7 +822,7 @@ int main(int argc, char **argv) {
     if (top) prof = calloc(1 << 17, sizeof *prof);
     boot(rom);
     if (scr) { FILE *f = strcmp(scr, "-") ? fopen(scr, "r") : stdin; if (!f) { perror(scr); return 2; } sname = scr; n = script(f); }
-    else { howshown(show); live(speed); n = 0; }
+    else { nopointer = 1; howshown(show); live(speed); n = 0; }
     savedisks(); if (printer) fclose(printer);
     if (stats) { double s = now() - t0; fprintf(stderr, "%.2f s here for %.1f s there, %.0f million instructions a second; disk reads %ld, writes %ld; at the Z80's ROM %ld, unknown ports %ld\n", s, cyc / 2. / SEC, steps / s / 1e6, ncmd[2], ncmd[3], badrom, unknown); }
     if (top) for (int k = 0; k < 30; k++) { int b = 0; for (int i = 1; i < 1 << 17; i++) if (prof[i] > prof[b]) b = i; if (!prof[b]) break; fprintf(stderr, "%d:%04X %5.1f%%\n", b >> 16, b & 65535, prof[b] * 100. / steps); prof[b] = 0; }

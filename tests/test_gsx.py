@@ -107,6 +107,29 @@ class Gsx(unittest.TestCase):
         self.assertEqual(len(self.lit(r, GREEN)), 38 * 22)
         self.assertEqual(len(self.lit(r, RED)), 88 * 42 - 38 * 22)
 
+    def test_level_over_a_box(self):
+        """a level line leaves the rows next to it alone, in any colour; the outline of a level hatch has no gaps"""
+        box = [(23, [], [1]), (25, [], [2]), (11, [(50, 50), (199, 101)], [], {5: 1})]
+        plain = self.run_(*box)
+        for y in (60, 61):
+            r = self.run_(*box, (17, [], [2]), (6, [(20, y), (250, y)], []))
+            self.assertEqual(self.lit(r), self.lit(plain) | set(line((20, y), (250, y))), y)
+            r = self.run_(*box, (17, [], [1]), (6, [(20, y), (250, y)], []))
+            self.assertEqual(self.lit(r), self.lit(plain) | set(line((20, y), (250, y))), y)
+        r = self.run_((23, [], [3]), (24, [], [2]), (25, [], [2]), (11, [(122, 18), (141, 19)], [], {5: 1}))
+        self.assertEqual(self.lit(r), {(x, y) for x in range(122, 142) for y in (18, 19)})
+
+    def test_patterned_bar(self):
+        """halftones and hatches in boxes: the 8502's against the same area by the Z80's runs"""
+        rnd = random.Random(5)
+        for k in range(14):
+            how = [(23, [], [2 + k % 2]), (24, [], [1 + k % 6]), (25, [], [1 + k % 3])]
+            x0, y0 = rnd.randrange(600), rnd.randrange(190)
+            x1, y1 = min(639, x0 + rnd.choice((0, 3, 9, 77, 300))), min(199, y0 + rnd.choice((0, 1, 8, 90)))
+            bar = self.run_(*how, (11, [(x0, y0), (x1, y1)], [], {5: 1}))
+            area = self.run_(*how, (9, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], []))
+            self.assertEqual(bar.rows(), area.rows(), (k, x0, y0, x1, y1))
+
     def test_area(self):
         """even-odd, against a rule of our own; the points next to the outline are left out"""
         rnd = random.Random(3)

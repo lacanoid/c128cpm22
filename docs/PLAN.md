@@ -99,6 +99,14 @@ What helps most people first, and what other work rests on before that work. Det
 7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches are worth a try.
 8. **The proxy's second way in**, for WWW64: when its agent has answered; then further up.
 
+## v0.10 (started 2026-12-29)
+
+- Done: boxes with patterns by the 8502 (the user asked, 2026-12-29), the two GSX faults of v0.9, TERM, SHOT PLOT, the first cpm128. Until it is out, the v0.9 disks still crash when a key is pressed in GSX.
+- **REPORT.COM**, item 1 above: "Reports from real machines" below.
+- **TWIN's menus, buttons and dialogs in HZ/M**, item 4, and the first of a better GSXDRAW on them: file dialogs.
+- **The picture**: trump X, the Wheel of Fortune, for CKTERM; a new place for TWCLOCK (docs/SCREENS.md).
+- If there is time: .APP files, the two BDOS patches, ANSI in TERM.
+
 ## A spreadsheet and a word processor for TWIN (the user's idea, 2026-12-29)
 
 Our own, "twin versions", with windows, menus, the mouse and the clipboard, and "something which can reasonably communicate with modern

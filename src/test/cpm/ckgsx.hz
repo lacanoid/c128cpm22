@@ -236,21 +236,41 @@ proc tell(n: word, how: *byte) {
 }
 var numbers: byte[80]
 
+// The boxes are of whole cells, 8 x 2 points, as these have two colours only (the user: "so that they cover character
+// cells nicely"). GSX counts to 32767 both ways: 409.6 for a cell across, 327.68 for one up.
+proc cell_at(c: byte) -> word {
+    return (product_of(c, 204) << 1) + word(c) + word(hi(product_of(c, 154))) + 1
+}
+proc pair_at(p: byte) -> word {
+    return (product_of(p, 163) << 1) + word(p) + word(hi(product_of(p, 175))) + 1
+}
 proc boxes() {
     var n: word = 0
     clock_start()
     while clock() < TICKS {
-        fill_colour(random() & 7)
-        var x = random() & 0x7FFF
-        points[3] = random() & 0x7FFF
-        bar(x, random() & 0x7FFF, random() & 0x7FFF)
+        paint(word(below(7) + 1), word(below(7)))       // solid, or a halftone
+        var x0 = below(80)
+        var x1 = below(80)
+        if x0 > x1 {
+            var t = x0
+            x0 = x1
+            x1 = t
+        }
+        var y0 = below(100)
+        var y1 = below(100)
+        if y0 > y1 {
+            var t = y0
+            y0 = y1
+            y1 = t
+        }
+        points[3] = pair_at(y1) + 165
+        bar(cell_at(x0), pair_at(y0), cell_at(x1) + 360)
         n += 1
         if key() { return }
     }
     tell(n, "GSX: ")
     pause(60)
 }
-proc fill_colour(c: word) { set(25, c) }
 
 // The same without GSX: boxes of whole cells, by three fills of the VDC's for each two rows. The driver's screen is
 // 640 x 200 at 4000h, the colours of each 8 x 2 points at 8000h.

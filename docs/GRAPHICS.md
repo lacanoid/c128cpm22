@@ -117,19 +117,22 @@ VDC addresses carried along from cell to cell, not worked out for each. Millisec
 All three drew the same picture each time. A handoff alone is 0.24 ms. The last one is in the driver now.
 
 **The 8502's part** (the user: "speed up the 8502 drawing code", "filled areas then"; src/gsx/ddcfast.s): slanted lines in the
-replace mode, and all solid boxes: whole cells two rows at a time by the VDC's own fill, the cells at the sides point by point,
+replace mode, all solid boxes, and boxes with a halftone or a hatch in the replace mode (2026-12-29): whole cells two rows at a time by the VDC's own fill, the cells at the sides point by point,
 their colours looked at once for two rows. It lives at 0B00 and 0D00-0FFF in bank 0, which are BASIC's and which the Z80 can neither read
 nor write (it has its ROM there): the driver loads it higher up, and BIOS8502's command 14 (run the code at the address in the
 mailbox) has it copy itself down. Command 13 calls it. So the driver needs a BIOS8502 of build 98 or later; with an older one it says it
 cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c, each instruction counted as 4 cycles, so its times are rough).
 36 pictures of random lines and boxes were the same, point by point, as the Z80's.
+All patterns repeat after 4 rows, so 4 bytes in the mailbox say them. A box gives the 8502 whole pairs of rows only: a row alone at its top or bottom shares its
+cells with a row that is not the box's, so the Z80 draws it, and it looks at the cells' colours first (`careful` in ddcdraw.hz), as for level lines. Before that,
+a line over a filled box left a black line beside it. Free: 18 bytes in the driver's bank 0 part, 41 at 0B00, 16 at 0D00.
 
 **The mouse** (2026-12-29): the locator follows a 1351 in port 1. A button that goes down ends it, as a key does: 20h (a space)
 for the left one, 21h for the right one, as GEM's VDI has it. The cursor keys work as before. The mouse is turned on for as long as GSX is open, if it
 was off; in monochrome (MODE MONO) there is none. When a program asks again and again (sample mode) and gives the place it began with,
 or the last one it got, the mouse goes on from where it is. Tried in VICE with a faked mouse, not with a real one.
 
-**CKGSX.COM** (user area 6; src/test/cpm/ckgsx.hz) shows what GSX can do: filled boxes, counted, through GSX and straight to the VDC (11 and
+**CKGSX.COM** (user area 6; src/test/cpm/ckgsx.hz) shows what GSX can do: filled boxes, counted, through GSX and straight to the VDC (9 with halftones, 11 solid ones, and
 41 a second in VICE; 8 before the 8502 drew them), moving lines, string art, a field of bars, charts; M: draw lines with the mouse.
 
 **Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes

@@ -184,6 +184,32 @@ proc put(row: byte, col: byte, mask: byte) {
     CELL(row, col)
 }
 
+var careful: bool               // a line, a box's edge: the other row of its cells is not ours
+
+/// Is the paper the first colour of n cells from here on? 0: of all.
+asm proc other_first(at: word in HL, n: byte in D) -> byte in A {
+        LD    A,(PAPER)
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    E,A
+        PUSH  DE
+        CALL  VDC_AT
+        POP   DE
+OFI1:   IN    A,(C)
+        RLA
+        JR    NC,OFI1
+        INC   C
+        IN    A,(C)             ; (the VDC goes on to the next by itself)
+        DEC   C
+        XOR   E
+        AND   0F0h
+        RET   NZ
+        DEC   D
+        JR    NZ,OFI1
+        RET
+}
 /// The points x0 to x1 - 1 of a row.
 proc run(row: word, x0: word, x1: word) {
     if row >= HEIGHT || x0 >= WIDTH || x1 <= x0 { return }
@@ -211,6 +237,11 @@ proc run(row: word, x0: word, x1: word) {
     var n = last - col
     var fast = mode == REPLACE
     if mode == TRANSPARENT && pattern == 0xFF { fast = true }
+    if careful && fast {
+        // the colours of these cells are the other row's as well: a fill only where it has points in the ink alone
+        last_row = 0xFF
+        if other_first(row_at(r >> 1) + ATTRS + word(col), n) != 0 { fast = false }
+    }
     if !fast {
         while col != last {
             put(r, col, 0xFF)
@@ -220,7 +251,7 @@ proc run(row: word, x0: word, x1: word) {
     }
     VDC_FILL(row_at(r) + BITMAP + word(col), pattern, n)
     VDC_FILL(row_at(r >> 1) + ATTRS + word(col), paper << 4 | ink, n)
-    if pattern != 0xFF { return }
+    if pattern != 0xFF || careful { return }
     if r & 1 != 0 && last_row == r - 1 && last_ink == ink {
         // both rows of these cells are all ink now. Then it is their second colour, and
         // the first one is free for what comes on top.
@@ -266,7 +297,7 @@ LN_MIN: DW    0
 LN_DIR: DB    0
 FASTC:  DB    0                 ; both colours
 DASH:   DW    0
-; FAST - the 8502 does A (0 are you there? 1 a line, 2 a box): BIOS8502's command 13
+; FAST - the 8502 does A (0 are you there? 1 a line, 2 a box, 4 a patterned one): BIOS8502's command 13
 FAST:   LD    (FASTB),A
         LD    A,(PAPER)
         ADD   A,A
@@ -356,7 +387,9 @@ proc line_to(x1: word, y1: word) {
         held_col = lo(x1 >> 3)
         if solid && mode != XOR_ {
             pattern = 0xFF
+            careful = true
             run(y, from, to)
+            careful = false
         } else if to > from {
             ln_from = from
             ln_many = to - from
@@ -556,14 +589,17 @@ data hatches: byte[] = {        // upright, level, two slopes, both of each
     0xFF, 0x80, 0x80, 0x80, 0xFF, 0x80, 0x80, 0x80,
     0xC3, 0x3C, 0x3C, 0xC3, 0xC3, 0x3C, 0x3C, 0xC3
 }
+/// The chosen pattern's 8 rows.
+proc tone() -> *byte {
+    var p = &hatches[0]
+    if now.fill_kind == 2 { p = &halftones[0] }
+    return p + ((now.fill_index - 1) << 3)
+}
 /// The chosen filling, in this row, from x0 to x1 - 1.
 proc fill_run(row: word, x0: word, x1: word) {
     pattern = 0
     if now.fill_kind == 1 { pattern = 0xFF }
-    if now.fill_kind >= 2 {
-        var i = (lo(now.fill_index) - 1) << 3 | lo(row) & 7
-        if now.fill_kind == 2 { pattern = halftones[i] } else { pattern = hatches[i] }
-    }
+    if now.fill_kind >= 2 { pattern = *(tone() + (row & 7)) }
     run(row, x0, x1)
 }
 
@@ -705,17 +741,15 @@ proc degrees(tenths: word) -> word {
 
 var box_x0: word                // from here to before there
 var box_x1: word
-/// A box all in the ink: the 8502's (the user: boxes as fast as possible).
-proc solid_box(row: word, end: word) {
+/// A box all in the ink, or with a pattern: the 8502's (the user: boxes as fast as possible).
+proc fast_box(row: word, end: word) {
     var x0 = box_x0
     var to = box_x1
-    if row >= HEIGHT || x0 >= WIDTH { return }
+    if x0 >= WIDTH { return }
     flush()
     if to > WIDTH { to = WIDTH }
-    var n: word = HEIGHT - row
-    if end < HEIGHT { n = end + 1 - row }
     held_row = lo(row)
-    ln_x = lo(n)
+    ln_x = lo(end - row)
     var col = lo(x0 >> 3)
     var last = lo(to >> 3)
     held_on = (bit_of(lo(x0)) << 1) - 1         // from this point on
@@ -731,7 +765,13 @@ proc solid_box(row: word, end: word) {
     }
     held_col = col
     ln_maj = word(last - col)
-    FAST(2)
+    if now.fill_kind == 1 { FAST(2) } else {
+        var p = tone()                          // all of them begin again after 4 rows
+        ln_maj = ln_maj | word(*p) << 8
+        ln_min = word(*(p + 1)) | word(*(p + 2)) << 8
+        ln_dir = *(p + 3)
+        FAST(4)
+    }
     held_on = 0
     held_off = 0
     last_row = 0xFF
@@ -753,15 +793,27 @@ proc bar() {
             row = end
             end = y_of(0)
         }
-        if now.fill_kind == 1 && (mode == REPLACE || mode == TRANSPARENT) {
+        if mode == REPLACE || (now.fill_kind == 1 && mode == TRANSPARENT) {
             box_x0 = x0
             box_x1 = x1 + 1
-            solid_box(row, end)
-            return
-        }
-        while row <= end {
-            fill_run(row, x0, x1 + 1)
-            row += 1
+            end += 1                            // (the first one below it)
+            if end > HEIGHT { end = HEIGHT }
+            careful = true                      // a row alone: the one next to it has the same cells
+            if row & 1 != 0 {
+                fill_run(row, x0, box_x1)
+                row += 1
+            }
+            if end & 1 != 0 && end > row {
+                end -= 1
+                fill_run(end, x0, box_x1)
+            }
+            careful = false
+            if end > row { fast_box(row, end) }
+        } else {
+            while row <= end {
+                fill_run(row, x0, x1 + 1)
+                row += 1
+            }
         }
         if now.fill_kind == 1 || mode == XOR_ { return }
     }

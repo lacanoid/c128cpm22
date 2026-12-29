@@ -3,13 +3,18 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## Unreleased (v0.10)
 
 - **Fixed: a key pressed in a GSX program could crash CP/M 2.2** (GSXDRAW, CKGSX, DR Graph). The driver's last kilobyte was copied over the
   function keys' code. In v0.9: leave out the lines under `[KEYS]` in CONFIG.INI.
 - **Fixed: a long drawing with GSX could hang CP/M 2.2**, when two of the timer's ticks came right after each other.
+- **GSX boxes with patterns** (halftones and hatches) are drawn by the 8502 as well now: 9 boxes a second in CKGSX, 5 before. CKGSX's boxes use them,
+  in whole cells, so that no colour spills over an edge.
+- **Fixed: a level line, or a box, over a filled box left a black line next to it** in GSX programs. (A cell of 8 x 2 points has two
+  colours; with a third one something still has to give way.)
 - **cpm128** boots our disks on a Mac or another Unix, in a terminal with mouse and colours (in iTerm2 with the C128's own fonts and
-  graphics), or by a script that types, clicks, takes pictures and checks (`make unix`, docs/UNIX.md). It found the two faults above.
+  graphics), or by a script that types, clicks, takes pictures and checks (`make unix`, docs/UNIX.md). The Mac's own mouse pointer is the only one there, and GSX follows
+  it by pixels where the terminal can say them. It found the two faults above.
 - **Fixed: `SHOT PLOT` of a low-res picture** taken with C= P printed its left and right half over each other. In v0.9:
   save it first, `SHOT SAVE CARD`, then `SHOT PLOT CARD`.
 - **TERM** runs programs made for another machine's screen: `TERM CPC PROGRAM`, or MSX, H19, VT52. Their codes for the cursor,

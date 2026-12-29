@@ -21,7 +21,10 @@ mailbox at FD08) is done here at once, on the image. 8502 code of our programs (
   picture. (iTerm2 3.7 works, tried by hand; WezTerm, kitty and Ghostty: not tried.) Not in tmux.
 - **Other terminals**, Apple's Terminal among them, show characters in their own font: icons by quarters of a cell, low-res and hi-res
   pictures as half blocks, so coarse. Font files loaded with FONT are not seen there.
-- The mouse is the C128's (`MODE CO80` and `MODE MOUSE ON`, or a program that turns it on).
+- The mouse is the C128's (`MODE CO80` and `MODE MOUSE ON`, or a program that turns it on). The
+  terminal's own pointer shows where it is; the C128's is left out, but for the hourglass. Its place
+  comes by pixels where the terminal can say them (mode 1016: iTerm2, kitty and others), so GSX's cross moves in single points of the
+  mouse's 320 x 200; else by characters.
 - Alt with a key is C= with it. F1-F8, HOME and the cursor keys are themselves, Insert is HELP.
 - **To quit: F10, Ctrl-\\, or `REBOOT` in CP/M.**
 - It runs as fast as this computer can while a program works. While a program only waits for a key it gets the C128's own time, so its clock
