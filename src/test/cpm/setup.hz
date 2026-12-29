@@ -1,0 +1,1006 @@
+// setup.hz - SETUP.COM: edit A:CONFIG.INI with TWIN (twin.z80). In HZ/M (docs/LANGUAGE.md); in assembler until v0.8.
+//
+// CONFIG.INI (user 14, else 0) is what CONFIG.COM applies at a cold boot, and where TWDESK finds the programs that
+// open files (docs/CONFIG.md). SETUP shows its settings on two pages:
+//   Settings  a line each: the cursor keys (or the mouse) choose a line and change it; "not set" leaves it to the BIOS
+//   Files     TYP=PROGRAM: RETURN edits a line, an empty one goes
+//   S saves, U saves and uses the settings now (CONFIG.COM), Q quits
+//
+// Everything it does not know stays in the file: comments, other lines, and a line with words it does not know
+// (BELL 0 PITCH=500) is kept, with the new setting after it. Only what was changed is written.
+//
+// The settings are tables: `fields` (a line on the screen, its group, how its value is written), `group_words` (the
+// file's words, their groups), `sections`. Needs colour mode (switched to if not, and back at the end).
+
+program setup
+stack 128
+limit 10240
+
+uses "shell.hz"
+uses "handover.hz"
+uses "words.hz"
+uses "twin.hzi"
+
+const A_BAR   = 0x4F            // attributes
+const A_LIT   = 0x0F            // the page's button
+const A_FRAME = 0x07
+const A_TEXT  = 0x0E
+const A_VALUE = 0x0F
+const A_SEL   = 0x4F            // the chosen line
+const A_HELP  = 0x06
+const A_MSG   = 0x0D
+
+const TOP     = 1               // the box: rows 1-20, 40 wide
+const HEIGHT  = 20
+const WIDTH   = 40
+const MAXFILE = 4096            // CONFIG reads no more
+const MAXFONT = 24
+const MAXTYPE = 17              // as many lines as fit
+const SLOTS  = 48
+const NAMES_AT = 0xDE40      // in bank 0, 8 characters each
+
+const EOF = 0x1A
+const CR  = 13
+const LF  = 10
+const ESC = 27
+
+// ------------------------------------------------------------- the settings
+
+// a field's kind
+const LIST   = 0                // one of the words in `list`
+const COLOUR = 1                // the same, LGREEN or a number too
+const AMOUNT = 2                // `list` is a Range
+const SLOT   = 3                // a sound: OFF, 0-47
+
+struct Field {
+    group: byte                 // a line of the file
+    kind:  byte
+    label: *byte
+    list:  *byte                // the file's word, what is shown, ...
+    name:  *byte                // NAME= before it, on a line of its own; "": in the group's line
+}
+struct Range {
+    low:   byte
+    high:  byte
+    first: byte                 // what is offered first
+}
+data key_delay: byte[] = { 1, 60, 24 }
+data key_rate:  byte[] = { 1, 60, 20 }
+data volumes:   byte[] = { 0, 15, 8 }
+
+data screens: byte[] = "MONO\x0080, monochrome\0CO80\x0080, colour\0BW40\x0040, monochrome\0CO40\x0040, colour\0"
+data colours: byte[] = "BLACK\0black\0DGREY\0dark grey\0DBLUE\0dark blue\0BLUE\0light blue\0" +
+    "DGREEN\0dark green\0GREEN\0light green\0DCYAN\0dark cyan\0CYAN\0light cyan\0" +
+    "DRED\0dark red\0RED\0light red\0DPURPLE\0dark purple\0PURPLE\0light purple\0" +
+    "BROWN\0brown\0YELLOW\0yellow\0GREY\0light grey\0WHITE\0white\0"
+data cursors: byte[] = "BLOCK\0block\0LINE\0line\0"
+data blinks:  byte[] = "BLINK\0slow\0FAST\0fast\0NOBLINK\0steady\0OFF\0no cursor\0"
+data on_off:  byte[] = "ON\0on\0OFF\0off\0"
+data lights:  byte[] = "ON\0on\0OFF\0off\0KEY\0and key\0"
+data shapes:  byte[] = "ARROW\0arrow\0BLOCK\0block\0LINE\0line\0BOX\0box\0CROSS\0cross\0"
+data drives:  byte[] = "A:\0A:, the disk\0M:\0M:, the REU\0"
+data scrolls: byte[] = "OFF\0off\0ON\0on\x001\0slow\x002\0medium\x004\0fast\0"
+data shells:  byte[] = "TWDESK\0TWDESK\0"
+var  fonts:   byte[625]         // MAXFONT names with their types, twice each
+
+const FIELD_COUNT = 18
+data fields: Field[] = {
+    {  0, LIST,   "Screen",            &screens[0],  "" },
+    {  1, COLOUR, "Text colour",       &colours[0],  "" },
+    {  1, COLOUR, "Background",        &colours[0],  "" },
+    {  2, LIST,   "Cursor",            &cursors[0],  "" },
+    {  2, LIST,   "Cursor blink",      &blinks[0],   "" },
+    {  3, AMOUNT, "Key delay, 1/60 s", &key_delay[0], "DELAY" },
+    {  3, AMOUNT, "Key repeats / s",   &key_rate[0], "RATE" },
+    {  4, AMOUNT, "Volume",            &volumes[0],  "VOL" },
+    {  5, SLOT,   "Bell",              "",           "" },
+    {  6, SLOT,   "Key click",         "",           "" },
+    {  7, LIST,   "Mouse, port 1",     &on_off[0],   "" },
+    {  7, LIST,   "Pointer",           &shapes[0],   "SHAPE" },
+    {  7, COLOUR, "Pointer colour",    &colours[0],  "COLOR" },
+    {  8, LIST,   "Font",              &fonts[0],    "" },
+    {  9, LIST,   "Start on drive",    &drives[0],   "" },
+    { 10, LIST,   "Smooth scrolling",  &scrolls[0],  "" },
+    { 11, LIST,   "Drive lights",      &lights[0],   "" },
+    { 12, LIST,   "Start with",        &shells[0],   "" },
+}
+const F_TEXT  = 1               // two of them
+const F_BACK  = 2
+const LCYAN   = 8               // the BIOS's text colour, as a value
+
+const GROUP_COUNT = 14
+const G_COLOR = 1
+const G_OPEN  = 13
+data group_words: byte[] = "SCREEN\x80COLOR\x81COLOUR\x81CURSOR\x82KBD\x83KEYS\x83SOUND\x84BELL\x85CLICK\x86MOUSE\x87FONT\x88" +
+    "START\x89SMOOTH\x8ALIGHTS\x8BSHELL\x8COPEN\x8D"
+
+const SECTION_COUNT = 7
+data sections: byte[] = "[DISPLAY]\x81[KEYBOARD]\x82[SOUND]\x83[MOUSE]\x84[DRIVES]\x85[OPEN]\x86[SYSTEM]\x87"
+data section_of: byte[] = { 1, 1, 1, 2, 3, 3, 3, 4, 1, 5, 1, 1, 7, 6 }      // each group's
+// the word a section puts before its lines (KBD DELAY=20), and those it does not
+data prefixes: byte[] = "KBD\x82SOUND\x83MOUSE\x84DRIVE\x85OPEN\x86"
+data whole_lines: byte[] = "BELL\x80CLICK\x80START\x80"
+
+struct Type {                   // a file type and its program
+    typ:     byte[4]
+    program_: byte[16]
+}
+
+var values:   byte[18]          // of the fields: 0 not set, 1 the first ...
+var changed:  bool[14]          // the groups
+var dirty:    bool              // one of them at least
+var types:    Type[17]
+var type_count: byte
+
+var page:     byte              // 0 the settings, 1 the files
+var row:      byte              // the chosen line
+var left:     byte              // the box's first column
+var asked:    bool              // Q was pressed once
+var message:  *byte
+var sound_names: byte[384]
+var number:   byte[16]          // a value as text
+
+var area:     byte              // CONFIG.INI's user area
+var text:     byte[4224]        // the file, 1Ah behind it
+var new_text: byte[4352]
+
+// ------------------------------------------------------------- lists
+
+proc skip(s: *byte) -> *byte {
+    var p = s
+    while *p++ != 0 { }
+    return p
+}
+/// Word number v (1 ...) of a list.
+proc word_at(list: *byte, v: byte) -> *byte {
+    var p = list
+    for i in 1..v { p = skip(skip(p)) }
+    return p
+}
+/// The number of the word s in a list, or 0. A font's word goes on with '.': either will do.
+proc list_find(list: *byte, s: *byte) -> byte {
+    var p = list
+    var n: byte = 1
+    while *p != 0 {
+        var a = p
+        var b = s
+        while *b != 0 && *a == *b {
+            a += 1
+            b += 1
+        }
+        if *b == 0 && (*a == 0 || *a == '.') { return n }
+        p = skip(skip(p))
+        n += 1
+    }
+    return 0
+}
+proc last_value(f: *Field) -> byte {
+    if f.kind == SLOT { return SLOTS + 1 }
+    if f.kind == AMOUNT {
+        var r = f.list as *Range
+        return r.high - r.low + 1
+    }
+    var p = f.list
+    var n: byte = 0
+    while *p != 0 {
+        p = skip(skip(p))
+        n += 1
+    }
+    return n
+}
+/// n in decimal, a 0 behind it; where that is.
+proc put_decimal(n: byte, to: *byte) -> *byte {
+    var p = to
+    var m = n
+    var digit: byte = '0'
+    while m >= 100 {
+        m -= 100
+        digit += 1
+    }
+    if digit != '0' { *p++ = digit }
+    var tens: byte = '0'
+    while m >= 10 {
+        m -= 10
+        tens += 1
+    }
+    if tens != '0' || digit != '0' { *p++ = tens }
+    *p++ = m + '0'
+    *p = 0
+    return p
+}
+proc value_text(n: byte) -> *byte {
+    var f = &fields[n]
+    var v = values[n]
+    if v == 0 { return "not set" }
+    if f.kind == SLOT {
+        if v == 1 { return "off" }
+        var p = put_decimal(v - 2, &number[0])      // and its name
+        *p++ = ' '
+        var q = &sound_names[0] + (word(v - 2) << 3)
+        repeat 8 {
+            if *q < ' ' || *q >= 0x7F { break }
+            *p++ = *q++
+        }
+        *p = 0
+        return &number[0]
+    }
+    if f.kind == AMOUNT {
+        put_decimal((f.list as *Range).low + v - 1, &number[0])
+        return &number[0]
+    }
+    return skip(word_at(f.list, v))
+}
+
+// ------------------------------------------------------------- drawing
+
+proc rows() -> byte {
+    if page == 0 { return FIELD_COUNT }
+    if type_count == MAXTYPE { return MAXTYPE }
+    return type_count + 1
+}
+/// Line n of the box (inside the draw lock).
+proc draw_row(n: byte) {
+    var chosen = n == row
+    var colour: byte = A_TEXT
+    var strong: byte = A_VALUE
+    if chosen {
+        colour = A_SEL
+        strong = A_SEL
+    }
+    var at = n + TOP + 1
+    var x = left
+    TWAT = colour
+    TWCH = ' '
+    VBAR(at, x + 1, 1, WIDTH - 2)
+    if page == 0 {
+        VTEXT(fields[n].label, at, x + 2)
+        if chosen {
+            TWAT = A_SEL | 0x80
+            VCELL(G_LEFT, at, x + 20)
+            VCELL(G_RIGHT, at, x + 38)
+        }
+        TWAT = strong
+        VTEXT(value_text(n), at, x + 22)
+        return
+    }
+    if n == type_count {
+        VTEXT("(a new one: RETURN)", at, x + 2)
+        return
+    }
+    var t = &types[n]
+    VCELL('.', at, x + 2)
+    VTEXT(&t.typ[0], at, x + 3)
+    TWAT = strong
+    VTEXT("opens with ", at, x + 8)
+    VTEXT(&t.program_[0], at, x + 19)
+}
+proc draw_message() {
+    TWBEG()
+    TWAT = A_MSG
+    TWCH = ' '
+    VBAR(TOP + HEIGHT, left, 1, WIDTH)
+    VTEXT(message, TOP + HEIGHT, left)
+    TWEND()
+}
+proc show_message(s: *byte) {
+    message = s
+    draw_message()
+}
+proc clear_message() { show_message("") }
+
+data settings_help: byte[] = " Cursor keys: choose, change. TAB: page\0 S save, U save and use now, Q quit\0" +
+    " not set: as the system starts"
+data files_help: byte[] = " For TWDESK. RETURN: edit; empty: away\0 S save, Q quit, TAB: the other page\0" +
+    " The program: on A:, in user area 0"
+proc draw() {
+    TWBEG()
+    TWCH = ' '
+    TWAT = A_FRAME
+    VBAR(1, 0, 24, TWNC)
+    TWAT = A_BAR
+    VBAR(0, 0, 1, TWNC)
+    VTEXT(" Settings  Files  Save  Use  Quit ", 0, 0)
+    if TWNC >= 80 { VTEXT("SETUP A:CONFIG.INI", 0, 61) }
+    TWAT = A_LIT
+    if page == 0 { VTEXT(" Settings ", 0, 0) } else { VTEXT(" Files ", 0, 10) }
+    TWAT = A_FRAME
+    VBOX(TOP, left, HEIGHT, WIDTH)
+    var n = rows()
+    for i in 0..n { draw_row(i) }
+    TWAT = A_HELP
+    var s = &settings_help[0]
+    if page != 0 { s = &files_help[0] }
+    for y in 22..25 { s = VTEXT(s, y, left) }
+    TWEND()
+    draw_message()
+}
+
+// ------------------------------------------------------------- choosing and changing
+
+/// Line n is the chosen one: only the two lines are drawn.
+proc choose(n: byte) {
+    var before = row
+    if n == before { return }
+    row = n
+    TWBEG()
+    draw_row(before)
+    draw_row(n)
+    TWEND()
+}
+proc up() {
+    if row == 0 { choose(rows() - 1) } else { choose(row - 1) }
+}
+proc down() {
+    if row + 1 < rows() { choose(row + 1) } else { choose(0) }
+}
+proc show_page(n: byte) {
+    if page == n { return }
+    page = n
+    row = 0
+    draw()
+}
+proc settings_page() { show_page(0) }
+proc files_page() { show_page(1) }
+proc other_page() { show_page(page ^ 1) }
+
+proc change(v: byte) {
+    var f = &fields[row]
+    values[row] = v
+    changed[f.group] = true
+    dirty = true
+    TWBEG()
+    draw_row(row)
+    TWEND()
+    clear_message()
+    if f.kind == SLOT && v > 1 { TWSND(v - 2) }     // let it be heard
+}
+/// The next value; behind the last one "not set", and from there to the one offered first.
+proc next() {
+    if page != 0 { return }
+    var f = &fields[row]
+    var v = values[row]
+    var last = last_value(f)
+    if v == 0 {
+        if last == 0 { return }                     // (an empty list)
+        v = 1
+        if f.kind == AMOUNT {
+            var r = f.list as *Range
+            v = r.first - r.low + 1
+        }
+    } else if v < last { v += 1 } else { v = 0 }
+    change(v)
+}
+proc previous() {
+    if page != 0 { return }
+    var v = values[row]
+    if v == 0 {
+        v = last_value(&fields[row])
+        if v == 0 { return }
+    } else { v -= 1 }
+    change(v)
+}
+proc return_key() {
+    if page == 0 { next() } else { edit_type() }
+}
+
+// ------------------------------------------------------------- the files' types
+
+var edited: byte[24]
+var new_type: Type
+
+/// `tok` to `to`, at most n characters and a 0. Was it all?
+proc copy_word(to: *byte, n: byte) -> bool {
+    var p = &tok[0]
+    var q = to
+    repeat n {
+        if *p == 0 { break }
+        *q++ = *p++
+    }
+    *q = 0
+    return *p == 0
+}
+proc types_changed() {
+    changed[G_OPEN] = true
+    dirty = true
+    message = ""
+    draw()
+}
+proc remove_type() {
+    if row == type_count {
+        clear_message()
+        return
+    }
+    type_count -= 1
+    for i in row..type_count { copy(&types[i], &types[i + 1], size(Type)) }
+    types_changed()
+}
+/// The type on the chosen line, as TYP=PROGRAM below the box.
+proc edit_type() {
+    edited[0] = 0
+    if row != type_count {
+        var t = &types[row]
+        add(add(add(&edited[0], &t.typ[0]), "="), &t.program_[0])
+    }
+    var n = length(&edited[0])
+    loop {
+        show_message(" Type=program:")
+        TWBEG()
+        TWAT = A_VALUE
+        VTEXT(&edited[0], TOP + HEIGHT, left + 14)
+        TWAT = A_SEL
+        VCELL(' ', TOP + HEIGHT, left + 14 + n)
+        TWEND()
+        while wait_event() != EVKEY { }
+        var c = upper(event.key)
+        if c == CR { break }
+        if c == ESC || c == 3 {
+            clear_message()
+            return
+        }
+        if c == 8 || c == 0x7F {
+            if n != 0 { n -= 1 }
+        } else if c > ' ' && c != ';' && n < 19 {
+            edited[n] = c
+            n += 1
+        }
+        edited[n] = 0
+    }
+    tp = &edited[0]
+    next_word()
+    if !copy_word(&new_type.typ[0], 3) {
+        show_message(" A type has at most 3 letters: TXT=VI")
+        return
+    }
+    next_word()
+    copy_word(&new_type.program_[0], 15)
+    if new_type.typ[0] == 0 || new_type.program_[0] == 0 {
+        remove_type()
+        return
+    }
+    copy(&types[row], &new_type, size(Type))
+    if row == type_count { type_count += 1 }
+    types_changed()
+}
+
+// ------------------------------------------------------------- reading the file's lines
+
+var storing:  bool              // what is read is kept
+var group:    byte              // the line's, NONE: not ours
+var foreign:  bool              // it has words we do not know
+var heading:  bool              // it is a section's name
+var section:  byte              // the one we are in: 0 none yet, NONE not ours
+var had:      bool[18]          // the fields that are in this line
+
+/// `tok` as a value of the field, or 0.
+proc value_of(f: *Field) -> byte {
+    if f.kind == AMOUNT {
+        var r = f.list as *Range
+        if !is_number() || num > 255 { return 0 }
+        var n = lo(num)
+        if n < r.low || n > r.high { return 0 }
+        return n - r.low + 1
+    }
+    if f.kind == SLOT {
+        if list_find("OFF\0", &tok[0]) != 0 { return 1 }
+        if !is_number() || num >= SLOTS { return 0 }
+        return lo(num) + 2
+    }
+    var v = list_find(f.list, &tok[0])
+    if v == 0 && f.kind == COLOUR {
+        if tok[0] == 'L' { return list_find(f.list, &tok[1]) }
+        if is_number() && num < 16 { return lo(num) + 1 }
+    }
+    return v
+}
+proc set_value(n: byte, v: byte) {
+    had[n] = true
+    if storing { values[n] = v }
+}
+proc is_word(s: *byte) -> bool {
+    var p = s
+    var q = &tok[0]
+    while *p != 0 && *p == *q {
+        p += 1
+        q += 1
+    }
+    return *p == *q
+}
+/// Does the word belong to field n? If that has a name, its value is the next word.
+proc takes(n: byte) -> bool {
+    var f = &fields[n]
+    if *f.name != 0 {
+        if !is_word(f.name) { return false }
+        next_word()
+    }
+    var v = value_of(f)
+    if v != 0 {
+        set_value(n, v)
+        return true
+    }
+    if *f.name != 0 {                               // its name, but a value we do not know
+        foreign = true
+        return true
+    }
+    return false
+}
+proc any_takes() -> bool {
+    for n in 0..FIELD_COUNT {
+        if fields[n].group == group && !had[n] && takes(n) { return true }
+    }
+    return false
+}
+proc read_type() {
+    if !storing || type_count == MAXTYPE { return }
+    var t = &types[type_count]
+    next_word()
+    copy_word(&t.typ[0], 3)
+    next_word()
+    copy_word(&t.program_[0], 15)
+    if t.typ[0] != 0 && t.program_[0] != 0 { type_count += 1 }
+}
+/// The line at tp, without its comment.
+proc read_line() {
+    var start = tp
+    if !next_word() { return }
+    if tok[0] == '[' {
+        heading = true
+        section = find(&sections[0])
+        return
+    }
+    if section == NONE { return }
+    if find(&prefixes[0]) != section && find(&whole_lines[0]) == NONE {
+        var p = name_of(&prefixes[0], section)      // its lines are as if this word was before them
+        if p as word != 0 {
+            var q = &tok[0]
+            while *p < 0x80 { *q++ = *p++ }
+            *q = 0
+            tp = start
+        }
+    }
+    var g = find(&group_words[0])
+    if g == NONE {
+        var v = value_of(&fields[0])                // CO80 by itself?
+        if v == 0 { return }
+        set_value(0, v)
+        g = 0
+    }
+    group = g
+    if g == G_OPEN {
+        read_type()
+        return
+    }
+    while next_word() {
+        if !any_takes() { foreign = true }
+    }
+}
+/// The line at `line_`: what is in it to group, foreign, heading and, if storing, to the values. The next line.
+proc parse(line_: *byte) -> *byte {
+    group = NONE
+    foreign = false
+    heading = false
+    fill(&had[0], 0, FIELD_COUNT)
+    var p = line_
+    while *p != CR && *p != LF && *p != EOF && *p != ';' { p += 1 }
+    var c = *p
+    *p = 0
+    tp = line_
+    read_line()
+    *p = c
+    while *p != EOF {
+        if *p++ == LF { break }
+    }
+    return p
+}
+proc parse_file() {
+    storing = true
+    section = 0
+    var p = &text[0]
+    while *p != EOF { p = parse(p) }
+}
+
+// ------------------------------------------------------------- writing them
+
+var out:      *byte             // the new file's end
+var overflow: bool
+var empties:  byte              // empty lines that wait, so that new lines come before them
+var written:  bool[14]          // the groups
+
+proc put(c: byte) {
+    if out as word >= (&new_text[0]) as word + MAXFILE {
+        overflow = true
+        return
+    }
+    *out = c
+    out += 1
+}
+proc put_text(s: *byte) {
+    var p = s
+    while *p != 0 { put(*p++) }
+}
+proc put_line_end() {
+    put(CR)
+    put(LF)
+}
+/// A line end, if there is anything on the line.
+proc end_line() {
+    if out as word != (&new_text[0]) as word && *(out - 1) != LF { put_line_end() }
+}
+proc put_empties() {
+    while empties != 0 {
+        put_line_end()
+        empties -= 1
+    }
+}
+/// The line as it is.
+proc copy_line(line_: *byte) {
+    var p = line_
+    while *p != EOF {
+        var c = *p++
+        put(c)
+        if c == LF { return }
+    }
+    end_line()
+}
+proc copy_comment(line_: *byte) {
+    var p = line_
+    while *p != ';' {
+        if *p == EOF || *p == LF { return }
+        p += 1
+    }
+    put(' ')
+    while *p != EOF && *p != CR && *p != LF { put(*p++) }
+}
+/// A name from a table of words.
+proc put_name(table: *byte, code: byte) {
+    var p = name_of(table, code)
+    while *p < 0x80 { put(*p++) }
+}
+proc put_value(f: *Field, v: byte) {
+    if f.kind == AMOUNT {
+        put_decimal((f.list as *Range).low + v - 1, &number[0])
+        put_text(&number[0])
+    } else if f.kind == SLOT {
+        if v == 1 { put_text("OFF") } else {
+            put_decimal(v - 2, &number[0])
+            put_text(&number[0])
+        }
+    } else { put_text(word_at(f.list, v)) }
+}
+/// The lines of a group, the last without its end; nothing if nothing is set. A setting with a name has a line of
+/// its own (DELAY=20), the others share one behind the group's word (COLOR=WHITE,DBLUE).
+proc write_group(g: byte) {
+    written[g] = true
+    if g == G_OPEN {
+        for i in 0..type_count {
+            end_line()
+            put_text(&types[i].typ[0])
+            put('=')
+            put_text(&types[i].program_[0])
+        }
+        return
+    }
+    // a background needs a text colour before it
+    if g == G_COLOR && values[F_BACK] != 0 && values[F_TEXT] == 0 { values[F_TEXT] = LCYAN }
+    var begun = false
+    for n in 0..FIELD_COUNT {
+        var f = &fields[n]
+        if f.group == g && values[n] != 0 {
+            if *f.name != 0 {
+                end_line()
+                put_text(f.name)
+                put('=')
+            } else if begun { put(',') } else {
+                begun = true
+                put_name(&group_words[0], g)
+                put('=')
+            }
+            put_value(f, values[n])
+        }
+    }
+}
+proc is_set(g: byte) -> bool {
+    if g == G_OPEN { return type_count != 0 }
+    for n in 0..FIELD_COUNT {
+        if fields[n].group == g && values[n] != 0 { return true }
+    }
+    return false
+}
+/// What was changed in section s and is not written yet; its name first, if it is not there.
+proc flush(s: byte, there: bool) {
+    var named = there
+    for g in 0..GROUP_COUNT {
+        if section_of[g] == s && changed[g] && !written[g] && is_set(g) {
+            if !named {
+                named = true
+                empties = 1
+                put_empties()
+                put_name(&sections[0], s)
+                end_line()
+            }
+            write_group(g)
+            end_line()
+        }
+    }
+}
+/// The new file to new_text.
+proc make_text() {
+    storing = false
+    overflow = false
+    section = 0
+    empties = 0
+    fill(&written[0], 0, GROUP_COUNT)
+    out = &new_text[0]
+    var before: byte = 0                            // the section we are in
+    var p = &text[0]
+    while *p != EOF {
+        var following = parse(p)
+        var g = group
+        if heading {
+            flush(before, true)                     // what the last one lacks
+            put_empties()
+            copy_line(p)
+            before = section
+        } else if g != NONE && changed[g] {
+            put_empties()
+            if foreign {                            // words we do not know: kept, ours after them,
+                copy_line(p)
+                written[g] = false                  // at the section's end
+            } else {                                // else ours in its place, once, if this is the section
+                if section_of[g] == before && !written[g] {
+                    write_group(g)
+                    if g == G_OPEN { end_line() }   // (its comments: lines of their own)
+                }
+                copy_comment(p)
+                end_line()
+            }
+        } else if *p == CR || *p == LF {
+            empties += 1
+        } else {
+            put_empties()
+            copy_line(p)
+        }
+        p = following
+    }
+    end_line()
+    flush(before, true)
+    for s in 1..SECTION_COUNT + 1 { flush(s, false) }
+}
+/// Is the file as the settings are now?
+proc save() -> bool {
+    if !dirty {
+        show_message(" Nothing to save.")
+        return true
+    }
+    show_message(" Saving...")
+    make_text()
+    if overflow {
+        show_message(" No room: CONFIG.INI is 4K at most.")
+        return false
+    }
+    if !write_file() {
+        show_message(" Can't write CONFIG.INI (disk full?)")
+        return false
+    }
+    copy(&text[0], &new_text[0], MAXFILE + RECORD)  // that is the file now
+    dirty = false
+    fill(&changed[0], 0, GROUP_COUNT)
+    show_message(" Saved for the next boot. U: use it now")
+    return true
+}
+proc save_key() { save() }
+
+// ------------------------------------------------------------- files
+
+proc go_to_area(u: byte) {
+    area = u
+    set_user(u)
+}
+/// CONFIG.INI to `text`; false: it is too long. None there: an empty one.
+proc read_file(u: byte) -> bool {
+    go_to_area(u)
+    var there = open_config(u)
+    text[0] = EOF
+    if !there { return true }
+    var p = &text[0]
+    repeat MAXFILE / RECORD + 1 {
+        bdos(26, p as word)
+        if bdos(20, (&config) as word) != 0 {
+            *p = EOF
+            return true
+        }
+        p += RECORD
+    }
+    return false
+}
+/// new_text to CONFIG.$$$, which then is CONFIG.INI. False: the old file is still there.
+proc write_file() -> bool {
+    loop {                                          // ^Z to the record's end, one at least
+        *out = EOF
+        out += 1
+        if (lo(out as word) - lo((&new_text[0]) as word)) & 0x7F == 0 { break }
+    }
+    var f = (&config) as word
+    parse_name("A:CONFIG.$$$", (&config) as *byte)
+    fill(&config.ex, 0, 24)
+    bdos(19, f)
+    if bdos(22, f) == 0xFF { return false }
+    var p = &new_text[0]
+    var good = true
+    while good && p as word < out as word {
+        bdos(26, p as word)
+        good = bdos(21, f) == 0
+        p += RECORD
+    }
+    if !good || bdos(16, f) == 0xFF {
+        bdos(19, f)
+        return false
+    }
+    parse_name("A:CONFIG.INI", (&config) as *byte)
+    fill(&config.ex, 0, 24)
+    bdos(19, f)
+    parse_name("A:CONFIG.$$$", (&config) as *byte)
+    parse_name("CONFIG.INI", (&config) as *byte + 16)
+    return bdos(23, f) != 0xFF
+}
+var font_end: *byte
+var font_room: byte
+proc add_font(entry: *byte) {
+    var p = entry
+    var q = font_end
+    for i in 1..12 {
+        p += 1
+        if i == 9 { *q++ = '.' }
+        var c = *p & 0x7F
+        if c != ' ' { *q++ = c }
+    }
+    *q++ = 0
+    font_end = q
+}
+/// A:'s .FNT and .FN1 files in user area u.
+proc read_fonts(u: byte) {
+    set_user(u)
+    bdos(26, (&buffer[0]) as word)
+    parse_name("A:*.FN?", (&config) as *byte)
+    fill(&config.ex, 0, 24)
+    var function: byte = 17
+    while font_room != 0 {
+        var r = bdos(function, (&config) as word)
+        if r == 0xFF { return }
+        var entry = &buffer[(r & 3) << 5]
+        var t = *(entry + 11) & 0x7F
+        if t == 'T' || t == '1' {
+            add_font(entry)                         // the word, and the same to show
+            add_font(entry)
+            font_room -= 1
+        }
+        function = 18
+    }
+}
+
+// ------------------------------------------------------------- the end
+
+proc leave() {
+    set_user(home)
+    close_screen()
+    bdos(2, 0x1A)                                   // clear the screen
+}
+proc quit() {
+    if dirty && !asked {
+        asked = true
+        show_message(" Not saved! S saves, Q again quits.")
+        return
+    }
+    leave()
+    exit()
+}
+data run_config: byte[] = "\x08A:CONFIG"           // (its length first)
+proc use() {
+    if !save() { return }
+    leave()
+    print("Using the new settings...\r\n$")
+    if cpm3 { C3CHN(&run_config[1]) }
+    to_ccp(&run_config[0])
+    exit()
+}
+
+// ------------------------------------------------------------- keys and the mouse
+
+struct Key {
+    code: byte
+    act:  proc()
+}
+data keys: Key[] = {
+    { 0x05, up },       { 0x0B, up },
+    { 0x18, down },     { 0x0A, down },
+    { 0x13, previous }, { 0x08, previous },
+    { 0x04, next },     { 0x0C, next },     { ' ', next },
+    { CR, return_key }, { 0x09, other_page },
+    { 'P', settings_page }, { 'F', files_page },
+    { 'S', save_key },  { 'U', use },
+    { 3, quit },        { ESC, quit },
+}
+proc do_key(c: byte) {
+    var k = upper(c)
+    if k == 'Q' {
+        quit()
+        return
+    }
+    asked = false
+    for i in 0..len(keys) {
+        if keys[i].code == k {
+            keys[i].act()
+            return
+        }
+    }
+}
+struct Button {                 // the bar's: up to which column
+    end_: byte
+    key_: byte
+}
+data buttons: Button[] = { { 10, 'P' }, { 17, 'F' }, { 23, 'S' }, { 28, 'U' }, { 34, 'Q' } }
+proc do_click() {
+    if event.row == 0 {
+        for i in 0..len(buttons) {
+            if event.col < buttons[i].end_ {
+                do_key(buttons[i].key_)
+                return
+            }
+        }
+        return
+    }
+    var n = event.row - TOP - 1                     // (above: 255)
+    var x = event.col - left
+    if n >= rows() || x >= WIDTH { return }
+    var again = n == row
+    choose(n)
+    if page != 0 {
+        if again { edit_type() }
+        return
+    }
+    // the arrows, or the value of the line that was chosen already
+    if x < 20 { return }
+    if x < 22 { previous() } else if x >= 37 || again {
+        if event.button & 2 != 0 { previous() } else { next() }     // (the right button: backwards)
+    }
+}
+asm proc bank0_get(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    TWCM
+}
+proc main() {
+    if TWINIT() { fail("SETUP needs this C128 BIOS, CONMODE version 9.\r\n$") }
+    TWFRM = 1
+    message = ""
+    print("SETUP: reading A:CONFIG.INI...\r\n$")    // (say so before the slow part)
+    start_up()
+    var good = read_file(14)
+    if good && text[0] == EOF {
+        good = read_file(0)
+        if good && text[0] == EOF { go_to_area(14) }        // (none there either: a new one in 14)
+    }
+    if !good {
+        set_user(home)
+        fail("A:CONFIG.INI is longer than 4K: SETUP can't edit it.\r\n$")
+    }
+    font_end = &fonts[0]
+    font_room = MAXFONT
+    read_fonts(0)
+    read_fonts(4)
+    set_user(area)
+    for i in 0..8 {
+        var at = word(i) * 48
+        bank0_get(NAMES_AT + at, &sound_names[0] + at, 48)
+    }
+    parse_file()
+    open_screen()
+    left = (TWNC - WIDTH) >> 1
+    draw()
+    loop {
+        switch wait_event() {
+            EVKEY  { do_key(event.key) }
+            EVDOWN { do_click() }
+            else { }
+        }
+    }
+}
+include "twin.z80"

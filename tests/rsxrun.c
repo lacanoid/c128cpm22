@@ -20,7 +20,7 @@ enum { SCBA = 0xF000, NEXTB = 0xE000, FC = 0x200, DMA = 0x1000 };
 static u8 img[1000000]; static long ilen; static int drive, sec = 0, reads, writes, fresh = 1, err = 1, wp, stale; static u16 base;
 static void load(const char *n) { FILE *h = fopen(n, "rb"); if (!h) die("image"); ilen = fread(img, 1, sizeof img, h); fclose(h); }
 static int spt(int t) { if (ilen > 400000) return t >= 1 && t <= 80 ? 40 : 0; if (t > 35 && ilen > 200000) t -= 35; return t < 1 || t > 35 ? 0 : t < 18 ? 21 : t < 25 ? 19 : t < 31 ? 18 : 17; }
-static void b85(void) {
+static void drive85(void) {
     u8 *m = M + 0xFD09; int t = m[1], s = m[2]; long o = 0;
     M[0xFD08] = r[7];
     if (m[0] != 9) die("device");
@@ -48,7 +48,7 @@ static u16 call(int f, u16 de) {
         if (cyc > 3000000000ull) die("too long");
         if (PC == 0xDFF0) { if (r[7] != r[5] || r[0] != r[4]) die("A,B are not L,H"); if (SP != 0xDF00) die("stack"); if (M[0x350 - 16] != 0x77) die("CURDRV"); return HL; }
         if (PC == 0) { puts("WARM BOOT"); exit(0); }
-        if (PC == 0xFD20) { b85(); memset(r, 0x5A, 8); PC = pop(); continue; }
+        if (PC == 0xFD20) { drive85(); memset(r, 0x5A, 8); PC = pop(); continue; }
         if (PC == NEXTB) {
             u16 v = 0;
             switch (r[1]) {

@@ -27,7 +27,7 @@
 #
 # Other:
 #   make all           2.2's disks, the BIOS, the console tests and cpmimg
-#   make clean         remove build/
+#   make clean         remove what is in build/ and can be built again
 #   make distclean     remove build/, refs/ and the built tools
 #
 # Options and tools for one build: make system VDCATTR=1 X128=/path/to/x128
@@ -212,7 +212,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 uc = $(shell echo $(1) | tr a-z A-Z)
 CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/twclock.com $(B)/twww.com \
 	$(B)/alarms.sfx $(B)/game.sfx
-$(B)/twdemo.cp $(B)/twdesk.cp $(B)/setup.cp: src/test/cpm/twin.z80
+$(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
 # desk accessories (docs/TWIN.md): code at C000
 ACCNAMES = calc calendar charmap control keycaps notepad puzzle sounds
@@ -225,7 +225,7 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font mode reboot reu sound xdir twdemo twdesk setup config vi shot twclock)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu sound xdir twdemo twdesk vi shot twclock)): src/test/cpm/c128.inc
 $(B)/shot.cp $(B)/twclock.cp: src/test/cpm/scr.inc
 $(B)/shot.cp: src/test/cpm/shotprt.inc
 # the clock's pictures and sprites
@@ -234,16 +234,12 @@ $(B)/clkspr.inc: tools/mkclock.py tools/mkpic.py tools/scr.py | $(B)
 $(B)/twclock.scr: $(B)/clkspr.inc ;
 $(B)/twclock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(B)/net.cp: src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
-$(addprefix $(B)/,$(addsuffix .cp,mode config setup twdesk xdir)): src/test/cpm/cpm3.inc
-$(B)/mode.cp $(B)/config.cp: $(CFG)
-$(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
-$(B)/config.cp: src/test/cpm/mode.z80
+$(addprefix $(B)/,$(addsuffix .cp,twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/reu.cp $(B)/reboot.cp: src/test/cpm/reboot.inc
 $(B)/font.cp $(B)/ckterm.cp: src/test/cpm/chars.inc
 $(B)/ckterm.cp: src/test/cpm/lores.inc $(B)/lrpic.inc
 $(B)/lrpic.inc: tools/mkpic.py | $(B)
 	python3 tools/mkpic.py $@
-$(B)/mode.cp $(B)/config.cp: src/test/cpm/clip.z80 src/test/cpm/fkeys.inc src/bios/kbtab.z80
 # tests/test_vi.py runs VI.COM on the host, on a small Z80 + BDOS
 $(B)/z80run: tests/z80run.c | $(B)
 	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
@@ -271,10 +267,21 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 $(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80: src/test/cpm/shell.hz
-$(addprefix $(B)/,mode.cp config.cp net.cp): src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
+$(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
 $(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com: $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
+
+# MODE.COM, CONFIG.COM and SETUP.COM: the settings (setmode.hz has what the first two do)
+$(B)/mode.z80 $(B)/config.z80: $(addprefix src/test/cpm/,setmode.hz keytext.hz)
+$(B)/setup.z80: src/test/cpm/twin.hzi
+$(B)/setup.com: src/test/cpm/twin.z80
+$(B)/mode.z80 $(B)/config.z80 $(B)/setup.z80: $(B)/%.z80: src/test/cpm/%.hz $(addprefix src/test/cpm/,words.hz shell.hz handover.hz) tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/mode.com $(B)/config.com $(B)/setup.com: $(B)/%.com: $(B)/%.z80 $(addprefix src/test/cpm/,c128.inc cpm3.inc clip.z80 fkeys.inc) src/bios/kbtab.z80 $(B)/buildno.inc $(CFG) tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i src/bios -i $(B) -D JOYSTICK=$(JOYSTICK) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
 
@@ -1120,8 +1127,11 @@ $(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.b
 cpm3ref: $(B)/z80run $(B)/cpmimg
 	$(PYTHON) tools/cpm3ref.py $(B)/z80run $(B)/cpmimg $(B)/cpm3ref
 
+# what make can build again goes; films, trials and disks somebody has used stay
+KEPT = video pcdisk-trial line8502 *used*.d81 *user*.d81 *open*.d81
 clean:
-	rm -rf $(B)
+	@[ ! -d $(B) ] || find $(B) -mindepth 1 -maxdepth 1 $(foreach k,$(KEPT),! -name '$(k)') -exec rm -rf {} +
+	@[ ! -d $(B) ] || rmdir $(B) 2> /dev/null || { echo "kept in $(B)/, as make cannot build it again:"; du -sh $(B)/* ; }
 
 distclean: clean
 	rm -rf refs tools/bin tools/asl-src

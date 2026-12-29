@@ -1,0 +1,322 @@
+// mode.hz - MODE.COM: console settings, in the spirit of MS-DOS's MODE. In HZ/M (docs/LANGUAGE.md); in assembler
+// until v0.8. docs/CONSOLE.md has all of it, `help_text` below the short form.
+//
+// The words and what they do are in setmode.hz, which CONFIG.COM has too. Here: the help, and MODE without words,
+// which shows the settings. Several in one line: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE. On an error nothing
+// changes. Settings last until the next cold boot.
+
+program mode
+stack 128
+limit 12288
+uses "shell.hz"
+uses "setmode.hz"
+
+const IN_FILE = 0
+
+proc mistake() {
+    print_text("Nothing changed. MODE ? lists the options.\r\n")
+    exit()
+}
+
+// ------------------------------------------------------------- showing
+
+/// The n-th of the texts that follow each other at s.
+proc nth(s: *byte, n: byte) -> *byte {
+    var p = s
+    repeat n { while *p++ != 0 { } }
+    return p
+}
+proc character(c: byte) { bdos(2, word(c)) }
+proc new_line() { print_text("\r\n") }
+/// The byte at `at` in bank 0.
+proc byte_at(at: word) -> byte {
+    var b: byte
+    from_bank0(at, &b, 1)
+    return b
+}
+data colour_names: byte[] = "black\x00dark grey\x00dark blue\x00light blue\x00dark green\x00light green\x00dark cyan\x00" +
+    "light cyan\x00dark red\x00light red\x00dark purple\x00light purple\x00brown\x00yellow\x00light grey\x00white"
+proc show_colour(c: byte) {
+    decimal(word(c))
+    character(' ')
+    print_text(nth(&colour_names[0], c))
+}
+proc show_screen() {
+    print_text("Screen:   ")
+    decimal(word(new.columns))
+    print_text(" columns, ")
+    if new.colour != 0 { print_text("colour") } else { print_text("monochrome") }
+    print_text("\r\nColours:  characters ")
+    show_colour(new.front)
+    print_text(", background ")
+    show_colour(new.back)
+    print_text("\r\nCursor:   ")
+    if new.cursor & 1 != 0 { print_text("line, ") } else { print_text("block, ") }
+    print_text(nth("steady\x00off\x00fast blink\x00slow blink", new.cursor >> 5 & 3))
+    print_text("\r\nKeys:     repeat after ")
+    decimal(word(new.delay))
+    print_text("/60 s, ")
+    decimal(word(sixtieth(new.rate)))
+    print_text(" a second\r\n")
+}
+data views: byte[] = "0, 2000-3FFF: BIOS8502, cache slot 0\x001, 4000-5FFF: cache slots 0 and 1\x00" +
+    "2, 6000-7FFF: cache slot 1\x003, A000-BFFF: cache slots 2 and 3\x00" +
+    "4, C000-DFFF: cache slot 3, the font\x005, E000-FFFF: CCP+BDOS copy, FE00 buffer"
+proc show_vic() {
+    print_text("VIC:      ")
+    var v = conmode(6, 0xFE)
+    if v == NONE {
+        print_text("off (MODE VIC n: bank 0 as a bitmap)")
+    } else if v > 5 {
+        print_text("on, not one of MODE VIC's views")
+    } else {
+        print_text("view ")
+        print_text(nth(&views[0], v))
+    }
+    new_line()
+}
+proc show_smooth() {
+    print_text("Scroll:   ")
+    var rows = conmode(10, 0x3F)
+    if rows != 0 {
+        print_text("smooth, ")
+        decimal(word(rows))
+        print_text(" pixel rows a frame\r\n")
+        return
+    }
+    print_text("a line at once (")
+    var r = conmode(10, 0x31)                           // on for a moment: can it?
+    conmode(10, 0x30)
+    if r == 0 { print_text("MODE SMOOTH ON: smooth)\r\n") } else { print_text("built without MODE SMOOTH)\r\n") }
+}
+proc show_lights() {
+    print_text("Lights:   ")
+    var n = byte_at(LIGHTS_AT)
+    if n > 3 { n = 3 }
+    print_text(nth("off\x00on, below the screen while a drive works\x00on, and one while a program waits for a key\x00built without", n))
+    new_line()
+}
+proc show_mouse() {
+    print_text("Mouse:    ")
+    if conmode(10, 0xFF) != 0xFF {
+        print_text("on, a 1351 in port 1\r\n")
+    } else if conmode(10, 5) == 2 {
+        print_text("built without\r\n")
+    } else { print_text("off (MODE MOUSE ON: a 1351 in port 1)\r\n") }
+}
+proc halves(n: byte) {
+    decimal(word(n >> 4))
+    character(' ')
+    decimal(word(n & 15))
+}
+/// A slot: its number, name and row.
+proc show_sound(slot: byte) {
+    if slot > 47 {
+        print_text("none\r\n")
+        return
+    }
+    print_text("slot ")
+    decimal(word(slot))
+    character(' ')
+    var name: byte[9]
+    from_bank0(NAMES_AT + (word(slot) << 3), &name[0], 8)
+    var n: byte = 8                                     // without the blanks behind it
+    while n != 0 && name[n - 1] == ' ' { n -= 1 }
+    name[n] = 0
+    print_text(&name[0])
+    var s = &bell.row[0]                                // (free here: nothing is being changed)
+    from_bank0(row_at(slot), s, 12)
+    if *s == 3 {
+        print_text(", empty\r\n")
+        return
+    }
+    print_text(", ")
+    var w = *(s + 1) & 0xF0
+    var what: *byte = "mixed"
+    if w == 0x10 { what = "triangle" }
+    if w == 0x20 { what = "sawtooth" }
+    if w == 0x40 { what = "pulse" }
+    if w == 0x80 { what = "noise" }
+    print_text(what)
+    print_text(", ")
+    var f = *((s + 2) as *word)                         // the SID's number: 17 a hertz
+    var hertz: word = 0
+    while f >= 272 {                                    // (sixteen at once)
+        f -= 272
+        hertz += 16
+    }
+    while f >= 17 {
+        f -= 17
+        hertz += 1
+    }
+    decimal(hertz)
+    print_text(" Hz, ")
+    decimal(word(*(s + 6)))
+    print_text(" frames, ADSR ")
+    halves(*(s + 7))
+    character(' ')
+    halves(*(s + 8))
+    new_line()
+}
+proc show_sounds() {
+    print_text("Sound:    ")
+    if volume == 0 {
+        print_text("off (volume 0)")
+    } else {
+        print_text("volume ")
+        decimal(word(volume))
+    }
+    print_text("\r\nBell:     ")
+    show_sound(bell_slot)
+    print_text("Click:    ")
+    show_sound(click_slot)
+}
+proc show_ports() {
+    print_text("Printer:  ")
+    from_bank0(PRINTER_AT, &printer[0], 3)
+    if printer[0] == NONE {
+        print_text("built without")
+    } else if printer[0] == 0 {
+        print_text("off (MODE PRT 4)")
+    } else {
+        print_text("device ")
+        decimal(word(printer[0]))
+        if printer[2] == 0 { print_text(", a Commodore one") } else { print_text(", ASCII") }
+    }
+    print_text("\r\nSerial:   ")
+    from_bank0(SERIAL_AT, &serial[0], 3)
+    if serial[0] > 5 {
+        print_text("built without\r\n")
+        return
+    }
+    var rate: word = 300
+    repeat serial[0] { rate = rate << 1 }
+    decimal(rate)
+    print_text(" baud, ")
+    print_text(nth("8 bits, no parity\x007 bits, even parity\x007 bits, odd parity", serial[1]))
+    if serial[2] != 0 { print_text(", CTS") }
+    new_line()
+}
+proc show_drives() {
+    print_text("Drives:   A: device ")
+    decimal(word(devices[0]))
+    print_text(", B: device ")
+    decimal(word(devices[1]))
+    new_line()
+}
+
+// ------------------------------------------------------------- the keys with a text
+
+/// The keys as they are, if our part is in bank 0.
+proc fetch_keys() {
+    var page = word(key_page) << 8
+    if key_scan != page { return }
+    page += (&FKTABL) as word
+    from_bank0(page, &keys[0], 128)
+    from_bank0(page + 128, &keys[128], lo((&FKROOM) as word) - 127)
+}
+proc show_name(s: *byte) {
+    var p = s
+    while *p < 0x80 { character(*p++) }
+}
+proc show_key(k: byte, layer: byte) {
+    if layer == 0x40 {
+        var own = name_of(&shifted_keys[0], k)          // F2 is SHIFT+F1
+        if own as word != 0 {
+            show_name(own)
+            return
+        }
+        print_text("SHIFT+")
+    }
+    if layer == 0x80 { print_text("CTRL+") }
+    var name = name_of(&plain_keys[0], k)
+    if name as word == 0 { name = name_of(&JOYKEYS, k) }
+    if name as word != 0 { show_name(name) } else { character(upper(*(&KEYTAB + (word(k) << 1)))) }
+}
+/// Each as one would write it.
+proc keys_alone() {
+    var p = &keys[0]
+    if *p == 0xFF { print_text("No keys with a text. MODE KEY F1=DIR^M\r\n") }
+    while *p != 0xFF {
+        show_key(*p, *(p + 1) & 0xC0)
+        character('=')
+        var n = *(p + 1) & 0x3F
+        p += 2
+        while n != 0 {
+            var c = *p++
+            n -= 1
+            if c < ' ' || c == 0x7F || c == '^' || c == ';' || c == ' ' && n == 0 {
+                character('^')
+                if c < ' ' { c = c + 64 }
+                if c == 0x7F { c = '?' }
+            }
+            character(c)
+        }
+        new_line()
+    }
+    exit()
+}
+
+// ------------------------------------------------------------- the help
+
+data help_text: byte[] = "MODE - console settings (C128 CP/M)\r\n" +
+    "  MODE               show the settings\r\n" +
+    "  MODE MONO | BW80   monochrome, 80 columns (fastest)\r\n" +
+    "  MODE CO80          colour and attributes, 80 columns\r\n" +
+    "  MODE BW40 | CO40   the same in 40 columns\r\n" +
+    "  MODE 80 | 40       the columns only\r\n" +
+    "  MODE COLOR f[,b]   characters [, background]: 0-15 or a name\r\n" +
+    "  MODE CURSOR w ...  w: BLOCK LINE BLINK NOBLINK FAST OFF\r\n" +
+    "  MODE KBD DELAY=n RATE=r   keys repeat after n/60 s,\r\n" +
+    "                     then r times a second\r\n" +
+    "  MODE KEY F1=DIR^M  what a key types; KEY: all; KEY F1=, KEY OFF\r\n" +
+    "  MODE SHIFT L | R   move the picture left / right\r\n" +
+    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:\r\n" +
+    "  MODE SMOOTH ON|OFF smooth scrolling; 1, 2 (ON), 4: rows a frame\r\n" +
+    "  MODE LIGHTS ON|OFF|KEY  lights below the screen: drives, a key awaited\r\n" +
+    "  MODE PRT 4 [CBM|ASCII] [SEC=n]   the printer; PRT OFF\r\n" +
+    "  MODE BAUD n   PARITY NONE|EVEN|ODD   CTS ON|OFF   the serial port\r\n" +
+    "  MODE VIC [n|OFF]   the VIC shows the disk cache as a bitmap\r\n" +
+    "                     (n = 0-5, 1 if none; it breaks up at 2 MHz)\r\n" +
+    "  MODE MOUSE [ON|OFF] [COLOR=c] [SHAPE=s]  a 1351 mouse in port 1\r\n" +
+    "                     (colour mode); s: ARROW BLOCK LINE BOX CROSS HOURGLASS\r\n" +
+    "                     COPY=OFF: no copy (left) and paste (right)\r\n" +
+    "  MODE SOUND w ...   OFF ON VOL=0-15: the volume of all sounds\r\n" +
+    "  MODE BELL w ...    the ^G sound; MODE CLICK w ...: key click\r\n" +
+    "                     w: a slot 0-47 (SOUND lists them), OFF,\r\n" +
+    "                     or PITCH=Hz WAVE=TRI|SAW|PULSE|NOISE\r\n" +
+    "                     LENGTH=frames ATTACK= DECAY= SUSTAIN=\r\n" +
+    "                     RELEASE= (0-15): change that slot\r\n" +
+    "Several at once: MODE CO40 COLOR WHITE,DBLUE CURSOR LINE\r\n" +
+    "Colours: 0 BLACK 1 DGREY 2 DBLUE 3 BLUE 4 DGREEN 5 GREEN\r\n" +
+    "  6 DCYAN 7 CYAN 8 DRED 9 RED 10 DPURPLE 11 PURPLE\r\n" +
+    "  12 BROWN 13 YELLOW 14 GREY 15 WHITE\r\n" +
+    "Changing colour mode or columns clears the screen. In colour\r\n" +
+    "mode a new character colour applies to new text.\r\n" +
+    "Settings last until the next cold boot. HELP MODE: more.\r\n"
+
+proc main() {
+    if !read_settings() { fail("MODE: this is not our C128 CP/M's BIOS, or an older one.\r\n$") }
+    tp = 0x81 as *byte
+    *(0x81 as *byte + word(*(0x80 as *byte) & 0x7F)) = 0
+    if !next_word() {
+        show_screen()
+        show_vic()
+        show_smooth()
+        show_lights()
+        show_mouse()
+        show_sounds()
+        show_ports()
+        show_drives()
+        return
+    }
+    loop {
+        if find("?\x80HELP\x80") == 0 {
+            print_text(&help_text[0])
+            return
+        }
+        do_word()
+        if !next_word() { break }
+    }
+    apply()
+}

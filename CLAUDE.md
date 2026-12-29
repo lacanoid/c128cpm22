@@ -353,7 +353,7 @@ hard-disk and REU support.
 - **GUI programs acknowledge an action at once** (the user, 2026-12-25:
   "otherwise the user has no idea what is going on because it seems the
   computer just froze"): a message and the hourglass before any disk
-  access (twfiles.z80 BUSYF1, HGON; setup.z80 SETMSG), and a line on
+  access (twfiles.z80 BUSYF1, HGON; setup.hz show_message), and a line on
   the cleared screen while the CCP loads a program. Check it in real
   time (warp off), not in warp.
 - **TWDESK.COM**, a prototype (the user, 2026-12-26: "a GEM desktop-like
@@ -631,7 +631,7 @@ first in the row (columns 0-7), then the even drive (9), the odd one (19), the R
 request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only), SHOT.COM,
 .SCR files (scr.inc, tools/scr.py; sprites too), TWCLOCK.COM (twclock.z80, clkdate.inc,
 tools/mkclock.py draws the four seasons; tests/test_twclock.py). MODE MOUSE ON finds the
-key buffer by the first bytes of CONST (mode.z80 CLP1): C= P's code there broke pasting in
+key buffer by the first bytes of CONST (setmode.hz set_copying): C= P's code there broke pasting in
 build 83 (fixed; tests/test_paste.py). CONMODE version 16. New
 bell; slots 23-27 ASK OOPS READY DING GONG, 28-35 their further notes; SNDHSH before a
 drive works (a sound hung). WBOOT keeps the key the BDOS had read ahead (tests/
@@ -714,6 +714,9 @@ mp.py: `patch`, `at:c,r`, `btn:l` fake the mouse. **GSXDRAW** (2026-12-29, user 
 tests/test_gsxdraw.py, docs/GRAPHICS.md): DR Draw's menus, .DRW files; DRW=GSXDRAW in CONFIG.INI; GSX.SYS and DDC128.PRL are in user 0 (SYS) now.
 Keep the driver's TPA part and GSX.SYS within their pages (test_gsxcore checks). Next: DR Graph
 (WinWorld's CP/M-80 disk, 157.5 KB, OK'd), SETUP and MODE in HZ/M. HZ/M: "Hardly Zilog Mnemonics" (the user).
+**MODE, CONFIG, SETUP in HZ/M** (the user, 2026-12-29): setmode.hz, keytext.hz, words.hz; docs/LANGUAGE.md has sizes and how they
+were compared: `z80run -m` models CONMODE, tests/test_mode.py keeps the old answers (MODE_NEW=1 after a meant change). CONFIG runs at each cold
+boot: look at its cycles. In zsh never leave a `$_` on a command line (it ran a source file as a script once). `make clean` keeps films (KEPT).
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a
@@ -908,7 +911,7 @@ keep it updated; each release gets a section (the user).
 5f. CONFIG.INI (CONFIG.SYS until 2026-12-26: "windows .ini files", the
    user) + SETUP.COM (the user, 2026-12-25): **built** the same
    day (docs/CONFIG.md): COLD puts "A:CONFIG BOOT" in the CCP's buffer
-   (CCP+7), CONFIG.COM (mode.z80 without its texts, for the boot
+   (CCP+7), CONFIG.COM (config.hz with setmode.hz, for the boot
    time: small, and back to the CCP by RET) reads the file, TWFILES its OPEN lines, SETUP edits it.
    Starting a command from a program: DRI's CCP also needs its pointer
    (CCP+88h) reset, ZCPR not. Not done: the REU disk's size for a new

@@ -59,6 +59,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### For those who build it
 
+- **MODE, CONFIG and SETUP are in HZ/M** now, checked against the assembler ones on thousands of command lines and files
+  (docs/LANGUAGE.md). SETUP keeps up to 17 file types; it lost those after the 14th when it saved.
+- `make clean` keeps what make cannot build again: films, trials, disks that were used.
 - **CKOPS** on the test disk times the console's operations (docs/SPEED.md "Operations"); docs/CONSOLE.md compares
   other terminals (VT52, H19, Amstrad, MSX, Televideo, VT100) with ours.
 

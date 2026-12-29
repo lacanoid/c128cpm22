@@ -102,9 +102,10 @@ First version built 2026-12-28: docs/WWW.md. Next, if it proves useful:
 Zocky's suggestion, 2026-12-28; built the same day; TWWW is written in it:
 docs/LANGUAGE.md. Open: whether the checker is run over the BIOS too.
 
-**More of our programs in it** (the user, 2026-12-29), those that still change often: SETUP and MODE first (approved), after the
-mouse for GSX and DR Graph. CONFIG.COM is made from MODE's source and has to stay small, or booting takes longer: compare
-sizes and speed before the assembler ones go. The BIOS and its drivers stay in assembler.
+**More of our programs in it** (the user, 2026-12-29), those that still change often. MODE, CONFIG and SETUP are done
+(2026-12-29, docs/LANGUAGE.md). Before an assembler one goes, compare sizes and speed, and run both on the same input. The user:
+should HZ/M know about TWIN? In part it does (twin.hzi: registers, the screen); menus, buttons and dialogs as tables, in a file that all
+TWIN programs share, would be next, with the first of them that is remade. The BIOS and its drivers stay in assembler.
 
 ## Hi-res graphics and GSX
 

@@ -55,7 +55,7 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | `make cpm22` | `build/ccp.bin`, `build/bdos.bin` at config.mk's origins |
 | `make test` | `python3 -m unittest` over `tests/`: also VI, the C menu, the calculator, the notepad and the character map, on a Z80 on the host (`tests/z80run.c`, `tests/accrun.c`) |
 | `make refs` | `tools/fetch-refs.sh`: the reference repositories at pinned commits, and `refs/cpm22bin` (DRI's CP/M 2.2 distribution disk, `cpm22-b.zip`, checked by sha256) |
-| `make clean` / `distclean` | remove build/ / also refs/ and the built tools |
+| `make clean` / `distclean` | remove what is in build/ and can be built again (films and used disks stay) / also refs/ and the built tools |
 
 ## Running in VICE
 

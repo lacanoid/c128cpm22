@@ -8,7 +8,7 @@ var cpm3: bool
 include "cpm3.inc"
 extern proc C3CHN(command: *byte in HL) trusted
 /// The line p (its length, the text, a 0) into the CCP's buffer, and to the CCP, which does it at once: as
-/// CONFIG does for SHELL= (mode.z80, SHRUN). Comes back if the CCP is not below the BDOS (XSUB).
+/// CONFIG does for SHELL= (config.hz go_on). Comes back if the CCP is not below the BDOS (XSUB).
 asm proc to_ccp(p: *byte in HL) trusted {
         PUSH  HL
         LD    HL,(0006h)

@@ -24,7 +24,7 @@ it cannot show; it is the faster one.
 
 ## MODE.COM
 
-`MODE` (`src/test/cpm/mode.z80`, `HELP MODE`, `MODE ?`) changes the
+`MODE` (`src/test/cpm/mode.hz`; what it shares with CONFIG is setmode.hz, `HELP MODE`, `MODE ?`) changes the
 console's settings while CP/M runs, as MS-DOS's MODE does:
 
 | Command | Does |

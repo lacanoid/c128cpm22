@@ -1,0 +1,370 @@
+// config.hz - CONFIG.COM: the settings in A:CONFIG.INI, user area 14 (else 0). In HZ/M (docs/LANGUAGE.md).
+// docs/CONFIG.md has all of it.
+//
+//   CONFIG          uses the file
+//   CONFIG BOOT     the same at a cold boot, which has the CCP do this command: also START=, SHELL= and [CLOCK],
+//                   and no complaint if there is no such file
+//
+// A setting a line, the words of MODE (setmode.hz) and a few more; ; starts a comment. A bad line is reported, the
+// others are used. The file is gone through twice: quietly for the settings, and after these for the mistakes, as
+// a new mode clears the screen.
+//
+// It runs at each cold boot, so it should stay small. Back to the CCP it goes by RET, which saves reading that again;
+// not on the CCP's stack, which has 8 words right behind its code (CLAUDE.md).
+
+program config_
+stack 160
+limit 9216
+uses "shell.hz"
+uses "handover.hz"
+uses "setmode.hz"
+
+const IN_FILE = 1
+const SHELL_LONG = 58
+const CCP_DRIVE = 0x0004         // the CCP's drive, in the low half
+
+asm head {
+        LD    (CCPSP),SP
+}
+asm {
+CCPSP:  DW    0
+ESCSP:  DW    0
+ESCPC:  DW    0
+        INCLUDE "buildno.inc"
+SIGN2:  DB    "CP/M 2.2 for the Commodore 128, ",BUILDT,0Dh,0Ah,0Ah,0
+SIGN3:  DB    "CP/M 3 for the Commodore 128, ",BUILDT,0Dh,0Ah,0
+SIGNZ:  DB    "ZSDOS 1.1 + ZCPR 1.0, Commodore 128, ",BUILDT,0Dh,0Ah,0Ah,0
+}
+extern var SIGN2: byte
+extern var SIGN3: byte
+extern var SIGNZ: byte
+
+var boot:     bool
+var file:     *byte             // what comes next in the text
+var line_no:  word
+var line_at:  *byte             // the line, and where it was cut off
+var cut_at:   *byte
+var cut:      byte
+var section:  byte              // which one we are in, NONE: not one of ours
+var font:     byte[16]
+var start_:   byte              // the first drive + 1
+var path_:    byte[4]           // CP/M 3's: 0 the current drive, 1 A: ...
+var path_said: bool
+var shell_:   byte[60]
+var clock_:   bool
+var hours:    byte[8]           // +h:mm, for NET
+var out:      byte[128]         // the CCP's line, its length first
+
+asm proc back_to_ccp() trusted {
+        LD    DE,0080h
+        LD    C,26
+        CALL  5
+        LD    SP,(CCPSP)
+        RET
+}
+/// here() again, and on from there as if it had just come back.
+asm proc again() trusted {
+        LD    SP,(ESCSP)
+        LD    HL,(ESCPC)
+        EX    (SP),HL
+        RET
+}
+asm proc mark_here() trusted {
+        LD    (ESCSP),SP
+        POP   HL
+        PUSH  HL
+        LD    (ESCPC),HL
+        RET
+}
+proc mistake() {
+    say("  in A:CONFIG.INI, line ")
+    decimal(line_no)
+    say("\r\n")
+    again()
+}
+proc keys_alone() { missing() }
+proc fetch_keys() { }
+
+// ------------------------------------------------------------- the words only a file has
+
+proc rest_is_done() { tp = "" }
+proc take_font() {
+    need_word()
+    copy(&font, &tok, 16)
+}
+/// A: or A; its number.
+proc a_drive() -> byte {
+    var d = tok[0] - 'A'
+    if d > 15 || tok[1] != 0 && tok[1] != ':' { bad_word() }
+    return d
+}
+proc take_start() {
+    need_word()
+    start_ = a_drive() + 1
+}
+/// PATH d,d,d,d: CP/M 3 looks for commands there; * is the current drive.
+proc take_path() {
+    for i in 0..4 {
+        path_[i] = NONE
+        if next_word() {
+            if tok[0] == '*' { path_[i] = 0 } else { path_[i] = a_drive() + 1 }
+        }
+    }
+    if path_[0] == NONE { missing() }
+}
+/// SHELL command: all of the line.
+proc take_shell() {
+    var p = tp
+    while is_separator(*p) { p += 1 }
+    if *p == 0 { missing() }
+    var n: byte = 0
+    while *p != 0 && n < SHELL_LONG {
+        shell_[n] = upper(*p++)
+        n += 1
+    }
+    shell_[n] = 0
+    rest_is_done()
+}
+/// CLOCK SET NET [+h[:mm]]: the clock from the internet. (Other sources: here.)
+proc take_clock() {
+    choice("SET\x80")
+    choice("NET\x80")
+    clock_ = true
+    if next_word() { copy(&hours, &tok, 7) }
+}
+
+// ------------------------------------------------------------- the file
+
+data sections: byte[] = "[DISPLAY]\x80[SYSTEM]\x80[KEYBOARD]\x81[KEYS]\x82[SOUND]\x83[MOUSE]\x84[DRIVES]\x85[OPEN]\x86[CLOCK]\x87"
+// the word each puts before its lines (KBD DELAY=20)
+data prefixes: byte[] = "KBD\x81KEY\x82SOUND\x83MOUSE\x84DRIVE\x85OPEN\x86CLOCK\x87"
+// but not before these, or if the line has it already
+data whole_lines: byte[] = "BELL\x80CLICK\x80START\x80SHELL\x80PATH\x80CLOCK\x80"
+data file_words: byte[] = "SCREEN\x80FONT\x81START\x82OPEN\x83SHELL\x84PATH\x85CLOCK\x86"
+
+/// The next line: its start to line_at, a 0 in the text where it or its comment begins to end; false: that was all.
+proc read_line() -> bool {
+    *cut_at = cut                                       // (the text stays whole, for the second time)
+    var p = file
+    if *p == 0x1A { return false }
+    line_at = p
+    loop {
+        var c = *p
+        if c <= ';' {
+            if c == 13 || c == 10 || c == 0x1A { break }
+            if c == ';' && *(p - 1) != '^' { break }    // (^; stays: a key's text)
+        }
+        p += 1
+    }
+    cut_at = p
+    cut = *p
+    while *p != 10 && *p != 0x1A { p += 1 }
+    if *p == 10 { p += 1 }
+    *cut_at = 0
+    file = p
+    line_no += 1
+    tp = line_at
+    return true
+}
+/// The section's word to `tok`, and the line is as if it began with that.
+proc put_prefix() {
+    var p = name_of(&prefixes[0], section)
+    var n: byte = 0
+    while *p < 0x80 {
+        tok[n] = *p++
+        n += 1
+    }
+    tok[n] = 0
+    tp = line_at
+}
+proc do_line() {
+    if !next_word() { return }
+    if tok[0] == '[' {
+        section = find(&sections[0])
+        return
+    }
+    if section == NONE { return }
+    if section != 0 && find(&prefixes[0]) != section && find(&whole_lines[0]) == NONE { put_prefix() }
+    switch find(&file_words[0]) {
+        0 { }                                           // SCREEN CO80: the next word is enough
+        1 { take_font() }
+        2 { take_start() }
+        3 { rest_is_done() }                            // OPEN: the line is TWDESK's
+        4 { take_shell() }
+        5 { take_path() }
+        6 { take_clock() }
+        else {
+            do_word()
+        }
+    }
+    while next_word() { do_word() }
+}
+/// All lines. After a mistake it goes on with the next one: nothing of this is kept in a register.
+proc do_file() {
+    file = free_memory
+    cut_at = free_memory
+    cut = *file
+    line_no = 0
+    section = 0
+    mark_here()
+    while read_line() { do_line() }
+}
+
+/// name on A:, in the current user area.
+proc open_file(name: *byte) -> bool {
+    parse_name(name, (&config) as *byte)
+    config.drive = 1
+    return reopen()
+}
+proc reopen() -> bool {
+    fill(&config.ex, 0, 24)
+    return bdos(15, (&config) as word) != 0xFF
+}
+/// The open file to free_memory, at most `most` records; how many there were.
+proc read_file(most: byte) -> byte {
+    var p = free_memory
+    var n: byte = 0
+    while n < most {
+        bdos(26, p as word)
+        if bdos(20, (&config) as word) != 0 { break }
+        p += RECORD
+        n += 1
+    }
+    *p = 0x1A
+    return n
+}
+
+// ------------------------------------------------------------- after the settings
+
+asm proc put_glyphs(from: *byte in HL, how: word in DE, both: byte in B) trusted {
+        LD    C,3
+        JP    CMCALL
+}
+/// NAME, or NAME.FNT, NAME.FN1, in user area u.
+proc find_font(u: byte) -> bool {
+    set_user(u)
+    if open_file(&font[0]) { return true }
+    if config.name[8] != ' ' { return false }
+    copy(&config.name[8], "FNT", 3)
+    if reopen() { return true }
+    copy(&config.name[8], "FN1", 3)
+    return reopen()
+}
+/// 2K: all 256 characters; 1K: .FNT the first 128 and their reverse, .FN1 the second.
+proc load_font() {
+    if find_font(0) || find_font(4) {
+        var n = read_file(17)
+        if n == 16 {
+            put_glyphs(free_memory, 0, 0)
+            return
+        }
+        if n == 8 {
+            if config.name[10] & 0x7F != '1' {
+                put_glyphs(free_memory, 0x8000, 1)
+            } else if new.colour == 0 {
+                say("CONFIG.INI: this FONT needs colour mode.\r\n")
+            } else { put_glyphs(free_memory, 0x8080, 0) }
+            return
+        }
+    }
+    say("CONFIG.INI: no font file ")
+    say(&font[0])
+    say("\r\n")
+}
+extern proc C3SCB(value_: byte in A, at: byte in E) trusted
+/// Is there such a drive? (The BIOS's SELDSK, no login.)
+asm proc is_drive(d: byte in C) -> bool in NZ trusted {
+        LD    HL,(0001h)
+        LD    DE,24
+        ADD   HL,DE
+        LD    E,1
+        CALL  is_drive_1
+        LD    A,H
+        OR    L
+        RET
+is_drive_1:
+        JP    (HL)
+}
+/// CP/M 3's search path, without the drives that are not there: the CCP would stop at one for good.
+proc set_path() {
+    var at: byte = 0x4C
+    for i in 0..4 {
+        var d = path_[i]
+        if d != NONE && (d == 0 || is_drive(d - 1)) {
+            C3SCB(d, at)
+            at += 1
+        }
+    }
+    if at != 0x4C && at != 0x50 { C3SCB(0xFF, at) }
+}
+proc set_start() {
+    var d = start_ - 1
+    if !is_drive(d) {
+        d = 0
+        start_ = 0
+        say("CONFIG.INI: START names a drive that is not there.\r\n")
+    }
+    *(CCP_DRIVE as *byte) = d
+    if cpm3 && start_ != 0 { C3SCB(d, 0x13) }
+}
+/// What the CCP is to do next: the clock and SHELL's command. Comes back if it cannot.
+proc go_on() {
+    var p = &out[1]
+    if start_ != 0 { bdos(14, word(start_ - 1)) }
+    var zpm = cpm3 && open_file("STARTZPM.COM")
+    if zpm { p = add(p, "STARTZPM;") }                  // ZPM3's own start, which it leaves out after a command
+    if clock_ && open_file("NET.COM") {
+        // CP/M 3 goes on with the next command by itself, NET.COM does it on 2.2
+        p = add(p, "A:NET TIME SET ")
+        p = add(p, &hours[0])
+        if shell_[0] != 0 { if zpm { p = add(p, " ; ") } else { p = add(p, " ! ") } }
+    }
+    // START=M: a command without a drive is A:'s, as M: may be empty
+    if start_ > 1 && shell_[0] != 0 && shell_[1] != ':' { p = add(p, "A:") }
+    add(p, &shell_[0])
+    if cpm3 { C3CHN(&out[1]) }
+    out[0] = length(&out[1])
+    to_ccp(&out[0])
+}
+
+proc main() {
+    if !read_settings() { fail("MODE: this is not our C128 CP/M's BIOS, or an older one.\r\n$") }
+    start_up()
+    fill(&path_, NONE, 4)
+    tp = 0x81 as *byte
+    *(0x81 as *byte + word(*(0x80 as *byte) & 0x7F)) = 0
+    boot = next_word() && find("BOOT\x80") == 0
+    set_user(14)
+    if !open_file("CONFIG.INI") {
+        set_user(0)                                     // (there until v0.4)
+        if !open_file("CONFIG.INI") {
+            if !boot { say("CONFIG: no CONFIG.INI on A:, user 14 or 0.\r\n") }
+            set_user(home)
+            back_to_ccp()
+        }
+    }
+    read_file(32)
+    var colour = new.colour
+    var columns = new.columns
+    quiet = true
+    do_file()
+    quiet = false
+    apply()
+    if boot && (new.colour != colour || new.columns != columns) {
+        // the screen was cleared: the sign-on again
+        if zsdos() { say(&SIGNZ) } else if cpm3 { say(&SIGN3) } else { say(&SIGN2) }
+    }
+    do_file()
+    if font[0] != 0 { load_font() }
+    set_user(home)
+    if cpm3 { set_path() }
+    if boot {
+        if start_ != 0 { set_start() }
+        if shell_[0] != 0 || clock_ {
+            go_on()
+            exit()
+        }
+        if start_ != 0 { exit() }                       // a warm boot, on the other drive
+    }
+    back_to_ccp()
+}

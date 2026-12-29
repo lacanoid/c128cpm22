@@ -1,0 +1,609 @@
+// setmode.hz - the settings of the console, its devices and the sounds: what MODE.COM (mode.hz) and CONFIG.COM
+// (config.hz) share. In assembler until v0.8. docs/CONSOLE.md, docs/CONFIG.md.
+//
+// A line is read word by word and everything is checked and kept here first; apply() then hands it to the BIOS, so
+// that a mistake changes nothing. The BIOS's part is CONMODE (docs/CONSOLE.md "CONMODE").
+//
+// Needs shell.hz, and from the program:
+//   IN_FILE          1: the words are a file's (CONFIG.INI), 0: the command line's
+//   mistake()        after the message about an error; does not come back
+//   keys_alone()     MODE KEY and nothing more
+//   fetch_keys()     the keys' texts as they are, to `keys`
+
+uses "words.hz"
+uses "keytext.hz"
+
+const NEWEST = 17               // the version of CONMODE this needs
+
+// where things are in bank 0
+const LIGHTS_AT  = 0x2200       // bios8502.s lopt
+const PRINTER_AT = 0x2201       //            popt: device, secondary address, ASCII
+const SERIAL_AT  = 0x2204       //            sopt: rate, parity, CTS
+const ROWS_AT    = 0xDC00       // sound.z80: 48 rows of 12 bytes
+const NAMES_AT   = 0xDE40       //            and their names, 8 characters
+
+struct Settings {               // as MODEBLK (vdc.z80) and KBDBLK (kbd.z80) have them
+    colour:  byte
+    columns: byte
+    cursor:  byte               // bit 0 a line; bits 5, 6 as the VDC's register 10
+    front:   byte
+    back:    byte
+    hp80:    byte
+    hp40:    byte
+    delay:   byte               // ticks before a key repeats
+    rate:    byte               // and between
+}
+struct Sound {                  // a slot being changed
+    row:     byte[12]
+    slot:    byte
+    changed: bool
+}
+var new:       Settings
+var volume:    byte             // these three as they are in MODEBLK
+var bell_slot: byte
+var click_slot: byte
+var bell:      Sound
+var click:     Sound
+var sounds_changed: bool
+var ring:      bool
+var devices:   byte[2]          // of A: and B:
+var devices_changed: bool
+
+// what is only said to the BIOS if the line had it (NONE: not)
+var lights:    byte = NONE
+var printer:   byte[3] = { NONE, 7, 0 }
+var serial:    byte[3] = { NONE, NONE, NONE }
+var smooth:    byte             // 30h + rows a frame
+var view:      byte             // the VIC's
+var view_changed: bool
+var mouse:     byte = 1
+var mouse_said: bool
+var pointer_colour: byte        // 10h + colour
+var pointer_shape:  byte        // 20h + shape
+var copying:   byte = 1
+
+var mode_at:   *byte
+var keyboard_at: *byte
+var devices_at: *byte
+var release:   byte
+
+var quiet:     bool             // say nothing (CONFIG's first time through the file)
+
+// ------------------------------------------------------------- the BIOS
+
+include "c128.inc"
+extern var CMV3: byte           // 1: CP/M 3
+include "clip.z80"
+
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+asm proc conmode(function: byte in C, value_: byte in E) -> byte in A trusted {
+        JP    CMCALL
+}
+asm proc ask_blocks() -> byte in A trusted {
+        LD    C,0
+        CALL  CMCALL
+        LD    (MODE_AT),HL
+        LD    (KEYBOARD_AT),DE
+        LD    (DEVICES_AT),BC
+        RET
+}
+asm proc set_devices(d: *byte in DE) trusted {
+        LD    C,2
+        JP    CMCALL
+}
+asm proc from_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+
+// ------------------------------------------------------------- saying things
+
+proc say(s: *byte) {
+    if !quiet { print_text(s) }
+}
+data powers: word[] = { 10000, 1000, 100, 10, 1 }
+proc decimal(n: word) {
+    var m = n
+    var begun = false
+    for i in 0..5 {
+        var digit: byte = '0'
+        while m >= powers[i] {
+            m -= powers[i]
+            digit += 1
+        }
+        if digit != '0' || i == 4 { begun = true }
+        if begun && !quiet { bdos(2, word(digit)) }
+    }
+}
+proc complain(s: *byte) {
+    say(s)
+    mistake()
+}
+proc missing() { complain("MODE: a word is missing at the end.\r\n") }
+proc bad_word() {
+    say("MODE: what is \"")
+    say(&tok[0])
+    complain("\"?\r\n")
+}
+
+// ------------------------------------------------------------- the words of a line
+
+proc need_word() { if !next_word() { missing() } }
+/// The next word, which must be in the table.
+proc choice(table: *byte) -> byte {
+    need_word()
+    var c = find(table)
+    if c == NONE { bad_word() }
+    return c
+}
+/// The next word if it is in the table; else it is left for who comes next.
+proc option(table: *byte) -> byte {
+    var p = tp
+    if next_word() {
+        var c = find(table)
+        if c != NONE { return c }
+    }
+    tp = p
+    return NONE
+}
+/// The next word, a number from low to high.
+proc value_in(low: byte, high: byte) -> byte {
+    need_word()
+    if !is_number() || num < word(low) || num > word(high) { bad_word() }
+    return lo(num)
+}
+
+// ------------------------------------------------------------- the screen
+
+data on_off: byte[] = "OFF\x80ON\x81"
+data colours: byte[] = "BLACK\x80DGREY\x81DGRAY\x81DBLUE\x82BLUE\x83LBLUE\x83DGREEN\x84GREEN\x85LGREEN\x85" +
+    "DCYAN\x86CYAN\x87LCYAN\x87DRED\x88RED\x89LRED\x89DPURPLE\x8APURPLE\x8BLPURPLE\x8B" +
+    "BROWN\x8CYELLOW\x8DGREY\x8EGRAY\x8ELGREY\x8EWHITE\x8F"
+
+proc screen(colour: byte, columns: byte) {
+    new.colour = colour
+    new.columns = columns
+}
+proc set_mono80() { screen(0, 80) }
+proc set_mono40() { screen(0, 40) }
+proc set_colour80() { screen(1, 80) }
+proc set_colour40() { screen(1, 40) }
+proc set_80() { new.columns = 80 }
+proc set_40() { new.columns = 40 }
+/// `tok` as a colour: 0-15 or a name; NONE.
+proc colour_of() -> byte {
+    if is_number() {
+        if num > 15 { return NONE }
+        return lo(num)
+    }
+    return find(&colours[0])
+}
+proc need_colour() -> byte {
+    need_word()
+    var c = colour_of()
+    if c == NONE { bad_word() }
+    return c
+}
+/// COLOR f[,b]
+proc set_colours() {
+    new.front = need_colour()
+    var p = tp
+    if next_word() {
+        var c = colour_of()
+        if c != NONE {
+            new.back = c
+            return
+        }
+    }
+    tp = p
+}
+// CURSOR: 0 BLOCK, 1 LINE; the others are bits 6 and 5, with 10h
+data cursors: byte[] = "BLOCK\x80LINE\x81UNDERLINE\x81BLINK\xF0SLOW\xF0ON\xF0FAST\xD0STEADY\x90NOBLINK\x90OFF\xB0"
+proc set_cursor() {
+    var c = choice(&cursors[0])
+    while c != NONE {
+        if c & 0x10 != 0 { new.cursor = new.cursor & 0x9F | c & 0x60 } else { new.cursor = new.cursor & 0xFE | c }
+        c = option(&cursors[0])
+    }
+}
+data left_right: byte[] = "L\x80R\x81"
+/// SHIFT L | R: the VDC's register 2 up, and the picture goes to the left.
+proc set_shift() {
+    var by: byte = 1
+    need_word()
+    if tok[0] == 'R' { by = 0xFF } else if tok[0] != 'L' { bad_word() }
+    if new.columns == 40 { new.hp40 += by } else { new.hp80 += by }
+}
+/// VIC [n | OFF]
+proc set_vic() {
+    view_changed = true
+    view = 1
+    if option("OFF\x80") == 0 {
+        view = NONE
+        return
+    }
+    var p = tp
+    if next_word() && is_number() {
+        if num > 5 { bad_word() }
+        view = lo(num)
+    } else { tp = p }
+}
+proc set_smooth() { smooth = choice("OFF\x80ON\x821\x812\x824\x84") | 0x30 }
+proc set_lights() { lights = choice("OFF\x80ON\x81KEY\x82") }
+
+// ------------------------------------------------------------- the keyboard and the mouse
+
+data repeats: byte[] = "DELAY\x80RATE\x81"
+/// KBD DELAY=n RATE=r: in 1/60 s, and times a second
+proc set_repeat() {
+    var c = choice(&repeats[0])
+    while c != NONE {
+        if c == 0 { new.delay = value_in(1, 255) } else { new.rate = sixtieth(value_in(1, 60)) }
+        c = option(&repeats[0])
+    }
+}
+/// How often n goes into 60.
+proc sixtieth(n: byte) -> byte {
+    var m: byte = 60
+    var q: byte = 0
+    while m >= n {
+        m -= n
+        q += 1
+    }
+    return q
+}
+data mouse_words: byte[] = "OFF\x80ON\x81COLOR\x82COLOUR\x82SHAPE\x83COPY\x84"
+/// MOUSE [ON | OFF] [COLOR=c] [SHAPE=s] [COPY=ON|OFF]
+proc set_mouse() {
+    // on, but not by a later line's SHAPE= after MOUSE=OFF
+    if !mouse_said { mouse = 1 }
+    mouse_said = true
+    loop {
+        switch option(&mouse_words[0]) {
+            0 { mouse = 0 }
+            1 { mouse = 1 }
+            2 { pointer_colour = need_colour() | 0x10 }
+            3 { pointer_shape = choice("ARROW\x80BLOCK\x81LINE\x82BOX\x83CROSS\x84HOURGLASS\x85") | 0x20 }
+            4 { copying = choice(&on_off[0]) }
+            else { return }
+        }
+    }
+}
+
+// ------------------------------------------------------------- drives, printer, serial port
+
+data letters: byte[] = "A\x80A:\x80B\x81B:\x81"
+/// DRIVE A=d B=d
+proc set_drives() {
+    var c = choice(&letters[0])
+    while c != NONE {
+        devices[c] = value_in(8, 30)
+        devices_changed = true
+        c = option(&letters[0])
+    }
+}
+/// PRT OFF | ON | n [CBM | ASCII] [SEC=n]
+proc set_printer() {
+    need_word()
+    var c = find(&on_off[0])
+    if c == 0 {
+        printer[0] = 0
+        return
+    }
+    if c == NONE {
+        if !is_number() || num < 4 || num > 30 { bad_word() }
+        printer[0] = lo(num)
+    } else { printer[0] = 4 }
+    loop {
+        switch option("CBM\x80ASCII\x81SEC\x82") {
+            0 {
+                printer[1] = 7          // upper and lower case
+                printer[2] = 0
+            }
+            1 {
+                printer[1] = 0
+                printer[2] = 1
+            }
+            2 { printer[1] = value_in(0, 15) }
+            else { return }
+        }
+    }
+}
+proc set_baud() { serial[0] = choice("300\x80600\x811200\x822400\x834800\x849600\x85") }
+proc set_parity() { serial[1] = choice("NONE\x80EVEN\x81ODD\x82") }
+proc set_cts() { serial[2] = choice(&on_off[0]) }
+
+// ------------------------------------------------------------- the sounds
+
+data volumes: byte[] = "OFF\x80ON\x81VOL\x82VOLUME\x82"
+/// SOUND OFF | ON | VOL=n: the SID's volume, for all of them
+proc set_volume() {
+    sounds_changed = true
+    var c = choice(&volumes[0])
+    while c != NONE {
+        if c == 0 { volume = 0 } else if c == 2 { volume = value_in(0, 15) } else if volume == 0 { volume = 8 }
+        c = option(&volumes[0])
+    }
+}
+proc row_at(slot: byte) -> word { return ROWS_AT + word(slot) * 12 }
+/// The row of the slot, to be changed: read if it is not here yet.
+proc row_of(s: *Sound, slot: byte) -> *byte {
+    if slot > 47 { bad_word() }                         // (OFF: no row)
+    if s.slot != slot || !s.changed {
+        s.slot = slot
+        from_bank0(row_at(slot), &s.row[0], 12)
+        if s.row[0] == 3 { s.row[0] = 0xFF }            // empty: any voice
+    }
+    s.changed = true
+    return &s.row[0]
+}
+/// n, 0-15, into the high or the low half.
+proc envelope(p: *byte, n: byte, high: bool) {
+    if high { *p = *p & 0x0F | n << 4 } else { *p = *p & 0xF0 | n }
+}
+data sound_words: byte[] = "OFF\x80NONE\x80VOL\x81VOLUME\x81PITCH\x82WAVE\x83LENGTH\x84ATTACK\x85DECAY\x86" +
+    "SUSTAIN\x87RELEASE\x88"
+data waves: byte[] = "TRI\x81TRIANGLE\x81SAW\x82SAWTOOTH\x82PULSE\x84SQUARE\x84NOISE\x88"
+/// BELL and CLICK: a slot, OFF, or changes to the slot's row.
+proc set_sound(s: *Sound, slot: *byte) {
+    var first = true
+    sounds_changed = true
+    loop {
+        var before = tp
+        if !next_word() {
+            if first { missing() }
+            return
+        }
+        if is_number() {
+            if num > 47 { bad_word() }
+            *slot = lo(num)
+        } else {
+            var c = find(&sound_words[0])
+            if c == NONE {
+                if first { bad_word() }
+                tp = before
+                return
+            }
+            if c == 0 { *slot = NONE }
+            if c == 1 { complain("MODE: the volume is MODE SOUND VOL=n, for all the sounds.\r\n") }
+            if c == 2 {
+                need_word()
+                if !is_number() || num == 0 || num > 3855 { bad_word() }
+                *((row_of(s, *slot) + 2) as *word) = num * 17   // hertz to the SID's number
+            }
+            if c == 3 {
+                var w = choice(&waves[0]) << 4
+                *(row_of(s, *slot) + 1) = w
+            }
+            if c == 4 {
+                var n = value_in(1, 255)
+                *(row_of(s, *slot) + 6) = n
+            }
+            if c > 4 {
+                var level = value_in(0, 15)
+                envelope(row_of(s, *slot) + 7 + ((c - 5) >> 1), level, c & 1 != 0)
+            }
+        }
+        first = false
+    }
+}
+proc set_bell() {
+    ring = true
+    set_sound(&bell, &bell_slot)
+}
+proc set_click() { set_sound(&click, &click_slot) }
+proc write_sound(s: *Sound) {
+    if s.changed { to_bank0(&s.row[0], row_at(s.slot), 12) }
+}
+
+// ------------------------------------------------------------- the commands
+
+struct Command { go: proc() }
+data command_words: byte[] = "MONO\x80BW80\x80CO80\x81BW40\x82CO40\x8380\x8440\x85COLOR\x86COLOUR\x86CURSOR\x87" +
+    "KBD\x88KEYS\x88KEY\x89SHIFT\x8AVIC\x8BSMOOTH\x8CLIGHTS\x8DPRT\x8EPRINTER\x8EBAUD\x8FPARITY\x90CTS\x91" +
+    "MOUSE\x92DRIVE\x93SOUND\x94BELL\x95CLICK\x96"
+data commands: Command[] = {
+    { set_mono80 }, { set_colour80 }, { set_mono40 }, { set_colour40 }, { set_80 }, { set_40 }, { set_colours }, { set_cursor },
+    { set_repeat }, { key_command }, { set_shift }, { set_vic }, { set_smooth }, { set_lights }, { set_printer }, { set_baud },
+    { set_parity }, { set_cts }, { set_mouse }, { set_drives }, { set_volume }, { set_bell }, { set_click }
+}
+/// The setting that begins with `tok`.
+proc do_word() {
+    var c = find(&command_words[0])
+    if c == NONE { bad_word() }
+    commands[c].go()
+}
+
+// ------------------------------------------------------------- all of it to the BIOS
+
+/// The settings as they are; false: not our BIOS, or an older one.
+proc read_settings() -> bool {
+    if !find_bios() { return false }
+    release = ask_blocks()
+    if release < NEWEST || release == NONE { return false }
+    copy(&new, mode_at, 7)
+    copy(&new.delay, keyboard_at, 2)
+    copy(&volume, mode_at + 7, 3)
+    copy(&devices, devices_at, 2)
+    return true
+}
+/// Is this part in this system? (config.mk; FFh there: no)
+proc is_built(at: word) -> bool {
+    var b: byte
+    from_bank0(at, &b, 1)
+    return b != NONE
+}
+proc apply_mouse() {
+    // the pointer first: its colour and shape
+    if pointer_colour != 0 { conmode(10, pointer_colour) }
+    if pointer_shape != 0 { conmode(10, pointer_shape) }
+    var how = mouse
+    if IN_FILE != 0 && how != 0 { how = 4 }             // no pointer until it moves
+    var r = conmode(10, how)
+    if r == 1 { say("MOUSE: colour mode only (MODE CO80 MOUSE ON)\r\n") }
+    if r > 1 { say("MOUSE: this system was built without it\r\n") }
+    set_copying()
+}
+asm proc device_table() -> *byte in HL trusted {
+        LD    DE,DEVTBL
+        LD    C,50
+        JP    5
+DEVTBL: DB    20,0              ; the BIOS's function 20
+        DW    0,0,0
+}
+data drs_rates: byte[] = { 6, 7, 8, 10, 12, 14 }
+/// CP/M 3 has the rate in a table of its own too, for DEVICE.
+proc tell_device() {
+    if CMV3 == 0 || serial[0] == NONE { return }
+    var p = device_table()
+    while *p != 0 {
+        if *p == 'R' {                                  // RS232
+            *(p + 7) = drs_rates[serial[0]]
+            return
+        }
+        p += 8
+    }
+}
+proc apply_serial() {
+    if !is_built(SERIAL_AT) {
+        say("BAUD: this system was built without RS-232\r\n")
+        return
+    }
+    for i in 0..3 { if serial[i] != NONE { to_bank0(&serial[i], SERIAL_AT + word(i), 1) } }
+    tell_device()
+}
+proc apply() {
+    if devices_changed && devices[0] == devices[1] {
+        say("MODE: A: and B: cannot be the same device.\r\n")
+        if IN_FILE == 0 { mistake() }
+        devices_changed = false
+    }
+    copy(mode_at, &new, 7)
+    copy(keyboard_at, &new.delay, 2)
+    if sounds_changed {
+        copy(mode_at + 7, &volume, 3)
+        write_sound(&bell)
+        write_sound(&click)
+    }
+    conmode(1, 0)
+    if IN_FILE == 0 && ring { bdos(2, 7) }              // let the new one be heard
+    if mouse_said { apply_mouse() }                     // (after the screen's mode)
+    if view_changed { conmode(6, view) }
+    if smooth != 0 { if conmode(10, smooth) != 0 { say("SMOOTH: this system was built without it\r\n") } }
+    if lights != NONE {
+        if is_built(LIGHTS_AT) { to_bank0(&lights, LIGHTS_AT, 1) } else { say("LIGHTS: this system was built without them\r\n") }
+    }
+    if printer[0] != NONE {
+        if is_built(PRINTER_AT) { to_bank0(&printer[0], PRINTER_AT, 3) } else { say("PRT: this system was built without a printer\r\n") }
+    }
+    if serial[0] & serial[1] & serial[2] != NONE { apply_serial() }
+    if keys_changed { write_keys() }
+    if devices_changed { set_devices(&devices[0]) }
+}
+
+// ------------------------------------------------------------- copy and paste
+
+// clip.z80 is code for bank 0; at its end it names the places in our copy that are filled in here
+extern var P_IX: word
+extern var P_TICK: word
+extern var P_UND: word
+extern var P_CELL: word
+extern var P_UA: word
+extern var P_TEXT: word
+extern var P_LIM: byte
+extern var P_BANK: byte
+extern var P_HD1: word
+extern var P_HD2: word
+extern var P_TL: word
+extern var P_BUF: word
+extern var CLIMG: byte
+extern var CLPSIG: byte
+const CLIP_AT = 0x1C00          // CLORG
+const CLIP3_TEXT = 0x1103       // CLT30: CP/M 3's place for the text, and its last page
+const CLIP3_LAST = 0x12
+struct Driver {                 // the mouse driver's variables (bank0.z80, from MBUT on), and its routines
+    own:   byte[13]
+    tick:  word
+    under: word
+    cell:  word
+    ua:    word
+    hook:  word
+}
+var driver_: Driver
+
+asm proc mouse_driver() -> word in HL trusted {
+        LD    BC,10
+        LD    E,5
+        CALL  CMCALL
+        CP    5
+        RET   Z
+        LD    HL,0              ; there is no mouse in this BIOS
+        RET
+}
+asm proc copy_stub() trusted {
+        LD    HL,STIMG
+        LD    DE,CLSTUB
+        LD    BC,STIMGL
+        LDIR
+        RET
+}
+/// The driver's hook: a RET, or a jump to clip.z80.
+proc set_hook(op: byte) {
+    var b: byte[3]
+    b[0] = op
+    *((&b[1]) as *word) = CLIP_AT
+    to_bank0(&b[0], driver_.hook, 3)
+}
+/// Copying into the mouse driver, or out of it (COPY=OFF).
+proc set_copying() {
+    if mouse == 0 { return }
+    var at = mouse_driver()
+    if at == 0 { return }
+    P_IX = at
+    from_bank0(at, &driver_.own[0], size(Driver))
+    set_hook(0xC9)
+    if copying == 0 { return }
+    P_TICK = driver_.tick
+    P_UND = driver_.under
+    P_CELL = driver_.cell
+    P_UA = driver_.ua
+    // Where is the key buffer? CONST in the BIOS reads it: LD A,(KHEAD), LD HL,KTAIL. Since build 83 the picture's
+    // key comes first: LD A,(FF9F), CP n, CALL Z,SHOT (kbd.z80; tests/test_paste.py)
+    var code = (*((*(1 as *word) + 4) as *word)) as *byte
+    var there: byte[14]
+    if CMV3 != 0 {
+        P_TEXT = CLIP3_TEXT
+        P_LIM = CLIP3_LAST
+        P_BANK = 1
+        code = (*((code + 1) as *word)) as *byte          // (it is in bank 0 there: LD HL,CONST)
+        from_bank0(code as word, &there[0], 14)
+        code = &there[0]
+    }
+    if *(code + 1) == 0x9F && *(code + 2) == 0xFF { code += 8 }
+    if *code != 0x3A { return }                         // not the BIOS we know
+    var head = *((code + 1) as *word)
+    P_HD1 = head
+    P_HD2 = head
+    P_TL = head + 1
+    P_BUF = head - 16
+    copy_stub()
+    // a text that is there stays
+    var mark: byte[3]
+    from_bank0(P_TEXT - 3, &mark[0], 3)
+    if mark[0] != 'C' || mark[1] != 'L' || mark[2] != 'P' { to_bank0(&CLPSIG, P_TEXT - 3, 4) }
+    // 800 bytes and no more: the disk cache's tables follow
+    var from = &CLIMG
+    var to: word = CLIP_AT
+    repeat 8 {
+        to_bank0(from, to, 100)
+        from += 100
+        to += 100
+    }
+    set_hook(0xC3)
+}

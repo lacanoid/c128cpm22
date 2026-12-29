@@ -1022,35 +1022,12 @@ asm proc exit() trusted {
         JP    0
 }
 
-struct Mode {                   // CONMODE's
-    colour:  byte
-    columns: byte
-    options: byte
-}
-var old_mode:   byte[3]
-var old_mouse:  byte
 var old_sounds: byte[240]
-
-asm proc get_mode() -> *Mode in HL {
-        LD    C,0
-        JP    TWCM
-}
-asm proc set_mode() {
-        LD    C,1
-        JP    TWCM
-}
-/// 0 off, 1 on, 4 on but seen only when it moves; FF asks: FF if it is off
-asm proc mouse(how: byte in E) -> byte in A {
-        LD    C,10
-        JP    TWCM
-}
 
 proc quit() {
     drain()
     TWSOFF(&old_sounds)
-    if old_mouse == 0xFF { mouse(0) } else { mouse(1) }
-    copy(get_mode(), &old_mode, 3)
-    set_mode()
+    close_screen()
     bdos(2, 0x1A)                       // clear the screen
     exit()
 }
@@ -1147,14 +1124,7 @@ proc main() {
     if TWINIT() { fatal("TWWW needs CP/M for the C128.$") }
     read_ini()
 
-    var mode = get_mode()               // colour mode, no cursor
-    copy(&old_mode, mode, 3)
-    mode.colour = 1
-    mode.options = mode.options & 0x9F | 0x20
-    set_mode()
-    TWCOLS(get_mode().columns)
-    old_mouse = mouse(0xFF)
-    mouse(4)
+    open_screen()
     TWSON(&old_sounds)
 
     clear()

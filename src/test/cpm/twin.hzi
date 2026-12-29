@@ -9,6 +9,7 @@ const G_RIGHT = 0xAC
 extern var TWNC: byte           // columns: 80 or 40
 extern var TWAT: byte           // the attribute drawn with
 extern var TWCH: byte           // VBAR's character
+extern var TWFRM: byte          // VBOX's frame: 0 lines, 1, 2 the Atari ST's
 extern var EVBUT: byte          // the mouse's buttons as TWEVNT saw them last
 
 extern proc TWINIT() -> bool in C                                   // true: not our BIOS
@@ -30,6 +31,8 @@ extern proc VCELL(char: byte in A, row: byte in D, col: byte in E)  keeps BC, DE
 extern proc VTEXT(s: *byte in HL, row: byte in D, col: byte in E) -> *byte in HL  keeps BC, D
 extern proc VBAR(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)  keeps BC, DE, HL
 
+extern proc VBOX(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)  keeps BC, DE, HL
+
 struct Event {
     row: byte
     col: byte
@@ -44,4 +47,44 @@ asm proc wait_event() -> byte in A {
         LD    (EVENT),HL
         LD    (EVENT+2),BC
         RET
+}
+
+// ------------------------------------------------------------- the screen for a program, and as it was
+
+struct Mode {                   // CONMODE's
+    colour:  byte
+    columns: byte
+    options: byte
+}
+var old_mode:   byte[3]
+var old_mouse:  byte
+
+asm proc get_mode() -> *Mode in HL {
+        LD    C,0
+        JP    TWCM
+}
+asm proc set_mode() {
+        LD    C,1
+        JP    TWCM
+}
+/// 0 off, 1 on, 4 on but seen only when it moves; FF asks: FF if it is off
+asm proc mouse(how: byte in E) -> byte in A {
+        LD    C,10
+        JP    TWCM
+}
+/// Colour mode without a cursor; the mouse's pointer from its first move on.
+proc open_screen() {
+    var mode = get_mode()
+    copy(&old_mode, mode, 3)
+    mode.colour = 1
+    mode.options = mode.options & 0x9F | 0x20
+    set_mode()
+    TWCOLS(get_mode().columns)
+    old_mouse = mouse(0xFF)
+    mouse(4)
+}
+proc close_screen() {
+    if old_mouse == 0xFF { mouse(0) } else { mouse(1) }
+    copy(get_mode(), &old_mode, 3)
+    set_mode()
 }

@@ -18,9 +18,13 @@
  * the web server's; a TCP connection sends the file TCPIN, then takes the
  * keys of KEYFILE (CONST says so from then on), what the program sends goes
  * to the file TCPOUT.
+ * -m: our BIOS's CONMODE (docs/CONSOLE.md), for MODE and CONFIG (tests/test_mode.py): what a program asks of it, and
+ * how it ended, goes to the file TRACE; bank 0 is read from the file BANK0, if there is one, and written to it.
+ * BUILT=0: a system without lights, printer, RS-232, mouse and smooth scrolling. With -3 it is where CP/M 3 has it.
  */
 #include <sys/wait.h>
 #include <ctype.h>
+#include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -355,6 +359,23 @@ static u8 diskkey(void) {
     if (k == 254) { void *t = dk[0].n; u8 *d = dk[0].d; long l = dk[0].l; dk[0] = dk[2]; dk[2].n = t; dk[2].d = d; dk[2].l = l; dk[0].fresh = 1; k = nextkey(); }
     return k;
 }
+/* search with ?: the directory's names in order, one a call */
+static int swild, sat;
+static int scmp(const struct dirent **a, const struct dirent **b) { return strcmp((*a)->d_name, (*b)->d_name); }
+static int snext(const char *d, u16 f, u16 dma) {
+    struct dirent **l; int n = scandir(d, &l, 0, scmp), res = 255;
+    for (int i = 0; i < n; i++) {
+        char w[12]; const char *q = l[i]->d_name; int j = 0, ok = *q != '.';
+        memset(w, ' ', 11); while (*q && *q != '.' && j < 8) w[j++] = *q++;
+        if (*q == '.') { q++; for (j = 8; *q && j < 11;) w[j++] = *q++; }
+        if (*q) ok = 0;
+        for (j = 0; j < 11; j++) if (M[f + 1 + j] != '?' && (M[f + 1 + j] & 127) != (u8)w[j]) ok = 0;
+        if (ok && i >= sat && res == 255) { sat = i + 1; M[dma] = 0; memcpy(M + dma + 1, w, 11); res = 0; }
+        free(l[i]);
+    }
+    if (n >= 0) free(l);
+    return res;
+}
 static void bdos(void) {
     if (tty) { ttybdos(); return; }
     char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
@@ -372,12 +393,12 @@ static void bdos(void) {
           memcpy(scb, M + f, 4); snprintf(n, sizeof n, "%s/SCBTIME", dir); h = fopen(n, "wb"); fwrite(scb, 1, 4, h); fclose(h); break; }
     case 47: snprintf(n, sizeof n, "%s/CHAIN", dir); h = fopen(n, "wb"); if (!h) die("chain"); fwrite(M + dma, 1, strlen((char *)M + dma), h); fclose(h); break;
     case 13: case 14: case 25: case 29: case 32: break;
-    case 18: res = 255; break;
+    case 18: res = swild ? snext(dir, f, dma) : 255; break;
     case 26: dma = f; break;
     case 15: res = access(n, F_OK) ? 255 : 0; break;
     case 16: res = 0; break;
     case 35: pos = 0; if ((h = fopen(n, "rb"))) { fseek(h, 0, SEEK_END); pos = (ftell(h) + 127) / 128; fclose(h); } else res = 255; M[f + 33] = pos; M[f + 34] = pos >> 8; M[f + 35] = 0; break;
-    case 17: res = access(n, F_OK) ? 255 : 0; if (!res) { M[dma] = 0; memcpy(M + dma + 1, M + f + 1, 11); if (access(n, W_OK)) M[dma + 9] |= 0x80; } break;
+    case 17: if ((swild = memchr(M + f + 1, '?', 11) != 0)) { sat = 0; res = snext(dir, f, dma); break; } res = access(n, F_OK) ? 255 : 0; if (!res) { M[dma] = 0; memcpy(M + dma + 1, M + f + 1, 11); if (access(n, W_OK)) M[dma + 9] |= 0x80; } break;
     case 19: res = remove(n) ? 255 : 0; if (drives) full = getenv("DRAM") ? atoi(getenv("DRAM")) : 0; break;
     case 22: h = fopen(n, "wb"); if (!h) die("make"); fclose(h); break;
     case 31: ww(0xF030, 64); r[7] = r[5] = 0x30; r[4] = r[0] = 0xF0; return;
@@ -465,7 +486,53 @@ static const char *fcb(u16 f, const char *s) {
     while (*s && *s != ' ') s++;
     return s;
 }
+static int mbios; static FILE *mtr; static u8 mrows, mview = 255, mpen;
+static void mlog(const char *what, u16 a, int n) { fprintf(mtr, "%s", what); while (n--) fprintf(mtr, " %02X", M[a++]); fputc('\n', mtr); }
+static void mstart(void) {
+    char n[600]; FILE *h; static const u8 cst[] = { 0x3A, 0x9F, 0xFF, 0xFE, 5, 0xCC, 0, 0xF4, 0x3A, 0x40, 0xF4, 0x21, 0x41, 0xF4 };
+    snprintf(n, sizeof n, "%s/TRACE", dir); mtr = fopen(n, "w");
+    for (int i = 0; i < 0xFC00; i++) B0[i] = i * 7 + (i >> 8);
+    for (int i = 0; i < 48; i++) { u8 *b = B0 + 0xDC00 + i * 12; b[0] = i % 5 == 4 ? 3 : i % 3; b[1] = 0x11 << i % 4; if (i == 7) b[1] = 0x31; memcpy(B0 + 0xDE40 + i * 8, i % 5 == 4 ? "        " : "A NAME  ", 8); }
+    memset(B0 + 0x2200, getenv("BUILT") ? 255 : 0, 8); B0[0x2202] = 7; B0[0x2204] = getenv("BUILT") ? 255 : 3;
+    B0[0x9000] = 0; B0[0x9001] = 0x91; B0[0x9100] = 0x22; B0[0x9101] = 0x54; B0[0x9102] = 0x92; /* KSVEC, the scan, KREP + 4 */
+    snprintf(n, sizeof n, "%s/BANK0", dir); if ((h = fopen(n, "rb"))) { fread(B0, 1, sizeof B0, h); fclose(h); }
+    static const u8 set[] = { 1, 80, 0x60, 15, 0, 102, 60, 8, 0, 1 }, dev[] = { 8, 9, 0, 0x90 };
+    memcpy(M + 0xF000, set, 10); M[0xF010] = 20; M[0xF011] = 3; memcpy(M + 0xF020, dev, 4);
+    memset(M + 0xE836, 0, 64); memcpy(M + 0xE800 + (cpm3 ? 99 : 54), "C128\x11", 5);
+    M[0xE806] = 0xC3; ww(0xE807, 0xF300); if (cpm3) { M[0xF300] = 0x21; ww(0xF301, 0xF350); memcpy(B0 + 0xF350, cst, sizeof cst); } else memcpy(M + 0xF300, cst, sizeof cst);
+    memcpy(M + 0xF500, "CRT   \x03\0LPT   \0\0RS232 \0\0\0", 25);
+    M[4] = 0; memset(M + 0xD200, 0, 256); M[0xD200] = 0xC3; M[0xD206] = 127;
+}
+static void mend(const char *why) {
+    char n[600]; FILE *h; fprintf(mtr, "%s drive %02X\n", why, M[4]); mlog("mode", 0xF000, 10); mlog("keys", 0xF010, 2); mlog("devices", 0xF020, 4); mlog("table", 0xF500, 24); mlog("stub", 0xFFA0, 48);
+    fclose(mtr); snprintf(n, sizeof n, "%s/BANK0", dir); h = fopen(n, "wb"); fwrite(B0, 1, sizeof B0, h); fclose(h);
+}
+static void mcall(void) { /* CONMODE */
+    int c = r[1], e = r[3], no = getenv("BUILT") != 0; u8 a = 0; u16 hl = HL, de = DE;
+    if (c == 0) { a = 17; hl = 0xF000; de = 0xF010; s16(0, 0xF020); s16(1, de); }
+    else if (c == 1) mlog("apply", 0xF000, 10);
+    else if (c == 2) { memcpy(M + 0xF020, M + de, 2); mlog("drives", de, 2); }
+    else if (c == 3) { unsigned x = r[0] * 65536u + de; for (int i = 0; i < (de & 0xFF ? 1024 : de ? 1024 : 2048); i++) x = x * 31 + M[(u16)(hl + i)]; fprintf(mtr, "font %02X %04X %08X\n", r[0], de, x); }
+    else if (c == 6) { if (e == 0xFE) a = mview; else { mview = e; fprintf(mtr, "vic %02X\n", e); } }
+    else if (c == 7) { if (de < 0x1000) die("the Z80's ROM is there"); memcpy(B0 + de, M + hl, r[0]); fprintf(mtr, "bank0 %04X %d\n", de, r[0]); }
+    else if (c == 8) { if (hl < 0x1000) die("the Z80's ROM is there"); memcpy(M + de, B0 + hl, r[0]); }
+    else if (c == 10 && e == 0x3F) a = mrows;
+    else if (c == 10 && e == 0xFF) a = mpen ? 0 : 255;
+    else if (c == 10 && e == 5) { a = no ? 2 : 5; hl = 0x2107; }
+    else if (c == 10) { a = no ? 2 : e < 5 && e && !M[0xF000] ? 1 : 0; if (!a && e >> 4 == 3) mrows = e & 15; if (!a && e < 5) mpen = e; fprintf(mtr, "mouse %02X -> %d\n", e, a); }
+    else die("a CONMODE this does not know");
+    r[7] = a; s16(2, hl); F = 0x55; if (c) { s16(0, 0x5555); s16(1, 0x5555); }
+}
+static int mbdos(void) { /* what bdos() has not, or what is worth a note */
+    u16 f = DE;
+    if (r[1] == 14) { fprintf(mtr, "drive %c\n", 'A' + r[3]); return 0; }
+    if (r[1] == 48) { s16(2, 0); r[7] = 0; return 1; }
+    if (r[1] == 49) { if (M[f + 1] != 255) die("SCB"); fprintf(mtr, "scb %02X = %02X\n", M[f], M[f + 2]); return 1; }
+    if (r[1] == 50) { if (M[f] != 20) die("BDOS 50"); s16(2, 0xF500); return 1; }
+    return 0;
+}
 static void show(const char *why) {
+    if (mbios) mend(SP == 0xDA00 ? "back to the CCP" : why);
     if (getenv("Z80DUMP")) { FILE *h = fopen(getenv("Z80DUMP"), "wb"); if (h) { fwrite(VM, 1, 65536, h); fwrite(M, 1, 65536, h); fclose(h); } } /* the VDC's memory, then ours */
     if (vdc && why[0] == 'k' && !getenv("Z80TEXT")) { /* Z80TEXT: what went through the BDOS instead */
         for (int i = 0; i < 25; i++) { fwrite(VM + i * cols, 1, cols, stdout); putchar('\n'); }
@@ -561,6 +628,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "-c")) cols = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-n")) web = argv[++i];
         else if (!strcmp(argv[i], "-s")) tstand = 1;
+        else if (!strcmp(argv[i], "-m")) mbios = 1;
         else if (!strcmp(argv[i], "-v")) vdc = 1;
         else if (!strcmp(argv[i], "-3")) cpm3 = 1;
         else if (!strcmp(argv[i], "-f")) full = atol(argv[++i]);
@@ -580,18 +648,22 @@ int main(int argc, char **argv) {
     if (vdc) { static const u8 kint[] = { 0xED, 0x73, 0x3E, 0xF1, 0x31, 0x3E, 0xF1, 0xE5, 0x2A, 0xFE, 0xF0, 0x23, 0x22, 0xFE, 0xF0, 0xE1, 0xED, 0x7B, 0x3E, 0xF1, 0xFB, 0xC9 } /* its own stack, as kbd.z80's */;
         banks = iff = 1; memset(B0, 0x76, sizeof B0); B0[0x2606] = 159; /* the disk cache's sectors */
         memcpy(M + 0xF100, kint, sizeof kint); ww(0xF0FE, 0); M[0xFDFD] = 0xC3; ww(0xFDFE, 0xF100); }
+    if (mbios) mstart();
     dload(0, "D8"); dload(1, "D9"); dload(2, "D8B");
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
         if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");
         switch (PC) {
         case 0: if (tty) return 0; show("exit"); break;
-        case 0xDA06: bdos(); PC = pop(); break;
+        case 0xDA06: if (!mbios || !mbdos()) bdos(); PC = pop(); break;
+        case 0xD200: if (!mbios) goto run; fprintf(mtr, "the CCP does %d \"%s\" C %02X at %02X%02X\n", M[0xD207], (char *)M + 0xD208, r[1], M[0xD289], M[0xD288]); show("CCP"); break;
+        case 0xE85A: if (!mbios) goto run; mcall(); PC = pop(); break;
         case 0xE806: if (vdc) { static int turn; if (k == nk) show("keys"); if (keys[k] == 255) { static int w; r[7] = 0; if (++w == 200) { w = 0; k++; } } else r[7] = ++turn & 1 ? 0 : 255; PC = pop(); break; }
             r[7] = wtcp == 2 && k < nk ? 255 : 0; PC = pop(); break;
         case 0xE809: r[7] = nextkey(); PC = pop(); break;
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
         case 0xE833:
+            if (mbios) { mcall(); PC = pop(); break; }
             if (banks && (r[1] == 7 || r[1] == 8)) { if ((r[1] == 7 ? DE : HL) < 0x1000) die("the Z80's ROM is there"); u8 *b = B0 + (r[1] == 7 ? DE : HL), *m = M + (r[1] == 7 ? HL : DE); if (r[1] == 7) memcpy(b, m, r[0]); else memcpy(m, b, r[0]); }
             if (banks && r[1] == 10 && getenv("MOUSE")) { /* MOUSE="dx,dy,buttons ...": a step each time the buttons are read; B0 2100 on: as bank0.z80's MX to MBUT */
                 static const char *mo; static int mon; int dx, dy, bu, len; if (!mo) mo = getenv("MOUSE");
@@ -602,7 +674,8 @@ int main(int argc, char **argv) {
             r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); if (drives) { M[0xF020] = 8; M[0xF021] = 9; s16(0, 0xF020); } PC = pop(); break;
         case 0xFD20: if (banks && (r[7] == 13 || r[7] == 14)) { int was = bank; setbank(0); run8502(r[7] == 13 ? 0x0D00 : M[0xFD09] | M[0xFD0A] << 8); setbank(was); if (iff) iff = 1; PC = pop(); break; }
             if (!drives) goto run; b85(); PC = pop(); break;
-        case 0xE81B: s16(2, drives && getenv("DRAM") && r[1] == 12 ? 0xF030 : 0); PC = pop(); break;
+        case 0xE81B: if (mbios) { s16(2, r[1] < 3 || r[1] == 12 ? 0xF600 : 0); PC = pop(); break; }
+            s16(2, drives && getenv("DRAM") && r[1] == 12 ? 0xF030 : 0); PC = pop(); break;
         default: run:
             if (PC >= 0xDA00 && !(banks && ((PC >= 0xF100 && PC < 0xF120) || PC >= 0xFD00))) die("ran off");
             { u8 op = M[PC]; static unsigned long long due = 5000; step();

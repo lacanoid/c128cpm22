@@ -1,0 +1,181 @@
+// keytext.hz - keys that type a text: MODE KEY and [KEYS] in CONFIG.INI (docs/CONSOLE.md "Function keys").
+// setmode.hz uses it. The part that runs in bank 0 at each tick is fkeys.inc.
+//
+// `keys` is the list as bank 0 has it: the key's number, its layer (40h SHIFT, 80h CTRL) + the length, the text;
+// 0FFh ends it.
+
+include "fkeys.inc"
+extern var FKCODE:  byte        // what goes to bank 0
+extern var FKLEN:   byte        // (an address: its length)
+extern var FKROOM:  byte        // (the same: how much there is for `keys`)
+extern var FKTABL:  byte        // (where they start in the page)
+extern var FKORGL:  byte        // (where the address of the BIOS's own scan is in it)
+extern var P_SCAN:  word        // places in it to be filled in
+extern var P_KREP1: word
+extern var P_KREP2: word
+extern var P_PG1:   byte
+extern var P_PG2:   byte
+extern var P_PG3:   byte
+extern var P_PG4:   byte
+extern var P_PG5:   byte
+extern var P_PG6:   byte
+extern var P_PG7:   byte
+extern var MFKFUL:  byte
+extern var KEYTAB:  byte        // kbtab.z80: what each key types, alone and with SHIFT
+extern var JOYKEYS: byte        // the joystick's names, if it is built in
+
+var keys:     byte[512]
+var key_new:  byte[64]
+var keys_known:   bool
+var keys_changed: bool
+var key_page:   byte            // bank 0's page for all this
+var key_vector: word            // where the BIOS has the address of its scan
+var key_scan:   word            // and what is there now
+
+// the names of keys, their numbers (kbtab.z80) behind them
+data shifted_keys: byte[] = "F2\x84F4\x85F6\x86F8\x83CLR\xB3INST\x80"
+data plain_keys: byte[] = "F1\x84F3\x85F5\x86F7\x83HELP\xC0HOME\xB3ALT\xD0ESC\xC8TAB\xC3LF\xCBENTER\xCCRETURN\x81DEL\x80" +
+    "UP\xD3DOWN\xD4LEFT\xD5RIGHT\xD6STOP\xBFSPACE\xBC"
+
+proc find_vector() {
+    key_page = 0xCF
+    if CMV3 != 0 { key_page = 0x87 }
+    key_vector = *((devices_at + 2) as *word)
+    from_bank0(key_vector, (&key_scan) as *byte, 2)
+}
+proc too_much() { complain(&MFKFUL) }
+
+/// What is at p to key_new; its length. ^M and so on are control characters, ^^ is ^, ^; is ; and "^ " a blank
+/// that counts at the end.
+proc read_text(p: *byte) -> byte {
+    var q = p
+    var n: byte = 0
+    var long: byte = 0                                  // without the blanks at the end
+    while *q != 0 {
+        var c = *q++
+        var blank = c == ' ' || c == 9
+        if c == '^' && *q != 0 {
+            c = upper(*q++)
+            if c == '?' { c = 0x7F } else if c > '@' && c < 0x60 && c != '^' { c = c & 0x1F }
+        }
+        key_new[n] = c
+        n += 1
+        if !blank { long = n }
+        if n == 64 { too_much() }
+    }
+    return long
+}
+/// Key k with that layer out of the list; where the list ends now.
+proc remove_key(k: byte, layer: byte) -> *byte {
+    var p = &keys[0]
+    var q = p
+    while *p != 0xFF {
+        var n = (*(p + 1) & 0x3F) + 2
+        if *p != k || *(p + 1) & 0xC0 != layer {
+            copy(q, p, word(n))
+            q += word(n)
+        }
+        p += word(n)
+    }
+    *q = 0xFF
+    return q
+}
+/// The key that types c; `at` 0: alone, 1: with SHIFT. NONE.
+proc key_of(c: byte, at: byte) -> byte {
+    var p = &KEYTAB + word(at)
+    for i in 0..0x58 {
+        if *p == c { return i }
+        p += 2
+    }
+    return NONE
+}
+/// KEY name=text; KEY name= takes it away, KEY OFF all of them.
+proc key_command() {
+    if !keys_known {
+        keys_known = true
+        keys[0] = 0xFF
+        find_vector()
+        fetch_keys()
+    }
+    var p = tp
+    while *p == ' ' { p += 1 }
+    if *p == 0 { keys_alone() }
+    var layer: byte = 0
+    loop {                                              // SHIFT+ or CTRL+, and the name
+        var n: byte = 0
+        while *p != 0 && n < 15 && (n == 0 || *p != '=' && *p != ' ' && *p != '+') {
+            tok[n] = upper(*p++)
+            n += 1
+        }
+        tok[n] = 0
+        if *p != '+' { break }
+        p += 1
+        var m = find("SHIFT\x81CTRL\x82")
+        if m == NONE { bad_word() }
+        layer = m << 6
+    }
+    var k = find(&shifted_keys[0])
+    if k != NONE && layer == 0 { layer = 0x40 }
+    if k == NONE { k = find(&plain_keys[0]) }
+    if k == NONE { k = find(&JOYKEYS) }
+    if k == NONE && tok[1] == 0 && tok[0] != 0 {        // or what it types
+        var c = tok[0]
+        if c >= 'A' && c <= 'Z' { c += 32 }
+        k = key_of(c, 0)
+        if k == NONE {
+            k = key_of(c, 1)
+            if layer == 0 { layer = 0x40 }
+        }
+    }
+    keys_changed = true
+    if k == NONE {
+        if find("OFF\x80") == NONE {
+            keys_changed = false
+            bad_word()
+        }
+        keys[0] = 0xFF
+        tp = p
+        return
+    }
+    while *p == ' ' { p += 1 }
+    if *p != '=' { missing() }
+    p += 1
+    while *p == ' ' { p += 1 }                          // blanks before the text do not count
+    var length_ = read_text(p)
+    while *p != 0 { p += 1 }
+    tp = p
+    var end = remove_key(k, layer)
+    if length_ == 0 { return }
+    if end as word + word(length_) + 2 > (&keys[0]) as word + (&FKROOM) as word { too_much() }
+    *end++ = k
+    *end++ = layer | length_
+    copy(end, &key_new, word(length_))
+    *(end + word(length_)) = 0xFF
+}
+/// The list and the code to bank 0, and into the scan's way; or out of it, if there are no keys.
+proc write_keys() {
+    var page = word(key_page) << 8
+    find_vector()
+    if key_scan == page {                               // we are there: we know the BIOS's own
+        from_bank0(page + (&FKORGL) as word, (&key_scan) as *byte, 2)
+        to_bank0((&key_scan) as *byte, key_vector, 2)   // (out of the way meanwhile)
+    }
+    if keys[0] == 0xFF { return }
+    P_SCAN = key_scan
+    var krep: word
+    from_bank0(key_scan + 1, (&krep) as *byte, 2)       // its LD (KRPT),HL gives KREP
+    P_KREP1 = krep - 4
+    P_KREP2 = krep - 4
+    P_PG1 = key_page
+    P_PG2 = key_page
+    P_PG3 = key_page
+    P_PG4 = key_page
+    P_PG5 = key_page
+    P_PG6 = key_page
+    P_PG7 = key_page
+    to_bank0(&FKCODE, page, lo((&FKLEN) as word))
+    var to = page + (&FKTABL) as word
+    to_bank0(&keys[0], to, 128)
+    to_bank0(&keys[128], to + 128, lo((&FKROOM) as word) - 127)
+    to_bank0((&page) as *byte, key_vector, 2)           // and in
+}

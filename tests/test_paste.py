@@ -1,5 +1,5 @@
 """MODE MOUSE ON finds the type-ahead buffer by the first bytes of the BIOS's
-CONST (mode.z80 CLP1): they must be what it looks for."""
+CONST (setmode.hz set_copying): they must be what it looks for."""
 import os
 import re
 import unittest

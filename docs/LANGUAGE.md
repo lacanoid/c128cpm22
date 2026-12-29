@@ -229,6 +229,30 @@ The user chose the HZ/M version (2026-12-28); the assembler one is gone.
 Programs that work are not rewritten for its own sake; new ones, and parts that must
 change anyway, may be.
 
+## MODE, CONFIG and SETUP (2026-12-29)
+
+The user's choice as the next ones, as they change with each new setting. `setmode.hz` has the settings, for MODE and CONFIG
+alike (CONFIG was MODE's source with parts left out), `words.hz` the reading of words and tables of words, for SETUP
+too, `twin.hzi` the change to TWIN's screen and back, for SETUP and TWWW.
+
+| | By hand | HZ/M |
+| --- | --- | --- |
+| MODE.COM, bytes | 10981 | 10866 |
+| CONFIG.COM | 8250 | 8548 |
+| SETUP.COM | 8272 | 9426 |
+| CONFIG BOOT with the disk's CONFIG.INI, cycles | 581,948 | 773,470 (0.1 s more at a cold boot) |
+| SETUP, whole runs, cycles | | 1.13 times |
+| Lines of source, without comments | 5496 | 2676, 296 of them used by OPEN, COMPILE, SET too |
+
+CONFIG first took 1.83 times as long: the loops that go through a text character by character counted in memory.
+Walking with a pointer, and not copying each line, helped more than any register choice would.
+
+Old and new were run side by side on the host: `z80run -m` has a model of our BIOS's CONMODE and notes each call. 636 chosen
+command lines, 696 files, 5000 random lines and files for MODE and CONFIG, 3000 random files with random keys for SETUP: the
+same text, the same calls, the same memory in bank 0, the same files. What differed at first were a few faults of the
+new ones, all of the thinking kind (two steps in the wrong order, a word checked too early). `tests/test_mode.py` keeps the old programs'
+answers to 909 of these, `tests/test_setup.py` has SETUP's.
+
 ## Drivers
 
 `driver` after `program name` makes a program that another one calls at its first byte, as GSX calls its drivers:

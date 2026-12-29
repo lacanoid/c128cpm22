@@ -1,7 +1,7 @@
 ;=====================================================================
 ; clip.z80 - copy and paste with the mouse on the console (docs/
 ; CONSOLE.md "Copy and paste"): an extension of the mouse driver
-; (src/bios/bank0.z80) that MODE MOUSE ON loads (mode.z80 CLIPON).
+; (src/bios/bank0.z80) that MODE MOUSE ON loads (setmode.hz set_copying).
 ;
 ; Left button: marks text from the cell where it goes down to the cell
 ; where it is let go, line by line as on Unix, and copies it. Right
@@ -17,9 +17,9 @@
 ; scroll away under the mark. A program that reads the mouse itself
 ; (CONMODE 10, E = FFh) keeps the buttons: MRD sets MOWN each time.
 ;
-; INCLUDEd by mode.z80, which fills in the first lines (CLVEC) from the
+; included by setmode.hz, which fills in the first lines (CLVEC) from the
 ; driver's table (MXTAB) and copies it to bank 0. CLSTUB goes to the
-; common area. The text is somewhere else (CLTX, set by mode.z80): where
+; common area. The text is somewhere else (CLTX, set by setmode.hz): where
 ; 2.2 and CP/M 3 have room. (It was after the code once, where the disk
 ; cache's tables came to be: 1F20.)
 ;=====================================================================
@@ -66,7 +66,7 @@ CLIX:   LD    IX,0
         LD    A,(CLA)
         RET
 
-XTICK:  JP    0                 ; CLVEC: patched by mode.z80
+XTICK:  JP    0                 ; CLVEC: patched by setmode.hz
 XUND:   JP    0
 XCELL:  JP    0
 XUA:    JP    0
@@ -466,7 +466,7 @@ CLIN:   DB    0                 ; 1: in MARK
 CLBUT:  DB    0                 ; the buttons at the last tick
 PSTG:   DB    0                 ; 1: pasting, from
 PPTR:   DW    0
-CLTX:   DW    CLT22             ; the text (mode.z80 CLIPON: CP/M 3's)
+CLTX:   DW    CLT22             ; the text (setmode.hz: CP/M 3's)
 CLLIM:  DB    CLL22             ; its last page
 DBLT:   DB    0                 ; ticks left for a second click
 DCEL:   DW    0                 ; where the first was
@@ -509,3 +509,17 @@ STX:    LD    (0FF01h),A        ; bank 0
         DEPHASE
 STIMGL  EQU   $-STIMG
 STOFF   EQU   STIMG-CLSTUB      ; where a label of it is in the program
+
+; what setmode.hz fills in, in the program's copy of all this
+P_IX    EQU   CLIX-CLORG+CLIMG+2
+P_TICK  EQU   XTICK-CLORG+CLIMG+1
+P_UND   EQU   XUND-CLORG+CLIMG+1
+P_CELL  EQU   XCELL-CLORG+CLIMG+1
+P_UA    EQU   XUA-CLORG+CLIMG+1
+P_TEXT  EQU   CLTX-CLORG+CLIMG
+P_LIM   EQU   CLLIM-CLORG+CLIMG
+P_BANK  EQU   STBNK+STOFF+1
+P_HD1   EQU   STHD1+STOFF+1
+P_HD2   EQU   STHD2+STOFF+1
+P_TL    EQU   STTL+STOFF+1
+P_BUF   EQU   STBUF+STOFF+1

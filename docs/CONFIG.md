@@ -143,8 +143,8 @@ tests/test_compile.py runs all three with the real CCP and BDOS on the host.
 - CP/M 3: the BIOS loads CONFIG.COM with the tail BOOT before the CCP
   first starts (BOOT in bios3.z80); START goes to the SCB; SETUP's "Use"
   and TWDESK start programs with BDOS 47.
-- CONFIG BOOT (CONFIG.COM: config.z80, MODE's source without its help
-  and display) reads the file twice: the first pass is quiet and
+- CONFIG BOOT (CONFIG.COM: config.hz; the settings themselves are in setmode.hz, which
+  MODE has too) reads the file twice: the first pass is quiet and
   collects the settings, which are applied together; the second one
   prints the errors, after a new screen mode has cleared the screen.
   Then the font and START. `CONFIG` does the same by hand, without

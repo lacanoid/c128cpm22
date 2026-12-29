@@ -1,0 +1,72 @@
+// words.hz - a line read word by word, and tables of words: for the settings (MODE, CONFIG, SETUP). Needs upper()
+// from shell.hz.
+//
+// A table is one text: each word with a code (80h and up) behind it, a 0 at the end.
+
+const NONE = 0xFF
+
+var tp:  *byte                  // what comes next in the line; it ends in 0
+var tok: byte[16]               // the word we are at
+var num: word                   // and its number
+
+proc is_separator(c: byte) -> bool { return c <= '=' && (c == ' ' || c == ',' || c == '=' || c == 9) }
+/// The next word to `tok`, in upper case, 15 letters of it at most; false: there is none.
+proc next_word() -> bool {
+    var p = tp
+    while is_separator(*p) { p += 1 }
+    var q = &tok[0]
+    var room: byte = 15
+    while *p != 0 && !is_separator(*p) {
+        if room != 0 {
+            *q++ = upper(*p)
+            room -= 1
+        }
+        p += 1
+    }
+    *q = 0
+    tp = p
+    return room != 15
+}
+/// `tok` in a table: words, each with a code (80h and up) behind it. The code without its bit 7, or NONE.
+proc find(table: *byte) -> byte {
+    var p = table
+    while *p != 0 {
+        var q = &tok[0]
+        while *p == *q {
+            p += 1
+            q += 1
+        }
+        if *q == 0 && *p >= 0x80 { return *p & 0x7F }
+        while *p++ < 0x80 { }
+    }
+    return NONE
+}
+/// The name with that code in a table, up to its code; 0: none.
+proc name_of(table: *byte, code: byte) -> *byte {
+    var p = table
+    var name = p
+    while *p != 0 {
+        if *p >= 0x80 {
+            if *p == code | 0x80 { return name }
+            name = p + 1
+        }
+        p += 1
+    }
+    return 0 as *byte
+}
+/// Is `tok` a number? Then it is in `num`.
+proc is_number() -> bool {
+    var p = &tok[0]
+    var n: word = 0
+    if *p == 0 { return false }
+    while *p != 0 {
+        var d = *p - '0'
+        if d > 9 || n > 6553 { return false }
+        var m = (n << 3) + (n << 1) + word(d)
+        if m < n { return false }
+        n = m
+        p += 1
+    }
+    num = n
+    return true
+}
