@@ -137,7 +137,7 @@ static void step(void) {
         if (y == 0) PC = imm();
         else if (y == 1) {
             op = M[PC++]; x = op >> 6; y = op >> 3 & 7; z = op & 7; v = rd(z);
-            if (x == 0) wr(z, rot(y, v)); else if (x == 1) F = (F & CF) | HF | ((v >> y & 1) ? 0 : ZF | PF);
+            if (x == 0) wr(z, rot(y, v)); else if (x == 1) F = (F & CF) | HF | ((v >> y & 1) ? (y == 7 ? SF : 0) : ZF | PF);
             else wr(z, x == 2 ? v & ~(1 << y) : v | 1 << y);
         } else if (y == 4) { a = rw(SP); ww(SP, HL); s16(2, a); }
         else if (y == 5) { a = DE; s16(1, HL); s16(2, a); }
@@ -160,7 +160,7 @@ static void step(void) {
             int d = (y & 1) ? -1 : 1, rep = y >= 6;
             do {
                 cyc += 14; v = M[HL];
-                if (z == 0) { M[DE] = v; s16(1, DE + d); } else { int c = F & CF; u8 s = r[7]; alu(7, v); F = (F & ~CF) | c; r[7] = s; }
+                if (z == 0) { M[DE] = v; s16(1, DE + d); F &= ~(HF | NF); } else { int c = F & CF; u8 s = r[7]; alu(7, v); F = (F & ~CF) | c; r[7] = s; }
                 s16(2, HL + d); s16(0, BC - 1);
                 F = (F & ~PF) | (BC ? PF : 0);
             } while (rep && BC && !(z == 1 && (F & ZF)));
@@ -178,14 +178,14 @@ static void step(void) {
 static void ddfd(u16 *ix) {
     u8 op = M[PC], v; int x = op >> 6, y = op >> 3 & 7, z = op & 7; u16 a, h;
     if (op == 0xCB) { a = *ix + (int8_t)M[PC + 1]; op = M[PC + 2]; PC += 3; x = op >> 6; y = op >> 3 & 7; v = M[a];
-        if (x == 0) M[a] = rot(y, v); else if (x == 1) F = (F & CF) | HF | ((v >> y & 1) ? 0 : ZF | PF);
+        if (x == 0) M[a] = rot(y, v); else if (x == 1) F = (F & CF) | HF | ((v >> y & 1) ? (y == 7 ? SF : 0) : ZF | PF);
         else M[a] = x == 2 ? v & ~(1 << y) : v | 1 << y; return; }
     if ((x == 1 && (y == 6 || z == 6)) || (x == 2 && z == 6) || op == 0x34 || op == 0x35 || op == 0x36) {
         a = *ix + (int8_t)M[PC + 1]; PC += 2;
         if (x == 1) { if (y == 6) M[a] = r[z]; else r[y] = M[a]; return; }
         if (x == 2) { alu(y, M[a]); return; }
         if (op == 0x36) { M[a] = M[PC++]; return; }
-        v = M[a] + (op == 0x34 ? 1 : -1); M[a] = v; F = (F & CF) | sz(v) | (op == 0x35 ? NF : 0); return; }
+        v = M[a] + (op == 0x34 ? 1 : -1); M[a] = v; F = (F & CF) | sz(v) | (op == 0x35 ? NF | (v == 0x7F ? PF : 0) | ((v & 15) == 15 ? HF : 0) : (v == 0x80 ? PF : 0) | (v & 15 ? 0 : HF)); return; }
     h = HL; s16(2, *ix); step(); *ix = HL; s16(2, h);
 }
 /* -n: the WiC64. A request: header, data; the answer after PA2 goes low */

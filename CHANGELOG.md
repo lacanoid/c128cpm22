@@ -5,6 +5,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ## Unreleased
 
+- **Fixed: a key pressed in a GSX program could crash CP/M 2.2** (GSXDRAW, CKGSX, DR Graph). The driver's last kilobyte was copied over the
+  function keys' code. In v0.9: leave out the lines under `[KEYS]` in CONFIG.INI.
+- **Fixed: a long drawing with GSX could hang CP/M 2.2**, when two of the timer's ticks came right after each other.
+- **cpm128** boots our disks on a Mac or another Unix, in a terminal with mouse and colours, or by a script that types, clicks, takes
+  pictures and checks (`make unix`, docs/UNIX.md). It found the two faults above.
 - **Fixed: `SHOT PLOT` of a low-res picture** taken with C= P printed its left and right half over each other. In v0.9:
   save it first, `SHOT SAVE CARD`, then `SHOT PLOT CARD`.
 - **TERM** runs programs made for another machine's screen: `TERM CPC PROGRAM`, or MSX, H19, VT52. Their codes for the cursor,

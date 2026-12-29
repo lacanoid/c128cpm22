@@ -13,7 +13,9 @@
 #   make zpm3          ZPM3 + ZCCP:  build/zpm3/zpm3.d81
 #   make images        the first three, with the default options, into images/
 #   make cpmimg        build/cpmimg: copy files to and from CP/M disk images
+#   make unix          build/cpm128: runs these disks in a terminal, without VICE (docs/UNIX.md)
 #
+# Try it here in the terminal: make run-unix
 # Try it in VICE:
 #   make run-system    boot build/cpm22.d81
 #   make run           boot the smoke test
@@ -56,7 +58,7 @@ endif
 
 B := build
 
-.PHONY: help config cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
+.PHONY: help config unix run-unix cpm3 cpm3ref zsys zsys-speed speed all tools cpmimg refs lint system smoke vdctest cpm22 run run-system run-vdctest run-kbdtest shots check-image test clean distclean speed-attr cpmtest-attr images
 
 # make alone: the comment at the top of this file
 .DEFAULT_GOAL := help
@@ -77,6 +79,13 @@ cpmimg: $(B)/cpmimg
 $(B)/cpmimg: tools/cpmimg.c
 	@mkdir -p $(B)
 	$(CC) -std=c99 -Wall -Wextra -O2 -o $@ $<
+
+# cpm128: our CP/M disks booted on this computer, in a terminal or by a script (unix/cpm128.c, docs/UNIX.md)
+unix: $(B)/cpm128
+$(B)/cpm128: unix/cpm128.c unix/z80.h | $(B)
+	$(CC) -O2 -Wall -Wno-misleading-indentation -Wno-dangling-else -Wno-parentheses -o $@ $<
+run-unix: $(B)/cpm128 $(B)/cpm22.d81
+	$(B)/cpm128 $(B)/cpm22.d81
 
 refs:
 	tools/fetch-refs.sh
@@ -981,7 +990,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/term.com $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/ccp.bin $(B)/dup.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
+test: $(B)/z80run $(B)/cpm128 $(B)/cpm22.d81 $(B)/term.com $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/ccp.bin $(B)/dup.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------

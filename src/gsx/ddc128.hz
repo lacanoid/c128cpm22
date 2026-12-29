@@ -138,12 +138,20 @@ TRGO1:  CALL  0
         LD    (0FF02h),A
         LD    SP,(TRSP)
         RET
-; the timer's interrupt on CP/M 2.2: KINT is in the program's bank
+; the timer's interrupt on CP/M 2.2: KINT is in the program's bank. It ends with EI, RETI, so the next tick may
+; come before our DI (after a long time without interrupts): that one must not come here, where it would write
+; over TRSPI, but go to KINT itself, for which all is ready
 TRINT:  LD    (TRSPI),SP
         LD    SP,TRSTK-2
         LD    (0FF02h),A
+        PUSH  HL
+        LD    HL,(TRINT1+1)
+        LD    (0FDFEh),HL
 TRINT1: CALL  0
         DI
+        LD    HL,TRINT
+        LD    (0FDFEh),HL
+        POP   HL
         LD    (0FF01h),A
         LD    SP,(TRSPI)
         EI
@@ -159,11 +167,20 @@ TRLEN   EQU   $-TRIMG
         ENDIF
 }
 
-// a call of our own: a function, at most one point
-var own_ctl:  word[12]
-var own_pts:  word[2]
-var own_out:  word[4]
-var own:      word[5]
+// a call of our own: a function, at most one point. All of it is set anew for each call, and there is none before the
+// other half was read from its file: so it takes the memory that reading it needed (page boundaries: below)
+extern var own_ctl:  word[12]
+extern var own_pts:  word[2]
+extern var own_out:  word[4]
+extern var own:      word[5]
+asm {
+FCB:
+OWN_CTL: DS   24
+OWN_PTS: DS   4
+OWN_OUT: DS   8
+BITS:
+OWN:    DS    128
+}
 const DO_RESET = 100            // ddcdraw.hz's
 const DO_SPOT  = 101
 const DO_TEXT  = 8
@@ -188,9 +205,9 @@ const SET    = 40               // a set of them: one for each place in a track
 const RECORD = 128
 
 data file_name: byte[] = "DDC128  PRL"
-var fcb:    byte[36]
+extern var fcb:  byte[36]       // (above: own_ctl and so on)
 var piece: byte[128]
-var bits:   byte[128]
+extern var bits: byte[128]      // (own)
 
 proc next() -> bool {
     return bdos(20, (&fcb[0]) as word) == 0
@@ -239,7 +256,9 @@ proc bring() -> bool {
                     p += 1
                 }
             }
-            to_bank0(&piece[0], to, RECORD)
+            if to >> 8 != word(TRAPAGE + 0x27) {        // (a group is 1K: the last one's end is on the function
+                to_bank0(&piece[0], to, RECORD)         // keys' page, which is not ours: fkeys.inc)
+            }
             to += RECORD
         }
     }

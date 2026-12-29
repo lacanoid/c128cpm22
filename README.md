@@ -144,12 +144,13 @@ Building and changing it:
 18. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
 19. [LANGUAGE.md](docs/LANGUAGE.md): HZ/M, the language our newer programs are written in
 20. [VDCMODES.md](docs/VDCMODES.md): the 80-column chip's graphics modes, for other projects too
+21. [UNIX.md](docs/UNIX.md): the disks in a terminal on a Mac or Linux, and by scripts, without VICE
 
 Background:
 
-21. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-22. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
-23. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
+22. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+23. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
+24. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
 
 The scripts of the films about it, with what is said and what is typed, are in
 [films/](films/).
@@ -165,6 +166,7 @@ make refs                  # CP/M's sources and the free programs, into refs/
 make config                # optional: choose the options in a menu
 make system                # CP/M 2.2: build/cpm22.d81
 make run-system            # start it in x128
+make run-unix              # or here in the terminal, without VICE
 make cpm3                  # CP/M 3: build/cpm3/cpm3.d81
 make test                  # the tests that need no emulator
 make                       # what else there is to make
@@ -185,6 +187,7 @@ build-essential`). More in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 | `src/basic/`, `src/c/` | samples for BBC BASIC and C |
 | `src/help/` | the text of HELP and the disks' readmes |
 | `tools/` | makes disk images, fonts and sounds, fetches the sources, runs VICE unattended; `cpmimg.c` copies files to and from disk images |
+| `unix/` | cpm128, which runs the disks in a terminal |
 | `tests/` | the tests |
 | `config.mk` | the memory map and the options' defaults; your own go to `local.mk` |
 | `refs/` | sources fetched by `make refs` (not in the repository) |

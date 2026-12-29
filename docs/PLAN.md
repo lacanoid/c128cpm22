@@ -92,9 +92,7 @@ What helps most people first, and what other work rests on before that work. Det
    ready, but an SD2IEC; so others have to be able to test and report: "Reports from real machines" below.
 2. **Terminal translators**: the VT52's family is built (TERM.COM, docs/CONSOLE.md "TERM"); next ANSI, Tektronix. The speed of the console's operations is
    measured already (CKOPS, docs/SPEED.md "Operations").
-3. **Our programs on Unix**, a first version: moved up from the last place, as it "might help us debug programs faster" (the user, 2026-12-29). Each VICE
-   run takes minutes, a run on the host seconds, with every memory access open to checks. For that a window is not needed first: whole programs
-   (TWDESK, GSXDRAW) with keys and mouse from a script, the screen as text or a picture. VICE stays for the last check: timing, disks, the 8502.
+3. **Our programs on Unix**: a first version is built (cpm128, [UNIX.md](UNIX.md)); it found two faults on its first day.
 4. **TWIN's menus, buttons and dialogs shared, in HZ/M**: GSXDRAW's file dialogs need them.
 5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats.
 6. **Files that describe programs** (.PIF; the user: "could be important").
@@ -239,32 +237,15 @@ tests/bdosprof.py): two places stand out, the directory's checksum (opening file
 To try before it goes on by default: a Bluetooth game controller as VICE's joystick 2 (the user has one, later), then a real stick
 on a C128. Build with `make JOYSTICK=1 system`; all directions, the button, repeats, typing while it is held, the mouse in port 1.
 
-## Our programs on Unix (the user's idea, 2026-12-29; after the coming release)
+## Our programs on Unix (the user's idea, 2026-12-29)
 
-A fast CP/M emulator with a BIOS compatible with ours, so that TWDESK, MODE, NET and the rest run in a terminal window: "mouse is
-available. so are other things." What it needs: CONMODE and the settings blocks (docs/CONSOLE.md), the terminal's mouse and
-colours, the clock, and the network without a WiC64.
+**Built the same day**: cpm128 ([UNIX.md](UNIX.md)). Not a CP/M emulator with a BIOS like ours, as first planned, but our real disks on a
+simulated C128 whose drives are simulated by their results only: so TWIN, GSX and all programs run as they are, without a Unix version, and
+what is tested is what is on the disk.
 
-TWIN and GSX talk to the VDC only where there is one. On Unix they give their output to a layer that converts between the Unix
-terminal and CP/M's (the user): TWIN's few lowest routines (a cell, a run, a block copy, the pointer) and the GSX driver are the
-places to change; text, colours and mouse go to the terminal, hi-res pictures too, as
-sixels, which many Unix terminals show (the user), so no window of our own is needed. TWIN is part of each program, so a program either looks at its
-start which screen it is on, or is built for Unix. tests/z80run.c has a start of each: a Z80, the BDOS, a VDC, bank 0, a WiC64. Others' emulators to look at
-first, with their licences: RunCPM, tnylpo, ntvcm (from memory, none tried).
-
-**Research, 2026-12-29** (web pages and licence files only; nothing downloaded or tried):
-
-- **Proposal: our own host program**, from the device models tests/z80run.c has (the video chip, bank 0, CONMODE, the WiC64). No emulator
-  looked at has those, so building on one saves little. Under free licences there are [RunCPM](https://github.com/MockbaTheBorg/RunCPM) (MIT),
-  [tnylpo](https://gitlab.com/gbrein/tnylpo) (BSD), [ntvcm](https://github.com/davidly/ntvcm) (CC0) and
-  [z80pack](https://github.com/udo-munk/z80pack) (MIT): good for comparing.
-- **The CPU**: z80run.c's stops at some instructions. [superzazu/z80](https://github.com/superzazu/z80) (MIT, C) is said to pass zexall and
-  is among the fastest in [one comparison](https://rejunity.github.io/z80-from-schematics/). A download: ask first.
-- **The screen**: keep the simulated video memory, compare it with the last picture some 30 times a second, and send only what changed.
-  TWIN and GSX might then run as they are, without a Unix version. Not tried; the first thing to find out.
-- **Pictures as sixels**: xterm, foot, WezTerm, iTerm2 and Windows Terminal show them; kitty has its own way; Apple's Terminal
-  probably not (sources disagree; try it). All of them report the mouse. None reports a key's release or C=.
-- **First step**: TWDESK with text and mouse only.
+What could come next, most useful first: more of our tests on it instead of in VICE; the WiC64 (tests/z80run.c has a model of it); CBM files
+and `K:`; a folder of this computer as a drive; pictures as sixels, which xterm, foot, WezTerm, iTerm2 and Windows Terminal show (from
+their web pages; not tried).
 
 ## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
 

@@ -672,6 +672,11 @@ in front of the BIOS's entries, so all printing passes it; seen in VICE on 2.2 a
 (tests/bdosprof.py): no rewrite, two small patches. No real C128 with a 1581 and 80 columns at the user's now, an SD2IEC only: a report tool for
 others is planned. Drives without burst: test with `slow` = FFh in bios8502.s and true drive emulation; `-trapdevice8` shows rubbish. TWCALC, TWWRITE:
 plans only. .APP or .INI for programs' descriptions: my proposal .APP, not decided. films/paper.py makes photographs of printed pages (the user's idea).
+**cpm128** (the user, 2026-12-29: "unix version might help us debug programs faster"; unix/, docs/UNIX.md, tests/test_unix.py): the real disk
+images on a simulated C128, BIOS8502's commands done on the host; scripts with keys, mouse, text, png, `rom` (did the Z80 stray into its ROM?). Try
+programs there first, VICE last. It showed: a group of 1K of DDC128's bank 0 half went over the function keys' page (CF00 / 8700); KINT ends with
+EI, RETI, so a second tick can come in a caller's stub before its DI (TRINT now points the vector to KINT meanwhile). Both are in v0.9's images. ddc128.hz has
+9 bytes left below its page: own_ctl and own share their memory with fcb and bits.
 **v0.9 released 2026-12-29** (build 104). The system disk has 74K free, the test disks
 less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
 `-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and
