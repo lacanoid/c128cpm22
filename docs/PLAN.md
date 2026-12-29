@@ -120,27 +120,32 @@ should run as they are, installed for the ADM-31 (not tried).
 
 **TWCALC, a spreadsheet**
 
-- **CSV is its exchange format**, and TAB-separated text: commas or semicolons, quotes, decimal point or comma (found when reading, asked when not
-  clear). CSV holds values only, so its own file keeps formulas, widths and formats: text, one cell a line (`B4 =SUM(B1:B3)`), readable
-  by any script. .XLSX is out of reach on the C128 (zipped XML); a small converter for the modern side (Python, as our tools) could do both ways.
+- **SYLK (.SLK) is its own file** (the user's idea, 2026-12-29; proposed, not decided): Microsoft's format for exchanging sheets, from Multiplan's time.
+  Plain text, one short record a line (`C;Y4;X2;K6;ESUM(R[-3]C:R[-1]C)`), so it can be read and written as it goes by, with little code. It has
+  what CSV has not: formulas, column widths, number formats. Excel and LibreOffice open it, so no format of our own is needed.
+  - To solve: formulas are in R1C1 form, so they are translated from and to `B1:B3`. Letters beyond ASCII are the weak point: programs differ there.
+  - To try before deciding: files from today's Excel and LibreOffice, both ways. Excel may warn about .SLK files or refuse them, by its security settings.
+- **CSV for values**, and TAB-separated text: commas or semicolons, quotes, decimal point or comma (found when reading, asked when not clear).
+  A CSV must not begin with `ID`: Excel takes it for SYLK then. DIF (VisiCalc's) has values only and adds nothing to CSV. .XLSX is out of reach on
+  the C128 (zipped XML).
 - **Size**: 64 columns, 254 rows, only used cells take memory: about 1500 in 20K.
 - **Numbers**: decimal, 10 digits or so, so that 0.10 stays 0.10: BCD routines of our own. The choice is measured first: recalculating 500 cells
   should take about a second.
 - **Formulas** as everywhere: `=A1+B2*3`, `$`, SUM, AVERAGE, MIN, MAX, COUNT, IF, ROUND; recalculated in order of need, circles are found.
 - **Screen**: a grid of 8 columns by 18 rows, the formula's line above it, marking with mouse or keys; copying changes the addresses.
 - **Charts**: bars, lines and pies through GSX, in a 640 x 200 picture, printed with SHOT PLOT. DR Graph is the model, and its limits are known.
-- **Steps**: 1 the engine with its tests on the host (against Python); 2 the grid and files; 3 CSV and clipboard; 4 charts.
+- **Steps**: 1 the engine with its tests on the host (against Python); 2 the grid and files; 3 SYLK, CSV and clipboard; 4 charts.
 
 **TWWRITE, a word processor**
 
 - **Markdown is its own format**: headings, bold, italic, lists, quotes, links are plain text that every modern system reads and turns into HTML, .docx or
   PDF. The screen shows them as what they mean (bold bright, italic underlined or in a colour), not the signs.
 - **RTF for what goes straight to Word or LibreOffice**: writing it is easy (the same few features), reading it only as far as text, bold, italic
-  and paragraphs. HTML the same way, writing first. Plain text always. WordStar files read: strip the high bits, know ^B ^S ^Y.
+  and paragraphs. No HTML (the user: "might be a bit heavy"): Markdown becomes that on the other side. Plain text always. WordStar files read: strip the high bits, know ^B ^S ^Y.
 - **Editing**: paragraphs wrap by themselves; the text is a gap buffer with lines counted per paragraph; undo; find and replace; marking with mouse or
   shift; a word count. Page breaks shown as lines.
 - **Printing** through the PRINTER option: bold and underlined by the printer's codes (Commodore, Epson), page numbers, margins.
-- **Steps**: 1 wrap, edit, Markdown on the host's test screen; 2 menus and files; 3 clipboard, RTF and HTML; 4 printing.
+- **Steps**: 1 wrap, edit, Markdown on the host's test screen; 2 menus and files; 3 clipboard and RTF; 4 printing.
 - **Later**: a spelling check against a word list on M: (a 50,000-word list packed is about 150K).
 
 **Decided by the user when it starts**: the names, and whether both come on the system disk (74K free; a disk of their own, "Office", is likely).
