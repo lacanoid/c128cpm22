@@ -688,9 +688,15 @@ accessories on CP/M 3 (an RSX, the user: "try") are still to do.
 **GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md. CKHIRES.COM (ckhires.hz, test disk) shows 12
 modes and two test cards (the user's idea): 640 x 200 and 320 x 200 are exact in VICE, interlaced ones not. Next:
 **DDC128.PRL is built** (2026-12-29; src/gsx/ddc128.hz, tests/test_gsx.py, GSXTEST in VICE on 2.2 and 3); our own
-GSX.SYS + GSX.COM (loader, /A as GENGRAF) work too (gsx.hz, gsxload.hz, tests/test_gsxcore.py; same picture as DRI's; not on the disks yet); next slanted lines by the 8502 (the user: measure first), the mouse, DR Graph; the user: a DR Draw clone, terminal translators, KEYFIG-like keys, Amstrad programs (docs/PLAN.md).
-docs/VDCMODES.md: the modes with numbers (the user: like the IBM PC BIOS; for other projects, KINO too). A bug fixed in HZ/M: `&a[0] + n` lost
-the address. DRI's guides and sources are in disks/gsx (never commit; confidential). In HZ/M a proc takes at most 3 words and a byte or so.
+GSX.SYS + GSX.COM (loader, /A as GENGRAF) work too (gsx.hz, gsxload.hz, tests/test_gsxcore.py; same picture as DRI's; not on the disks yet); slanted lines by the 8502 measured: 1.3-1.8 times the Z80 (docs/GRAPHICS.md; sources in build/line8502), not built; **the driver runs in bank 0** (the user's idea, 2026-12-29): ddc128.hz (TPA, 2.6 KB) + ddcdraw.hz (bank 0, 9.4 KB), in 10 KB lent by the disk cache (NLINE at 2606, back at a warm boot by CACHEB; docs/DESIGN.md "Borrowing from the disk cache"; CKLEND checks it); z80run.c -v has bank 0 and a timer interrupt; asl: put parentheses around comparisons joined by `||`; next the 8502's lines there (880 bytes free), the mouse, DR Graph;  the user: a DR Draw clone, terminal translators, KEYFIG-like keys, Amstrad programs (docs/PLAN.md).
+docs/VDCMODES.md: the modes with numbers (the user: like the IBM PC BIOS; for other projects, KINO too). Bugs fixed in HZ/M: `&a[0] + n` lost
+the address; a value given to a local read only through `&v` was left out (2026-12-29; test_address_taken). DRI's guides and sources are in disks/gsx (never commit; confidential). In HZ/M a proc takes at most 3 words and a byte or so.
+**TWDESK.OVL and user area 6** (the user, 2026-12-29): copying, viewer, preferences are read when needed (OVNEED, twdesk.z80's
+end, docs/TWIN.md "TWDESK.OVL"); demos (TWDEMO, CKTERM, CKHIRES) in user 6. The full suite and the docs check only before a
+release, in between what a change touches (the user, same day).
+**OPEN.COM** (the user, 2026-12-29: "like the one on mac does", "could also setup users ... mode settings"): open.hz,
+goread.inc (shared with GSX.COM), docs/CONFIG.md "OPEN", [RUN] in CONFIG.INI; .APP works with it only: ours stay .COM
+(the CCPs know nothing else). TWDESK's icons for TWIN programs (TW*.COM, SETUP), .ACC, "..": by name (PKIND).
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with

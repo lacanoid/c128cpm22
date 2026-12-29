@@ -39,7 +39,8 @@ DELAY=20
 | | `PATH=M:,A:` | CP/M 3: the drives where commands are looked for (below) |
 | | `PRT=4` | the printer's device; `PRT=4,ASCII`, `PRT=OFF` ([DEVICES.md](DEVICES.md)) |
 | | `BAUD=1200` | the serial port; `PARITY=EVEN`, `CTS=OFF` too |
-| `[OPEN]` | `TXT=VI` | TWDESK and TWFILES open `.TXT` files with VI |
+| `[OPEN]` | `TXT=VI` | OPEN, TWDESK and TWFILES open `.TXT` files with VI |
+| `[RUN]` | `CWORDLE=CO40` | what OPEN sets up before it starts that program: `CO80`, `CO40`, `BW80` (`MONO`), `BW40`, `USER 5` |
 
 The lines are MODE's words: a section only puts its word before each of
 its lines (`KBD`, `SOUND`, `MOUSE`, `DRIVE`, `OPEN`), so `DELAY=20` in
@@ -65,6 +66,27 @@ A line with an error is reported with its number, and the others are
 used. A program in an `OPEN` line is taken from A: (or the drive it
 names, `M:VI`), from the file's user area or user 0. In TWFILES, V
 still views a file with the built-in viewer.
+
+## OPEN
+
+A command as the Mac's (the user, 2026-12-29; `src/test/cpm/open.hz`):
+
+| | |
+| --- | --- |
+| `OPEN LETTER.TXT` | the file with its program, from `[OPEN]` |
+| `OPEN CWORDLE` | a program from any user area, which is the current one while it runs; then you are back where you were |
+| `OPEN TE LETTER.TXT` | with something after the name the user area stays, as the file is there |
+| `OPEN B:`, `OPEN .` | TWDESK with that drive, or the current one |
+
+- It looks in the current user area, 0, then the others from the lowest (not in the trash), on the
+  drive given, else on the current one and then A:. One pass through the directory finds all of them.
+- Programs are `.COM`, or `.APP`; `.COM` wins if there are both. The CCPs start only `.COM`: a program named
+  `.APP` needs OPEN each time (TWDESK does not know the type).
+- `[RUN]` can set the screen mode and the user area. The mode stays after the program: OPEN is gone by then.
+- It loads the program itself, from a few bytes below the BDOS (`goread.inc`), so programs may be as long as
+  with the CCP, less 200 bytes. On CP/M 3 the CCP starts those with an RSX, and Z-System's.
+- SETDEF is not needed for this. On CP/M 3 `PATH=` does what is left of it.
+- tests/test_open.py runs it on a real BDOS on the host.
 
 ## How it works
 

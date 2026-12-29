@@ -97,8 +97,25 @@ Times, counted on the host's Z80 at 2 MHz (the VDC's waits come on top):
 | filled box, 400 x 150 | 475 |
 | 40 characters | 851 |
 
-Drawing by the 8502 at 2 MHz (the user's idea): it writes the VDC 1.4 times as fast (docs/SPEED.md), but a handoff costs half a
-millisecond, so only for whole jobs: a slanted line, an area, a string. Not tried; one line routine to be measured first.
+**Slanted lines by the 8502** (the user's idea; measured 2026-12-29 in VICE, by CIA2's timers, VDC waits included). The same
+line, cell by cell, in three versions: the driver's Z80 code; that code for the 8502 at 2 MHz; and the 8502 with the
+VDC addresses carried along from cell to cell, not worked out for each. Milliseconds, the handoff included:
+
+| | Z80 | 8502 | 8502, addresses carried | |
+| --- | --- | --- | --- | --- |
+| 600 x 100 points | 233 | 164 | 145 | 1.6 times |
+| 600 x 20 | 151 | 115 | 103 | 1.5 |
+| 600 x 180, leftwards | 290 | 199 | 176 | 1.65 |
+| 60 x 150, steep | 168 | 108 | 92 | 1.8 |
+| 150 x 150 | 173 | 112 | 98 | 1.8 |
+| 600 x 100, dashed | 224 | 161 | 142 | 1.6 |
+| over a filled box, 600 x 140 | 261 | 182 | 159 | 1.6 |
+| 30 x 10 | 20 | 17 | 16 | 1.3 |
+| 59 lines of 8 x 6 | 483 | 388 | 357 | 1.35 |
+
+All three drew the same picture each time. A handoff alone is 0.24 ms. Not built into the driver: it needs about 790 bytes in
+bank 0, which are there since the driver moved (below).
+Carrying the addresses along would help the Z80 too (perhaps a tenth, not measured).
 
 **Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes
 and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.SYS: colours on CP/M 2.2 and
@@ -122,6 +139,29 @@ menu, lines (2.2) and cell arrays (CP/M 3). Not yet: circles there, DR Graph, DR
 
 tests/test_gsxcore.py: the command line, the largest program, a second driver, what is missing. In VICE, on CP/M 2.2 and 3: a
 program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SYS.
+
+### The driver in bank 0 (the user's idea; built 2026-12-29)
+
+The driver took 10.7 KB of the program's memory; now it takes 2.6. DDC128.PRL holds two programs:
+
+- **ddc128.hz**, 2.6 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
+- **ddcdraw.hz**, 9.4 KB in bank 0: everything that draws. 880 bytes are left there, enough for the 8502's lines.
+
+**Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
+10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
+cache"). The warm boot gives it back. The disk is slower meanwhile: 120 sectors are kept instead of 160, on CP/M 3 40 instead of 80.
+
+**The file**: a loader (DRI's too) takes only as much of a .PRL as its header says. The other half is behind that: a record
+"DDC0" with the number of groups, then groups of 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
+looks for DDC128.PRL in the current user area, in user 0, and on A: in user 0. If it is not there, or the BIOS is an
+older one, nothing is drawn.
+
+**A call**: about 100 bytes go to FF10 in common memory (the BIOS's transfer buffer, free between its calls): they switch the bank and
+the stack, and copy the program's arrays (GETB, PUTB). On CP/M 2.2 the timer's interrupt works in bank 1 only, so a few bytes
+there switch for it: keys typed while it draws are not lost. A call costs about 6000 cycles more than before (3 ms, at the 2 MHz the
+Z80 comes to): on the host, a setting 6900 cycles instead of 1000, a short line 22000 instead of 15700; long lines and areas hardly more than before.
+
+The numbers in the tables above were measured before the move.
 
 ### Next
 

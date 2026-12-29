@@ -4,9 +4,9 @@ CP/M 3 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE
 DEVICE ED GET PUT SAVE. Ours: VI DUMP MODE CLS FONT REU REBOOT SOUND SHOT
-XDIR CBM NET MOUNT TWDESK TWFILES TWDEMO SETUP CONFIG; user area 2: TWCLOCK.
+XDIR CBM NET MOUNT TWDESK TWFILES OPEN SETUP CONFIG; user area 2: TWCLOCK; 6: demos.
 {BBC}BBC BASIC: BASIC.
-About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
+About this system: C128 DISKS KEYS SCREEN. Tests: CKSPEED CKCUR
 CKHELLO CKWRITE.
 Long topics stop after a screen: press a key for more, ^C to stop.
 

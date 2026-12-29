@@ -168,6 +168,7 @@ today's are in "Room".
 - **Now (build 87, 2026-12-28)**, bytes free: resident BIOS 50, bank 0 part 209
   (to 1BFF) and 481 (to FB7F), cold-boot part 165, BIOS8502 274 (CP/M 3: 247), its
   low part 45, the drive lights' pages 4. CP/M 3: docs/CPM3BIOS.md "Room left".
+  Lending the cache (below, 2026-12-29) took 15 of the resident BIOS's and 1 of BIOS8502's.
 - **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
 
   (measured before pictures of the screen, sounds and the printer were added)
@@ -205,6 +206,20 @@ trampoline in the common area.
 
 The RCR common size: CP/M 3 uses 8 KB; we use the top 1 KB (FC00-FFFF):
 with more, part of the BIOS at E800-FBFF would be bank 0's RAM.
+
+### Borrowing from the disk cache (2026-12-29)
+
+A program that needs room in bank 0 can borrow the cache's last set of 40 sectors: 10 KB in one piece, A800-CFFF, on CP/M
+3 6000-87FF. The GSX driver does (docs/GRAPHICS.md).
+
+1. NLINE, a byte at 2606 (B85ORG+6), says how many sectors the cache may keep: 160, on CP/M 3 80. Another value: an older BIOS, or it
+   is lent already. Write 40 less there (CONMODE 7).
+2. Write 40 zeros to 1F20 + the new number: those places are empty when they come back. Writes go to the disk
+   at once, so nothing is lost.
+3. The warm boot sets NLINE again (vdc.z80 CACHEB): nothing to give back. (Not in a build with LOWRES=0, where
+   the GSX driver does not start either: the cache stays smaller until the next cold boot.)
+
+One program at a time. CKLEND.COM (test disk) reads and writes files while it is lent.
 
 ## Boot
 

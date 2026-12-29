@@ -3,14 +3,15 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES TWDEMO
-SETUP CONFIG;
+MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES
+OPEN SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
-CAL TWCLOCK; 3: CWORDLE CPMTRIS.
+CAL TWCLOCK; 3: CWORDLE CPMTRIS; 6:
+TWDEMO CKTERM CKHIRES.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
-About this system: C128 DISKS KEYS SCREEN. Tests: CKTERM CKSPEED CKCUR
+About this system: C128 DISKS KEYS SCREEN. Tests: CKSPEED CKCUR
 CKBELL CKHELLO CKWRITE CKMOUSE. On the ZSDOS disk also: COPY ZXD ZSCONFIG
 FILEATTR RELOG, and ZCPR's own GO GET JUMP LIST DFU.
 Long topics stop after a screen: press a key for more, ^C to stop.
@@ -84,9 +85,10 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE CLS FONT
-     REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES SETUP
-     CONFIG, HELP.COM, HELP.HLP, README.TXT; the tests CK*.COM are there too,
-     with the SYS attribute (DIR leaves them out, XDIR [S] shows them).
+     REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES OPEN
+     SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT; the tests CK*.COM are
+     there too, with the SYS attribute (DIR leaves them out, XDIR [S] shows
+     them).
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
@@ -103,6 +105,8 @@ USERS - what is in each user area of the system disk
      *.ACC, TWDESK's desk accessories.
 {BBC}  5  BBC BASIC and its samples, *.BBC; the command BASIC is in 0:
 {BBC}     HELP BASIC.
+  6  demos: TWDEMO, windows; CKTERM, what the screen can do; CKHIRES, the
+     hi-res modes with test cards.
  13  TWDESK's trash
  14  settings: CONFIG.INI (HELP CONFIG), DESKTOP.INI (HELP TWDESK)
 Programs in user 0 run from every user area; the others run only
@@ -601,6 +605,21 @@ PRINTER - the printer and the serial port
 CP/M 2.2: PIP PUN:=X.TXT sends, PIP X.TXT=RDR: receives (^Z ends it).
 CP/M 3: AUX: for both; DEVICE LST:=RS232 for a serial printer.
 The other side must obey RTS. In CONFIG.INI: PRT=, BAUD=, PARITY=.
+@OPEN
+OPEN - open a file with its program, or start any program
+
+  OPEN LETTER.TXT      with the program for .TXT: CONFIG.INI, [OPEN]
+  OPEN CWORDLE         a program from any user area; that one is current
+                       while it runs, then you are back in yours
+  OPEN TE LETTER.TXT   with a name after it: your user area stays
+  OPEN B:   OPEN .     TWDESK with that drive, or the current one
+Looked for in your user area, 0, then the others; on the current drive,
+then A:. Programs are .COM or .APP.
+[RUN] in CONFIG.INI sets things up before a program starts:
+  CWORDLE=CO40         the screen: CO80 CO40 BW80 BW40
+  TE=USER 2 CO80       the user area, too
+The screen's mode stays when the program has ended.
+See also CONFIG, USERS, TWDESK.
 @CONFIG
 CONFIG.INI - settings for each cold boot (A:, user 14)
 
@@ -617,7 +636,8 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
   [SYSTEM]     SHELL=TWDESK: start with it, or any command, at a cold
                boot; PATH=M:,A: where CP/M 3 looks for commands
   [SYSTEM]     PRT=4, BAUD=1200, PARITY=NONE (HELP PRINTER)
-  [OPEN]       TXT=VI: TWDESK and TWFILES open .TXT files with VI
+  [OPEN]       TXT=VI: OPEN, TWDESK, TWFILES open .TXT files with VI
+  [RUN]        CWORDLE=CO40: what OPEN sets up first (HELP OPEN)
 Each on a line of its own. An old CONFIG.SYS works after
 REN CONFIG.INI=CONFIG.SYS.
 A line with an error is reported, the others are used. CONFIG
@@ -735,6 +755,8 @@ See also TWFILES, SETUP.
 @TWDEMO
 TWDEMO - TWIN, text-mode windows: a demo
 
+It is in user area 6, with the other demos (USER 6).
+
   TWDEMO   a desktop with a menu bar, windows, menus, alert boxes
            and sounds; a short tour first (a key or a click ends it)
 Mouse: click a menu title, a window (to the front), the box on its
@@ -755,10 +777,18 @@ CKMOUSE - try the mouse
   CKMOUSE   turns the mouse on (colour mode), then shows its column,
             row and buttons as they change; any key ends it
 See also MOUSE.
+@CKHIRES
+CKHIRES - hi-res modes and test cards
+
+It is in user area 6 (USER 6), and needs a VDC with 64K.
+  CKHIRES   the modes one after the other: a key the next one, 1 2 3
+            another picture (a pattern, two test cards), ESC ends
+See also LOWRES.
 @CKTERM
 CKTERM - shows what the screen can do
 
-A menu of six tests; a number starts one, SPACE goes through all of them.
+It is in user area 6 (USER 6). A menu of six tests; a number starts one,
+SPACE goes through all of them.
 After a test: SPACE the next one, M the menu, Q the end.
 L runs all of them over and over, unattended; CKTERM L does so at once.
 While a test runs: ESC the menu, Q or ^C the end, another key goes on.

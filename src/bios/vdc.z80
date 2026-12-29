@@ -608,8 +608,19 @@ LRCON:  LD   A,11
         JP   Z,RDCUR            ; (the text's cursor)
         CP   3
         RET  NZ
+; CACHEB - each warm boot: the disk cache gets back what a program borrowed
+; of it (bios8502.s nline; the GSX driver), then LROFF
+CACHEB:
+        IFDEF BANKED
+        LD   A,80
+        LD   (2606h),A
+        ELSE
+        LD   HL,CACHEN
+        LD   DE,2606h
+        LD   BC,1
+        CALL BK0PUT
+        ENDIF
 ; LROFF - back to the text, untouched meanwhile; nothing if it is there
-; (also at each warm boot)
 LROFF:  LD   A,(LORES)
         OR   A
         RET  Z
@@ -621,6 +632,9 @@ LROFF:  LD   A,(LORES)
         XOR  A
         LD   (VDCBSY),A
         RET
+        IFNDEF BANKED
+CACHEN: DB   160
+        ENDIF
 ; LRON - ESC V n: '1' the picture, cleared; '2' as it was left. It
 ; stays text without a 64K VDC. VDCBSY stays 1 while it is on, so the
 ; tick, the mouse pointer and the drive lights keep off

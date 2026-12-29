@@ -95,7 +95,8 @@ class Core(unittest.TestCase):
         first = r.answers(blocks)
         self.assertEqual(first[0][2][:2], [639, 199])
         self.assertEqual(r.top & 0xFF, 0)
-        self.assertGreater(0xDA00 - r.top, 0x2800)
+        self.assertGreater(0xDA00 - r.top, 0xE00)
+        self.assertLess(0xDA00 - r.top, 0x1200)                    # (the drawing is in bank 0)
         fcbs = r.m[0x400:0x4A4]
         self.assertEqual(fcbs[:12], b"\x02ONE     TXT")
         self.assertEqual(fcbs[16:28], b"\0TWO        ")
@@ -140,7 +141,7 @@ class Core(unittest.TestCase):
         self.put("T.COM", com)
         self.assertIn("GSX PROGRAM", Ran(self.d, "GSX.COM").said)
         self.assertIn("NO.COM not found", Ran(self.d, "GSX.COM", ["NO"]).said)
-        self.put("BIG.COM", bytes(44000))
+        self.put("BIG.COM", bytes(51500))
         self.assertIn("Not enough memory", Ran(self.d, "GSX.COM", ["BIG"]).said)
         os.remove(os.path.join(self.d, "GSX.SYS"))
         self.assertIn("GSX.SYS not found", Ran(self.d, "GSX.COM", ["T"]).said)

@@ -1,39 +1,26 @@
 // ddc128.hz - DDC128.PRL: a GSX-80 driver for the C128's 80-column screen, in HZ/M
-// (docs/LANGUAGE.md). docs/GRAPHICS.md says what GSX is and how it calls a driver.
+// (docs/LANGUAGE.md): the half in the program's memory. docs/GRAPHICS.md says what GSX is and how
+// it calls a driver.
 //
-// 640 x 200 points in 16 colours, on a VDC with 64K. A cell of 8 x 2 points has two
-// colours: a third one in it repaints one of them (cell).
+// The drawing is in the other half (ddcdraw.hz), which runs in RAM bank 0, in 10K of the disk
+// cache. This one borrows them (BIOS8502's NLINE: the cache keeps to its first sectors then; the
+// next warm boot gives them back), brings the other half there out of its own file, and keeps
+// what needs CP/M: the keys and the text screen.
 //
-// Low-res (ESC V 1) is switched on first: the BIOS keeps off the VDC then, and the text's
-// memory (0000-3FFF) stays as it is. Its bitmap has 100 rows of 2 lines already, so nothing
-// is left to set: only the bitmap is not all F0h here.
-//
-// GSX has turned the points into the screen's before it calls: x 0-639, y 0-199 from the
-// bottom. Here a row is counted from the top, as in the VDC.
+// The bank is switched by a few bytes in common memory, in the BIOS's transfer buffer
+// (FF10-FF8F: free between its calls), put there for each call.
 
 program ddc128
 driver
-stack 120
-limit 9216
+stack 100
+limit 3072
 
-const WIDTH  = 640
 const HEIGHT = 200
-const BITMAP = 0x4000           // in the VDC, where low-res has them
-const ATTRS  = 0x8000
-const FONT   = 0x2000           // the text's: 16 bytes for a character, 8 used
-
-const BIAS   = 0x4000           // added to compare numbers that may be below 0
-
-// writing modes
-const REPLACE     = 1
-const TRANSPARENT = 2
-const XOR_        = 3
-const ERASE       = 4
-
-const SOLID = 0xFFFF            // a line's style
+const WIDTH  = 640
 
 // ------------------------------------------------------------- what GSX gives us
 
+var given:   *word              // the block of the five addresses
 var ctl:     *word              // control: [0] what to do, [1] points in, [2] points out,
 var int_in:  *word              //   [3] numbers in, [4] numbers out, [5] ...
 var pts_in:  *word
@@ -41,860 +28,11 @@ var int_out: *word
 var pts_out: *word
 
 var on:      bool               // the picture is on
-var able:    bool               // this machine can
+var able:    bool               // this machine can, and the other half is there
 
-// what is chosen; colours are indexes into map
-struct Chosen {
-    line_style:   word
-    line_colour:  word
-    mark_type:    word
-    mark_colour:  word
-    font:         word
-    text_colour:  word
-    fill_kind:    word          // 0 hollow, 1 solid, 2 halftone, 3 hatch
-    fill_index:   word
-    fill_colour:  word
-}
-var now:       Chosen
-var mode:      byte = REPLACE
-var text_size: byte = 1         // times 8 x 8
-var text_turn: byte             // quarters, against the clock
-var mark_size: byte = 1
+// ------------------------------------------------------------- CP/M
 
-// ------------------------------------------------------------- colours
-
-// VDC colours are RGBI, red = 8
-data first_map: byte[] = { 0, 9, 5, 3, 7, 13, 11, 15, 15, 15, 15, 15, 15, 15, 15, 15 }
-var map:   byte[16]
-var asked: word[48]             // red, green, blue of each as they were asked for: 0-1000
-
-var ink:   byte                 // the colour drawn with
-var paper: byte                 // colour 0
-
-// ------------------------------------------------------------- the VDC
-
-extern proc VDC_READ(at: word in HL) -> byte in A keeps DE, HL trusted
-extern proc VDC_FILL(at: word in HL, value: byte in E, n: byte in D) keeps DE, HL trusted   // n 0: 256
-extern proc CELL(row: byte in A, col: byte in E) trusted
-extern proc LINE() trusted
-extern proc LEVEL() trusted
-extern proc UPRIGHT() trusted
-extern proc GET_ROWS(at: word in HL) trusted
-
-/// R24's bit 7 must be 0 for that: a fill, no copy.
-asm proc fills_only() {
-        LD    BC,0D600h
-        LD    A,24
-        OUT   (C),A
-FON1:   IN    A,(C)
-        RLA
-        JR    NC,FON1
-        INC   C
-        IN    A,(C)
-        AND   7Fh
-        OUT   (C),A
-        RET
-}
-
-/// Where a row begins, from the start of the bitmap: row * 80.
-asm proc row_at(row: byte in A) -> word in HL keeps BC {
-        LD    L,A
-        LD    H,0
-        LD    D,H
-        LD    E,L
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,DE             ; * 5
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        RET
-}
-
-/// Black, or what colour 0 is.
-proc clear() {
-    paper = map[0]
-    var at = BITMAP
-    repeat 64 {
-        VDC_FILL(at, 0, 0)
-        at += 256
-    }
-    at = ATTRS
-    repeat 32 {
-        VDC_FILL(at, paper << 4 | 15, 0)
-        at += 256
-    }
-}
-
-// ------------------------------------------------------------- eight points in a row
-
-var fore_mask: byte             // those that get the ink
-var back_mask: byte             // those that get the paper: CELL
-
-// ------------------------------------------------------------- level runs, for all fills
-
-var pattern:  byte              // which points get the ink
-var last_row: byte = 0xFF       // the run before was here
-var last_col: byte
-var last_end: byte
-var last_ink: byte
-
-asm proc bit_of(x: byte in A) -> byte in A keeps C, DE, HL {
-        AND   7
-        LD    B,A
-        INC   B
-        LD    A,1
-BTO1:   RRCA
-        DJNZ  BTO1
-        RET
-}
-proc put(row: byte, col: byte, mask: byte) {
-    fore_mask = mask & pattern
-    back_mask = mask & ~pattern
-    CELL(row, col)
-}
-
-/// The points x0 to x1 - 1 of a row.
-proc run(row: word, x0: word, x1: word) {
-    if row >= HEIGHT || x0 >= WIDTH || x1 <= x0 { return }
-    var to = x1
-    if to > WIDTH { to = WIDTH }
-    var r = lo(row)
-    var col = lo(x0 >> 3)
-    var last = lo((to - 1) >> 3)
-    var left = (bit_of(lo(x0)) << 1) - 1        // from this point on
-    var right = ~(bit_of(lo(to - 1)) - 1)       // up to this one
-    if col == last {
-        put(r, col, left & right)
-        return
-    }
-    if left != 0xFF {
-        put(r, col, left)
-        col += 1
-    }
-    if right != 0xFF {
-        put(r, last, right)
-    } else {
-        last += 1
-    }
-    if col == last { return }
-    var n = last - col
-    var fast = mode == REPLACE
-    if mode == TRANSPARENT && pattern == 0xFF { fast = true }
-    if !fast {
-        while col != last {
-            put(r, col, 0xFF)
-            col += 1
-        }
-        return
-    }
-    VDC_FILL(row_at(r) + BITMAP + word(col), pattern, n)
-    VDC_FILL(row_at(r >> 1) + ATTRS + word(col), paper << 4 | ink, n)
-    if pattern != 0xFF { return }
-    if r & 1 != 0 && last_row == r - 1 && last_ink == ink {
-        // both rows of these cells are all ink now. Then it is their second colour, and
-        // the first one is free for what comes on top.
-        if last_col > col { col = last_col }
-        if last_end < last { last = last_end }
-        if col < last {
-            n = last - col
-            VDC_FILL(row_at(r - 1) + BITMAP + word(col), 0, n)
-            VDC_FILL(row_at(r) + BITMAP + word(col), 0, n)
-            VDC_FILL(row_at(r >> 1) + ATTRS + word(col), ink << 4 | 15, n)
-        }
-        last_row = 0xFF
-        return
-    }
-    last_row = r
-    last_col = col
-    last_end = last
-    last_ink = ink
-}
-
-// ------------------------------------------------------------- lines
-
-var dash:     word              // the line's style from here on; bit 15 is the next point
-var held_row: byte              // points of one cell wait here
-var held_col: byte
-var held_on:  byte
-var held_off: byte
-
-proc flush() {
-    fore_mask = held_on
-    back_mask = held_off
-    held_on = 0
-    held_off = 0
-    CELL(held_row, held_col)
-}
-/// The next point of a line.
-proc dot(x: word, y: word) {
-    var inked = dash & 0x8000 != 0
-    dash = dash << 1
-    if inked { dash += 1 }
-    if x >= WIDTH || y >= HEIGHT { return }
-    var row = lo(y)
-    var col = lo(x >> 3)
-    if col != held_col || row != held_row {
-        flush()
-        held_col = col
-        held_row = row
-    }
-    var bit = bit_of(lo(x))
-    if inked { held_on = held_on | bit } else { held_off = held_off | bit }
-}
-
-var pen_x: word
-var pen_y: word
-var fresh: bool                 // the pen's own point is still to be drawn
-
-proc move_to(x: word, y: word) {
-    pen_x = x
-    pen_y = y
-    fresh = true
-}
-// for LINE:
-var ln_x:   byte                // where it starts (the low bits)
-var ln_dir: byte                // 1 to the right, 2 down, 4 more level than upright
-var ln_maj: word                // points in the longer direction,
-var ln_min: word                //   in the other
-// for LEVEL and UPRIGHT, in the cell and row held_col, held_row:
-var ln_from: word               // the first point,
-var ln_many: word               //   so many
-var ln_mask: byte               // the point in its cell,
-var ln_row:  byte               //   from this row down
-var ln_rows: byte               //   so many
-
-proc line_to(x1: word, y1: word) {
-    var x = pen_x
-    var y = pen_y
-    pen_x = x1
-    pen_y = y1
-    var inside = x < WIDTH && x1 < WIDTH && y < HEIGHT && y1 < HEIGHT
-    var right = x1 + BIAS >= x + BIAS
-    var down = y1 + BIAS >= y + BIAS
-    var solid = dash == SOLID
-    if inside && y == y1 && (right || solid) {  // level: a run, or cell by cell
-        flush()
-        var from = x1
-        var to = x + 1
-        if right {
-            from = x
-            to = x1 + 1
-        }
-        if !fresh {
-            if right { from += 1 } else { to -= 1 }
-        }
-        fresh = false
-        held_row = lo(y)
-        held_col = lo(x1 >> 3)
-        if solid && mode != XOR_ {
-            pattern = 0xFF
-            run(y, from, to)
-        } else if to > from {
-            ln_from = from
-            ln_many = to - from
-            LEVEL()
-        }
-        return
-    }
-    if inside && x == x1 && solid && mode != XOR_ {     // upright
-        flush()
-        var top = y1
-        var end = y
-        if down {
-            top = y
-            end = y1
-        }
-        fresh = false                           // (its first point twice does no harm)
-        ln_mask = bit_of(lo(x))
-        ln_row = lo(top)
-        ln_rows = lo(end - top) + 1
-        held_row = lo(y1)
-        held_col = lo(x >> 3)
-        UPRIGHT()
-        return
-    }
-    if fresh { dot(x, y) }
-    fresh = false
-    var dx = x - x1
-    if right { dx = x1 - x }
-    var dy = y - y1
-    if down { dy = y1 - y }
-    var many = dx
-    if dy > dx { many = dy }
-    if many == 0 { return }
-    if inside {
-        ln_x = lo(x)
-        ln_dir = 0
-        if right { ln_dir = 1 }
-        if down { ln_dir = ln_dir | 2 }
-        ln_maj = many
-        ln_min = dx
-        if dx >= dy {
-            ln_dir = ln_dir | 4
-            ln_min = dy
-        }
-        LINE()
-        return
-    }
-    var ex = many >> 1
-    var ey = ex
-    var left = many
-    while left != 0 {
-        ex += dx
-        if ex >= many {
-            ex -= many
-            if right { x += 1 } else { x -= 1 }
-        }
-        ey += dy
-        if ey >= many {
-            ey -= many
-            if down { y += 1 } else { y -= 1 }
-        }
-        dot(x, y)
-        left -= 1
-    }
-}
-
-// ------------------------------------------------------------- polygons
-
-const MAX_POINTS = 75           // GSX passes no more
-
-var pts:   *word                // x, y, x, y ...; y from the bottom
-var n_pts: byte
-var turned: bool                // these are ours: y is a row already
-
-proc x_of(i: byte) -> word { return *(pts + (word(i) << 1)) }
-proc y_of(i: byte) -> word {
-    var y = *(pts + (word(i) << 1) + 1)
-    if turned { return y }
-    return HEIGHT - 1 - y
-}
-
-/// Lines from point to point; close: and back to the first one.
-proc polyline(close: bool) {
-    move_to(x_of(0), y_of(0))
-    var i: byte = 1
-    while i < n_pts {
-        line_to(x_of(i), y_of(i))
-        i += 1
-    }
-    if close { line_to(x_of(0), y_of(0)) }
-    flush()
-}
-
-struct Edge {                   // all with BIAS
-    top:  word                  // the first row
-    end:  word                  // the first below it
-    x:    word                  // in the row that is drawn
-    step: word                  // to the next row: this much,
-    rest: word                  //   and 1 more when these add up to dy
-    dy:   word
-    sum:  word
-}
-var edges: Edge[76]
-var n_edges: byte
-var order: byte[76]             // them by their first row
-var cross: word[76]             // where a row crosses them, from left to right
-var n_cross: byte
-
-var remainder: word
-/// a / b
-asm proc divide(a: word in HL, b: word in DE) -> word in HL {
-        LD    A,H
-        LD    C,L
-        LD    HL,0
-        LD    B,16
-DIV1:   SLA   C
-        RLA
-        ADC   HL,HL
-        SBC   HL,DE
-        JR    NC,DIV2
-        ADD   HL,DE
-        JR    DIV3
-DIV2:   INC   C
-DIV3:   DJNZ  DIV1
-        LD    (REMAINDER),HL
-        LD    H,A
-        LD    L,C
-        RET
-}
-
-proc add_edge(i: byte, k: byte) {
-    var x0 = x_of(i) + BIAS
-    var y0 = y_of(i) + BIAS
-    var x1 = x_of(k) + BIAS
-    var y1 = y_of(k) + BIAS
-    if y0 == y1 { return }
-    if y0 > y1 {
-        var t = x0
-        x0 = x1
-        x1 = t
-        t = y0
-        y0 = y1
-        y1 = t
-    }
-    var e = &edges[n_edges]
-    var at = n_edges
-    while at != 0 && edges[order[at - 1]].top > y0 {
-        order[at] = order[at - 1]
-        at -= 1
-    }
-    order[at] = n_edges
-    n_edges += 1
-    e.top = y0
-    e.end = y1
-    e.x = x0
-    var dy = y1 - y0
-    e.dy = dy
-    e.sum = dy >> 1
-    if x1 >= x0 {
-        e.step = divide(x1 - x0, dy)
-        e.rest = remainder
-    } else {
-        var step = 0 - divide(x0 - x1, dy)
-        var rest = remainder
-        if rest != 0 {                          // down to the whole number below
-            step -= 1
-            rest = dy - rest
-        }
-        e.step = step
-        e.rest = rest
-    }
-}
-/// The row crosses an edge at x: in its place among the others.
-proc add_cross(x: word) {
-    var i = n_cross
-    while i != 0 && cross[i - 1] > x {
-        cross[i] = cross[i - 1]
-        i -= 1
-    }
-    cross[i] = x
-    n_cross += 1
-}
-
-data halftones: byte[] = {      // 1 the lightest
-    0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00,
-    0x88, 0x22, 0x88, 0x22, 0x88, 0x22, 0x88, 0x22,
-    0x55, 0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22,
-    0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA,
-    0x77, 0xDD, 0x77, 0xDD, 0x77, 0xDD, 0x77, 0xDD,
-    0x77, 0xFF, 0xDD, 0xFF, 0x77, 0xFF, 0xDD, 0xFF
-}
-data hatches: byte[] = {        // upright, level, two slopes, both of each
-    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
-    0xFF, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00,
-    0x03, 0x0C, 0x30, 0xC0, 0x03, 0x0C, 0x30, 0xC0,
-    0xC0, 0x30, 0x0C, 0x03, 0xC0, 0x30, 0x0C, 0x03,
-    0xFF, 0x80, 0x80, 0x80, 0xFF, 0x80, 0x80, 0x80,
-    0xC3, 0x3C, 0x3C, 0xC3, 0xC3, 0x3C, 0x3C, 0xC3
-}
-/// The chosen filling, in this row, from x0 to x1 - 1.
-proc fill_run(row: word, x0: word, x1: word) {
-    pattern = 0
-    if now.fill_kind == 1 { pattern = 0xFF }
-    if now.fill_kind >= 2 {
-        var i = (lo(now.fill_index) - 1) << 3 | lo(row) & 7
-        if now.fill_kind == 2 { pattern = halftones[i] } else { pattern = hatches[i] }
-    }
-    run(row, x0, x1)
-}
-
-/// The points as a filled area with its outline.
-proc polygon() {
-    if n_pts < 2 { return }
-    ink = map[lo(now.fill_colour)]
-    n_edges = 0
-    var i: byte = 0
-    while i < n_pts {
-        var next = i + 1
-        if next == n_pts { next = 0 }
-        add_edge(i, next)
-        i += 1
-    }
-    if n_edges != 0 && now.fill_kind != 0 {     // (hollow: the outline only)
-        var row = edges[order[0]].top
-        var end: word = 0
-        for j in 0..n_edges {
-            if edges[j].end > end { end = edges[j].end }
-        }
-        fill_rows(row, end)
-    }
-    if mode != XOR_ || now.fill_kind == 0 {     // (an outline would undo its own points)
-        dash = SOLID
-        polyline(true)
-    }
-}
-/// What is between the edges, from one row to another.
-proc fill_rows(first: word, below: word) {
-    var row = first
-    var end = below
-    var done: byte = 0                          // so many of the first edges are over
-    if end > BIAS + HEIGHT { end = BIAS + HEIGHT }
-    while row < end {
-        n_cross = 0
-        while done < n_edges && row >= edges[order[done]].end { done += 1 }
-        var i = done
-        while i < n_edges {
-            var e = &edges[order[i]]
-            if e.top > row { break }
-            if row < e.end {
-                add_cross(e.x)
-                e.x += e.step
-                e.sum += e.rest
-                if e.sum >= e.dy {
-                    e.sum -= e.dy
-                    e.x += 1
-                }
-            }
-            i += 1
-        }
-        if row >= BIAS {
-            var k: byte = 0
-            while k + 1 < n_cross {
-                var from = cross[k]
-                var to = cross[k + 1]
-                if from < BIAS { from = BIAS }
-                if to > from { fill_run(row - BIAS, from - BIAS, to - BIAS) }
-                k += 2
-            }
-        }
-        row += 1
-    }
-}
-
-// ------------------------------------------------------------- arcs: many-sided
-
-var ours: word[152]             // points made here
-
-data sines: byte[] = {          // of 0-90 degrees, * 256
-    0, 4, 9, 13, 18, 22, 27, 31, 36, 40, 44, 49, 53, 58, 62, 66,
-    71, 75, 79, 83, 88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132,
-    136, 139, 143, 147, 150, 154, 158, 161, 165, 168, 171, 175, 178, 181, 184, 187,
-    190, 193, 196, 199, 202, 204, 207, 210, 212, 215, 217, 219, 222, 224, 226, 228,
-    230, 232, 234, 236, 237, 239, 241, 242, 243, 245, 246, 247, 248, 249, 250, 251,
-    252, 253, 254, 254, 255, 255, 255, 255, 255, 255, 255
-}
-/// r * part / 256
-asm proc scale(r: word in DE, part: byte in A) -> word in HL keeps DE {
-        LD    HL,0
-        LD    BC,0800h
-SCA1:   ADD   HL,HL
-        RL    C
-        RLCA
-        JR    NC,SCA2
-        ADD   HL,DE
-        JR    NC,SCA2
-        INC   C
-SCA2:   DJNZ  SCA1
-        LD    A,L
-        LD    L,H
-        LD    H,C
-        RLA                     ; to the nearest
-        RET   NC
-        INC   HL
-        RET
-}
-/// r * sine; below 0 in the lower half
-proc sine(degrees: word, r: word) -> word {
-    var a = degrees
-    while a >= 360 { a -= 360 }
-    var below = a >= 180
-    if below { a -= 180 }
-    if a > 90 { a = 180 - a }
-    var s = r
-    if a < 86 { s = scale(r, sines[lo(a)]) }
-    if below { return 0 - s }
-    return s
-}
-proc add_point(x: word, row: word) {
-    *(&ours[0] + (word(n_pts) << 1)) = x
-    *(&ours[0] + (word(n_pts) << 1) + 1) = row
-    n_pts += 1
-}
-/// The points of an arc, from one angle to another, in degrees. A circle is round: a point is
-/// twice as high as wide.
-proc arc(r: word, from: word, to: word) {
-    var cx = *pts_in
-    var cy = HEIGHT - 1 - *(pts_in + 1)
-    var step: word = 5
-    if r < 100 { step = 10 }
-    if r < 30 { step = 15 }
-    var a = from
-    var end = to
-    if end <= a { end += 360 }
-    loop {
-        var up = sine(a, r) + BIAS
-        add_point(cx + sine(a + 90, r), cy - ((up >> 1) - (BIAS >> 1)))
-        if a >= end { return }
-        a += step
-        if a > end { a = end }
-    }
-}
-proc degrees(tenths: word) -> word {
-    return divide(tenths + 5, 10)
-}
-
-/// An upright box: its runs, without looking for them; corners 0 and 2.
-proc bar() {
-    ink = map[lo(now.fill_colour)]
-    if now.fill_kind != 0 {
-        var x0 = x_of(0)
-        var x1 = x_of(2)
-        if x0 > x1 {
-            x0 = x1
-            x1 = x_of(0)
-        }
-        var row = y_of(0)
-        var end = y_of(2)
-        if row > end {
-            row = end
-            end = y_of(0)
-        }
-        while row <= end {
-            fill_run(row, x0, x1 + 1)
-            row += 1
-        }
-        if now.fill_kind == 1 || mode == XOR_ { return }
-    }
-    dash = SOLID
-    polyline(true)
-}
-
-/// GDP, function 11.
-proc primitive() {
-    pts = &ours[0]
-    n_pts = 0
-    turned = true
-    var what = lo(*(ctl + 5))
-    switch what {
-        1 {                                     // bar
-            var x0 = *pts_in
-            var x1 = *(pts_in + 2)
-            var y0 = HEIGHT - 1 - *(pts_in + 1)
-            var y1 = HEIGHT - 1 - *(pts_in + 3)
-            add_point(x0, y0)
-            add_point(x1, y0)
-            add_point(x1, y1)
-            add_point(x0, y1)
-            bar()
-        }
-        2 {
-            arc(*(pts_in + 6), degrees(*int_in), degrees(*(int_in + 1)))
-            lines_begin()
-            polyline(false)
-        }
-        3 {
-            arc(*(pts_in + 6), degrees(*int_in), degrees(*(int_in + 1)))
-            add_point(*pts_in, HEIGHT - 1 - *(pts_in + 1))
-            polygon()
-        }
-        4 {
-            arc(*(pts_in + 4), 0, 355)
-            polygon()
-        }
-    }
-    turned = false
-}
-
-// ------------------------------------------------------------- lines, markers, text
-
-data styles: word[] = { 0xFFFF, 0xFE00, 0xE0E0, 0xFE38, 0xFFF0 }
-
-proc lines_begin() {
-    ink = map[lo(now.line_colour)]
-    dash = styles[lo(now.line_style) - 1]
-}
-
-// lines in a box of 9 x 5; FFh lifts the pen, FEh ends
-data dots:    byte[] = { 4, 2, 4, 2, 0xFE }
-data plus:    byte[] = { 0, 2, 8, 2, 0xFF, 4, 0, 4, 4, 0xFE }
-data star:    byte[] = { 0, 2, 8, 2, 0xFF, 1, 0, 7, 4, 0xFF, 1, 4, 7, 0, 0xFE }
-data ring:    byte[] = { 2, 0, 6, 0, 8, 1, 8, 3, 6, 4, 2, 4, 0, 3, 0, 1, 2, 0, 0xFE }
-data diagonal: byte[] = { 0, 0, 8, 4, 0xFF, 0, 4, 8, 0, 0xFE }
-
-proc times(n: byte, k: byte) -> word {
-    var s: word = 0
-    repeat k { s += word(n) }
-    return s
-}
-proc markers() {
-    ink = map[lo(now.mark_colour)]
-    var k = mark_size
-    var shape = &star[0]
-    switch lo(now.mark_type) {
-        1 {
-            shape = &dots[0]
-            k = 1
-        }
-        2 { shape = &plus[0] }
-        4 { shape = &ring[0] }
-        5 { shape = &diagonal[0] }
-    }
-    var i: byte = 0
-    while i < n_pts {
-        dash = SOLID
-        var x = x_of(i) - times(4, k)
-        var y = y_of(i) - times(2, k)
-        var p = shape
-        var up = true
-        while *p != 0xFE {
-            if *p == 0xFF {
-                up = true
-                p += 1
-            } else {
-                var px = x + times(*p++, k)
-                var py = y + times(*p++, k)
-                if up { move_to(px, py) } else { line_to(px, py) }
-                up = false
-            }
-        }
-        if fresh { dot(pen_x, pen_y) }
-        flush()
-        i += 1
-    }
-}
-
-var glyph: byte[8]
-
-proc get_glyph(char: word) {
-    fill(&glyph, 0, 8)
-    if char <= 32 || char >= 127 { return }
-    GET_ROWS(FONT + (char << 4))
-}
-var turned_glyph: byte[8]
-var stretched: byte[10]         // a glyph's row, text_size times as wide, from a cell's point on
-var covered:   byte[10]         // the points it has there
-
-extern proc STRETCH(to: *byte in HL, b: byte in A, n: byte in C) trusted
-
-/// The glyph turned by quarters, against the clock.
-proc turn_glyph() {
-    for i in 0..8 {
-        var b = glyph[i]
-        if text_turn == 0 {
-            turned_glyph[i] = b
-        } else {
-            for k in 0..8 {
-                if b & 0x80 != 0 {
-                    switch text_turn {
-                        1 { set_point(7 - k, i) }
-                        2 { set_point(7 - i, 7 - k) }
-                        else { set_point(k, 7 - i) }
-                    }
-                }
-                b = b << 1
-            }
-        }
-    }
-}
-proc set_point(row: byte, col: byte) {
-    turned_glyph[row] = turned_glyph[row] | bit_of(col)
-}
-/// A character; x, row: its lower left corner on the line it stands on.
-proc draw_glyph(x: word, row: word) {
-    var k = text_size
-    var left = x
-    var top = row
-    switch text_turn {
-        0 { top -= times(7, k) - 1 }
-        1 {
-            top -= times(8, k) - 1
-            left -= times(7, k) - 1
-        }
-        2 {
-            top -= word(k)
-            left -= times(8, k) - 1
-        }
-        else { left -= word(k) }
-    }
-    if left >= WIDTH { return }
-    fill(&turned_glyph, 0, 8)
-    turn_glyph()
-    var n = lo(left) & 7
-    var col = lo(left >> 3)
-    var cells = lo((times(8, k) + word(n) + 7) >> 3)
-    if col + cells > 80 { cells = 80 - col }
-    STRETCH(&covered[0], 0xFF, n)
-    for i in 0..8 {
-        STRETCH(&stretched[0], turned_glyph[i], n)
-        repeat k {
-            if top < HEIGHT {
-                for c in 0..cells {
-                    pattern = stretched[c]
-                    put(lo(top), col + c, covered[c])
-                }
-            }
-            top += 1
-        }
-    }
-}
-/// n characters, each in a word.
-proc text(s: *word, n: word) {
-    ink = map[lo(now.text_colour)]
-    var x = x_of(0)
-    var row = y_of(0)
-    var p = s
-    var left = n
-    while left != 0 {
-        get_glyph(*p++)
-        draw_glyph(x, row)
-        var step = word(text_size) << 3
-        switch text_turn {
-            0 { x += step }
-            1 { row -= step }
-            2 { x -= step }
-            else { row += step }
-        }
-        left -= 1
-    }
-}
-
-/// Cell array, function 10: boxes of the colours in a table, from the top.
-proc cell_array() {
-    var length = *(ctl + 5)
-    var cols = *(ctl + 6)
-    var rows = *(ctl + 7)
-    if cols == 0 || rows == 0 { return }
-    var mode_before = mode
-    mode = lo(*(ctl + 8))
-    if mode == 0 || mode > 4 { mode = REPLACE }
-    pattern = 0xFF
-    var line = int_in
-    var wide = *(pts_in + 2) - *pts_in + 1
-    var y = HEIGHT - 1 - *(pts_in + 3)
-    var high = HEIGHT - y - *(pts_in + 1)
-    var part: word = 0
-    var row_sum: word = 0
-    // each screen row has the table's row that falls on it, each column too
-    repeat lo(high) {
-        var x = *pts_in
-        var end = x + wide
-        var p = line
-        var sum: word = 0
-        while x < end {
-            var from = x                        // this colour's points
-            while sum < wide && x < end {
-                x += 1
-                sum += cols
-            }
-            sum -= wide
-            ink = map[lo(*p++) & 15]
-            run(y, from, x)
-        }
-        y += 1
-        row_sum += rows
-        while row_sum >= high {
-            row_sum -= high
-            part += 1
-            line += length
-        }
-    }
-    mode = mode_before
-}
-
-// ------------------------------------------------------------- the console
+include "c128.inc"
 
 asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
         JP    5
@@ -907,12 +45,221 @@ asm proc low_res() -> byte in A trusted {
         LD    C,11
         JP    CMCALL
 }
+/// CONMODE 7, 8: n bytes (1-128) to bank 0, or from there
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+asm proc from_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
 proc type(c: byte) { bdos(6, word(c)) }
 proc sequence(c: byte) {
     type(27)
     type(c)
 }
 proc key() -> byte { return bdos(6, 0xFF) }
+
+// ------------------------------------------------------------- the other half: calling it
+
+/// The other half does what the block's control says.
+extern proc CALL0(block: *word in DE) trusted
+extern var CMV3: byte
+extern var TRAPAGE: byte        // the page it was loaded to
+
+asm {
+CALL0:  DI
+        PUSH  DE
+        LD    HL,TRIMG
+        LD    DE,TRAMP
+        LD    BC,TRLEN
+        LDIR
+        LD    A,(TRAPAGE)
+        LD    (TRGO1+2),A
+        POP   DE
+        LD    A,(CMV3)
+        OR    A
+        JR    NZ,CALL3          ; CP/M 3's interrupt works in either bank
+        LD    HL,(0FDFEh)       ; (JP KINT)
+        LD    (TRINT1+1),HL
+        PUSH  HL
+        LD    HL,TRINT
+        LD    (0FDFEh),HL
+        CALL  TRGO              ; (it comes back with interrupts off: TRINT must be gone first)
+        POP   HL
+        LD    (0FDFEh),HL
+        EI
+        RET
+CALL3:  CALL  TRGO
+        EI
+        RET
+TRAPAGE:
+        DB    0
+
+TRAMP   EQU   0FF10h
+TRIMG:
+        PHASE TRAMP
+; from the other half: PEEK, a byte of the program's bank; GET, B bytes from there (HL) to ours
+; (DE); PUT, B bytes of ours (DE) to there (HL). No interrupt meanwhile: the stack is in bank 0
+TRPEEK: DI
+        LD    (0FF02h),A
+        LD    A,(HL)
+        LD    (0FF01h),A
+        EI
+        RET
+TRGET:  DI
+TRGET1: LD    (0FF02h),A
+        LD    A,(HL)
+        LD    (0FF01h),A
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        DJNZ  TRGET1
+        EI
+        RET
+TRPUT:  DI
+TRPUT1: LD    A,(DE)
+        LD    (0FF02h),A
+        LD    (HL),A
+        LD    (0FF01h),A
+        INC   HL
+        INC   DE
+        DJNZ  TRPUT1
+        EI
+        RET
+; the other half, DE = the block. It turns interrupts on once it is on its own stack
+TRGO:   LD    (TRSP),SP
+        LD    SP,TRSTK
+        LD    (0FF01h),A
+TRGO1:  CALL  0
+        LD    (0FF02h),A
+        LD    SP,(TRSP)
+        RET
+; the timer's interrupt on CP/M 2.2: KINT is in the program's bank
+TRINT:  LD    (TRSPI),SP
+        LD    SP,TRSTK-2
+        LD    (0FF02h),A
+TRINT1: CALL  0
+        DI
+        LD    (0FF01h),A
+        LD    SP,(TRSPI)
+        EI
+        RET
+TRSP:   DW    0
+TRSPI:  DW    0
+        DS    6
+TRSTK:
+        DEPHASE
+TRLEN   EQU   $-TRIMG
+        IF    (TRGET-TRPEEK<>10) || (TRPUT-TRPEEK<>25) || (TRLEN>128)
+          ERROR "ddcdraw.hz has GETB at FF1A, PUTB at FF29"
+        ENDIF
+}
+
+// a call of our own: a function, at most one point
+var own_ctl:  word[12]
+var own_pts:  word[2]
+var own_out:  word[4]
+var own:      word[5]
+const DO_RESET = 100            // ddcdraw.hz's
+const DO_SPOT  = 101
+const DO_TEXT  = 8
+
+proc call_own(what: byte, ints: *word, n: word) {
+    own_ctl[0] = word(what)
+    own_ctl[1] = 1
+    own_ctl[3] = n
+    own[0] = (&own_ctl[0]) as word
+    own[1] = ints as word
+    own[2] = (&own_pts[0]) as word
+    own[3] = (&own_out[0]) as word
+    own[4] = (&own_out[0]) as word
+    CALL0(&own[0])
+}
+
+// ------------------------------------------------------------- the other half: loading it
+
+const NLINE  = 0x2606           // bank 0: how many sectors the cache may keep (bios8502.s)
+const CDEV   = 0x1F20           //   their devices: 0 empty
+const SET    = 40               // a set of them: one for each place in a track
+const RECORD = 128
+
+data file_name: byte[] = "DDC128  PRL"
+var fcb:    byte[36]
+var piece: byte[128]
+var bits:   byte[128]
+
+proc next() -> bool {
+    return bdos(20, (&fcb[0]) as word) == 0
+}
+proc open_in(user: byte, drive: byte) -> bool {
+    fill(&fcb, 0, 36)
+    fcb[0] = drive
+    copy(&fcb[1], &file_name, 11)
+    bdos(32, word(user))
+    return bdos(15, (&fcb[0]) as word) != 0xFF
+}
+
+/// The other half is in our own file, behind what GSX loads: a record "DDC0", how many groups;
+/// then groups of a record of relocation bits and eight of code.
+proc bring() -> bool {
+    bdos(26, (&piece[0]) as word)
+    loop {
+        if !next() { return false }
+        if piece[0] == 'D' && piece[1] == 'D' && piece[2] == 'C' && piece[3] == '0' { break }
+    }
+    var groups = piece[4]
+    var page = TRAPAGE
+    var to = word(page) << 8
+    page -= 1
+    repeat groups {
+        if !next() { return false }
+        copy(&bits, &piece, RECORD)
+        var b = &bits[0]
+        repeat 8 {
+            if !next() { return false }
+            var p = &piece[0]
+            repeat 16 {
+                var m = *b++
+                repeat 8 {
+                    if m & 0x80 != 0 { *p = *p + page }
+                    m = m << 1
+                    p += 1
+                }
+            }
+            to_bank0(&piece[0], to, RECORD)
+            to += RECORD
+        }
+    }
+    return true
+}
+/// The cache's last set is ours, and the other half in it.
+proc load() -> bool {
+    var lines: byte = 0
+    from_bank0(NLINE, &lines, 1)
+    TRAPAGE = 0xA8
+    var whole: byte = 160
+    if CMV3 != 0 {
+        TRAPAGE = 0x60
+        whole = 80
+    }
+    if lines != whole && lines != whole - SET { return false }     // another BIOS
+    lines = whole - SET
+    to_bank0(&lines, NLINE, 1)
+    fill(&piece, 0, SET)
+    to_bank0(&piece[0], CDEV + word(lines), SET)       // nothing in there when it is given back
+    var user = bdos(32, 0xFF)
+    var there = open_in(user, 0)
+    if !there { there = open_in(0, 0) }
+    if !there { there = open_in(0, 1) }
+    if there { there = bring() }
+    bdos(32, word(user))
+    bdos(26, 0x80)                                      // (our GSX.SYS sets the program's again)
+    return there
+}
+
+// ------------------------------------------------------------- the text screen
 
 var text_row: byte              // the text's cursor, as we know it
 var text_col: byte
@@ -924,22 +271,18 @@ proc go(row: byte, col: byte) {
     type(row + 0x20)
     type(col + 0x20)
 }
-
+/// The picture comes on; it is empty after this and a call.
 proc graphics() {
-    if !on {
-        able = false
+    if on { return }
+    if !able {
         if !find_bios() { return }
         if low_res() == 0xFF { return }
-        able = true
-        sequence('V')
-        type('1')
-        fills_only()
-        on = true
+        able = load()
+        if !able { return }
     }
-    held_on = 0
-    held_off = 0
-    last_row = 0xFF
-    clear()
+    sequence('V')
+    type('1')
+    on = true
 }
 proc text_mode() {
     if on {
@@ -954,22 +297,14 @@ proc text_mode() {
 // ------------------------------------------------------------- the graphic cursor
 
 var spot_x: word
-var spot_y: word
+var spot_y: word                // a row, from the top
 var spot_on: bool
 
-/// A cross, drawn or taken away again.
+/// The cross, drawn or taken away again.
 proc spot() {
-    var before = mode
-    mode = XOR_
-    ink = 15
-    dash = SOLID
-    move_to(spot_x - 8, spot_y)
-    line_to(spot_x + 8, spot_y)
-    flush()
-    move_to(spot_x, spot_y - 4)
-    line_to(spot_x, spot_y + 4)
-    flush()
-    mode = before
+    own_pts[0] = spot_x
+    own_pts[1] = spot_y
+    call_own(DO_SPOT, &own_out[0], 0)
     spot_on = !spot_on
 }
 /// The cursor keys move it. True: it moved.
@@ -983,6 +318,10 @@ proc steer(k: byte) -> bool {
     }
     return true
 }
+proc spot_at_point() {
+    spot_x = *pts_in
+    spot_y = HEIGHT - 1 - *(pts_in + 1)
+}
 
 // ------------------------------------------------------------- answers
 
@@ -990,31 +329,31 @@ proc answer(n: word) {
     *(ctl + 4) = 1
     *int_out = n
 }
-proc point_out(i: byte, x: word, y: word) {
-    *(pts_out + (word(i) << 1)) = x
-    *(pts_out + (word(i) << 1) + 1) = y
-    *(ctl + 2) = word(i) + 1
+proc two(a: byte, b: byte) {
+    *(ctl + 4) = 2
+    *int_out = word(a)
+    *(int_out + 1) = word(b)
 }
-/// n if it is from low to high, else other
-proc within(n: word, high: byte, other: byte) -> word {
-    if n == 0 || n > word(high) { return word(other) }
-    return n
+proc point_out() {
+    *pts_out = spot_x
+    *(pts_out + 1) = HEIGHT - 1 - spot_y
+    *(ctl + 2) = 1
 }
-proc colour_index() -> word {
-    if *int_in > 15 { return 15 }
-    return *int_in
+/// n - 1 if n is from 1 to high, else high - 1
+proc place(n: word, high: byte) -> byte {
+    if n == 0 || n > word(high) { return high - 1 }
+    return lo(n) - 1
 }
 
 // ------------------------------------------------------------- escapes, function 5
 
 proc escape() {
     switch lo(*(ctl + 5)) {
-        1 {
-            *int_out = 25
-            *(int_out + 1) = 80
-            *(ctl + 4) = 2
+        1 { two(25, 80) }
+        2 {
+            graphics()
+            if on { call_own(DO_RESET, &own_out[0], 0) }
         }
-        2 { graphics() }
         3 { text_mode() }
         4 { if text_row != 0 { go(text_row - 1, text_col) } }
         5 { if text_row < 24 { go(text_row + 1, text_col) } }
@@ -1023,10 +362,7 @@ proc escape() {
         8 { go(0, 0) }
         9 { sequence('Y') }
         10 { sequence('T') }
-        11 {
-            var row = lo(within(*int_in, 25, 25)) - 1
-            go(row, lo(within(*(int_in + 1), 80, 80)) - 1)
-        }
+        11 { go(place(*int_in, 25), place(*(int_in + 1), 80)) }
         12 {
             var p = int_in
             var n = *(ctl + 3)
@@ -1044,77 +380,16 @@ proc escape() {
             sequence('G')
             type('0')
         }
-        15 {
-            *int_out = word(text_row) + 1
-            *(int_out + 1) = word(text_col) + 1
-            *(ctl + 4) = 2
-        }
+        15 { two(text_row + 1, text_col + 1) }
         16 { answer(0) }
         18 {
             if on {
                 if spot_on { spot() }
-                spot_x = *pts_in
-                spot_y = HEIGHT - 1 - *(pts_in + 1)
+                spot_at_point()
                 spot()
             }
         }
         19 { if on && spot_on { spot() } }
-    }
-}
-
-// ------------------------------------------------------------- colours
-
-/// Set colour representation, function 14: the nearest of the VDC's 16.
-proc set_colour() {
-    var i = *int_in
-    if i > 15 { return }
-    var p = int_in + 1
-    var to = &asked[0] + i + (i << 1)
-    var most: word = 0
-    repeat 3 {
-        if *p > most { most = *p }
-        *to++ = *p++
-    }
-    var c: byte = 0
-    if most >= 200 {
-        p = int_in + 1
-        repeat 3 {
-            c = c << 1
-            if *p + *p > most { c += 1 }
-            p += 1
-        }
-        c = c << 1
-        if most >= 750 { c += 1 }
-        if c >= 14 {                            // greys: 1 dark, 14 light, 15 white
-            c = 1
-            if most >= 450 { c = 14 }
-            if most >= 850 { c = 15 }
-        }
-    }
-    map[lo(i)] = c
-    paper = map[0]
-}
-/// Inquire colour representation, function 26.
-proc tell_colour() {
-    var i = colour_index()
-    *(ctl + 4) = 4
-    *int_out = i
-    var to = int_out + 1
-    if *(int_in + 1) == 0 {
-        var p = &asked[0] + i + (i << 1)
-        repeat 3 { *to++ = *p++ }
-        return
-    }
-    var c = map[lo(i)]
-    var weak: word = 0
-    var strong: word = 667
-    if c & 1 != 0 {
-        weak = 333
-        strong = 1000
-    }
-    repeat 3 {
-        if c & 8 != 0 { *to++ = strong } else { *to++ = weak }
-        c = c << 1
     }
 }
 
@@ -1132,46 +407,14 @@ data about: word[] = {          // function 1's answer
 data about_points: word[] = { 0, 7, 0, 56, 1, 0, 1, 0, 0, 5, 0, 40 }
 
 proc open() {
-    copy(&map, &first_map, 16)
-    var to = &asked[0]
-    for i in 0..16 {
-        var c = i
-        // red, green, blue, cyan, yellow, magenta, white
-        var r = c == 1 || c >= 5
-        var g = c == 2 || c == 4 || c == 5 || c >= 7
-        var b = c == 3 || c == 4 || c >= 6
-        if r { *to = 1000 } else { *to = 0 }
-        to += 1
-        if g { *to = 1000 } else { *to = 0 }
-        to += 1
-        if b { *to = 1000 } else { *to = 0 }
-        to += 1
-    }
-    mode = REPLACE
-    text_size = 1
-    text_turn = 0
-    mark_size = 1
     waits = true
     spot_on = false
-    now.line_style = within(*(int_in + 1), 5, 1)
-    now.line_colour = most_15(*(int_in + 2))
-    now.mark_type = within(*(int_in + 3), 5, 3)
-    now.mark_colour = most_15(*(int_in + 4))
-    now.font = 1
-    now.text_colour = most_15(*(int_in + 6))
-    now.fill_kind = *(int_in + 7)
-    if now.fill_kind > 3 { now.fill_kind = 0 }
-    now.fill_index = within(*(int_in + 8), 6, 1)
-    now.fill_colour = most_15(*(int_in + 9))
     graphics()
+    if on { CALL0(given) }
     copy(int_out, &about, size(about))
     copy(pts_out, &about_points, size(about_points))
     *(ctl + 4) = 45
     *(ctl + 2) = 6
-}
-proc most_15(n: word) -> word {
-    if n > 15 { return 15 }
-    return n
 }
 
 // ------------------------------------------------------------- input
@@ -1180,16 +423,11 @@ var waits: bool = true          // request mode: until there is something
 
 /// Locator, function 28.
 proc locator() {
-    spot_x = *pts_in
-    spot_y = HEIGHT - 1 - *(pts_in + 1)
+    spot_at_point()
     if !waits {
         var k = key()
         if k == 0 { return }
-        if steer(k) {
-            point_out(0, spot_x, HEIGHT - 1 - spot_y)
-        } else {
-            answer(word(k))
-        }
+        if steer(k) { point_out() } else { answer(word(k)) }
         return
     }
     spot()
@@ -1199,7 +437,7 @@ proc locator() {
             spot()
             if !steer(k) {
                 answer(word(k))
-                point_out(0, spot_x, HEIGHT - 1 - spot_y)
+                point_out()
                 return
             }
             spot()
@@ -1211,7 +449,6 @@ proc string() {
     var most = *(int_in + 1)
     var echo = waits && *(int_in + 2) != 0 && on
     var n: word = 0
-    pts = pts_in
     while n < most {
         var k = key()
         if k == 0 {
@@ -1227,677 +464,38 @@ proc string() {
         }
     }
     *(ctl + 4) = n
-    if echo { text(int_out, n) }
+    if echo && n != 0 {
+        own_pts[0] = *pts_in
+        own_pts[1] = *(pts_in + 1)
+        call_own(DO_TEXT, int_out, n)
+    }
 }
 
 // ------------------------------------------------------------- one call from GSX
 
-proc draw(what: byte) {
-    if !on { return }
-    last_row = 0xFF
-    pts = pts_in
-    n_pts = MAX_POINTS
-    if *(ctl + 1) < MAX_POINTS { n_pts = lo(*(ctl + 1)) }
-    switch what {
-        6 {
-            if n_pts >= 2 {
-                lines_begin()
-                polyline(false)
-            }
-        }
-        7 { markers() }
-        8 { text(int_in, *(ctl + 3)) }
-        9 { polygon() }
-        10 { cell_array() }
-        11 { primitive() }
-    }
-}
-
 proc main(pb: *word) {
-    ctl = (*pb++) as *word
-    int_in = (*pb++) as *word
-    pts_in = (*pb++) as *word
-    int_out = (*pb++) as *word
-    pts_out = (*pb) as *word
+    given = pb
+    var p = pb
+    ctl = (*p++) as *word
+    int_in = (*p++) as *word
+    pts_in = (*p++) as *word
+    int_out = (*p++) as *word
+    pts_out = (*p) as *word
     *(ctl + 2) = 0
     *(ctl + 4) = 0
     var what = lo(*ctl)
     switch what {
         1 { open() }
         2 { text_mode() }
-        3 { if on { clear() } }
         5 { escape() }
-        6, 7, 8, 9, 10, 11 { draw(what) }
-        12 {
-            var h = *(pts_in + 1)
-            text_size = 1
-            while text_size < 8 && h >= 14 {
-                h -= 7
-                text_size += 1
-            }
-            var k = text_size
-            point_out(0, times(7, k), times(7, k))
-            point_out(1, times(8, k), times(8, k))
-        }
-        13 {
-            var a = *int_in + 450
-            text_turn = 0
-            while a >= 900 {
-                a -= 900
-                text_turn = text_turn + 1 & 3
-            }
-            var tenths: word = 0
-            repeat text_turn { tenths += 900 }
-            answer(tenths)
-        }
-        14 { set_colour() }
-        15 {
-            now.line_style = within(*int_in, 5, 1)
-            answer(now.line_style)
-        }
-        16 { point_out(0, 1, 0) }
-        17 {
-            now.line_colour = colour_index()
-            answer(now.line_colour)
-        }
-        18 {
-            now.mark_type = within(*int_in, 5, 3)
-            answer(now.mark_type)
-        }
-        19 {
-            var h = *(pts_in + 1)
-            mark_size = 1
-            while mark_size < 8 && h >= 10 {
-                h -= 5
-                mark_size += 1
-            }
-            point_out(0, 0, times(5, mark_size))
-        }
-        20 {
-            now.mark_colour = colour_index()
-            answer(now.mark_colour)
-        }
-        21 { answer(1) }
-        22 {
-            now.text_colour = colour_index()
-            answer(now.text_colour)
-        }
-        23 {
-            now.fill_kind = *int_in
-            if now.fill_kind > 3 { now.fill_kind = 0 }
-            answer(now.fill_kind)
-        }
-        24 {
-            now.fill_index = within(*int_in, 6, 1)
-            answer(now.fill_index)
-        }
-        25 {
-            now.fill_colour = colour_index()
-            answer(now.fill_colour)
-        }
-        26 { tell_colour() }
-        27 { *(ctl + 9) = 1 }                   // reading the picture: not possible
         28 { if on { locator() } }
         31 { string() }
-        32 {
-            mode = lo(within(*int_in, 4, 1))
-            answer(word(mode))
-        }
         33 {
             waits = *(int_in + 1) != 2
             if waits { answer(1) } else { answer(2) }
         }
+        27 { *(ctl + 9) = 1 }                   // reading the picture: not possible
+        3, 6, 7, 8, 9, 10, 11 { if on { CALL0(given) } }
+        else { if able { CALL0(given) } }
     }
-}
-
-include "c128.inc"
-
-// ------------------------------------------------------------- the inner loops
-
-asm {
-; HL to the VDC as its update address, register 31 chosen, C = the register
-; port (D600h in BC). A changed.
-VDC_AT: LD    BC,0D600h
-        LD    A,18
-        OUT   (C),A
-VAT1:   IN    A,(C)
-        RLA
-        JR    NC,VAT1
-        INC   C
-        OUT   (C),H
-        DEC   C
-        LD    A,19
-        OUT   (C),A
-VAT2:   IN    A,(C)
-        RLA
-        JR    NC,VAT2
-        INC   C
-        OUT   (C),L
-        DEC   C
-        LD    A,31
-        OUT   (C),A
-VAT3:   IN    A,(C)
-        RLA
-        JR    NC,VAT3
-        RET
-VDC_READ:
-        CALL  VDC_AT
-        INC   C
-        IN    A,(C)
-        RET
-VDC_WRITE:                      ; E to HL
-        CALL  VDC_AT
-        INC   C
-        OUT   (C),E
-        RET
-; D times E from HL on: one, and the VDC repeats it itself
-VDC_FILL:
-        CALL  VDC_WRITE
-        DEC   D
-        JR    Z,VFI2
-        DEC   C
-        LD    A,30
-        OUT   (C),A
-VFI1:   IN    A,(C)
-        RLA
-        JR    NC,VFI1
-        INC   C
-        OUT   (C),D
-VFI2:   INC   D
-        RET
-; a character's 8 rows
-GET_ROWS:
-        CALL  VDC_AT
-        LD    HL,GLYPH
-        LD    E,8
-GRO1:   IN    A,(C)
-        RLA
-        JR    NC,GRO1
-        INC   C
-        IN    A,(C)
-        DEC   C
-        LD    (HL),A
-        INC   HL
-        DEC   E
-        JR    NZ,GRO1
-        RET
-
-; STRETCH - A's 8 points, each TEXT_SIZE times, to HL's bytes from point C on
-STRETCH:
-        LD    E,A
-        PUSH  HL
-        XOR   A
-        LD    B,10
-STR1:   LD    (HL),A
-        INC   HL
-        DJNZ  STR1
-        LD    B,C
-        INC   B
-        LD    A,1
-STR2:   RRCA
-        DJNZ  STR2
-        LD    C,A               ; the point
-        POP   HL
-        LD    D,8
-STR3:   LD    A,(TEXT_SIZE)
-        LD    B,A
-        RLC   E
-        JR    NC,STR5
-STR4:   LD    A,(HL)
-        OR    C
-        LD    (HL),A
-        RRC   C
-        JR    NC,STR6
-        INC   HL
-STR6:   DJNZ  STR4
-        JR    STR7
-STR5:   RRC   C
-        JR    NC,STR8
-        INC   HL
-STR8:   DJNZ  STR5
-STR7:   DEC   D
-        JR    NZ,STR3
-        RET
-
-; CELL - FORE_MASK and BACK_MASK go on the screen in the writing mode, row A,
-; cell E. B = points to ink, C = to paper from here on.
-CELL:   LD    D,A
-        LD    (CEROW),A
-        LD    A,(BACK_MASK)
-        LD    C,A
-        LD    A,(FORE_MASK)
-        LD    B,A
-        LD    A,(MODE)
-        DEC   A
-        JR    Z,CE1             ; replace
-        CP    3
-        LD    C,0
-        JR    NZ,CE1
-        LD    C,B               ; erase
-        LD    B,0
-CE1:    LD    A,B
-        OR    C
-        RET   Z
-        PUSH  BC
-        CALL  CADDR
-        POP   BC
-        PUSH  DE                ; the bitmap's address, then the attribute's
-        PUSH  HL
-        LD    A,(MODE)
-        CP    3
-        JR    Z,CE4
-        LD    A,C
-        INC   A
-        JR    Z,CEPAP           ; all paper
-        LD    A,B
-        OR    C
-        INC   A
-        JR    NZ,CE4
-        LD    A,C
-        OR    A
-        JR    NZ,CEALL          ; all eight, both colours
-CE4:    PUSH  BC
-        CALL  VDC_READ
-        EX    DE,HL
-        LD    D,A               ; D = the attribute
-        CALL  VDC_READ
-        LD    E,A               ; E = the points
-        POP   BC
-        LD    A,(MODE)
-        CP    3
-        JR    Z,CEXOR
-        LD    H,D               ; as it was
-        INC   B
-        DEC   B
-        JR    Z,CE5
-        LD    A,C               ; those of the paper are the cell's first colour
-        CPL
-        AND   E
-        LD    E,A
-        LD    A,(INK)
-        JR    CE6
-CE5:    LD    B,C
-        LD    A,(PAPER)
-; the points B in the colour A: 0s if it is the cell's first colour, else 1s,
-; and the second one becomes this
-CE6:    LD    L,A
-        LD    A,D
-        RRCA
-        RRCA
-        RRCA
-        RRCA
-        AND   15
-        CP    L
-        JR    NZ,CE7
-        LD    A,B
-        CPL
-        AND   E
-        LD    E,A
-        JR    CE8
-CE7:    LD    A,D
-        AND   0F0h
-        OR    L
-        LD    D,A
-        LD    A,E
-        OR    B
-        LD    E,A
-CE8:    LD    A,D
-        CP    H
-        JR    Z,CE9
-CEPUT:  POP   HL                ; attribute D and points E
-        LD    A,E
-        LD    E,D
-        LD    D,A
-        CALL  VDC_WRITE
-        LD    E,D
-        POP   HL
-        JP    VDC_WRITE
-CE9:    POP   HL
-        POP   HL
-        JP    VDC_WRITE
-CEALL:  LD    E,B
-        LD    A,(PAPER)
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        LD    D,A
-        LD    A,(INK)
-        OR    D
-        LD    D,A
-        JR    CEPUT
-CEPAP:  CALL  VDC_READ
-        AND   15
-        LD    D,A
-        LD    A,(PAPER)
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        OR    D
-        LD    D,A
-        LD    E,0
-        JR    CEPUT
-; XOR: in the cell's own colours, so that twice changes nothing. A cell that was
-; never drawn in has none (15): it gets the ink
-CEXOR:  LD    A,E
-        OR    A
-        JR    NZ,CEX3
-        PUSH  BC
-        LD    A,(CEROW)
-        RRA
-        LD    BC,80
-        JR    NC,CEX1
-        LD    BC,-80
-CEX1:   ADD   HL,BC
-        CALL  VDC_READ
-        POP   BC
-        OR    A
-        JR    NZ,CEX3
-        LD    A,D
-        AND   15
-        CP    15
-        JR    NZ,CEX3           ; drawn in before
-        LD    A,D
-        AND   0F0h
-        LD    L,A
-        LD    A,(INK)
-        OR    L
-        LD    D,A
-        LD    E,B
-        JR    CEPUT
-CEX3:   LD    A,E
-        XOR   B
-        LD    E,A
-        JR    CE9
-CEROW:  DB    0
-
-; CADDR - row D, cell E: DE = its place in the bitmap, HL = its colours'. BC changed
-CADDR:
-        LD    A,D               ; row / 2 * 80
-        SRL   A
-        LD    L,A
-        LD    H,0
-        LD    B,H
-        LD    C,L
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,BC
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        LD    B,H
-        LD    C,L
-        ADD   HL,HL             ; the bitmap: twice that, and a row
-        BIT   0,D
-        LD    D,0
-        JR    Z,CAD1
-        LD    A,E
-        ADD   A,80
-        LD    E,A
-        ADD   HL,DE
-        SUB   80
-        LD    E,A
-        JR    CAD2
-CAD1:    ADD   HL,DE
-CAD2:    SET   6,H               ; + BITMAP
-        EX    DE,HL
-        ADD   HL,BC
-        SET   7,H               ; + ATTRS
-        RET
-
-; LEVEL - LN_MANY points from LN_FROM on to the right in HELD_ROW, in the style
-; DASH: a cell at a time
-LEVEL:  LD    A,(LN_FROM)
-        AND   7
-        LD    B,A               ; B = the first point in this cell
-        LD    A,8
-        SUB   B
-        LD    C,A               ; C = so many there
-        LD    HL,(LN_MANY)
-        LD    A,H
-        OR    A
-        JR    NZ,LEV1
-        LD    A,L
-        CP    C
-        JR    NC,LEV1
-        LD    C,A
-LEV1:   LD    E,C               ; what is left
-        LD    D,0
-        OR    A
-        SBC   HL,DE
-        LD    (LN_MANY),HL
-        LD    A,C               ; D = the points: C ones, B to the right
-        LD    D,0
-LEV2:   SCF
-        RR    D
-        DEC   A
-        JR    NZ,LEV2
-        LD    HL,(DASH)
-        LD    E,H               ; E = the style's bits for them
-        INC   B
-        JR    LEV4
-LEV3:   SRL   D
-        SRL   E
-LEV4:   DJNZ  LEV3
-        LD    A,E
-        AND   D
-        LD    (FORE_MASK),A
-        LD    A,E
-        CPL
-        AND   D
-        LD    (BACK_MASK),A
-        LD    B,C               ; the style goes on
-LEV5:   ADD   HL,HL
-        JR    NC,LEV6
-        INC   L
-LEV6:   DJNZ  LEV5
-        LD    (DASH),HL
-        LD    HL,(LN_FROM)
-        LD    D,H
-        LD    E,L
-        ADD   HL,BC             ; (B = 0)
-        LD    (LN_FROM),HL
-        SRL   D                 ; / 8: at most 79
-        RR    E
-        SRL   D
-        RR    E
-        SRL   E
-        LD    A,(HELD_ROW)
-        CALL  CELL
-        LD    HL,(LN_MANY)
-        LD    A,H
-        OR    L
-        JR    NZ,LEVEL
-        RET
-
-; UPRIGHT - LN_ROWS points LN_MASK from LN_ROW down in the cell HELD_COL. Two rows have
-; their colours in common, so these are looked at once
-UPRIGHT:
-        LD    A,(MODE)
-        CP    4
-        LD    A,(INK)
-        JR    NZ,UPR0
-        LD    A,(PAPER)
-UPR0:   LD    (UPRINK+1),A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        LD    (UPRFST+1),A
-        LD    A,(LN_ROW)
-        LD    D,A
-        LD    A,(HELD_COL)
-        LD    E,A
-        CALL  CADDR
-UPR1:   CALL  VDC_READ          ; HL the colours', DE the bitmap's place
-        PUSH  DE
-        LD    D,A
-        AND   0F0h
-        LD    E,A
-UPRFST: CP    0                 ; it is the first colour: 0s
-        LD    A,(LN_MASK)
-        LD    BC,0FF00h         ; B = and, C = or
-        JR    NZ,UPR2
-        CPL
-        LD    B,A
-        JR    UPR3
-UPR2:   LD    C,A
-UPR3:   LD    (UPROR+1),BC      ; (OR n; AND n: below)
-        JR    Z,UPR4
-        LD    A,E
-UPRINK: OR    0
-        CP    D
-        LD    E,A
-        CALL  NZ,VDC_WRITE
-UPR4:   LD    DE,80
-        ADD   HL,DE
-        POP   DE
-        EX    DE,HL
-UPR5:   CALL  VDC_READ
-UPROR:  LD    BC,0
-        OR    C
-        AND   B
-        PUSH  DE
-        LD    E,A
-        CALL  VDC_WRITE
-        LD    DE,80
-        ADD   HL,DE
-        POP   DE
-        LD    BC,LN_ROWS
-        LD    A,(BC)
-        DEC   A
-        LD    (BC),A
-        RET   Z
-        LD    BC,LN_ROW
-        LD    A,(BC)
-        INC   A
-        LD    (BC),A
-        RRA
-        JR    C,UPR5            ; the lower one of two
-        EX    DE,HL
-        JR    UPR1
-
-; LINE - from the point before to the last one: LN_MAJ steps. The registers:
-; C the point in its cell, B the cell's points in ink; HL below 0, DE is
-; added, and at 0 it is time for a step aside. The others: B points in
-; paper, HL the style, DE the steps left.
-LINE:   LD    A,(LN_DIR)
-        LD    HL,LSLEFT
-        RRA
-        JR    NC,LIN1
-        LD    HL,LSRIGH
-LIN1:   LD    DE,LSUP
-        RRA
-        JR    NC,LIN2
-        LD    DE,LSDOWN
-LIN2:   RRA
-        JR    C,LIN3
-        EX    DE,HL
-LIN3:   LD    (LINMAJ+1),HL
-        LD    (LINMIN+1),DE
-        LD    A,(LN_X)
-        AND   7
-        LD    B,A
-        INC   B
-        LD    A,1
-LIN4:   RRCA
-        DJNZ  LIN4
-        LD    C,A
-        LD    A,(HELD_ON)
-        LD    B,A
-        LD    HL,0
-        LD    DE,(LN_MAJ)
-        OR    A
-        SBC   HL,DE
-        LD    (LINNEG),HL
-        SRL   D
-        RR    E
-        ADD   HL,DE
-        LD    DE,(LN_MIN)
-        EXX
-        LD    A,(HELD_OFF)
-        LD    B,A
-        LD    HL,(DASH)
-        LD    DE,(LN_MAJ)
-        EXX
-LINLP:  ADD   HL,DE
-        JR    NC,LINMAJ
-LINMIN: CALL  0
-        PUSH  DE
-        LD    DE,(LINNEG)
-        ADD   HL,DE
-        POP   DE
-LINMAJ: CALL  0
-        LD    A,C
-        EXX
-        ADD   HL,HL
-        JR    NC,LIN5
-        INC   L
-        EXX
-        OR    B
-        LD    B,A
-        EXX
-        JR    LIN6
-LIN5:   OR    B
-        LD    B,A
-LIN6:   DEC   DE
-        LD    A,D
-        OR    E
-        EXX
-        JR    NZ,LINLP
-        LD    A,B
-        LD    (HELD_ON),A
-        EXX
-        LD    A,B
-        LD    (HELD_OFF),A
-        LD    (DASH),HL
-        EXX
-        RET
-LINNEG: DW    0
-LSRIGH: RRC   C
-        RET   NC
-        CALL  LINFL
-        LD    A,(HELD_COL)
-        INC   A
-        LD    (HELD_COL),A
-        RET
-LSLEFT: RLC   C
-        RET   NC
-        CALL  LINFL
-        LD    A,(HELD_COL)
-        DEC   A
-        LD    (HELD_COL),A
-        RET
-LSUP:   CALL  LINFL
-        LD    A,(HELD_ROW)
-        DEC   A
-        LD    (HELD_ROW),A
-        RET
-LSDOWN: CALL  LINFL
-        LD    A,(HELD_ROW)
-        INC   A
-        LD    (HELD_ROW),A
-        RET
-; what is held goes to the screen
-LINFL:  LD    A,B
-        LD    (FORE_MASK),A
-        EXX
-        LD    A,B
-        LD    B,0
-        EXX
-        LD    (BACK_MASK),A
-        PUSH  BC
-        PUSH  DE
-        PUSH  HL
-        LD    A,(HELD_COL)
-        LD    E,A
-        LD    A,(HELD_ROW)
-        CALL  CELL
-        POP   HL
-        POP   DE
-        POP   BC
-        LD    B,0
-        RET
 }

@@ -142,6 +142,38 @@ class Hzm(unittest.TestCase):
         self.assertIsNone(self.compile(text))
         self.assertIn("y", self.run_com().split("exit")[0])
 
+    def test_address_taken(self):
+        """a value given to a local (or parameter) that is only read through its address"""
+        self.assertIsNone(self.compile("program t\nstack 60\n" + PUTC + """var some: byte
+var kept: byte
+proc show(p: *byte) { putc(*p) }
+proc bump(p: *byte) { *p = *p + 1 }
+proc first() {
+    var n: byte = 'a'
+    if some != 0 { n = 'b' }
+    show(&n)
+}
+proc second(n: byte) { show(&n) }
+proc third() {
+    var n: byte = 'd'
+    bump(&n)
+    putc(n)
+    n = 'x'
+    bump(&n)
+    kept = n
+}
+proc main() {
+    some = 0
+    first()
+    some = 1
+    first()
+    second('c')
+    third()
+    putc(kept)
+}
+"""))
+        self.assertEqual(self.run_com(), "abcey")
+
     def test_twww(self):
         """the tests in twww.hz"""
         self.assertIsNone(self.compile(None, "tw", "--test", os.path.join(INC, "twww.hz")))

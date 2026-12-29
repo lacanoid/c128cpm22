@@ -29,7 +29,8 @@ class Run:
 
     def __init__(self, z80run, prl, calls, keys=b""):
         with open(prl, "rb") as f:
-            code = relocated(f.read(), AT)
+            whole = f.read()
+        code = relocated(whole, AT)
         mem = AT + len(code)
         body, blocks = b"", []
         for c in calls:
@@ -57,7 +58,7 @@ class Run:
             text = bytearray(0x4000)                                # the text's memory: only its font matters
             for i in range(32, 127):
                 text[0x2000 + i * 16:0x2008 + i * 16] = glyph(i)
-            for n, b in (("T.COM", com), ("KEYS", keys), ("VDC", bytes(text))):
+            for n, b in (("T.COM", com), ("KEYS", keys), ("VDC", bytes(text)), ("DDC128.PRL", whole)):
                 with open(os.path.join(d, n), "wb") as f:
                     f.write(b)
             dump = os.path.join(d, "DUMP")

@@ -1177,7 +1177,9 @@ IN12:   CALL  TWBEG
         CALL  VREST
         JP    TWEND
 
-TWSEC   EVAL  5                 ; the viewer, numbers
+TWSEC   EVAL  5                 ; the viewer
+        INCLUDE "twshell.inc"
+TWSEC   EVAL  7                 ; numbers
         INCLUDE "twshell.inc"
 TWSEC   EVAL  6                 ; running a program; the end
         INCLUDE "twshell.inc"

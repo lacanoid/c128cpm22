@@ -80,7 +80,8 @@ BDKEYI  EQU  BDOSORG+0FCh
         ENDIF                   ; (tests/test_bdoskey.py checks them)
 WBOOT:  LD   SP,BIOSSTK
         IF   LOWRES
-        CALL LROFF              ; the text screen, if a program left low-res on
+        CALL CACHEB             ; the disk cache whole, the text screen, if a
+                                ; program left low-res on
         ENDIF
         CALL FDFLUSH
         LD   DE,(BDKEYI)        ; a key the BDOS read ahead (it looks for ^S

@@ -401,7 +401,7 @@ NOCCP:  LD   HL,BNOCCP          ; says so, waits for a key
 WBOOT:  LD   SP,BTSTK
         CALL SETPG0
         IF   LOWRES
-        LD   HL,LROFF           ; the text screen, if a program left low-res on
+        LD   HL,CACHEB          ; the disk cache whole, the text screen, if a program left low-res on
         CALL B0GO
         ENDIF
         LD   HL,CCPCPY

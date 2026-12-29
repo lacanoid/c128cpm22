@@ -36,6 +36,9 @@ enum { CF = 1, NF = 2, PF = 4, HF = 16, ZF = 64, SF = 128 };
 #define HL (r[4] << 8 | r[5])
 static void s16(int p, u16 v) { if (p == 3) SP = v; else { r[p * 2] = v >> 8; r[p * 2 + 1] = v; } }
 static u16 g16(int p) { return p == 3 ? SP : r[p * 2] << 8 | r[p * 2 + 1]; }
+/* RAM bank 0 (-v): what is below FC00 is exchanged; iff, ticks: a timer interrupt in mode 2, KINT in bank 1 */
+static u8 B0[0xFC00]; static int bank = 1, banks, iff;
+static void setbank(int n) { static u8 t[sizeof B0]; if (n == bank) return; memcpy(t, M, sizeof t); memcpy(M, B0, sizeof t); memcpy(B0, t, sizeof t); bank = n; }
 static u16 rw(u16 a) { return M[a] | M[(u16)(a + 1)] << 8; }
 static void ww(u16 a, u16 v) { M[a] = v; M[(u16)(a + 1)] = v >> 8; }
 static u16 imm(void) { u16 v = rw(PC); PC += 2; return v; }
@@ -97,7 +100,7 @@ static void step(void) {
         case 0: M[BC] = r[7]; break; case 1: r[7] = M[BC]; break;
         case 2: M[DE] = r[7]; break; case 3: r[7] = M[DE]; break;
         case 4: ww(imm(), HL); break; case 5: s16(2, rw(imm())); break;
-        case 6: M[imm()] = r[7]; break; case 7: r[7] = M[imm()]; break;
+        case 6: a = imm(); if (banks && (a == 0xFF01 || a == 0xFF02)) setbank(a - 0xFF01); else M[a] = r[7]; break; case 7: r[7] = M[imm()]; break;
         } cyc += 6; return;
     case 3: s16(p, g16(p) + (q ? -1 : 1)); return;
     case 4: v = rd(y) + 1; wr(y, v); F = (F & CF) | sz(v) | (v == 0x80 ? PF : 0) | ((v & 15) ? 0 : HF); return;
@@ -438,6 +441,9 @@ int main(int argc, char **argv) {
     if (tty) { fcb(0x6C, fcb(0x5C, args)); M[0x7C] = 0; }
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
     if (vdc) { char p[600]; snprintf(p, sizeof p, "%s/VDC", dir); if ((h = fopen(p, "rb"))) { fread(VM, 1, 65536, h); fclose(h); } } /* what is in it before */
+    if (vdc) { static const u8 kint[] = { 0xED, 0x73, 0x3E, 0xF1, 0x31, 0x3E, 0xF1, 0xE5, 0x2A, 0xFE, 0xF0, 0x23, 0x22, 0xFE, 0xF0, 0xE1, 0xED, 0x7B, 0x3E, 0xF1, 0xFB, 0xC9 } /* its own stack, as kbd.z80's */;
+        banks = iff = 1; memset(B0, 0x76, sizeof B0); B0[0x2606] = 160; /* the disk cache's sectors */
+        memcpy(M + 0xF100, kint, sizeof kint); ww(0xF0FE, 0); M[0xFDFD] = 0xC3; ww(0xFDFE, 0xF100); }
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
         if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");
@@ -448,8 +454,14 @@ int main(int argc, char **argv) {
             r[7] = wtcp == 2 && k < nk ? 255 : 0; PC = pop(); break;
         case 0xE809: r[7] = nextkey(); PC = pop(); break;
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
-        case 0xE833: r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); PC = pop(); break;
-        default: if (PC >= 0xDA00) die("ran off"); step();
+        case 0xE833:
+            if (banks && (r[1] == 7 || r[1] == 8)) { u8 *b = B0 + (r[1] == 7 ? DE : HL), *m = M + (r[1] == 7 ? HL : DE); if (r[1] == 7) memcpy(b, m, r[0]); else memcpy(m, b, r[0]); }
+            r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); PC = pop(); break;
+        default:
+            if (PC >= 0xDA00 && !(banks && ((PC >= 0xF100 && PC < 0xF120) || PC >= 0xFD00))) die("ran off");
+            { u8 op = M[PC]; static unsigned long long due = 5000; step();
+              if (op == 0xFB) iff = 2; else if (op == 0xF3) iff = 0; else if (iff == 2) iff = 1;
+              if (banks && iff == 1 && cyc > due) { due = cyc + 5003; iff = 0; push(PC); PC = 0xFDFD; } }
         }
     }
 }

@@ -5,7 +5,8 @@
  * BDOS.BIN runs at DA00 on z80run.c's Z80, with a BIOS (E800) of two RAM
  * disks: 26 sectors a track, 2 system tracks, 1K blocks. A: starts with X
  * (5 records) and BIG (200 records, two extents) in user 1 and Y.TXT (3) in
- * user 0. At the end: the console's text, then a line for each file on A:,
+ * user 0. ADD="2:TE.COM=path;14:..." puts files of the host there too; USER_=n: the user
+ * area at the start. At the end: the console's text, then a line for each file on A:,
  * "user NAME.TYP records sum".
  */
 #define main z80run_main
@@ -19,6 +20,18 @@ static void put(int user, const char *n, int blk, int recs) {
         u8 *p = sec(0, nent / 4) + nent % 4 * 32; int k = recs - r0 > 128 ? 128 : recs - r0; nent++;
         memset(p, 0, 32); p[0] = user; memcpy(p + 1, n, 11); p[12] = ex; p[15] = k;
         for (int i = 0; i < k; i++) { p[16 + i / 8] = blk + (r0 + i) / 8; memset(sec(blk + (r0 + i) / 8, i % 8), 'A' + (r0 + i) % 23, 128); }
+    }
+}
+static void add(char *l) {
+    static int blk = 40; char *e;
+    for (e = strtok(l, ";"); e; e = strtok(0, ";")) {
+        char n[12] = "           ", *p = strchr(e, ':') + 1, *q = strchr(p, '='); int k = 0, u = atoi(e); long z; FILE *h = fopen(q + 1, "rb");
+        for (; p < q; p++) if (*p == '.') k = 8; else n[k++] = *p;
+        if (!h) die(q + 1);
+        fseek(h, 0, 2); z = (ftell(h) + 127) / 128; rewind(h);
+        put(u, n, blk, z);
+        for (int i = 0; i < z; i++) { u8 *s = sec(blk + i / 8, i % 8); memset(s, 26, 128); fread(s, 1, 128, h); }
+        blk += (z + 7) / 8; fclose(h);
     }
 }
 static void list(void) {
@@ -41,6 +54,7 @@ int main(int c, char **v) {
     if (c != 4) return 2;
     memset(D, 0xE5, sizeof D);
     put(1, "X          ", 2, 5); put(0, "Y       TXT", 3, 3); put(1, "BIG        ", 4, 200);
+    if (getenv("ADD")) add(strdup(getenv("ADD")));
     if (!(h = fopen(v[1], "rb"))) return 2;
     fread(M + 0xDA00, 1, 3584, h); fclose(h);
     if (!(h = fopen(v[2], "rb"))) return 2;
@@ -49,7 +63,7 @@ int main(int c, char **v) {
     for (int i = 0; i < 2; i++) { u16 p = 0xF000 + 16 * i; ww(p + 8, 0xF200); ww(p + 10, 0xF100); ww(p + 12, 0xF300 + 64 * i); ww(p + 14, 0xF400 + 64 * i); }
     M[0] = 0xC3; ww(1, 0xE803); M[5] = 0xC3; ww(6, 0xDA06);
     snprintf(a, sizeof a, " %s", v[3]); M[0x80] = strlen(a); strcpy((char *)M + 0x81, a); fcb(0x6C, fcb(0x5C, a)); M[0x7C] = 0;
-    memcpy(M + 0xD000, st, sizeof st); PC = 0xD000;
+    memcpy(M + 0xD000, st, sizeof st); if (getenv("USER_")) M[0xD009] = atoi(getenv("USER_")); PC = 0xD000;
     for (;;) {
         if (cyc > 2000000000ull) die("too long");
         if (tr && PC == 5 && r[1] >= 13) {

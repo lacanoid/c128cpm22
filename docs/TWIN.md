@@ -274,11 +274,13 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **Windows**: twaes.inc's records plus 16 bytes each (WXT: drive, user
   area, first row, full size, totals). Each window keeps its files (200 at
   most) as 16-byte records in WTAB, so redrawing never reads the disk.
-- **Icons**: 4 x 2 cells, 7 kinds, in the applications' glyphs (font 2's
-  60-7F, font 3's E0-F7). Greys only (the user: "go easy on the color").
+- **Icons**: 4 x 2 cells, 9 kinds, in the applications' glyphs (font 2's
+  60-7F, font 3's E0-F7) and font 2's 20-2F. Programs with windows (TW*.COM but TWRUN, SETUP) have two
+  windows, desk accessories (.ACC) a calculator (the user); by the name only (PKIND). Greys only (the user: "go easy on the color").
   Disks share one body, the diskette; its label is a place for an emblem of 2
   glyphs that says what kind of disk it is (the user's idea). K:, a CBM disk,
-  has Commodore's mark. F8-FD hold three emblems, one is used (ICDRAW, EM_CBM).
+  has Commodore's mark. The folder above (`..`) is a folder with an arrow up, in
+  the same place (the user). F8-FD hold three emblems, two are used (ICDRAW, EM_CBM, EM_UP).
 - **User areas**: the BDOS search with '?' as the drive byte gives the
   entries of all user areas in the one pass LOAD makes; those with files
   become folders in user 0's window. (They were icons on the desktop too
@@ -356,3 +358,18 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   a mouse-dragged scroll thumb, 40 columns.
 - BDOS errors (no disk, write-protected) are the BDOS's own text over the
   desktop, as in TWFILES.
+
+## TWDESK.OVL (the user's idea, 2026-12-29)
+
+What is not needed each time is read when it is: part 1 copying and moving (COPYO, MOVEF, MVDIR), 2 the viewer, 3
+Preferences, Save desktop and the names and icons saved. Not in .ACC files: the parts are assembled together
+with TWDESK (end of twdesk.z80) and call its routines by name, so there is no table of calls.
+
+- OVNEED: part A is there (Z), or it has been said that it is not (NZ). All parts go to the same 1152 bytes, before
+  VBUF, and one stays until another is wanted: ten files copied read it once, before the question.
+- Each part is an asl SECTION: only what is PUBLIC can be called from outside, and only after OVNEED. A forgotten call is an
+  error when it is assembled.
+- It is looked for on the accessories' drive, the drive TWDESK was started from, and M:, in the current user area, 4 and 0. Its first
+  record has some of TWDESK's addresses: another build's is refused.
+- With one drive and another disk in it, copying and viewing say that TWDESK.OVL is not here. For that reason Info stayed in the program.
+- tools/mkovl.py cuts the two files.

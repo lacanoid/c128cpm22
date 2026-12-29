@@ -1466,16 +1466,19 @@ class Maker:
                 nxt.append([])
             else:
                 nxt.append([i + 1])
-        live = [set() for _ in range(n + 1)]
-        after = [set() for _ in range(n)]
+        # a local whose address is taken (&v) is read and changed through it, where we do not see
+        # it: always in use, so that no value given to it is left out
+        always = {v for v in self.held if v.mem}
+        live = [set(always) for _ in range(n + 1)]
+        after = [set(always) for _ in range(n)]
         change = True
         while change:
             change = False
             for i in range(n - 1, -1, -1):
-                o = set().union(*[live[j] for j in nxt[i]]) if nxt[i] else set()
+                o = always.union(*[live[j] for j in nxt[i]])
                 s = steps[i][0]
                 gone = s[0] == "set" and s[1] not in o and s[2].op != "call"
-                l = o if gone else (o - (dfn[i] if s[0] != "djnz" else set())) | use[i]
+                l = o if gone else (o - (dfn[i] if s[0] != "djnz" else set())) | use[i] | always
                 if l != live[i] or o != after[i]:
                     live[i], after[i], change = l, o, True
         return live, after
@@ -1484,6 +1487,7 @@ class Maker:
         self.conventions(p)
         self.cache = {}
         steps = p.steps
+        self.held = list(p.locals) + [q[3] for q in p.params]
         live, after = self.liveness(steps)
         flow = [live[0]] + after          # after[i] is at [i + 1]
         n = len(steps)

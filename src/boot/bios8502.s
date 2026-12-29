@@ -218,7 +218,7 @@ vicmsg: lda     MODE40          ; the 80-column screen: no note
 @wait:  cmp     TIMELO
         bne     @wait
 lowcp:  jmp     __LOW_LOAD__    ; its first lines
-        .import __LOW_LOAD__, __LOW_RUN__
+        .import __LOW_LOAD__, __LOW_RUN__, __B85ORG__
 
 .macro  vline row, str
         .word   VICSCR + row*40 + (40 - .strlen(str))/2
@@ -271,6 +271,12 @@ vlines: vline   9, .concat(SYSNAME, " for the Commodore 128")
         .word   0
 
         .segment "CODE"
+
+; B85ORG+6: how many sectors the cache may keep. A program may borrow the last set of
+; them (10K, side by side in memory): it takes NPOS off and sets cdev of those to 0 (the GSX
+; driver, src/gsx/ddc128.hz). Each warm boot sets it again (vdc.z80 CACHEB)
+nline:  .byte   NLINE
+        .assert nline = __B85ORG__ + 6, lderror, "vdc.z80 and ddc128.hz have B85ORG+6"
 
 entry:  ldx     #$FF            ; a fresh stack each call
         txs
@@ -638,7 +644,7 @@ chit:   ldx     atp
         clc
         adc     #NPOS
         tax
-        cpx     #NLINE
+        cpx     nline
         bcc     @c
         rts                     ; (C = 1)
 @y:     clc
@@ -658,7 +664,7 @@ cuse:   lda     cage,x          ; (it is already)
         clc
         adc     #NPOS
         tay
-        cpy     #NLINE
+        cpy     nline
         bcc     @a
         lda     #0
         sta     cage,x
@@ -682,7 +688,7 @@ cvict:  jsr     chit
         clc
         adc     #NPOS
         tay
-        cpy     #NLINE
+        cpy     nline
         bcc     @o
         bcs     @x
 @t:     tya

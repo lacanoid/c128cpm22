@@ -249,6 +249,12 @@ $(B)/%.cp: src/test/cpm/%.z80 | $(B)
 $(B)/%.com: $(B)/%.cp
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $@
 
+# TWDESK and the parts it reads when they are needed (tools/mkovl.py)
+$(B)/twdesk.com: $(B)/twdesk.cp tools/mkovl.py
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $(B)/twdesk-all.bin
+	$(PYTHON) tools/mkovl.py $(B)/twdesk-all.bin $(B)/twdesk.lst $@ $(B)/twdesk.ovl
+$(B)/twdesk.ovl: $(B)/twdesk.com ;
+
 # TWWW is in HZ/M (docs/LANGUAGE.md)
 $(B)/twww.z80: src/test/cpm/twww.hz src/test/cpm/twin.hzi tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
@@ -258,24 +264,27 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80: src/test/cpm/ckhires.hz tools/hzm.py tools/hzmgen.py | $(B)
-	$(PYTHON) tools/hzm.py src/test/cpm/ckhires.hz -o $@
-$(B)/ckhires.com: $(B)/ckhires.z80 src/test/cpm/c128.inc tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/ckhires.lst -i src/test/cpm -i $(B) -o $(B)/ckhires.cp $<
-	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ckhires.cp $@
-	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ckhires.lst
-
-# DDC128.PRL, the GSX driver (docs/GRAPHICS.md): assembled for two pages, so
-# that mkprl.py can tell what has to be moved
-$(B)/ddc128.z80: src/gsx/ddc128.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/ddc128.prl: $(B)/ddc128.z80 src/test/cpm/c128.inc tools/mkprl.py tools/mkspr.py tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/ddc1.lst -i src/test/cpm -D HZORG=0100h -o $(B)/ddc1.cp $<
-	$(ASL) -q -L -OLIST $(B)/ddc2.lst -i src/test/cpm -D HZORG=0200h -o $(B)/ddc2.cp $<
-	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddc1.cp $(B)/ddc1.bin
-	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/ddc2.cp $(B)/ddc2.bin
-	$(PYTHON) tools/hzm.py --check $< $(B)/ddc1.bin $(B)/ddc1.lst
-	$(PYTHON) tools/mkprl.py $@ $(B)/ddc1.bin $(B)/ddc2.bin $(B)/ddc1.lst
+$(B)/ckhires.com $(B)/cklend.com $(B)/open.com: $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
+
+# DDC128.PRL, the GSX driver (docs/GRAPHICS.md): two programs in one file, ddc128
+# for the program's memory and ddcdraw for bank 0, each assembled for two pages, so
+# that mkprl.py can tell what has to be moved
+$(B)/ddc%.z80: src/gsx/ddc%.hz tools/hzm.py tools/hzmgen.py src/test/cpm/c128.inc | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/ddc%-1.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -D HZORG=0100h -o $(B)/ddc$*-1.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddc$*-1.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ddc$*-1.lst
+$(B)/ddc%-2.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc
+	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -D HZORG=0200h -o $(B)/ddc$*-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/ddc$*-2.cp $@
+$(B)/ddc128.prl: $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin tools/mkprl.py tools/mkspr.py
+	$(PYTHON) tools/mkprl.py $@ $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddc128-1.lst $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcdraw-1.lst
 
 # our own GSX: GSX.SYS, the core, made the same way, and GSX.COM, the loader
 $(B)/gsx.z80: src/gsx/gsx.hz tools/hzm.py tools/hzmgen.py | $(B)
@@ -289,8 +298,8 @@ $(B)/gsx.sys: $(B)/gsx.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
 	$(PYTHON) tools/mkprl.py $@ $(B)/gsx1.bin $(B)/gsx2.bin $(B)/gsx1.lst
 $(B)/gsxload.z80: src/gsx/gsxload.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/gsxload.lst -o $(B)/gsxload.cp $<
+$(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys src/test/cpm/goread.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/gsxload.lst -i src/test/cpm -o $(B)/gsxload.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/gsxload.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/gsxload.lst
 
@@ -310,6 +319,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
 #      the command BASIC is in 0)
+#   6  demos: TWDEMO, CKTERM, CKHIRES (the user: "so one can run them nicely from twdesk")
 #  13  TWDESK's trash
 #  14  settings: CONFIG.INI, DESKTOP.INI (the programs try 0 too)
 #  15  kept for programs, as ZPM3's
@@ -331,14 +341,16 @@ BBC3FILES = --cpmfile 5:BASIC.COM/S=$(B)/basic.com
 endif
 # the clock and its pictures (not on ZPM3's disk: it is full)
 CLOCKFILES = --cpmfile 2:TWCLOCK.COM=$(B)/twclock.com --cpmfile 4:TWCLOCK.SCR=$(B)/twclock.scr
-CKTESTS = ckhello ckwrite ckspeed ckterm ckcur ckbell ckmouse ckwboot cktop
+CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop
+DEMOS = twdemo ckterm ckhires
+DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com)
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=$(HELPHLP) \
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile REBOOT.COM=$(B)/reboot.com --cpmfile CLS.COM=$(B)/cls.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWWW.COM=$(B)/twww.com --cpmfile SHOT.COM=$(B)/shot.com --cpmfile TWDEMO.COM=$(B)/twdemo.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWWW.COM=$(B)/twww.com --cpmfile SHOT.COM=$(B)/shot.com --cpmfile TWFILES.COM=$(B)/twfiles.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile OPEN.COM=$(B)/open.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
@@ -349,7 +361,7 @@ SYSFILES += --cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
 	$(foreach f,$(SXCMDS),--cpmfile 2:$(call uc,$(f)).X=$(SXDIR)/$(f).x) --cpmfile 2:SAMARUX.MAN=$(SXDIR)/samarux.man \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt
 endif
-SYSFILES += $(FREEFILES) $(CLOCKFILES)
+SYSFILES += $(FREEFILES) $(CLOCKFILES) $(DEMOFILES)
 SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
@@ -419,7 +431,7 @@ HELPHLP = $(B)/help22.hlp
 HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
 $(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
 	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $< $@
-SYSDEPS = $(CFG) $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(CFG) $(B)/open.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -470,11 +482,11 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # VICE writes to) and tests/check_cpmtest.py checks what was written
 CPMTEST = --cpmfile TEST.TXT=src/test/cpm/test.txt \
 	  --cpmfile FAR.TXT=src/test/cpm/far.txt@380 \
-	  --cpmfile CKZAP.COM=$(B)/ckzap.com --cpmfile CKLORES.COM=$(B)/cklores.com --cpmfile CKHIRES.COM=$(B)/ckhires.com \
+	  --cpmfile CKZAP.COM=$(B)/ckzap.com --cpmfile CKLORES.COM=$(B)/cklores.com --cpmfile CKHIRES.COM=$(B)/ckhires.com --cpmfile CKLEND.COM=$(B)/cklend.com \
 	  --sub CKZAP --sub CKLORES --sub DIR --sub "TYPE TEST.TXT" --sub "TYPE FAR.TXT" --sub CKHELLO \
-	  --sub CKWRITE --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
+	  --sub CKWRITE --sub CKLEND --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
 	  --sub "ERA Y.COM" --sub DIR
-$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com
+$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 TEST" $(CPMTEST)
 
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py
@@ -565,7 +577,7 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 	  Z.TXT src/help/sample.asm TWO.TXT src/test/cpm/two.txt
 
 # cpmrun.d81: the same without a boot sector, started by RUN"CPM"
-$(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com
+$(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com
 	$(PYTHON) tools/mkd64.py $@ $(SYSFILES) --name "CPM22 RUN" $(CPMTEST)
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
@@ -700,7 +712,7 @@ $(B)/modetest.png: $(B)/modetest.d81 tools/vicetest.sh
 
 # CKTERM.COM at boot: the console's features (looked at by hand, no check)
 $(B)/term.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKTERM" --sub CKTERM
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKTERM" --sub "USER 6" --sub CKTERM
 
 $(B)/term.png: $(B)/term.d81 tools/vicetest.sh
 	X128=$(X128) tools/vicetest.sh $< $@ 120000000
@@ -737,7 +749,7 @@ $(B)/reutest.png: $(B)/reutest.d81 tools/vicetest.sh
 # (kept, entered); 3 = 2 MB, CPM = 1 MB at 256K (our large format)
 $(B)/reuebr.d81: $(SYSDEPS)
 	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 EBR" --sub "REU" \
-	  --sub "PIP M:=TWDEMO.COM[OV]" --sub "PIP M:=PIP.COM[OV]" --sub "DIR M:"
+	  --sub "PIP M:=TWFILES.COM[OV]" --sub "PIP M:=PIP.COM[OV]" --sub "DIR M:"
 REUEBR1 = 512 XDOS=0700-07FE
 REUEBR2 = 2048 XDOS=1F00-1FFE
 REUEBR3 = 2048 XDOS=1F00-1FFE CPM=0400-13FF
@@ -750,7 +762,7 @@ $(B)/reuebr%.png: $(B)/reuebr.d81 $(B)/reutest.png tools/vicetest.sh
 	VICE_OPTS="-reu -reusize $(firstword $(REUEBR$*)) -reuimagerw -reuimage $(abspath $(B)/reuebr$*.reu)" \
 	  X128=$(X128) tools/vicetest.sh $(B)/reuebr$*-run.d81 $@ 200000000
 	$(PYTHON) tests/check_reu.py --rest $(B)/reuebr$*.reu
-	$(PYTHON) tests/check_reu.py $(B)/reuebr$*.reu TWDEMO.COM $(B)/twdemo.com \
+	$(PYTHON) tests/check_reu.py $(B)/reuebr$*.reu TWFILES.COM $(B)/twfiles.com \
 	  PIP.COM $(DRIBIN)/PIP.COM $(REUEBR$*F)
 
 # reuinst: REU INSTALL, twice (the second time over the first), every
@@ -809,7 +821,7 @@ $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh
 
 # onefile: and from cpm22.prg, on a disk without the system's files (VICE's
 # -autostart stops at BASIC's sign-on when a disk is in the drive)
-$(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com
+$(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com
 	tail -c +3 $(B)/cpm22.prg > $(B)/onefile.bin
 	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(SYSFILES)) --name "CPM22 ONE" $(CPMTEST)
 $(B)/onefile.png: $(B)/onefile.d81 tools/vicetest.sh
@@ -886,7 +898,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
+test: $(B)/z80run $(B)/open.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------
@@ -897,7 +909,7 @@ C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
 C3FILES = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # our programs, as on the 2.2 disk
-C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWWW SHOT VI TWFILES TWDESK TWDEMO SETUP HELP DUMP
+C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWWW SHOT VI TWFILES TWDESK OPEN SETUP HELP DUMP
 C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
 
@@ -943,8 +955,8 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	$(foreach f,$(filter-out CBM,$(C3OURS)),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM=$(B)/cpm3/cbm.com \
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
-	$(DATAFILES) $(BBCFILES)
-C3DEPS = $(CFG) $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES)
+C3DEPS = $(CFG) $(B)/open.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -1027,13 +1039,14 @@ $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 	$(PYTHON) tools/cpm3sys.py $< $@ $(ZPM3_ORG) 8800
 # (the disk is full: only the tests people look at)
-$(B)/zpm3/zpm3.d81: CKTESTS = ckspeed ckterm
+$(B)/zpm3/zpm3.d81: CKTESTS =
+$(B)/zpm3/zpm3.d81: DEMOS = ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
-# (full: without ED, as VI is there, PUZZLE.ACC and two of the BASIC samples)
-$(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED,$(C3FILES))
-$(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWDEMO TWWW,$(C3OURS))
+# (full: without ED, as VI is there, SETDEF, as ZPM3 has its own path, PUZZLE.ACC, CKSPEED and three of the BASIC samples)
+$(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED SETDEF,$(C3FILES))
+$(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
-$(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out phone tune,$(BBCSAMPLES))
+$(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out phone tune sieve,$(BBCSAMPLES))
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \

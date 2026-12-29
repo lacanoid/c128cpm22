@@ -1,0 +1,126 @@
+// cklend.hz - CKLEND.COM: is the disk still right while a program has borrowed the disk cache's
+// last 10K (docs/DESIGN.md "Borrowing from the disk cache")? In HZ/M (docs/LANGUAGE.md).
+//
+// It adds up HELP.HLP, borrows the room as the GSX driver does (src/gsx/ddc128.hz load) and fills
+// it, adds up HELP.HLP twice more, writes CKLEND.DAT, reads it back, and looks whether what it put into
+// the borrowed room is still there. The warm boot at its end gives the room back.
+// tests/check_cpmtest.py looks at CKLEND.DAT on the disk image afterwards.
+
+program cklend
+stack 80
+limit 2048
+
+const NLINE  = 0x2606           // bank 0: how many sectors the cache may keep (bios8502.s)
+const CDEV   = 0x1F20           //   their devices: 0 empty
+const SET    = 40
+const RECORDS = 192             // of CKLEND.DAT: 24K
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+include "c128.inc"
+extern var CMV3: byte
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 7, 8: n bytes (1-128) to bank 0, or from there
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+asm proc from_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
+proc say(s: *byte) { bdos(9, s as word) }
+
+data help: byte[] = "HELP    HLP"
+data ours: byte[] = "CKLEND  DAT"
+var fcb:    byte[36]
+var buffer: byte[128]
+
+proc name(n: *byte) {
+    fill(&fcb, 0, 36)
+    copy(&fcb[1], n, 11)
+}
+proc call(function: byte) -> byte { return bdos(function, (&fcb[0]) as word) }
+
+/// The file's bytes, added up so that their order counts; 0: it is not there.
+proc sum() -> word {
+    var s: word = 0
+    name(&help[0])
+    if call(15) == 0xFF { return 0 }
+    while call(20) == 0 {
+        for i in 0..128 {
+            s = s << 1 ^ s >> 15
+            s += word(buffer[i])
+        }
+    }
+    return s
+}
+proc pattern(n: byte) {
+    for i in 0..128 { buffer[i] = n + (i << 1) + i }
+}
+proc is_pattern(n: byte) -> bool {
+    for i in 0..128 { if buffer[i] != n + (i << 1) + i { return false } }
+    return true
+}
+
+proc all_right() -> bool {
+    var before = sum()
+    if before == 0 { return false }
+    // borrow it
+    var lines: byte = 160 - SET
+    var room: word = 0xA800
+    if CMV3 != 0 {
+        lines = 80 - SET
+        room = 0x6000
+    }
+    to_bank0(&lines, NLINE, 1)
+    fill(&buffer, 0, SET)
+    to_bank0(&buffer[0], CDEV + word(lines), SET)
+    var at = room
+    for i in 0..80 {
+        pattern(i ^ 0x55)
+        to_bank0(&buffer[0], at, 128)
+        at += 128
+    }
+    say("lent, $")
+    if sum() != before { return false }
+    if sum() != before { return false }
+    say("read, $")
+    name(&ours[0])
+    call(19)
+    name(&ours[0])
+    if call(22) == 0xFF { return false }
+    for i in 0..RECORDS {
+        pattern(i)
+        if call(21) != 0 { return false }
+    }
+    if call(16) == 0xFF { return false }
+    name(&ours[0])
+    if call(15) == 0xFF { return false }
+    for i in 0..RECORDS {
+        if call(20) != 0 { return false }
+        if !is_pattern(i) { return false }
+    }
+    say("written, $")
+    at = room
+    for i in 0..80 {
+        from_bank0(at, &buffer[0], 128)
+        if !is_pattern(i ^ 0x55) { return false }
+        at += 128
+    }
+    return true
+}
+
+proc main() {
+    say("CKLEND: $")
+    if !find_bios() {
+        say("not this BIOS$")
+        return
+    }
+    bdos(26, (&buffer[0]) as word)
+    if all_right() { say("OK$") } else { say("WRONG$") }
+    bdos(0, 0)
+}

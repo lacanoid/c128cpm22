@@ -7,6 +7,16 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
+- **TWDESK reads what is rarely needed only when it is used**: copying, moving to the trash, the
+  viewer, Preferences and saving the desktop are in `TWDESK.OVL`. TWDESK.COM is 2.7 KB
+  shorter, and copying has 1.6 KB more to work with. Both files are needed.
+- TWDESK: the folder above (`..`) has an icon of its own, a folder with an arrow up;
+  programs with windows (TW*.COM, SETUP) and desk accessories have theirs too.
+- **OPEN**, as the Mac's: `OPEN LETTER.TXT` starts the program for that type (`[OPEN]` in
+  CONFIG.INI), `OPEN CWORDLE` a program from any user area, `OPEN B:` TWDESK. `[RUN]` in
+  CONFIG.INI sets the screen mode and user area for a program (docs/CONFIG.md).
+- **User area 6, "Demos"**: TWDEMO, CKTERM and CKHIRES (hi-res modes and test cards), to
+  start from TWDESK. The first two were in user area 0.
 - **`TWWW`, a web browser** (a first version): today's pages as text in colour,
   with links, forms and search, by keys or mouse, in 80 or 40 columns, through a
   WiC64 and a proxy on another computer. docs/WWW.md, HELP TWWW.
@@ -16,11 +26,14 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 - **A screen driver for GSX**, Digital Research's graphics extension (DR Graph, DR Draw):
   640 x 200 in 16 colours, on CP/M 2.2 and 3 alike. With a core and
-  loader of our own: `GSX PROGRAM` starts a program that draws with GSX. Not on the disks yet.
+  loader of our own: `GSX PROGRAM` starts a program that draws with GSX. The driver
+  draws from bank 0, so it takes only 2.6 KB from the program. Not on the disks yet.
   docs/GRAPHICS.md.
 
 ### For those who build it
 
+- **A program can borrow 10 KB of bank 0** from the disk cache until the next warm boot:
+  docs/DESIGN.md "Borrowing from the disk cache". `CKLEND` on the test disk checks it.
 - **HZ/M, a small language for our programs**, suggested by Zocky: the compiler
   (`tools/hzm.py`) chooses registers, and checks what assembler routines promise to
   keep. TWWW is written in it. docs/LANGUAGE.md.
