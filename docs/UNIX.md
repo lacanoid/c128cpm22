@@ -14,8 +14,13 @@ mailbox at FD08) is done here at once, on the image. 8502 code of our programs (
 
 ## In a terminal
 
-- A terminal of 80 x 25 or more, with 256 colours and UTF-8. Text and icons are characters, icons by quarters of a cell; low-res and
-  hi-res pictures are half blocks, so coarse.
+- A terminal of 80 x 25 or more, with 256 colours and UTF-8.
+- **iTerm2, WezTerm, kitty and Ghostty** get real pictures: our own fonts, icons, the pointer, low-res and hi-res as on the C128. The
+  screen is sent as one picture, when something in it changed. cpm128 knows them by their environment variables; `-show iterm`,
+  `-show kitty` or `-show text` says it itself. iTerm2 needs version 3.6 or later and gets kitty's format: with its own, it asks before each
+  picture. (iTerm2 3.7 works, tried by hand; WezTerm, kitty and Ghostty: not tried.) Not in tmux.
+- **Other terminals**, Apple's Terminal among them, show characters in their own font: icons by quarters of a cell, low-res and hi-res
+  pictures as half blocks, so coarse. Font files loaded with FONT are not seen there.
 - The mouse is the C128's (`MODE CO80` and `MODE MOUSE ON`, or a program that turns it on).
 - Alt with a key is C= with it. F1-F8, HOME and the cursor keys are themselves, Insert is HELP.
 - **To quit: F10, Ctrl-\\, or `REBOOT` in CP/M.**
@@ -31,6 +36,7 @@ mailbox at FD08) is done here at once, on the image. 8502 code of our programs (
 | `-w` | changes go to the image files; without it they are forgotten at the end |
 | `-reu K` | the REU's size, 0 none (512) |
 | `-speed N` | in a terminal: N times a C128's speed, see above |
+| `-show HOW` | in a terminal: `text`, `iterm` or `kitty`, see above |
 | `-print FILE` | what is printed |
 | `-chargen FILE` | the character ROM. Without it cpm128 looks in roms/ and in VICE's folder; without any, text still works, pictures have no letters |
 | `-ntsc` | 60 Hz |
@@ -71,4 +77,4 @@ One command a line, `#` a comment. The exit code is 1 when something was not as 
 - It found two faults in v0.9's GSX driver on its first day (CHANGELOG).
 
 Not there: 1571 images as start disks (not tried), CBM's own files (CBM.COM, `K:`), the WiC64 and RS-232, CAPS LOCK, sound, disks of
-Commodore's CP/M 3, pictures as sixels, folders of this computer as drives. VICE is still the last word before a release.
+Commodore's CP/M 3, pictures as sixels (xterm, foot), folders of this computer as drives. VICE is still the last word before a release.

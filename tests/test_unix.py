@@ -1,9 +1,14 @@
 """unix/cpm128: our disks booted on this computer (docs/UNIX.md). The Z80 against z80run.c's, then the real CP/M
 2.2 and 3 with keys and the mouse. build/cpm22.d81 and build/cpm3/cpm3.d81, or the images in images/."""
+import base64
 import os
+import pty
+import re
+import select
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,6 +115,70 @@ rom
 type DIR\\r
 expect CKGSX
 """, img)
+
+    def live(self, show, *keys):
+        """cpm128 in a terminal of our own; what it sent there after the last keys"""
+        pid, fd = pty.fork()
+        if not pid:
+            os.execv(RUN, [RUN, "-show", show, image("cpm22.d81", "cpm22.d81")])
+        out = b""
+        for k in (b"",) + keys + (b"\x1b[21~",):
+            os.write(fd, k)
+            if k != b"\x1b[21~":
+                out, end = b"", time.time() + 1.2
+                while time.time() < end:
+                    if select.select([fd], [], [], .05)[0]:
+                        out += os.read(fd, 65536)
+        end = time.time() + 5
+        while time.time() < end:                    # F10 ends it; its last words must be read
+            if select.select([fd], [], [], .05)[0]:
+                try:
+                    os.read(fd, 65536)
+                except OSError:
+                    pass
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                os.close(fd)
+                self.assertEqual(status, 0)
+                return out
+        os.kill(pid, 9)
+        self.fail("F10 did not end it")
+
+    def test_terminal(self):
+        """two quick taps on a drive, each a press and a release at once, open its window"""
+        tap = b"\x1b[<0;4;4M\x1b[<0;4;4m"
+        out = self.live("text", b"MODE CO80\r", b"TWDESK\r", b"\x1b[<35;4;4M" + tap + tap)
+        self.assertIn(b"files,", out)
+
+    def test_terminal_answers(self):
+        """the terminal's answers to pictures, also in two pieces, are not typed text"""
+        a = b"\x1b_Gi=0;OK\x1b\\"
+        out = self.live("text", a * 20 + b"USER" + a + b" 6\r" + a[:5], a[5:] + a * 9)
+        self.assertNotIn(b"OK", out)
+        out = self.live("text", a * 20 + b"US" + a + b"ER 6\r" + a, b"XDIR\r")
+        self.assertIn(b"CKGSX", out)
+        self.assertNotIn(b"OK", out)
+
+    def test_terminal_pictures(self):
+        """the screen is a .PNG each time that something changed, in both formats"""
+        out = self.live("iterm", b"DIR\r")
+        rows = re.findall(rb"\x1b\]1337;File=[^:]*:([^\x07]*)\x07", out)
+        answers = b"\x1b_Gi=0;OK\x1b\\" * 20            # iTerm2 gives them; they are not typed text
+        out = self.live("kitty", answers + b"DI\x1b_Gi=0;OK\x1b\\R\r" + answers)
+        parts = re.findall(rb"\x1b_G([^;\x1b]*);([^\x1b]*)\x1b\\", out)
+        new = []
+        for how, data in parts:
+            self.assertLessEqual(len(data), 4096)
+            if b"a=T" in how:
+                new.append(b"")
+            new[-1] += data
+            self.assertIn(b"m=", how)
+        for rs in rows, new:
+            self.assertGreater(len(rs), 1)
+            for r in rs:
+                r = base64.b64decode(r)
+                self.assertEqual(r[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(r[-8:-4], b"IEND")
 
     def test_failing(self):
         r = subprocess.run([RUN, "-s", "-", image("cpm22.d81", "cpm22.d81")], input="wait 60\nexpect NOT THERE\n",

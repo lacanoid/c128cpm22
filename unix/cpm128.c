@@ -484,14 +484,15 @@ static void text(FILE *f) {
 static int onscreen(const char *s) { char b[1024]; if (isgfx()) return 0; for (int r = 0; r < vr[6]; r++) { line(r, b, 0); if (strstr(b, s)) return 1; } return 0; }
 static int wide(void) { return vr[1] * 8 * (vr[25] & 16 ? 2 : 1); }
 static int high(void) { return vr[6] * cheight(); }
+static int dark;                        /* live: the half of the time when what blinks is off */
 static void pixels(int y, u8 *o) {
-    int w = vr[1] + vr[27], h = cheight(), r = y / h, l = y % h, twice = vr[25] & 16 ? 2 : 1, cur = vr[14] << 8 | vr[15], on = (vr[10] >> 5 & 3) != 1;
+    int w = vr[1] + vr[27], h = cheight(), r = y / h, l = y % h, twice = vr[25] & 16 ? 2 : 1, cur = vr[14] << 8 | vr[15], on = (vr[10] >> 5 & 3) != 1 && !(vr[10] & 64 && dark);
     for (int c = 0; c < vr[1]; c++) {
         int at = vr[25] & 64 ? vm[((vr[20] << 8 | vr[21]) + r * w + c) & 65535] : vr[26] >> 4, a = (vr[12] << 8 | vr[13]) + r * w + c, fg = at & 15, bg = vr[26] & 15; u8 b;
         if (vr[25] & 128) { a = (vr[12] << 8 | vr[13]) + y * w + c; b = vm[a & 65535]; if (vr[25] & 64) { bg = at >> 4; } }
         else {
             b = l > (vr[23] & 31) ? 0 : vm[(fontat(vr[25] & 64 ? at >> 7 : 0) + vm[a & 65535] * (h > 16 ? 32 : 16) + l) & 65535];
-            if (vr[25] & 64) { if (at & 32 && l == (vr[29] & 31)) b = 255; if (at & 64) b = ~b; }
+            if (vr[25] & 64) { if (at & 32 && l == (vr[29] & 31)) b = 255; if (at & 16 && dark) b = 0; if (at & 64) b = ~b; }
             if (on && (a & 65535) == cur && l >= (vr[10] & 31) && l <= (vr[11] & 31)) b = ~b;
         }
         if (vr[24] & 64) b = ~b;
@@ -502,14 +503,36 @@ static void pixels(int y, u8 *o) {
 static u32 crct[256]; static u32 crc(u32 c, const u8 *p, long n) { while (n--) c = crct[(c ^ *p++) & 255] ^ c >> 8; return c; }
 static void be(u8 *p, u32 v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
 static void chunk(FILE *f, const char *t, const u8 *d, u32 n) { u8 b[8]; u32 c; be(b, n); memcpy(b + 4, t, 4); fwrite(b, 1, 8, f); fwrite(d, 1, n, f); c = crc(crc(~0u, b + 4, 4), d, n); be(b, ~c); fwrite(b, 1, 4, f); }
-static int png(const char *name) {
-    int w = wide(), h = high(), k = 2; u8 hd[13] = { 0 }, pal[48], *z, *q; u32 s1 = 1, s2 = 0; FILE *f = fopen(name, "wb"); if (!f) { perror(name); return 0; }
-    for (int i = 0; i < 256; i++) { u32 c = i; for (int j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320u ^ c >> 1 : c >> 1; crct[i] = c; }
-    q = z = malloc((w + 6) * (long)h * k + 16); *q++ = 0x78; *q++ = 1;
-    for (int y = 0; y < h * k; y++) { int n = w + 1; *q++ = y == h * k - 1; *q++ = n; *q++ = n >> 8; *q++ = ~n; *q++ = ~n >> 8; *q = 0; pixels(y / k, q + 1); for (int i = 0; i < n; i++) { s1 = (s1 + *q++) % 65521; s2 = (s2 + s1) % 65521; } }
-    be(q, s2 << 16 | s1); q += 4; be(hd, w); be(hd + 4, h * k); hd[8] = 8; hd[9] = 3; for (int i = 0; i < 48; i++) pal[i] = rgb[i / 3][i % 3];
-    fwrite("\x89PNG\r\n\x1a\n", 1, 8, f); chunk(f, "IHDR", hd, 13); chunk(f, "PLTE", pal, 48); chunk(f, "IDAT", z, q - z); chunk(f, "IEND", z, 0); fclose(f); free(z); return 1;
+/* deflate, the little that these pictures need: repeats of the last byte or of the line above, in the fixed code */
+static u8 *zq; static u32 zb; static int zn;
+static void bits(u32 v, int n) { zb |= v << zn; zn += n; while (zn > 7) { *zq++ = zb; zb >>= 8; zn -= 8; } }
+static void huff(u32 v, int n) { u32 t = 0; for (int i = 0; i < n; i++) t |= (v >> i & 1) << (n - 1 - i); bits(t, n); }
+static void symbol(int v) { if (v < 144) huff(48 + v, 8); else if (v < 256) huff(400 + v - 144, 9); else if (v < 280) huff(v - 256, 7); else huff(192 + v - 280, 8); }
+static void repeat(int len, int dist) {
+    int c = 0, e = 0, b = 3; if (len == 258) symbol(285); else { while (len >= b + (1 << e)) { b += 1 << e; c++; e = c < 4 ? 0 : c / 4 - 1; } symbol(257 + c); bits(len - b, e); }
+    c = e = 0; b = 1; while (dist >= b + (1 << e)) { b += 1 << e; c++; e = c < 2 ? 0 : c / 2 - 1; } huff(c, 5); bits(dist - b, e);
 }
+/* the lines y0 to y1 as a .PNG, each dot kx wide and ky high */
+static void pngto(FILE *f, int y0, int y1, int kx, int ky) {
+    int w = wide() * kx, line = (w + 1) / 2 + 1; long n = (long)line * (y1 - y0) * ky; u8 hd[13] = { 0 }, pal[48], *raw = calloc(1, n + 1), *z = malloc(n * 2 + 64); u32 s1 = 1, s2 = 0;
+    static u8 px[2560 * 4];
+    if (!crct[1]) for (int i = 0; i < 256; i++) { u32 c = i; for (int j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320u ^ c >> 1 : c >> 1; crct[i] = c; }
+    for (int y = 0; y < (y1 - y0) * ky; y++) {
+        u8 *q = raw + (long)y * line + 1; if (y % ky) { memcpy(q, q - line, line - 1); continue; }
+        pixels(y0 + y / ky, px); for (int x = 0; x < w; x++) q[x >> 1] |= px[x / kx] << (x & 1 ? 0 : 4);
+    }
+    for (long i = 0; i < n; i++) { s1 = (s1 + raw[i]) % 65521; s2 = (s2 + s1) % 65521; }
+    zq = z; zb = zn = 0; *zq++ = 0x78; *zq++ = 1; bits(1, 1); bits(1, 2);
+    for (long i = 0; i < n; ) {
+        int best = 0, dist = 0, ds[2] = { 1, line };
+        for (int k = 0; k < 2; k++) { int l = 0; if (i < ds[k]) continue; while (l < 258 && i + l < n && raw[i + l] == raw[i + l - ds[k]]) l++; if (l > best) { best = l; dist = ds[k]; } }
+        if (best > 2) { repeat(best, dist); i += best; } else symbol(raw[i++]);
+    }
+    symbol(256); bits(0, 7); be(zq, s2 << 16 | s1); zq += 4;
+    be(hd, w); be(hd + 4, (y1 - y0) * ky); hd[8] = 4; hd[9] = 3; for (int i = 0; i < 48; i++) pal[i] = rgb[i / 3][i % 3];
+    fwrite("\x89PNG\r\n\x1a\n", 1, 8, f); chunk(f, "IHDR", hd, 13); chunk(f, "PLTE", pal, 48); chunk(f, "IDAT", z, zq - z); chunk(f, "IEND", z, 0); free(raw); free(z);
+}
+static int png(const char *name) { FILE *f = fopen(name, "wb"); if (!f) { perror(name); return 0; } pngto(f, 0, high(), 1, 2); fclose(f); return 1; }
 
 /* ------------------------------------------------------------------ keys by name */
 static const struct { const char *n; u8 k, m; } names[] = { { "UP", 0x53, 0 }, { "DOWN", 0x54, 0 }, { "LEFT", 0x55, 0 }, { "RIGHT", 0x56, 0 }, { "F1", 4, 0 }, { "F2", 4, 1 }, { "F3", 5, 0 }, { "F4", 5, 1 },
@@ -592,15 +615,15 @@ static int script(FILE *f) {
 }
 
 /* ------------------------------------------------------------------ in a terminal */
-static struct termios tio; static int raw;
-static void untty(void) { if (raw) { raw = 0; tcsetattr(0, TCSANOW, &tio); printf("\033[?1003l\033[?1006l\033[?25h\033[0m\033[?1049l"); fflush(stdout); } }
+static struct termios tio; static int raw, pictures;
+static void untty(void) { if (raw) { raw = 0; if (pictures == 2) printf("\033_Ga=d,q=2\033\\"); tcsetattr(0, TCSANOW, &tio); printf("\033[?1003l\033[?1006l\033[?25h\033[0m\033[?1049l"); fflush(stdout); } }
 static double now(void) { struct timeval t; gettimeofday(&t, 0); return t.tv_sec + t.tv_usec / 1e6; }
 static void colour(int fg, int bg) { printf("\033[38;5;%d;48;5;%dm", x256[fg], x256[bg]); }
 static void paint(void) {
-    static struct cell old[64][160]; static int was = -1, oldw, oldh; struct cell q; int g = isgfx(), rows = g ? 25 : vr[6], cols = vr[1] > 160 ? 160 : vr[1], fg = -1, bg = -1, ul = -1, bl = -1, pr = -1, pc = -1;
+    static struct cell old[64][160]; static int was = -1, oldw, oldh, at = -2; struct cell q; int g = isgfx(), rows = g ? 25 : vr[6], cols = vr[1] > 160 ? 160 : vr[1], fg = -1, bg = -1, ul = -1, bl = -1, pr = -1, pc = -1;
     if (rows > 60) rows = 60;
-    if (g != was || cols != oldw || rows != oldh) { memset(old, 0, sizeof old); printf("\033[0;48;5;16m\033[2J"); was = g; oldw = cols; oldh = rows; }
-    printf("\033[?25l");
+    if (at != -1 && g) { printf("\033[?25l"); at = -1; }
+    if (g != was || cols != oldw || rows != oldh) { if (at >= 0) at = -2; memset(old, 0, sizeof old); printf("\033[0;48;5;16m\033[2J"); was = g; oldw = cols; oldh = rows; }
     if (g) {                            /* a picture: two dots a character, each the most frequent colour there */
         static u8 px[1280 * 2]; int w = wide(), h = high(), cw = w / 80 ? w / 80 : 1;
         for (int r = 0; r < 25; r++) { u8 best[2][80];
@@ -614,27 +637,90 @@ static void paint(void) {
         struct cell *o = &old[r][c]; cellat(r, c, &q);
         if (o->s && o->fg == q.fg && o->bg == q.bg && o->ul == q.ul && o->bl == q.bl && !strcmp(o->s, q.s)) continue;
         *o = q; { static char keep[64][160][4]; strcpy(keep[r][c], q.s); o->s = keep[r][c]; }
+        if (at >= 0) { printf("\033[?25l"); at = -2; }          /* (the cursor doesn't run about with it) */
         if (pr != r || pc != c) printf("\033[%d;%dH", r + 1, c + 1);
         if (ul != q.ul || bl != q.bl) { printf("\033[0%s%sm", q.ul ? ";4" : "", q.bl ? ";5" : ""); ul = q.ul; bl = q.bl; fg = -1; }
         if (fg != q.fg || bg != q.bg) { colour(fg = q.fg, bg = q.bg); }
         printf("%s", q.s); pr = r; pc = c + 1;
     }
-    { int a = (vr[14] << 8 | vr[15]) - (vr[12] << 8 | vr[13]), w = vr[1] + vr[27]; if (w && a >= 0 && a < rows * w && (vr[10] >> 5 & 3) != 1) printf("\033[%d;%dH\033[?25h", a / w + 1, a % w + 1); }
+    {   /* the cursor: sent only when it changes, or the terminal never gets to show it */
+        int a = (vr[14] << 8 | vr[15]) - (vr[12] << 8 | vr[13]), w = vr[1] + vr[27], to = w && a >= 0 && a < rows * w && (vr[10] >> 5 & 3) != 1 ? a : -1;
+        if (to != at) { if (to >= 0) printf("\033[%d;%dH\033[?25h", a / w + 1, a % w + 1); else printf("\033[?25l"); at = to; }
+    }
     fflush(stdout);
 }
+/* Terminals that show pictures: 1 iTerm2's way (WezTerm knows it), 2 kitty's (Ghostty too, and iTerm2 from 3.6: its own way
+   counts as a download there, and it asks the user about each picture). One picture is the
+   whole screen, with our own fonts, over 80 x 25 cells of the terminal, however large they are. (One for each row that
+   changed did not work: iTerm2 3.7 showed the last one only.) */
+static void howshown(const char *want) {
+    const char *t = getenv("TERM_PROGRAM"), *l = getenv("LC_TERMINAL"), *k = getenv("TERM"); if (!t) t = ""; if (!l) l = ""; if (!k) k = "";
+    if (want) { pictures = !strcmp(want, "iterm") ? 1 : !strcmp(want, "kitty") ? 2 : 0; return; }
+    if (getenv("TMUX")) return;                             /* (it lets neither through) */
+    if (!strcmp(t, "iTerm.app") || !strcmp(l, "iTerm2")) {
+        const char *v = getenv("LC_TERMINAL_VERSION"); int a = 0, b = 0; if (!v) v = getenv("TERM_PROGRAM_VERSION");
+        if (v && sscanf(v, "%d.%d", &a, &b) == 2 && a * 100 + b >= 306) pictures = 2;
+    }
+    else if (!strcmp(t, "WezTerm")) pictures = 1;
+    else if (getenv("KITTY_WINDOW_ID") || !strcmp(k, "xterm-kitty") || !strcmp(t, "ghostty")) pictures = 2;
+}
+static void send64(const u8 *b, size_t n, int rows) {
+    static int id = 12801;               /* two in turn: the new one is there before the old one goes */
+    static const char d[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char *o = malloc(n * 4 / 3 + 8), *q = o; size_t m;
+    for (size_t i = 0; i < n; i += 3) { u32 v = b[i] << 16 | (i + 1 < n ? b[i + 1] << 8 : 0) | (i + 2 < n ? b[i + 2] : 0); *q++ = d[v >> 18]; *q++ = d[v >> 12 & 63]; *q++ = i + 1 < n ? d[v >> 6 & 63] : '='; *q++ = i + 2 < n ? d[v & 63] : '='; }
+    m = q - o; printf("\033[H"); id ^= 1;
+    if (pictures == 1) { printf("\033]1337;File=inline=1;size=%zu;width=80;height=%d;preserveAspectRatio=0;doNotMoveCursor=1:", n, rows); fwrite(o, 1, m, stdout); putchar(7); }
+    else for (size_t i = 0; i < m; i += 4096) { size_t c = m - i < 4096 ? m - i : 4096;
+        if (!i) printf("\033_Ga=T,f=100,i=%d,p=%d,c=80,r=%d,C=1,q=2,m=%d;", id, id, rows, c < m); else printf("\033_Gq=2,m=%d;", i + c < m);
+        fwrite(o + i, 1, c, stdout); printf("\033\\"); }
+    if (pictures == 2) printf("\033_Ga=d,d=I,i=%d,q=2\033\\", id ^ 1);
+    free(o);
+}
+static void paintpictures(void) {
+    static u8 old[512][1280], px[2560]; static int was = -1; int w = wide(), h = high(), k = w | h << 16, new = k != was;
+    if (w > 1280 || w < 8 || h > 512 || !h) return;
+    dark = (long)(now() / .27) & 1;
+    if (new) { if (pictures == 2) printf("\033_Ga=d,q=2\033\\"); printf("\033[?25l\033[0;48;5;16m\033[2J"); was = k; }
+    for (int y = 0; y < h; y++) { pixels(y, px); if (memcmp(px, old[y], w)) { memcpy(old[y], px, w); new = 1; } }
+    if (!new) return;
+    char *b = 0; size_t len = 0; FILE *f = open_memstream(&b, &len); pngto(f, 0, h, w < 640 ? 4 : 2, h > 300 ? 2 : 4); fclose(f);
+    printf("\033[?2026h"); send64((u8 *)b, len, h > 208 ? 25 : (h + 7) / 8); printf("\033[?2026l"); fflush(stdout); free(b);    /* (shown at once, where the terminal knows this) */
+}
+/* What the mouse did here, one after the other: a tap's press and release come together, but the C128 must see the button down
+   for some ticks, and only when the pointer has got there */
+static struct { int x, y, b; } mq[256]; static int mqh, mqt; static u64 mqat; static double calm;
+static void mousesaid(int x, int y, int b) {
+    int l = mqh - 1; if (mqh - mqt > 1 && mq[l & 255].b == b && mq[(l - 1) & 255].b == b) { mq[l & 255].x = x; mq[l & 255].y = y; return; }    /* only on its way */
+    if (mqh - mqt < 256) { mq[mqh & 255].x = x; mq[mqh & 255].y = y; mq[mqh++ & 255].b = b; }
+}
+static void mousegoes(void) {
+    static int x = -1, y = -1;
+    if (mqh == mqt || mtx >= 0 || cyc < mqat) return;
+    if (mq[mqt & 255].x != x || mq[mqt & 255].y != y) { learn(); mouseto(x = mq[mqt & 255].x, y = mq[mqt & 255].y); return; }
+    if (mq[mqt & 255].b != buttons) { buttons = mq[mqt & 255].b; mqat = cyc + SEC / 7; }
+    mqt++;
+}
 static int keys(void) {                 /* 0: the end */
-    static u8 b[4096]; static int n; struct timeval z = { 0, 0 }; fd_set s; int i = 0;
+    static u8 b[4096]; static int n, held; struct timeval z = { 0, 0 }; fd_set s; int i = 0;
     FD_ZERO(&s); FD_SET(0, &s);
     if (select(1, &s, 0, 0, &z) > 0) { int k = read(0, b + n, sizeof b - n); if (k <= 0) return 0; n += k; } else if (!n) return 1; else if (n == 1 && b[0] == 27) { keyname("ESC"); n = 0; return 1; }
     while (i < n) {
         int k = b[i], a, c, r, m; char e;
         if (k == 28) return 0;
         if (k == 27 && i + 1 == n) break;                       /* the rest may come */
+        if (k == 27 && b[i + 1] == '_' && (i + 2 == n || b[i + 2] == 'G')) {   /* the terminal's answer to a picture (iTerm2 gives one though told not to): not typed */
+            int j = i + 2; while (j + 1 < n && !(b[j] == 27 && b[j + 1] == '\\')) j++;
+            if (j + 1 >= n) { if (n - i > 200) i = n; break; }
+            i = j + 2; continue;
+        }
         if (k == 27 && b[i + 1] == '[' && b[i + 2] == '<') {    /* the mouse */
             b[n < 4095 ? n : 4095] = 0; m = 0;
             if (sscanf((char *)b + i + 3, "%d;%d;%d%c%n", &a, &c, &r, &e, &m) < 4) break;
-            i += 3 + m; if (c <= vr[1] && r <= 25) mouseto(c - 1, r - 1);
-            if (!(a & 96)) { int w = (a & 3) == 2 ? 2 : 1; if (e == 'M') buttons |= w; else buttons &= ~w; }
+            i += 3 + m;
+            if (!(a & 96)) { int w = (a & 3) == 2 ? 2 : 1; if (e == 'M') { held |= w; calm = now() + .45; } else held &= ~w; }
+            if (vr[1] == 40) c = (c + 1) / 2;
+            if (!(a & 64) && c <= vr[1] && r <= 25) mousesaid(c - 1, r - 1, held);
             continue;
         }
         if (k == 27 && (b[i + 1] == '[' || b[i + 1] == 'O')) {
@@ -659,25 +745,26 @@ static void live(double speed) {
         double w = now();
         if (speed <= 0) {       /* as fast as it goes while a program works; a program that only waits for a key gets the C128's
                                    time, or its clock would race, and this computer would be busy with waiting */
+            /* (after a press as well: the time between two clicks is the hand's) */
             static double due; u64 q; long p; int idle;
             if (constpc < 0) learn();
-            do { q = vtouched + dtouched; p = polls; run(cyc + SEC / 25); idle = typed() && mtx < 0 && polls > p + 2 && vtouched + dtouched == q; } while (!idle && !ended && now() < w + .02);
-            if (now() >= next) { paint(); next = now() + .033; }
+            do { q = vtouched + dtouched; p = polls; mousegoes(); run(cyc + SEC / 25); idle = (mtx < 0 && w < calm) || typed() && mtx < 0 && polls > p + 2 && vtouched + dtouched == q; } while ((!idle || (mqh != mqt && w >= calm)) && !ended && now() < w + .02);
+            if (now() >= next) { pictures ? paintpictures() : paint(); next = now() + .033; }
             if (!idle) due = 0;
             else { if (due < w - .1) due = w; due += .02; w = now(); if (due > w) usleep((due - w) * 1e6); }
             continue;
         }
         u64 goal = c0 + (u64)((w - t0) * 2 * SEC * speed);
         if (goal > cyc + SEC) { c0 = cyc; t0 = w; goal = cyc + SEC / 10; }
-        run(goal);
-        if (now() >= next) { paint(); next = now() + .033; }
+        mousegoes(); run(goal);
+        if (now() >= next) { pictures ? paintpictures() : paint(); next = now() + .033; }
         usleep(8000);
     }
     untty();
 }
 
 int main(int argc, char **argv) {
-    const char *rom = 0, *scr = 0, *im[4]; int n = 0, stats = 0, top = 0; double speed = 0, t0 = now();
+    const char *rom = 0, *scr = 0, *show = 0, *im[4]; int n = 0, stats = 0, top = 0; double speed = 0, t0 = now();
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-s") && i + 1 < argc) scr = argv[++i];
         else if (!strcmp(argv[i], "-w")) saving = 1;
@@ -686,19 +773,20 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-chargen") && i + 1 < argc) rom = argv[++i];
         else if (!strcmp(argv[i], "-print") && i + 1 < argc) { if (!(printer = fopen(argv[++i], "wb"))) { perror(argv[i]); return 2; } }
         else if (!strcmp(argv[i], "-speed") && i + 1 < argc) speed = atof(argv[++i]);
+        else if (!strcmp(argv[i], "-show") && i + 1 < argc) show = argv[++i];
         else if (!strcmp(argv[i], "-stats")) stats = 1;
         else if (!strcmp(argv[i], "-profile")) top = 1;
         else if (argv[i][0] != '-' && n < 4) im[n++] = argv[i];
         else { n = 0; break; }
     }
     if (!n) { fprintf(stderr, "usage: cpm128 [-s SCRIPT] [-w (changes go to the images)] [-reu K (0: none)] [-speed N (1: a C128's)]\n"
-        "              [-print FILE] [-chargen FILE] [-ntsc] [-stats] [-profile] IMAGE [IMAGE for drive 9 ...]\n"); return 2; }
+        "              [-print FILE] [-chargen FILE] [-show text|iterm|kitty] [-ntsc] [-stats] [-profile] IMAGE [IMAGE for drive 9 ...]\n"); return 2; }
     for (int i = 0; i < n; i++) if (!insert(8 + i, im[i])) return 2;
     if (reusize) reu = calloc(1, reusize);
     if (top) prof = calloc(1 << 17, sizeof *prof);
     boot(rom);
     if (scr) { FILE *f = strcmp(scr, "-") ? fopen(scr, "r") : stdin; if (!f) { perror(scr); return 2; } sname = scr; n = script(f); }
-    else { live(speed); n = 0; }
+    else { howshown(show); live(speed); n = 0; }
     savedisks(); if (printer) fclose(printer);
     if (stats) { double s = now() - t0; fprintf(stderr, "%.2f s here for %.1f s there, %.0f million instructions a second; disk reads %ld, writes %ld; at the Z80's ROM %ld, unknown ports %ld\n", s, cyc / 2. / SEC, steps / s / 1e6, ncmd[2], ncmd[3], badrom, unknown); }
     if (top) for (int k = 0; k < 30; k++) { int b = 0; for (int i = 1; i < 1 << 17; i++) if (prof[i] > prof[b]) b = i; if (!prof[b]) break; fprintf(stderr, "%d:%04X %5.1f%%\n", b >> 16, b & 65535, prof[b] * 100. / steps); prof[b] = 0; }
