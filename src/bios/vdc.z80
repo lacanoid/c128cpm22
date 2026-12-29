@@ -608,6 +608,7 @@ LRCON:  LD   A,11
         JP   Z,RDCUR            ; (the text's cursor)
         CP   3
         RET  NZ
+        JR   LROFF              ; (not through CACHEB: a program may go to the text and back)
 ; CACHEB - each warm boot: the disk cache gets back what a program borrowed
 ; of it (bios8502.s nline; the GSX driver), then LROFF
 CACHEB:

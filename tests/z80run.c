@@ -233,7 +233,13 @@ static int tstand; /* -s: it stands until its tenths are written */
 static int vdc; static u8 vr[256], VM[65536], vsel; static u16 vup(void) { return vr[18] << 8 | vr[19]; }
 static void vset(u16 a) { vr[18] = a >> 8; vr[19] = a; }
 static void vblock(int n) { u16 a = vup(), b = vr[32] << 8 | vr[33]; if (!n) n = 256; while (n--) VM[a++] = vr[24] & 128 ? VM[b++] : vr[31]; vset(a); vr[32] = b >> 8; vr[33] = b; }
+/* KEYMAT="joystick,key,key;...": the C128's keyboard at CIA1 and D02F with port 2's joystick (1 up 2 down 4 left 8 right 16
+ * button), keys numbered as kbd.z80's; an OUT to DFF0 goes on to the next group */
+static const char *kmat; static u8 kjoy, kdown[11], kpa = 255, kext = 255;
+static void knext(void) { kjoy = strtol(kmat, (char **)&kmat, 0); memset(kdown, 0, 11); while (*kmat == ',') { int k = strtol(kmat + 1, (char **)&kmat, 0); kdown[k >> 3] |= 1 << (k & 7); } if (*kmat == ';') kmat++; }
+static u8 krows(void) { u8 r = 255; for (int c = 0; c < 11; c++) if (!((c < 8 ? kpa & ~kjoy : kext) >> (c & 7) & 1)) r &= ~kdown[c]; return r; }
 static void ioout(u16 a, u8 v) {
+    if (kmat && (a == 0xDC00 || a == 0xD02F || a == 0xDFF0)) { if (a == 0xDC00) kpa = v; else if (a == 0xD02F) kext = v; else knext(); return; }
     if (vdc && a == 0xD600) { vsel = v; return; }
     if (vdc && a == 0xD601) { vr[vsel] = v; if (vsel == 31) { VM[vup()] = v; vset(vup() + 1); } if (vsel == 30) vblock(v); return; }
     if (web && a >> 4 == 0xDC0) {
@@ -254,6 +260,8 @@ static u8 ioin(u16 a);
 static void run8502(u16 at);
 static u8 ioin(u16 a) {
     u8 v = 0;
+    if (kmat && a == 0xDC00) return kpa & ~kjoy;
+    if (kmat && a == 0xDC01) return krows();
     if (vdc && a == 0xD600) return 0x80;
     if (vdc && a == 0xD601) { if (vsel == 31) { v = VM[vup()]; vset(vup() + 1); return v; } return vr[vsel]; }
     if (a >> 4 == 0xDC0) { if (a == 0xDC08 && !tstand) cia1[8] = (cia1[8] + 1) % 10; return cia1[a & 15]; }
@@ -383,6 +391,13 @@ static void bdos(void) {
         else { if (full > 0) full--; h = fopen(n, "r+b"); if (!h) die("write"); fseek(h, pos, SEEK_SET); fwrite(M + dma, 1, 128, h); fclose(h); }
         if (++M[f + 32] == 128) { M[f + 32] = 0; M[f + 12]++; }
         break;
+    case 33: case 34: case 40: /* one record, anywhere; CR and EX are left on it, as the BDOS does */
+        pos = M[f + 33] | M[f + 34] << 8; M[f + 32] = pos & 127; M[f + 12] = pos >> 7;
+        if (!(h = fopen(n, r[1] == 33 ? "rb" : "r+b"))) die("random");
+        fseek(h, pos * 128, SEEK_SET);
+        if (r[1] == 33) { memset(M + dma, 0x1A, 128); res = fread(M + dma, 1, 128, h) ? 0 : 1; } else fwrite(M + dma, 1, 128, h);
+        fclose(h); break;
+    case 36: pos = M[f + 12] * 128L + M[f + 32]; M[f + 33] = pos; M[f + 34] = pos >> 8; M[f + 35] = 0; break;
     default: die("BDOS call");
     }
     r[7] = r[5] = res; r[4] = r[0] = 0;
@@ -452,7 +467,7 @@ static const char *fcb(u16 f, const char *s) {
 }
 static void show(const char *why) {
     if (getenv("Z80DUMP")) { FILE *h = fopen(getenv("Z80DUMP"), "wb"); if (h) { fwrite(VM, 1, 65536, h); fwrite(M, 1, 65536, h); fclose(h); } } /* the VDC's memory, then ours */
-    if (vdc && why[0] == 'k') {
+    if (vdc && why[0] == 'k' && !getenv("Z80TEXT")) { /* Z80TEXT: what went through the BDOS instead */
         for (int i = 0; i < 25; i++) { fwrite(VM + i * cols, 1, cols, stdout); putchar('\n'); }
         for (int i = 0; i < 25; i++) { for (int j = 0; j < cols; j++) printf("%02x", VM[0x800 + i * cols + j]); putchar('\n'); }
     } else
@@ -537,6 +552,7 @@ bad:    die("an 8502 instruction this does not know");
     }
 }
 int main(int argc, char **argv) {
+    kmat = getenv("KEYMAT");
     FILE *h; char args[128] = "";
     if (argc > 1 && !strcmp(argv[1], "-t")) { tty = 1; argv[1] = argv[2]; argv[2] = argv[3]; argv[3] = "/dev/null"; }
     if (argc < 4) return 2;

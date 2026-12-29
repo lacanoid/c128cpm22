@@ -815,7 +815,6 @@ proc lines_begin() {
 }
 
 // lines in a box of 9 x 5; FFh lifts the pen, FEh ends
-data dots:    byte[] = { 4, 2, 4, 2, 0xFE }
 data plus:    byte[] = { 0, 2, 8, 2, 0xFF, 4, 0, 4, 4, 0xFE }
 data star:    byte[] = { 0, 2, 8, 2, 0xFF, 1, 0, 7, 4, 0xFF, 1, 4, 7, 0, 0xFE }
 data ring:    byte[] = { 2, 0, 6, 0, 8, 1, 8, 3, 6, 4, 2, 4, 0, 3, 0, 1, 2, 0, 0xFE }
@@ -831,9 +830,15 @@ proc markers() {
     var k = mark_size
     var shape = &star[0]
     switch lo(now.mark_type) {
-        1 {
-            shape = &dots[0]
-            k = 1
+        1 {                                     // a dot: at once (a program's grid has hundreds)
+            var d: byte = 0
+            while d < n_pts {
+                dash = SOLID
+                dot(x_of(d), y_of(d))
+                d += 1
+            }
+            flush()
+            return
         }
         2 { shape = &plus[0] }
         4 { shape = &ring[0] }
@@ -1177,10 +1182,8 @@ proc main(pb: *word) {
     interrupts_on()
     fetch(&block[0], pb, 5)
     fetch(&ctl[0], block[0] as *word, 9)
-    var n: byte = INTS
-    if ctl[3] < INTS { n = lo(ctl[3]) }
-    fetch(&int_in[0], block[1] as *word, n)
-    n = MAX_POINTS
+    fetch(&int_in[0], block[1] as *word, INTS)          // (whatever ctl[3] says: DR Graph says 0 and has one there)
+    var n: byte = MAX_POINTS
     if ctl[1] < MAX_POINTS { n = lo(ctl[1]) }
     fetch(&ours[0], block[2] as *word, n)               // (a point is two words)
     fetch(&ours[word(n)], (block[2] as *word) + n, n)

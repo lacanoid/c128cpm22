@@ -26,15 +26,15 @@ KSCN0:  LD   (KRPT),HL
 KP0:    CALL KSCAN
 
         LD   C,0                ; C = modifiers: 1 shift, 2 ctrl
-        LD   A,(KMAT+(KLSHFT>>3))
-        AND  1<<(KLSHFT&7)
+        LD   HL,KMAT+(KLSHFT>>3)
+        BIT  KLSHFT&7,(HL)
+        LD   HL,KMAT+(KRSHFT>>3)
         JR   NZ,KP1
-        LD   A,(KMAT+(KRSHFT>>3))
-        AND  1<<(KRSHFT&7)
+        BIT  KRSHFT&7,(HL)
         JR   Z,KP2
 KP1:    SET  0,C
-KP2:    LD   A,(KMAT+(KCTRL>>3))
-        AND  1<<(KCTRL&7)
+KP2:    INC  HL                 ; CTRL: the next column
+        BIT  KCTRL&7,(HL)
         JR   Z,KP3
         SET  1,C
 KP3:    LD   A,C
@@ -59,7 +59,7 @@ KP4:    LD   A,(DE)
         LD   A,B
         ADD  A,8
         LD   B,A
-        CP   88
+        CP   88+8*JOYSTICK
         JR   C,KP4
 
         ; none: is the held key still down?
@@ -67,16 +67,28 @@ KP4:    LD   A,(DE)
         INC  A
         JR   Z,KPEND
         DEC  A
-        CALL KDOWN
-        JR   Z,KPREL
+        LD   C,A                ; C = 1: its bit in KMAT is set
+        RRCA
+        RRCA
+        RRCA
+        AND  1Fh
+        LD   E,A
+        LD   D,0
+        LD   HL,KMAT
+        ADD  HL,DE
+        LD   A,C
+        AND  7
+        INC  A
+        LD   B,A
+        LD   A,(HL)
+KD1:    RRCA
+        DJNZ KD1
+        JR   NC,KPREL
         LD   A,(KCNT)
         OR   A
         JR   NZ,KPEND
         LD   A,(KRPT+1)         ; KRAT
-        LD   (KCNT),A
-        LD   A,(KREP)
-        CALL KEMIT
-        JR   KPEND
+        JR   KPN2
 KPREL:  LD   A,0FFh
         LD   (KREP),A
         JR   KPEND
@@ -88,48 +100,30 @@ KPNEW:  RRCA                    ; A = new bits: the lowest one's number
 KPN1:   LD   A,B
         LD   (KREP),A
         LD   A,(KRPT)           ; KDLY
-        LD   (KCNT),A
+KPN2:   LD   (KCNT),A
         LD   A,(KREP)
         CALL KEMIT
 
-KPEND:  LD   HL,KMAT            ; KOLD = KMAT
+KPEND:  LD   HL,KMAT            ; KOLD = KMAT; KIDLE = 1 if no key is down
         LD   DE,KOLD
-        LD   BC,11
-        LDIR
-        LD   HL,KMAT            ; KIDLE = 1 if no key is down
-        LD   B,11
-        XOR  A
-KPE1:   OR   (HL)
+        LD   BC,(11+JOYSTICK)*256
+KPE1:   LD   A,(HL)
+        LD   (DE),A
         INC  HL
+        INC  DE
+        OR   C
+        LD   C,A
         DJNZ KPE1
-        LD   B,0
-        JR   NZ,KPE2
+        JR   NZ,KPE2            ; (the flags: OR C's)
         INC  B
 KPE2:   LD   DE,(KRES)
         RET
 
-; KDOWN - NZ if key A is down in KMAT
-KDOWN:  LD   C,A
-        RRCA
-        RRCA
-        RRCA
-        AND  1Fh
-        LD   E,A
-        LD   D,0
-        LD   HL,KMAT
-        ADD  HL,DE
-        LD   A,C
-        AND  7
-        LD   B,A
-        LD   A,1
-        JR   Z,KD2
-KD1:    ADD  A,A
-        DJNZ KD1
-KD2:    AND  (HL)
-        RET
-
 ;---------------------------------------------------------------------
-; KSCAN - KMAT[0..10] = rows down (bit = 1) in columns 0-10
+; KSCAN - KMAT[0..10] = rows down (bit = 1) in columns 0-10; KMAT[11] =
+; (JOYSTICK, config.mk) the joystick in port 2, as five more keys: up, down, left, right, fire.
+; It pulls port A's own lines low, columns 0-4: a key held in such a
+; column shows with no column on, so its row is left out (E below).
 ;---------------------------------------------------------------------
 KSCAN:  LD   HL,KMAT
         LD   BC,VICKBD          ; extended lines off
@@ -151,8 +145,7 @@ KS1:    LD   BC,CIA1
         DEC  C                  ; port A off
         LD   A,0FFh
         OUT  (C),A
-        LD   D,0FEh             ; columns 8-10 on D02F
-KS2:    LD   BC,VICKBD
+KS2:    LD   BC,VICKBD          ; columns 8-10 on D02F (D is FEh again)
         OUT  (C),D
         LD   BC,CIA1+1
         IN   A,(C)
@@ -167,6 +160,13 @@ KS2:    LD   BC,VICKBD
         LD   BC,VICKBD
         LD   A,0FFh
         OUT  (C),A
+        IF   JOYSTICK
+        LD   BC,CIA1            ; the joystick: no column is on
+        IN   A,(C)
+        CPL
+        AND  1Fh
+        LD   (HL),A
+        ENDIF
         RET
 
 ;---------------------------------------------------------------------
@@ -207,11 +207,9 @@ KEM1:
         RRCA                    ; shift: second byte
         JR   NC,KE1
         INC  HL
-KE1:    LD   A,(HL)
-        LD   B,A
-        LD   A,(KSCAP)
+KE1:    LD   A,(KSCAP)
         OR   A
-        LD   A,B
+        LD   A,(HL)
         JR   Z,KEOUT
         CP   'a'                ; caps mode: a-z upper case
         JR   C,KEOUT
@@ -256,10 +254,19 @@ KMODM:  DB   0FFh
         DB   0FFh & ~(1<<(KRSHFT&7))
         DB   0FFh & ~(1<<(KCTRL&7)) & ~(1<<(KCBM&7))
         DB   0FFh,0FFh,0FFh
+        IF   JOYSTICK
+        DB   0FFh
+        ENDIF
 
         IFDEF KBDB0             ; (else in kbd.z80's KVARS)
 KMAT:   DB   0,0,0,0,0,0,0,0,0,0,0      ; this scan: rows down per column
+        IF   JOYSTICK
+        DB   0
+        ENDIF
 KOLD:   DB   0,0,0,0,0,0,0,0,0,0,0      ; the last scan
+        IF   JOYSTICK
+        DB   0
+        ENDIF
 KREP:   DB   0FFh               ; key held for repeat, 0FFh = none
 KCNT:   DB   0                  ; ticks to its next repeat
 KMODS:  DB   0                  ; 1 shift, 2 ctrl

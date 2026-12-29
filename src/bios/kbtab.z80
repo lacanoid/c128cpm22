@@ -106,3 +106,12 @@ KEYTAB:
         DB   13h,13h            ; 55 left
         DB   04h,04h            ; 56 right
         DB   13h,13h            ; 57 NO SCROLL
+        IFDEF JOYSTICK
+        IF   JOYSTICK
+        DB   05h,05h            ; 58 joystick (port 2) up (the user: as the
+        DB   18h,18h            ; 59 down                 cursor keys)
+        DB   13h,13h            ; 5A left
+        DB   04h,04h            ; 5B right
+        DB   0Dh,0Dh            ; 5C its button
+        ENDIF
+        ENDIF

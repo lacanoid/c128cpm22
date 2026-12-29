@@ -112,6 +112,15 @@ class Net(unittest.TestCase):
                 self.assertEqual(tod[2], w.second)
                 self.assertNotIn("keeps no date", s)
 
+    def test_time_then(self):
+        """CONFIG.INI's [CLOCK]: a command after it, also when there is no time; on CP/M 3 by BDOS 47, on 2.2 in the CCP's buffer"""
+        for t, c in (("12:00:00 27-12-2026", ""), ("12:00:00 27-12-2026", "+1 "), ("hello", "")):
+            tod, _, s = self.when(t, "time set " + c + "! twdesk m:", ["-3"])
+            self.assertEqual(self.got("CHAIN"), b"TWDESK M:", (t, c, s))
+            self.assertEqual(tod is None, t == "hello")
+        self.when("12:00:00 27-12-2026", more=["-3"])
+        self.assertFalse(os.path.exists(os.path.join(self.d, "CHAIN")))
+
     def test_time_bad(self):
         for a in ("", "hello", "24:00:00 01-01-2026", "12:60:00 01-01-2026", "12:00:00 30-02-2026", "12:00:00 01-01-1970",
                   "12:00:00", "12:00:00 01-01-2026 and more than this buffer holds"[:12], "::  --", "99999:00:00 01-01-2026"):

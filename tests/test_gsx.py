@@ -169,6 +169,11 @@ class Gsx(unittest.TestCase):
         self.assertEqual(r.answers[4][1], [2, 0, 0, 667])
         self.assertEqual(r.at(50, 50), 2)
 
+    def test_a_number_not_counted(self):
+        """DR Graph gives the number of the colour, but says there is none"""
+        r = self.run_((17, [], [2], {3: 0}), (6, [(0, 50), (99, 50)], []))
+        self.assertEqual(r.at(50, 50), GREEN)
+
     def test_what_was_chosen(self):
         """too much gives the nearest thing there is"""
         for fn, n, want in ((15, 9, 1), (17, 99, 15), (18, 9, 3), (20, 3, 3), (22, 16, 15), (23, 2, 2), (24, 5, 5), (25, 7, 7), (32, 3, 3)):

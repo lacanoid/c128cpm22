@@ -40,7 +40,7 @@ asks for time and date itself. On CP/M 3 it sets the system's clock too.
   command corrects it, over midnight and New Year too.
 - Just after power on the WiC64 has no network yet: both ask again for about 20 seconds.
   ^C stops that. Without a WiC64 they say so at once, and nothing is set.
-- At each start: `SHELL=NET TIME SET` in CONFIG.INI's `[SYSTEM]` (CONFIG.md).
+- At each start: `SET=NET` in CONFIG.INI's `[CLOCK]` (CONFIG.md).
 
 ## BBSs from a list
 

@@ -710,10 +710,19 @@ only on build/diag.d81 (images/diag.d81) and the test disks; demos stay in user 
 **GSX, 8502 part** (2026-12-29): src/gsx/ddcfast.s, BIOS8502's commands 13 (its entry 0D00) and 14 (code at the address in the mailbox).
 **The Z80 can't write below 1000 in bank 0 either** (CONMODE 7 there does nothing): the 8502 has to copy. z80run.c has a small 8502
 now. The mouse is the locator (MX = MBUT-7). CKGSX (user 6) with GSX.SYS and DDC128.PRL; not on ZPM3's disk (full). In VICE with
-mp.py: `patch`, `at:c,r`, `btn:l` fake the mouse. Next: GSXDRAW, a small DR Draw first (the user; its manual's text: disks/gsx), then DR Graph
+mp.py: `patch`, `at:c,r`, `btn:l` fake the mouse. **GSXDRAW** (2026-12-29, user 2: `DRW=2:GSXDRAW`, the user's idea that the config says where; src/test/cpm/gsxdraw.hz,
+tests/test_gsxdraw.py, docs/GRAPHICS.md): DR Draw's menus, .DRW files; DRW=GSXDRAW in CONFIG.INI; GSX.SYS and DDC128.PRL are in user 0 (SYS) now.
+Keep the driver's TPA part and GSX.SYS within their pages (test_gsxcore checks). Next: DR Graph
 (WinWorld's CP/M-80 disk, 157.5 KB, OK'd), SETUP and MODE in HZ/M. HZ/M: "Hardly Zilog Mnemonics" (the user).
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
+**Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a
+16-byte emblem by name (PKAPP, APEMB, font 2's 01-1E: full); back from a program it asks ESC ? for the cursor and waits for a key only if
+something was printed (RTKEY). DR Graph runs from a disk of one's own (disks/gsx/drgraph80, never commit); our graphs for it: src/gsx/graphs.
+Joystick (JOYSTICK in config.mk, 0: the user, until a real one was tried) in port 2 = keys 58h-5Ch, KMAT's 12th column (kbscan.z80; tests/test_joystick.py, z80run.c KEYMAT). `[CLOCK] SET=NET`: CONFIG starts
+`NET TIME SET ! shell` (2.2: NET goes on by ccprun.inc; CP/M 3: its own `!`, ZPM3 `;`). CP/M 3's banked BIOS fits to the byte or so:
+bios0.bin 11124, 11130 was too much. `.PIF` files (the user) are for the release after: docs/PLAN.md. The user asked about GEM's icon set for
+kinds of applications: not found in readable sources; the GEM 3.0 desktop source (seasip.info/Gem/desktops.html, 156K) needs an OK.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with

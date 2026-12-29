@@ -2,6 +2,7 @@
 // 2026-12-29: "like the one on mac does"). In HZ/M (docs/LANGUAGE.md); docs/CONFIG.md "OPEN".
 //
 //   OPEN LETTER.TXT        with the program [OPEN] in CONFIG.INI names for .TXT
+//                          (DRW=2:GSXDRAW: it is in user area 2)
 //   OPEN CWORDLE           a program from any user area: that one is current while it runs, and
 //                          the old one again afterwards
 //   OPEN TE LETTER.TXT     with something after its name: the user area stays, the file is there
@@ -27,6 +28,7 @@ var word_:    byte[24]          // what is to be opened
 var args:     byte[128]         // the program's, with the space in front
 var best:     byte              // seek: how good the best one is, and where
 var best_user: byte
+var only_in:   byte = NOWHERE    // seek: in this user area alone
 
 include "c128.inc"
 include "cpm3.inc"
@@ -71,7 +73,7 @@ proc scan(program_: bool) {
     while r != 0xFF {
         var e = &buffer[(r & 3) << 5]
         var u = *e
-        if u < 16 && u != TRASH {
+        if u < 16 && u != TRASH && (only_in == NOWHERE || u == only_in) {
             var rank = u + 1
             if u == 0 { rank = 1 }
             if u == home { rank = 0 }
@@ -209,9 +211,21 @@ proc not_found() {
     print_text(&line[3])
     fail(&no_file[0])
 }
-/// The program named in p (CONFIG.INI, or TWDESK) with `args`.
+/// The program named in p (CONFIG.INI, or TWDESK) with `args`. It may say which user area it is in: 2:GSXDRAW, A2:GSXDRAW.
 proc start_named(p: *byte, user: byte) {
-    parse_name(p, (&file) as *byte)
+    var q = p
+    if *q >= 'A' { q += 1 }
+    var number: byte = 0
+    var digits = false
+    while *q >= '0' && *q <= '9' {
+        number = (number << 3) + (number << 1) + *q - '0'
+        digits = true
+        q += 1
+    }
+    if digits && *q == ':' {
+        only_in = number
+        if *p >= 'A' { parse_name(p, (&file) as *byte) } else { parse_name(q + 1, (&file) as *byte) }
+    } else { parse_name(p, (&file) as *byte) }
     if !find_program() { not_found() }
     start(user)
 }

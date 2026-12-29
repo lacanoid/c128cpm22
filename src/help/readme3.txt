@@ -35,9 +35,10 @@ The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
 the screen modes, and our programs MODE CLS FONT REU REBOOT SOUND SHOT XDIR
 CBM DUP NET VI TWDESK OPEN COMPILE SET SHOW SETUP CONFIG HELP DUMP. (TWRUN
 helps TWDESK; DRISET and DRISHOW are Digital Research's SET and SHOW, which
-ours start.) User areas: 2 TWCLOCK, a clock with a picture (not on
-the ZPM3 disk), 4 fonts, sounds and desk accessories, 5 BBC BASIC (the
-command BASIC), 6 demos, 13 TWDESK's trash, 14 settings (CONFIG.INI, DESKTOP.INI).
+ours start.) User areas: 2 TWCLOCK, a clock with a picture, and GSXDRAW,
+to draw (neither is on the ZPM3 disk), 4 fonts, sounds and desk accessories,
+5 BBC BASIC (the command BASIC), 6 demos, 13 TWDESK's trash, 14 settings
+(CONFIG.INI, DESKTOP.INI).
 M: is shared: files put there by one system are seen by the other after a
 reset.
 

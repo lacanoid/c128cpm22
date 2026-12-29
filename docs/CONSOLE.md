@@ -664,6 +664,17 @@ the keyboard's scan (KSVEC, whose address is at FDDEV+2) and hands a text out a 
 buffer has room. So it works in all programs, also those that ask the BIOS, and also in those where the text makes no
 sense: F1 in VI types DIR and RETURN as commands. With no key defined nothing is loaded. tests/test_fkeys.py runs the code.
 
+### The joystick
+
+A build option, `JOYSTICK` in config.mk or `make config`, **off** for now (the user): tested on a model of the matrix only, not
+in VICE or on a real C128.
+
+A joystick in **port 2** types the cursor keys, and its button RETURN (the user, 2026-12-29). Port 1 is the mouse's. To the scan it is
+a 12th column of five keys, 58h-5Ch, so it repeats as keys do and can be given other texts, in CONFIG.INI or with MODE:
+`MODE KEY FIRE=^[`; the names are JUP, JDOWN, JLEFT, JRIGHT and FIRE. The stick shares its lines with keyboard
+columns 0-4. With no column on, port A shows the stick alone; a key held in such a column at the same time is left out by
+the check the mouse's buttons needed already (kbscan.z80 KSCAN), so nothing else is typed by mistake. tests/test_joystick.py.
+
 ## Smooth scrolling
 
 The user, 2026-12-26: "can we do the smooth scrolling on the terminal

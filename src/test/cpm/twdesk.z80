@@ -114,14 +114,27 @@ RT1:    LD    A,1
         OR    A
         SBC   HL,DE
         JR    Z,ST0
+        LD    DE,MWHERE         ; nothing on the screen but our own command
+        LD    C,9               ; (row 1, the cursor in 2)? It drew, and left it
+        CALL  BDOS              ; empty: back at once
+        CALL  RTKEY
+        PUSH  AF
+        CALL  RTKEY
+        CALL  RTKEY
+        POP   AF
+        CP    20h+3
+        JR    C,ST0
         LD    DE,MRETK          ; what it printed stays until a key
         LD    C,9
         CALL  BDOS
-RT1K:   LD    E,0FFh
+        CALL  RTKEY
+        JR    ST0
+RTKEY:  LD    E,0FFh
         LD    C,6
         CALL  BDOS
         OR    A
-        JR    Z,RT1K
+        JR    Z,RTKEY
+        RET
 ST0:    CALL  TWINIT
         LD    DE,MNOTUS
         JP    C,MSGOUT
@@ -159,6 +172,14 @@ ST0:    CALL  TWINIT
         LD    HL,ICGL2          ; 7, 8 in font 2's 20-2F
         LD    E,20h
         LD    C,16
+        CALL  TWAPPG
+        LD    HL,ICGL3          ; 9 in 30-37, the programs' emblems in 01-1E
+        LD    E,30h
+        LD    C,8
+        CALL  TWAPPG
+        LD    HL,APEMB
+        LD    E,01h
+        LD    C,30
         CALL  TWAPPG
         LD    C,10              ; the mouse on, no pointer until it moves
         LD    E,0FFh
@@ -3279,7 +3300,7 @@ IKD2:   LD    A,5
 
 ; PKIND - Z: the name HL (11 characters) is a program's, A = its icon: 4, 7
 ; with windows (TWIN; the user: "distinct icons as well"), 8 a desk
-; accessory. By the name only, the file is not read: TW*.COM, but for
+; accessory, 9 + 16 n a program with emblem n (PKAPP). By the name only, the file is not read: TW*.COM, but for
 ; TWRUN, and SETUP. Keeps BC, HL
 PKIND:  PUSH  HL
         PUSH  BC
@@ -3296,7 +3317,23 @@ PKIND:  PUSH  HL
         JR    NZ,PKN9
         LD    H,B
         LD    L,C
-        LD    DE,PKSET
+        LD    DE,PKAPP          ; one with an emblem?
+PKA1:   LD    A,(DE)
+        CP    0FFh
+        JR    Z,PKA9
+        INC   DE
+        PUSH  AF
+        CALL  PKCMP
+        JR    Z,PKA3
+PKA2:   LD    A,(DE)
+        INC   DE
+        OR    A
+        JR    NZ,PKA2
+        POP   AF
+        JR    PKA1
+PKA3:   POP   AF
+        JR    PKN8
+PKA9:   LD    DE,PKSET
         CALL  PKCMP
         JR    Z,PKN7
         LD    A,(BC)
@@ -3331,22 +3368,64 @@ PKC2:   POP   HL
 PKACC:  DB    "ACC",0
 PKCOM:  DB    "COM",0
 PKSET:  DB    "SETUP   ",0
+; the programs with emblems: 9 + 16 * the emblem, the name
+PKAPP:  DB    009h,"SHOT ",0
+        DB    019h,"CKGSX ",0
+        DB    029h,"GSXDRAW ",0
+        DB    039h,"CKHIRES ",0
+        DB    049h,"CKTERM ",0
+        DB    049h,"FONT ",0
+        DB    059h,"GRAPH ",0
+        DB    069h,"BASIC ",0
+        DB    069h,"BBCBASIC ",0
+        DB    079h,"KCALC ",0
+        DB    089h,"CAL ",0
+        DB    099h,"CWORDLE ",0
+        DB    0A9h,"CPMTRIS ",0
+        DB    0B9h,"SOUND ",0
+        DB    0C9h,"NET ",0
+        DB    0C9h,"TWWW ",0
+        DB    0D9h,"TWCLOCK ",0
+        DB    0E9h,"VI ",0
+        DB    0E9h,"TE ",0
+        DB    0E9h,"ED ",0
+        DB    0FFh
 
 ; ICDRAW - icon A at D, E in colour C, 4 x 2 cells (PTEXT). Bits 4-6 of A:
 ; an emblem, two glyphs in place of the middle ones of the bottom row (a
-; diskette's label), 0 none: one body for all kinds of disks, and folders
+; diskette's label), 0 none: one body for all kinds of disks, and folders.
+; Kind 9: bits 4-7 are the program's emblem, 0-14, glyphs 01-1E
 EM_CBM  EQU   10h               ; Commodore's mark
 EM_UP   EQU   20h               ; an arrow up: the folder above
 NEMBL   EQU   2                 ; (3 at most: F8-FD)
 ICDRAW: LD    B,A
+        AND   0Fh
+        CP    9
+        LD    A,B
+        JR    Z,ICE1
         AND   70h
-        LD    (IEMB),A
+        SUB   1
+        SBC   A,A               ; FFh: none (that glyph is the pointer)
+        JR    NZ,ICE2
+        LD    A,B
+        AND   70h
+        RRCA                    ; 10h, 20h..: F8, FA..
+        RRCA
+        RRCA
+        ADD   A,0F6h
+        JR    ICE2
+ICE1:   AND   0F0h              ; 01, 03.. (0 would end the text)
+        RRCA
+        RRCA
+        RRCA
+        INC   A
+ICE2:   LD    (IEMB),A
         LD    A,B
         AND   0Fh
         ADD   A,A
         ADD   A,A
         ADD   A,A
-        ADD   A,60h             ; kinds 0-3: 60h, 4-6: E0h, 7, 8: 20h
+        ADD   A,60h             ; kinds 0-3: 60h, 4-6: E0h, 7-9: 20h
         CP    80h
         JR    C,ICD1
         CP    98h
@@ -3371,12 +3450,8 @@ ICD3:   LD    (HL),A
         AND   7                 ; (0 after the bottom row's four)
         LD    A,(IEMB)
         JR    NZ,ICD4
-        OR    A
+        CP    0FFh
         JR    Z,ICD4
-        RRCA                    ; 10h, 20h..: F8, FA..
-        RRCA
-        RRCA
-        ADD   A,0F6h
         LD    HL,IBUF+1
         LD    (HL),A
         INC   HL
@@ -5106,6 +5181,7 @@ MSGOUT: LD    C,9
 ; data
 ;---------------------------------------------------------------------
 MNOTUS: DB    "TWDESK needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
+MWHERE: DB    1Bh,"?$"            ; (row + 20h, column + 20h, RETURN come as keys)
 MRETK:  DB    0Dh,0Ah,"- a key: back to TWDESK -$"
 MNAME:  DB    "TWDESK ",TDVER,0
 MSTAT:  DB    " A-P drive  SPACE menu  RETURN open  0-9 user  TAB next"
@@ -5401,6 +5477,64 @@ ICGL2:  ; 7 a program with windows (TWIN)
         DB    099h,080h,099h,080h,099h,080h,0FFh,000h
         DB    099h,001h,099h,001h,099h,001h,0FFh,000h
         DB    080h,080h,080h,080h,080h,080h,080h,000h
+; 9 a program with an emblem of its own (the user: "make some cute icons! by using emblems"): an
+; empty window, in font 2's 30-37
+ICGL3:
+        DB    000h,03Fh,03Fh,036h,03Fh,030h,030h,030h
+        DB    000h,0FFh,0FFh,0C0h,0FFh,000h,000h,000h
+        DB    000h,0FFh,0FFh,000h,0FFh,000h,000h,000h
+        DB    000h,0FCh,0FCh,00Ch,0FCh,00Ch,00Ch,00Ch
+        DB    030h,030h,030h,030h,030h,03Fh,000h,000h
+        DB    000h,000h,000h,000h,000h,0FFh,000h,000h
+        DB    000h,000h,000h,000h,000h,0FFh,000h,000h
+        DB    00Ch,00Ch,00Ch,00Ch,00Ch,0FCh,000h,000h
+; the emblems, 16 bytes each, in font 2's 01-1E: 16 x 5 points in the body's lower half, its edge below them
+APEMB:
+        ; 0 a camera
+        DB    007h,03Fh,03Bh,03Ch,03Fh,0FFh,000h,000h   ; .....### ..###### ..###.## ..####.. ..######
+        DB    080h,0FCh,0DCh,03Ch,0FCh,0FFh,000h,000h   ; #....... ######.. ##.###.. ..####.. ######..
+        ; 1 a bar chart
+        DB    000h,00Eh,00Eh,0EEh,0EEh,0FFh,000h,000h   ; ........ ....###. ....###. ###.###. ###.###.
+        DB    00Eh,00Eh,0EEh,0EEh,0EEh,0FFh,000h,000h   ; ....###. ....###. ###.###. ###.###. ###.###.
+        ; 2 a pencil
+        DB    000h,000h,001h,007h,00Ch,0FFh,000h,000h   ; ........ ........ .......# .....### ....##..
+        DB    01Ch,078h,0E0h,080h,0FEh,0FFh,000h,000h   ; ...###.. .####... ###..... #....... #######.
+        ; 3 a test card
+        DB    007h,036h,067h,036h,007h,0FFh,000h,000h   ; .....### ..##.##. .##..### ..##.##. .....###
+        DB    0E0h,06Ch,0E6h,06Ch,0E0h,0FFh,000h,000h   ; ###..... .##.##.. ###..##. .##.##.. ###.....
+        ; 4 letters
+        DB    038h,06Ch,07Ch,06Ch,06Ch,0FFh,000h,000h   ; ..###... .##.##.. .#####.. .##.##.. .##.##..
+        DB    000h,070h,018h,078h,07Ch,0FFh,000h,000h   ; ........ .###.... ...##... .####... .#####..
+        ; 5 a curve
+        DB    040h,040h,04Fh,050h,07Fh,0FFh,000h,000h   ; .#...... .#...... .#..#### .#.#.... .#######
+        DB    006h,078h,080h,000h,0FEh,0FFh,000h,000h   ; .....##. .####... #....... ........ #######.
+        ; 6 an owl
+        DB    030h,03Fh,033h,03Dh,00Fh,0FFh,000h,000h   ; ..##.... ..###### ..##..## ..####.# ....####
+        DB    00Ch,0FCh,0CCh,0BCh,0F0h,0FFh,000h,000h   ; ....##.. ######.. ##..##.. #.####.. ####....
+        ; 7 plus, equals
+        DB    018h,018h,07Eh,018h,018h,0FFh,000h,000h   ; ...##... ...##... .######. ...##... ...##...
+        DB    000h,03Eh,000h,03Eh,000h,0FFh,000h,000h   ; ........ ..#####. ........ ..#####. ........
+        ; 8 a calendar
+        DB    07Fh,07Fh,066h,000h,066h,0FFh,000h,000h   ; .####### .####### .##..##. ........ .##..##.
+        DB    0FEh,0FEh,066h,000h,060h,0FFh,000h,000h   ; #######. #######. .##..##. ........ .##.....
+        ; 9 letters' tiles
+        DB    0F7h,0F4h,0F4h,0F7h,000h,0FFh,000h,000h   ; ####.### ####.#.. ####.#.. ####.### ........
+        DB    0BCh,0BCh,0BCh,0BCh,000h,0FFh,000h,000h   ; #.####.. #.####.. #.####.. #.####.. ........
+        ; 10 falling blocks
+        DB    003h,03Fh,000h,0F3h,0FFh,0FFh,000h,000h   ; ......## ..###### ........ ####..## ########
+        DB    0C0h,0FCh,000h,0FCh,03Fh,0FFh,000h,000h   ; ##...... ######.. ........ ######.. ..######
+        ; 11 notes
+        DB    007h,006h,006h,03Eh,03Ch,0FFh,000h,000h   ; .....### .....##. .....##. ..#####. ..####..
+        DB    0F8h,018h,018h,0F8h,0F0h,0FFh,000h,000h   ; #####... ...##... ...##... #####... ####....
+        ; 12 a globe
+        DB    00Fh,032h,03Fh,032h,00Fh,0FFh,000h,000h   ; ....#### ..##..#. ..###### ..##..#. ....####
+        DB    0F0h,04Ch,0FCh,04Ch,0F0h,0FFh,000h,000h   ; ####.... .#..##.. ######.. .#..##.. ####....
+        ; 13 a clock
+        DB    00Fh,031h,031h,030h,00Fh,0FFh,000h,000h   ; ....#### ..##...# ..##...# ..##.... ....####
+        DB    0F0h,00Ch,0CCh,00Ch,0F0h,0FFh,000h,000h   ; ####.... ....##.. ##..##.. ....##.. ####....
+        ; 14 lines of text
+        DB    07Fh,000h,07Fh,000h,07Bh,0FFh,000h,000h   ; .####### ........ .####### ........ .####.##
+        DB    0F0h,000h,080h,000h,000h,0FFh,000h,000h   ; ####.... ........ #....... ........ ........
 ; variables
 IEMB:   DB    0
 DPAT:   DB    0

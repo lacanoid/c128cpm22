@@ -40,6 +40,7 @@ DELAY=20
 | | `PATH=M:,A:` | CP/M 3: the drives where commands are looked for (below) |
 | | `PRT=4` | the printer's device; `PRT=4,ASCII`, `PRT=OFF` ([DEVICES.md](DEVICES.md)) |
 | | `BAUD=1200` | the serial port; `PARITY=EVEN`, `CTS=OFF` too |
+| `[CLOCK]` | `SET=NET` | the clock from the internet, through a WiC64; `SET=NET +1`, an hour later (below) |
 | `[OPEN]` | `TXT=VI` | OPEN and TWDESK open `.TXT` files with VI |
 | `[COMPILE]` | `PAS=PC *!LINK *` | how COMPILE makes a program from a `.PAS` file (below) |
 | `[RUN]` | `CWORDLE=CO40` | what OPEN sets up before it starts that program: `CO80`, `CO40`, `BW80` (`MONO`), `BW40`, `USER 5` |
@@ -51,6 +52,11 @@ its lines (`KBD`, `SOUND`, `MOUSE`, `DRIVE`, `OPEN`), so `DELAY=20` in
 first section are whole MODE settings: an old `CONFIG.SYS` works as it is
 after `REN CONFIG.INI=CONFIG.SYS`. A section with another name is left
 alone.
+
+**[CLOCK]** sets the system's clock at each cold boot (the user, 2026-12-29). `SET=NET` asks the WiC64 for the time (docs/NETWORK.md),
+as `NET TIME SET` does; the hours after it (`+1`, `-3:30`) correct it, as the WiC64 does not know about summer time everywhere. CONFIG starts
+`NET TIME SET`, and SHELL's command after it, also when there was no time to get. With no WiC64 on the user port that takes
+2 seconds more; NET.COM has to be on A:. The word after `SET=` names the source, so others can follow.
 
 **SHELL** is the environment you like to work in: `TWDESK`, or any
 command with its words (`SHELL=TWDESK M:`). It runs once, after the other
@@ -66,7 +72,8 @@ its command line has no path; ZPM3 has its own (SETPTH, in STARTZPM).
 
 A line with an error is reported with its number, and the others are
 used. A program in an `OPEN` line is taken from A: (or the drive it
-names, `M:VI`), from the file's user area or user 0. In TWDESK, V
+names, `M:VI`), from the file's user area or user 0; one that is in another area is written with it,
+`DRW=2:GSXDRAW` or `DRW=A2:GSXDRAW`: TWDESK lets OPEN start it then, a second or so slower. In TWDESK, V
 still views a file with the built-in viewer.
 
 ## OPEN

@@ -6,8 +6,8 @@ Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
 SET SHOW MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK
 OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
-CAL TWCLOCK; 3: CWORDLE CPMTRIS; 6:
-TWDEMO CKTERM CKHIRES CKGSX.
+CAL TWCLOCK GSXDRAW; 3: CWORDLE CPMTRIS;
+6: TWDEMO CKTERM CKHIRES CKGSX.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
@@ -92,7 +92,7 @@ USERS - what is in each user area of the system disk
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
   2  applications: TE, a text editor (TE.TXT), KCALC, a calculator
      (KCALC.TXT), CAL, a calendar (CAL.TXT), TWCLOCK, a clock with a
-     picture: HELP TE, HELP KCALC, HELP CAL, HELP TWCLOCK.
+     picture, GSXDRAW, to draw: HELP TE, KCALC, CAL, TWCLOCK, GSXDRAW.
 {SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
   3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
@@ -567,7 +567,8 @@ NET - the Internet, through a WiC64 on the user port
   NET TERM host port   a terminal: telnet and BBSs (23 if no port)
   NET BBS              choose a BBS from a list (BBS.LST, user area 4)
   NET TIME             the time and date; NET TIME SET sets the clock by
-                       them. SET +1, SET -3:30: hours more or less
+                       them. SET +1, SET -3:30: hours more or less.
+                       At each start: [CLOCK] SET=NET in CONFIG.INI
 
 After NET letters become small; ^ before one keeps it big. At NET>
 they stay as typed. ^C stops, and an unfinished file goes.
@@ -703,6 +704,7 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
   [SYSTEM]     SHELL=TWDESK: start with it, or any command, at a cold
                boot; PATH=M:,A: where CP/M 3 looks for commands
   [SYSTEM]     PRT=4, BAUD=1200, PARITY=NONE (HELP PRINTER)
+  [CLOCK]      SET=NET: the clock from the internet (HELP NET); SET=NET +1
   [OPEN]       TXT=VI: OPEN and TWDESK open .TXT files with VI
   [COMPILE]    PAS=PC *!LINK *: how COMPILE makes a program (HELP COMPILE)
   [RUN]        CWORDLE=CO40: what OPEN sets up first (HELP OPEN)
@@ -813,6 +815,26 @@ colour, and the arrow or block pointer.
 It switches to 80-column colour mode with the mouse on, and back at
 the end. TWIN is a library for programs (docs/TWIN.md).
 See also MOUSE.
+@GSXDRAW
+GSXDRAW - a drawing program
+
+  GSXDRAW        in user 2, or OPEN GSXDRAW
+  GSXDRAW NAME   opens the picture NAME.DRW (so does a double click on it
+                 in TWDESK)
+
+  PICK   the left button, or space. The mouse or the cursor keys move
+         the cross; in a menu also TAB, a first letter, or 1-9
+  DONE   the right button, or RETURN: finished, or a menu back
+
+Main Menu: Create a new picture, Recall one from the disk, Edit, Save,
+Directory (the pictures there are), Exit (6).
+Edit Menu: Add an element, Change it, Select another, Move, Copy (5),
+Undelete the last one deleted, Delete.
+The element in the dashed frame is the current one: Change, Move, Copy
+and Delete are about that one.
+Change: Color, Style, Scale to a new size, Front, Back, Grid on and
+off, Redraw.
+It needs a VDC with 64K.
 @CKGSX
 CKGSX - pictures drawn with GSX
 

@@ -500,8 +500,9 @@ CFDONE: CALL  CFEND
         LD    A,(CFG)           ; another first drive: a warm boot
         CP    2
         JR    NZ,CFRET
-        LD    A,(SHBUF)         ; SHELL
-        OR    A
+        LD    A,(SHBUF)         ; SHELL, and [CLOCK] before it
+        LD    HL,CLKF
+        OR    (HL)
         JR    NZ,SHRUN
         LD    A,(CFDRV)
         OR    A
@@ -519,6 +520,9 @@ SHRUN:  LD    A,(CFDRV)
         DEC   A
         LD    E,A
         JR    Z,SHR0
+        LD    A,(SHBUF)
+        OR    A
+        JR    Z,SHR0
         LD    A,(SHBUF+2)       ; START=M: a command without a drive is A:'s,
         CP    ':'               ; as M: may be empty
         JR    Z,SHR0
@@ -535,7 +539,10 @@ SHRUN:  LD    A,(CFDRV)
         POP   DE
 SHR0:   LD    C,14
         CALL  BDOS
-SHR1:   LD    A,(CMV3)
+SHR1:   LD    A,(CLKF)
+        OR    A
+        CALL  NZ,CLKCMD
+        LD    A,(CMV3)
         OR    A
         JR    Z,SHR3
         LD    HL,NSZPM          ; ZPM3: its own start first, which the CCP
@@ -550,41 +557,11 @@ SHR1:   LD    A,(CMV3)
         LD    (DE),A
         INC   DE
         LD    HL,SHBUF+1
-        LD    BC,SHLEN+1
+        LD    BC,SHCOPY
         LDIR
         LD    HL,LBUF
         JP    C3CHN
-SHR3:   LD    HL,(0006h)        ; the CCP below the BDOS: its command
-        LD    DE,-0806h         ; buffer
-        ADD   HL,DE
-        LD    A,(HL)
-        CP    0C3h
-        JP    NZ,0
-        PUSH  HL
-        LD    DE,6
-        ADD   HL,DE
-        LD    A,(HL)
-        INC   HL
-        PUSH  HL
-        CP    127
-        JR    NZ,SHR2
-        INC   HL                ; DRI's: its pointer to the text
-        EX    DE,HL
-        LD    HL,128
-        ADD   HL,DE
-        LD    (HL),E
-        INC   HL
-        LD    (HL),D
-SHR2:   POP   DE
-        LD    HL,SHBUF
-        LD    BC,SHLEN+2
-        LDIR
-        LD    DE,0080h
-        LD    C,26
-        CALL  BDOS
-        LD    A,(0004h)
-        LD    C,A
-        RET                     ; (to the CCP)
+        INCLUDE "ccprun.inc"
 
 CFSHEL: LD    HL,(TP)           ; SHELL command: all of the line
 CSH1:   LD    A,(HL)
@@ -612,6 +589,80 @@ CSH4:   XOR   A
         LD    HL,LBNUL
         LD    (TP),HL
         RET
+; CFCLK - SET NET [+h[:mm]] in [CLOCK]: the clock from the internet
+CFCLK:  CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,CKSET
+        CALL  CKWORD
+        JP    NZ,BADTOK
+        CALL  GETTOK
+        JP    Z,NOARG
+        LD    HL,CKNET
+        CALL  CKWORD
+        JP    NZ,BADTOK         ; (other sources: here)
+        INC   A
+        LD    (CLKF),A
+        CALL  GETTOK            ; hours more or less: NET looks at them
+        RET   Z
+        LD    HL,TOK
+        LD    DE,CLKARG
+        LD    BC,6
+        LDIR
+        RET
+; CKWORD - Z: TOK is the word HL
+CKWORD: LD    DE,TOK
+CKW1:   LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        OR    A
+        JR    NZ,CKW1
+        RET
+; CLKCMD - NET TIME SET before the command in SHBUF. CP/M 3 goes on with the next
+; command by itself, NET.COM does it on 2.2 (net.z80 BOOTRN)
+CLKCMD: LD    HL,NCNET
+        CALL  FOPEN
+        RET   Z                 ; no NET.COM: just the command
+        LD    HL,SHBUF+1        ; the command aside
+        LD    DE,LBUF
+        LD    BC,SHLEN+3
+        LDIR
+        LD    HL,MCLKC
+        LD    DE,SHBUF+1
+        CALL  CLKPUT
+        LD    HL,CLKARG
+        CALL  CLKPUT
+        LD    A,(LBUF)
+        OR    A
+        JR    Z,CLKC2
+        LD    A,(CMV3)
+        OR    A
+        LD    HL,MCLKX
+        JR    Z,CLKC1
+        PUSH  DE
+        LD    HL,NSZPM          ; ZPM3: ';'
+        CALL  FOPEN
+        POP   DE
+        LD    HL,MCLKX
+        JR    Z,CLKC1
+        LD    HL,MCLKZ
+CLKC1:  CALL  CLKPUT
+        LD    HL,LBUF
+        CALL  CLKPUT
+CLKC2:  LD    HL,-SHBUF-1       ; its length
+        ADD   HL,DE
+        LD    A,L
+        LD    (SHBUF),A
+        RET
+; CLKPUT - the string HL to DE, and a 0 (DE there)
+CLKPUT: LD    A,(HL)
+        LD    (DE),A
+        OR    A
+        RET   Z
+        INC   HL
+        INC   DE
+        JR    CLKPUT
 CFPATH: LD    HL,PTHB           ; PATH d,d,d,d (* the current drive)
         LD    B,4
 CPT1:   PUSH  BC
@@ -2481,6 +2532,8 @@ CFTAB:  DB    "SCREEN",0
         DW    CFSHEL
         DB    "PATH",0
         DW    CFPATH
+        DB    "CLOCK",0
+        DW    CFCLK
         DB    0
 ; the sections (docs/CONFIG.md), the word each puts before its lines
 SECTAB: DB    "[DISPLAY]",0
@@ -2497,6 +2550,8 @@ SECTAB: DB    "[DISPLAY]",0
         DW    PFDRV
         DB    "[OPEN]",0
         DW    PFOPN
+        DB    "[CLOCK]",0
+        DW    PFCLK
         DB    "[SYSTEM]",0
         DW    NOPFX
 NOPFX:  DB    0
@@ -2506,6 +2561,7 @@ PFSND:  DB    "SOUND",0
 PFMOU:  DB    "MOUSE",0
 PFDRV:  DB    "DRIVE",0
 PFOPN:  DB    "OPEN",0
+PFCLK:  DB    "CLOCK",0
 EXTAB:  DB    "BELL",0
         DW    0
         DB    "CLICK",0
@@ -2515,6 +2571,8 @@ EXTAB:  DB    "BELL",0
         DB    "SHELL",0
         DW    0
         DB    "PATH",0
+        DW    0
+        DB    "CLOCK",0
         DW    0
         DB    0
 SECP:   DW    NOPFX             ; the section's word; 0: not ours
@@ -2532,8 +2590,17 @@ CFDRV:  DB    0                 ; START's drive + 1
 LBNUL:  DB    0
 PTHB:   DB    0FFh,0FFh,0FFh,0FFh ; PATH: 0 the current drive, 1 A: ...
 SHLEN   EQU   60
+SHCOPY  EQU   SHLEN+26          ; (ccprun.inc)
 SHBUF:  DB    0                 ; SHELL: length, text, 0
-        DS    SHLEN+3
+        DS    SHLEN+30          ; (with NET TIME SET before it)
+CLKF:   DB    0                 ; <> 0: the clock from the internet
+CLKARG: DB    0,0,0,0,0,0,0
+CKSET:  DB    "SET",0
+CKNET:  DB    "NET",0
+NCNET:  DB    "NET.COM",0
+MCLKC:  DB    "A:NET TIME SET ",0
+MCLKX:  DB    " ! ",0
+MCLKZ:  DB    " ; ",0
 FNAME:  DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 MNOCFG: DB    "CONFIG: no CONFIG.INI on A:, user 14 or 0.",0Dh,0Ah,"$"
 MCFERR: DB    "  in A:CONFIG.INI, line $"

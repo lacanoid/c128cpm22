@@ -615,6 +615,20 @@ FKNAMS: DB    "F2",0
         DW    3Fh
         DB    "SPACE",0
         DW    3Ch
+        IFDEF JOYSTICK
+        IF    JOYSTICK
+        DB    "JUP",0             ; the joystick in port 2
+        DW    58h
+        DB    "JDOWN",0
+        DW    59h
+        DB    "JLEFT",0
+        DW    5Ah
+        DB    "JRIGHT",0
+        DW    5Bh
+        DB    "FIRE",0
+        DW    5Ch
+        ENDIF
+        ENDIF
         DB    0
         INCLUDE "kbtab.z80"
 MFKFUL: DB    "KEY: no room for all that (63 characters a key, ",'0'+FKROOM/100,'0'+FKROOM/10#10,'0'+FKROOM#10," in all)",0Dh,0Ah,"$"

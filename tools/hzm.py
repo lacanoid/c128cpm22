@@ -1225,11 +1225,11 @@ class Checker:
             seen.add(i)
             k = s[i][0]
             if k == "jmp":
-                todo.append(at[s[i][1]])
+                todo.append(at.get(s[i][1], len(s)))     # (none: a statement with a mistake, reported already)
             elif k != "ret":
                 todo.append(i + 1)
                 if k in ("br", "djnz"):
-                    todo.append(at[s[i][2]])
+                    todo.append(at.get(s[i][2], len(s)))
         return False
 
     def declare(self, n, v):

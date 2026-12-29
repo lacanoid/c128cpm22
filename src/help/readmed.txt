@@ -23,6 +23,10 @@ THE SCREEN
   CKLORES    draws in low-res and compares with a copy (a VDC with 64K)
 Pictures to look at are in the demos of the system disk: CKTERM, CKHIRES.
 
+GRAPHS FOR DR GRAPH, in user area 2: MEMORY, SPEED, DAYS
+  For Digital Research's DR Graph, which is not on our disks
+  (docs/GRAPHICS.md)
+
 KEYBOARD, MOUSE, SOUND
   CKMOUSE    where the mouse is, and its buttons (80 columns, colour); any key
              ends it

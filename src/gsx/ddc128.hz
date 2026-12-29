@@ -359,6 +359,7 @@ var ours:      bool             // we turned it on
 var held:      byte             // the buttons, the last time
 var asked_x:   word             // where the program had us begin
 var asked_y:   word
+var sampling:  bool             // it asks again and again
 
 /// Is there a mouse? Then it is where the cross is.
 proc mouse_here() {
@@ -498,11 +499,17 @@ proc open() {
 
 var waits: bool = true          // request mode: until there is something
 
+/// A button or a key, 0: none
+proc pressed() -> byte {
+    var k = button()
+    if k != 0 { return k }
+    return key()
+}
 /// Locator, function 28: the mouse, and the cursor keys. A button or any other key ends it.
 proc locator() {
-    if !waits && mouse_at != 0 {
+    if !waits && sampling {
         // A program that asks again and again gives the place it began with, or the one it had from us:
-        // then the mouse goes on from where it is.
+        // then it goes on from where it is.
         var x = *pts_in
         var y = HEIGHT - 1 - *(pts_in + 1)
         var again = (x == asked_x && y == asked_y) || (x == spot_x && y == spot_y)
@@ -517,14 +524,14 @@ proc locator() {
         asked_x = spot_x
         asked_y = spot_y
         mouse_here()
+        sampling = true
     }
     if !waits {
         if mouse_moved() {
             follow()
             point_out()
         }
-        var k = button()
-        if k == 0 { k = key() }
+        var k = pressed()
         if k == 0 { return }
         if steer(k) {
             mouse_here()
@@ -539,8 +546,7 @@ proc locator() {
             follow()
             spot()
         }
-        var k = button()
-        if k == 0 { k = key() }
+        var k = pressed()
         if k != 0 {
             spot()
             if !steer(k) {
@@ -604,6 +610,7 @@ proc main(pb: *word) {
         31 { string() }
         33 {
             waits = *(int_in + 1) != 2
+            sampling = false
             if waits { answer(1) } else { answer(2) }
         }
         27 { *(ctl + 9) = 1 }                   // reading the picture: not possible

@@ -80,6 +80,11 @@ LOWRES    = 1
 # paste: 1 = yes, 0 = left out: the programs work by keys
 MOUSE     = 1
 
+# A joystick in port 2 as the cursor keys and RETURN (kbscan.z80,
+# docs/CONSOLE.md "The joystick"): 1 = yes, 0 = left out, until it has
+# been tried with a real one
+JOYSTICK  = 0
+
 # Smooth scrolling (bank0.z80 SMTH0, docs/CONSOLE.md "Smooth scrolling"):
 # 1 = there, off until MODE SMOOTH ON; 0 = left out
 SMOOTH    = 1

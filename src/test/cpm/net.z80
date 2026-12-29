@@ -10,7 +10,8 @@
 ;                             lines with CR LF; [R] no ANSI translation
 ;   NET BBS                   the same, from a list: BBS.LST
 ;   NET TIME                  the network's time
-;   NET TIME SET [+h[:mm]]    ... and set the clock; hours more or less
+;   NET TIME SET [+h[:mm]] [! command]  ... and set the clock; hours more or less;
+;                             then the command, done or not (CONFIG.INI's [CLOCK])
 ;
 ; NET> takes the same lines: NET alone shows the status and asks. There
 ; upper and lower case stay as typed; the CCP makes everything upper case,
@@ -119,7 +120,7 @@ DONE:   LD    SP,STACK
         CALL  WIDLE
         LD    A,(INTER)
         OR    A
-        JP    Z,0
+        JP    Z,BOOTRN
         LD    DE,MPROM
         CALL  PSTR
         LD    DE,LINE
@@ -181,13 +182,15 @@ DTM2:   LD    A,(DE)
         DJNZ  DTM2
         LD    HL,0
         LD    (CORR),HL
-        CALL  GETTOK
+        CALL  BOOTC
         JR    Z,DTM3
         LD    HL,TOK
         CALL  NTCORR
         JP    C,USAGE
         LD    A,(HL)
         OR    A
+        JP    NZ,USAGE
+        CALL  BOOTC
         JP    NZ,USAGE
 DTM3:   CALL  NTGET
         JP    C,NETERR
@@ -208,6 +211,50 @@ DTM3:   CALL  NTGET
         JP    DONE
 DTM9:   LD    DE,MNOTIM
         JP    ERRX
+
+; BOOTC - the next word, Z: none. After a ! alone comes a command: to SHBUF, in upper case
+BOOTC:  CALL  GETTOK
+        RET   Z
+        LD    HL,(TOK)
+        LD    DE,'!'
+        OR    A
+        SBC   HL,DE
+        RET   NZ
+        LD    HL,(TP)
+BTC1:   LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,BTC1
+        DEC   HL
+        LD    DE,SHBUF+1
+        LD    BC,SHLEN*256
+BTC2:   LD    A,(HL)
+        OR    A
+        JR    Z,BTC3
+        CALL  UPC
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        INC   C
+        DJNZ  BTC2
+BTC3:   XOR   A
+        LD    (DE),A
+        LD    A,C
+        LD    (SHBUF),A
+        XOR   A
+        RET
+; BOOTRN - the end: go on with that command
+BOOTRN: LD    A,(SHBUF)
+        OR    A
+        JP    Z,0
+        CALL  SYSV3
+        LD    HL,SHBUF+1
+        JP    NC,C3CHN
+        INCLUDE "ccprun.inc"
+SHLEN   EQU   70
+SHCOPY  EQU   SHLEN+2
+SHBUF:  DB    0
+        DS    SHLEN+2
 
 ; WSIMP - command A without data
 WSIMP:  LD    BC,0
@@ -2081,6 +2128,7 @@ P16F:   LD    B,1
 
         INCLUDE "c128.inc"
         INCLUDE "systime.inc"
+        INCLUDE "cpm3.inc"
         INCLUDE "clkdate.inc"
 
 CMDTAB: DB    "GET",0

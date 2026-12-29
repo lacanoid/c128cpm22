@@ -117,6 +117,8 @@ CAL.COM, CAL.TXT     a calendar: CAL 12 2026
 COPYING.TXT, GPL3.TXT
                      the GNU GPL, versions 2 and 3
 TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
+GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
+                     are the graphics system it uses)
 
 User 3:
 CWORDLE.COM, .LST, .TXT

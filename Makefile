@@ -102,7 +102,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -110,7 +110,7 @@ BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
 $(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),JOYSTICK=$(JOYSTICK),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -235,6 +235,7 @@ $(B)/twclock.scr: $(B)/clkspr.inc ;
 $(B)/twclock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(B)/net.cp: src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(addprefix $(B)/,$(addsuffix .cp,mode config setup twdesk xdir)): src/test/cpm/cpm3.inc
+$(B)/mode.cp $(B)/config.cp: $(CFG)
 $(B)/mode.cp $(B)/config.cp: $(B)/buildno.inc
 $(B)/config.cp: src/test/cpm/mode.z80
 $(B)/reu.cp $(B)/reboot.cp: src/test/cpm/reboot.inc
@@ -247,7 +248,7 @@ $(B)/mode.cp $(B)/config.cp: src/test/cpm/clip.z80 src/test/cpm/fkeys.inc src/bi
 $(B)/z80run: tests/z80run.c | $(B)
 	$(CC) -O2 -Wall -Wno-misleading-indentation -o $@ $<
 $(B)/%.cp: src/test/cpm/%.z80 | $(B)
-	$(ASL) -q -L -OLIST $(B)/$*.lst -i $(B) -i src/bios -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i $(B) -i src/bios -D JOYSTICK=$(JOYSTICK) -o $@ $<
 
 $(B)/%.com: $(B)/%.cp
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $@
@@ -267,24 +268,26 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/shell.hz
+$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80: src/test/cpm/shell.hz
+$(addprefix $(B)/,mode.cp config.cp net.cp): src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
 $(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com: $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
 
-# CKGSX.COM, a demo of GSX: with GSX.COM's loader in front (GSX /A does that)
-$(B)/ckgsx0.com: $(B)/ckgsx.z80 tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/ckgsx.lst -o $(B)/ckgsx.cp $<
-	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ckgsx.cp $@
-	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ckgsx.lst
-$(B)/ckgsx.com: $(B)/ckgsx0.com $(B)/gsx.com $(B)/z80run
-	mkdir -p $(B)/ckgsx && cp $< $(B)/ckgsx/CKGSX.COM && : > $(B)/ckgsx/KEYS
-	$(B)/z80run $(B)/gsx.com $(B)/ckgsx $(B)/ckgsx/KEYS /A CKGSX > /dev/null
-	mv $(B)/ckgsx/CKGSX.COM $@
+# CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
+GSXPROGS = ckgsx gsxdraw
+$(GSXPROGS:%=$(B)/%0.com): $(B)/%0.com: $(B)/%.z80 tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*.lst -o $(B)/$*.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
+$(GSXPROGS:%=$(B)/%.com): $(B)/%.com: $(B)/%0.com $(B)/gsx.com $(B)/z80run
+	mkdir -p $(B)/$*.d && cp $< $(B)/$*.d/$(call uc,$*).COM && : > $(B)/$*.d/KEYS
+	$(B)/z80run $(B)/gsx.com $(B)/$*.d $(B)/$*.d/KEYS /A $(call uc,$*) > /dev/null
+	mv $(B)/$*.d/$(call uc,$*).COM $@
 
 # SET.COM and SHOW.COM: one source (docs/CONFIG.md "SET and SHOW")
 $(B)/set.com $(B)/show.com: $(B)/%.com: $(B)/setshow.z80 src/test/cpm/cpm3.inc tools/z80flow.py
@@ -370,9 +373,9 @@ CLOCKFILES = --cpmfile 2:TWCLOCK.COM=$(B)/twclock.com --cpmfile 4:TWCLOCK.SCR=$(
 CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklores cklend ckops
 DEMOS = twdemo ckterm ckhires
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
-# CKGSX with our GSX and its driver (not on ZPM3's disk: it is full)
-GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 6:GSX.SYS/S=$(B)/gsx.sys --cpmfile 6:DDC128.PRL/S=$(B)/ddc128.prl
-GSXDEPS = $(B)/ckgsx.com $(B)/gsx.sys $(B)/ddc128.prl
+# GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
+GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl
+GSXDEPS = $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=$(HELPHLP) \
@@ -509,12 +512,13 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # and is as good a drive B: for CP/M 3. src/help/readmed.txt
 $(B)/readmed.txt: src/help/readmed.txt | $(B)
 	$(crlf) $< $@
-$(B)/diag.d81: $(SYSDEPS) $(B)/readmed.txt $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS)))
+$(B)/diag.d81: $(SYSDEPS) $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS)))
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	  --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 --name DIAGNOSTICS --cpmfile README.TXT=$(B)/readmed.txt \
 	  $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
 	  $(foreach f,PIP STAT SUBMIT,--cpmfile $(f).COM=$(DRIBIN)/$(f).COM) \
-	  $(foreach f,mode vi xdir reu cbm dump reboot config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile 14:CONFIG.INI=$(B)/config.ini
+	  $(foreach f,mode vi xdir reu cbm dump reboot config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile 14:CONFIG.INI=$(B)/config.ini \
+	  $(foreach f,MEMORY SPEED DAYS,--cpmfile 2:$(f)=src/gsx/graphs/$(f))
 
 # cpmtest.d81: the system disk plus test files and a $$$.SUB that the
 # CCP runs at boot; `make shots` boots a copy (cpmtest-run.d81, which
@@ -644,7 +648,7 @@ VDCTESTS := $(B)/vdctest.d81 $(B)/vdctest-attr.d81
 vdctest: $(VDCTESTS) $(B)/kbdtest.d81
 
 $(B)/vdctest.p: src/test/vdctest.z80 src/bios/vdc.z80 $(CFG) | $(B)
-	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/vdctest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),JOYSTICK=$(JOYSTICK),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
 
 $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 	$(ASL) -q -L -OLIST $(B)/vdctest-attr.lst -i src/bios -D VDCATTR=1 -o $@ $<
@@ -652,7 +656,7 @@ $(B)/vdctest-attr.p: src/test/vdctest.z80 src/bios/vdc.z80 | $(B)
 # kbdtest.d81: the keyboard driver test (src/test/kbdtest.z80), echoes
 # keys; its boot sector (src/boot/kbdboot.s) reads CAPS LOCK for it
 $(B)/kbdtest.p: src/test/kbdtest.z80 src/bios/vdc.z80 src/bios/kbd.z80 src/bios/kbscan.z80 src/bios/kbtab.z80 $(CFG) | $(B)
-	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
+	$(ASL) -q -L -OLIST $(B)/kbdtest.lst -i src/bios -D VDCATTR=$(VDCATTR),LOWRES=$(LOWRES),MOUSE=$(MOUSE),JOYSTICK=$(JOYSTICK),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ $<
 
 $(B)/kbdtest.bin: $(B)/kbdtest.p
 	$(P2BIN) -q -l '$$00' -r '$$-$$' $< $@
@@ -957,7 +961,7 @@ cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
 $(B3):
 	mkdir -p $@
 $(B3)/bios0.p $(B3)/bios100.p: $(B3)/bios%.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B3)
-	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ src/bios/bios3.z80
+	$(ASL) -q -L -OLIST $(B3)/bios$*.lst -i src/bios -i $(B) -D ORG0=0$*h,VDCATTR=$(VDCATTR),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),JOYSTICK=$(JOYSTICK),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232) -o $@ src/bios/bios3.z80
 $(B3)/bios0.bin $(B3)/bios100.bin: $(B3)/bios%.bin: $(B3)/bios%.p
 	$(P2BIN) -q -l '$$00' -r '$$$*-$$' $< $@
 $(B3)/BNKBIOS3.SPR: $(B3)/bios0.bin $(B3)/bios100.bin tools/mkspr.py
@@ -1081,12 +1085,12 @@ $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 # (the disk is full: only the demo people look at)
 $(B)/zpm3/zpm3.d81: DEMOS = ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
-# (full: without ED, as VI is there, SETDEF, as ZPM3 has its own path, PUZZLE.ACC and four of the BASIC samples)
+# (full: without ED, as VI is there, SETDEF, as ZPM3 has its own path, PUZZLE.ACC and five of the BASIC samples)
 $(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED SETDEF,$(C3FILES))
 $(B)/zpm3/zpm3.d81: GSXFILES :=
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW DUP,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
-$(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out phone tune sieve snake,$(BBCSAMPLES))
+$(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out paint phone tune sieve snake,$(BBCSAMPLES))
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \

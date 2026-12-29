@@ -178,13 +178,54 @@ Z80 comes to): on the host, a setting 6900 cycles instead of 1000, a short line 
 
 The numbers in the tables above were measured before the move.
 
+### GSXDRAW (the user's idea and name; first version 2026-12-29)
+
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 8.4 KB in HZ/M. A small drawing program that works as DR Draw does ("first
+version like dr draw", the user), written from DR Draw's manual (docs/REFERENCES.md):
+
+- **PICK** is the space bar or the left button, **DONE** RETURN or the right one. In a menu also TAB, the first letter or 1-9.
+- **Main Menu**: Create, Recall, Edit, Save, Directory, Exit. **Edit Menu**: Add, Change, Select, Move, Copy, Undelete, Delete.
+- **Add**: Arc, Bar, Circle, Lines, Markers, Polygon, Text; arcs and circles open or filled; a rubber band shows the next line.
+- **Change**: Color, Style (lines, fillings, markers, the text's size), Scale, Front, Back, Grid, Redraw.
+- One element is the **current** one, with a dashed frame, its extent; most functions work on that one. A grid of 20 x 10 points,
+  to which points snap.
+
+Not as DR Draw: Select takes a point on the element (again: the one behind it), not a rectangle round a corner; Front is ours. Not
+there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes. An element has 36 points at most, a text 70 letters.
+
+The buttons are looked at between drawing, so a click shorter than a redraw (1-3 s with the grid) is missed. Seen in VICE on 2.2 (a
+faked mouse) and CP/M 3 (keys); a real mouse has not been tried.
+
+**A file** (.DRW, not DR Draw's .PIX, which we do not know): "GSXDRAW1", the elements' length (a word), 6 bytes free; then each element:
+its length (a word; 0: the end), kind (1 arc, 2 pie, 3 bar, 4 circle, 5 disc, 6 lines, 7 markers, 8 polygon, 9 text), colour 1-7,
+style, number of points, 2 bytes free, the points (x, y, words, 0-32767), a text's letters and a 0.
+
+tests/test_gsxdraw.py types into it on the host and looks at the files and the picture.
+
+### DR Graph
+
+Digital Research's DR Graph for CP/M-80 works with our driver (2026-12-29; menus, forms, graphs in colour; seen in VICE on 2.2 and CP/M 3).
+It is not ours to give away, so it is not on our disks; WinWorld has it ([REFERENCES.md](REFERENCES.md)). To run a copy of your own:
+
+1. Its files on a CP/M disk or on M:, `GRAPH.CPM` with the name `GRAPH.COM`, and its `GSX.SYS`.
+2. Our driver there too: `PIP B:=A:DDC128.PRL[R]` (it is a system file in user 0).
+3. An `ASSIGN.SYS` with two lines, the screen and, as DR Graph asks for a printer or plotter too, the screen again:
+   `01 @:DDC128` and `11 @:DDC128`.
+4. From that disk: `GRAPH`, or a double click in TWDESK, which knows it by its name.
+
+**Example graphs**, made in DR Graph, are on the diagnostics disk in user area 2 (src/gsx/graphs): `MEMORY` (a pie, what is where in our
+CP/M), `SPEED` (bars, the console of five systems) and `DAYS` (lines, hours of daylight). Copy them to its disk, then
+2, RECALL, and the name; 9 displays the graph. In its forms TAB goes along a row, RETURN down, ESC to the choices below.
+
+What it needed: it sets a colour with a count of 0 numbers, but gives the number (the driver takes it always now), and it goes back
+to text with ESC V 0 while the driver is in memory lent by the disk cache: only a warm boot gives that back (vdc.z80 LRCON).
+
 ### Next
 
-1. DR Graph and DR Draw with it (the user's own copies, or a download the user agrees to).
+1. DR Draw with it.
 2. The mouse is there. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
    ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the cursor keys.
-3. **GSXDRAW**, a drawing program of our own, like DR Draw (the user's idea and name): a small one first, for the coming release;
-   later file dialogs, desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
+3. **GSXDRAW** much better, in the release after this one: file dialogs, desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
 name GSX. We read them to know the interface; no code of theirs goes into ours.

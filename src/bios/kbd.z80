@@ -176,9 +176,16 @@ KPT2:
         DEC  C
         DEC  A
         OUT  (C),A              ; columns off again
+        IF   JOYSTICK
+        IN   D,(C)              ; FFh = nor port 2's joystick
+        ENDIF
         LD   BC,VICKBD
         OUT  (C),A
-        INC  E
+        IF   JOYSTICK
+        AND  D
+        ENDIF
+        AND  E
+        INC  A
         RET  Z                  ; still none: nothing to do
 KPFULL: LD   HL,(KDLY)          ; L = KDLY, H = KRAT
         LD   A,(KCAPS)
@@ -255,8 +262,8 @@ KVHERE   EQU $                  ; (vdc.z80; nothing of this is in the
         ENDIF
 KVARS:
         IFNDEF KBDB0
-KMAT:    DS  11                 ; (kbscan.z80)
-KOLD:    DS  11
+KMAT:    DS  11+JOYSTICK        ; (kbscan.z80)
+KOLD:    DS  11+JOYSTICK
 KREP:    DS  1
 KCNT:    DS  1
 KMODS:   DS  1

@@ -105,6 +105,7 @@ default, S saves, Q quits.
 | Light for drive M: | `LIGHTM` | yes, no (docs/CONSOLE.md "Drive lights") |
 | Low-res graphics | `LOWRES` | yes, no (docs/CONSOLE.md "Low-res") |
 | Mouse | `MOUSE` | yes, no: with copy and paste (docs/CONSOLE.md "Mouse") |
+| Joystick | `JOYSTICK` | no, yes: a joystick in port 2 as cursor keys (docs/CONSOLE.md "The joystick") |
 | Smooth scrolling | `SMOOTH` | yes, no: whether MODE SMOOTH is there (docs/CONSOLE.md "Smooth scrolling") |
 | Printer | `PRINTER` | yes, no (docs/DEVICES.md) |
 | RS-232 | `RS232` | yes, no (docs/DEVICES.md) |

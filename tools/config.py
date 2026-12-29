@@ -57,6 +57,11 @@ OPTIONS = [
         ("no", {"MOUSE": "0"})],
      "A 1351 mouse in port 1, with copy and paste (MODE MOUSE ON). Without it "
      "TWDESK and SETUP work with the keys only."),
+    ("Joystick", [
+        ("no", {"JOYSTICK": "0"}),
+        ("yes", {"JOYSTICK": "1"})],
+     "A joystick in port 2 types the cursor keys, its button RETURN. Not yet "
+     "tried with a real one."),
     ("Smooth scrolling", [
         ("yes", {"SMOOTH": "1"}),
         ("no", {"SMOOTH": "0"})],

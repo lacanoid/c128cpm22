@@ -5,7 +5,7 @@ HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED
 GET PUT SAVE. Ours: SET SHOW VI DUMP MODE CLS FONT REU REBOOT SOUND SHOT
 XDIR CBM DUP NET MOUNT TWDESK OPEN COMPILE SETUP CONFIG;
-user area 2: TWCLOCK; 6: demos.
+user area 2: TWCLOCK GSXDRAW; 6: demos.
 {BBC}BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS SCREEN.
 Long topics stop after a screen: press a key for more, ^C to stop.
@@ -63,7 +63,7 @@ the files of the current one. PIP can copy between them:
 PIP X.TXT=X.TXT[G0] in user 3 copies X.TXT from user 0.
 A program in user 0 runs from the other user areas only if it has the
 SYS attribute: SET MODE.COM [SYS] (HELP SET). On this disk: 0 programs
-and HELP, 2 TWCLOCK, 4 fonts, sounds and desk accessories,
+and HELP, 2 TWCLOCK, GSXDRAW, 4 fonts, sounds and desk accessories,
 {BBC}5 BBC BASIC and its samples,
 13 TWDESK's trash, 14 the settings (CONFIG.INI).
 @SUBMIT

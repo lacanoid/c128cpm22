@@ -1173,6 +1173,24 @@ FO3C:   EX    DE,HL
         LD    DE,OPPRG
         LD    BC,16
         LDIR
+        LD    HL,OPPRG          ; "2:GSXDRAW", "A2:GSXDRAW": in another user
+FOU1:   LD    A,(HL)            ; area, OPEN knows how
+        INC   HL
+        OR    A
+        JR    Z,FO9
+        CP    ':'
+        JR    NZ,FOU1
+        DEC   HL
+        DEC   HL
+        LD    A,(HL)
+        CP    '0'
+        JR    C,FO9
+        CP    '9'+1
+        JR    NC,FO9
+        LD    HL,MOPENC
+        LD    DE,OPPRG
+        LD    BC,5
+        LDIR
         JR    FO9
 FO5:    CALL  FONEXT            ; the next line
         JR    NZ,FO3
@@ -1189,6 +1207,7 @@ FORD:   LD    C,32
         JP    RDTXT
 FOSEC:  DB    0
 MOPENS: DB    "[OPEN]"
+MOPENC: DB    "OPEN",0
 ; FONEXT - HL = the line after FOP; Z: there is none
 FONEXT: LD    HL,(FOP)
 FON1:   LD    A,(HL)

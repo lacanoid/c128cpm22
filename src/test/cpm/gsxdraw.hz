@@ -1,0 +1,1367 @@
+// gsxdraw.hz - GSXDRAW.COM: a drawing program with GSX (docs/GRAPHICS.md "GSXDRAW"), in HZ/M (docs/LANGUAGE.md).
+// The user, 2026-12-29: "can we also make dr draw clone for this release ... gsxdraw!", "first version like dr draw".
+//
+//   GSXDRAW [NAME]     NAME.DRW is read first
+//
+// It works as Digital Research's DR Draw does (its manual, 1984; no code of theirs): a Main Menu for the files, an Edit
+// Menu for the picture, submenus and prompts in the second line. A picture is a list of elements; one of them is the
+// current element, with a dashed frame round it (its extent), and that one is changed, moved, copied, deleted.
+//
+//   PICK    the space bar, the left button     in a menu TAB, the first letter or 1-9 too
+//   DONE    RETURN, the right button           ends an element; in a menu: back
+//
+// It needs GSX.SYS and DDC128.PRL. The loader is in front of it already (GSX /A, Makefile).
+// GSX measures from 0 to 32767 both ways, from the bottom left corner: 1024 are 20 points across, 1638 are 10 up.
+
+program gsxdraw
+stack 120
+limit 12288
+
+uses "shell.hz"
+
+const ESC  = 27
+const PICK = 0x20
+const DONE = 0x21
+
+// ------------------------------------------------------------- GSX
+
+var control: word[12]
+var ints:    word[80]
+var points:  word[76]
+var ints_out:   word[80]
+var points_out: word[24]
+var block: word[5]
+
+proc gsx(function: word, n_points: word, n_ints: word) {
+    control[0] = function
+    control[1] = n_points
+    control[3] = n_ints
+    bdos(115, (&block) as word)
+}
+proc set(function: word, value: word) {
+    ints[0] = value
+    gsx(function, 0, 1)
+}
+/// GSX's shapes: 1 a bar, 2 an arc, 3 a piece of a pie, 4 a circle
+proc shape(what: word, n_points: word) {
+    control[5] = what
+    gsx(11, n_points, 2)
+}
+/// Text from x, y on; its size is set with 12.
+proc text(x: word, y: word, s: *byte) {
+    points[0] = x
+    points[1] = y
+    var n: word = 0
+    var p = s
+    while *p != 0 && n < 80 {
+        ints[n] = word(*p++)
+        n += 1
+    }
+    if n != 0 { gsx(8, 1, n) }
+}
+/// Letters of 8 points a line, times n
+proc letters(n: byte) {
+    points[0] = 0
+    points[1] = 1180
+    repeat n - 1 { points[1] = points[1] + 1147 }
+    gsx(12, 1, 0)
+}
+/// A solid box in this colour (0: the background)
+proc area(colour: word, y0: word, y1: word) {
+    set(23, 1)
+    set(25, colour)
+    points[0] = box_x0
+    points[1] = y0
+    points[2] = box_x1
+    points[3] = y1
+    shape(1, 2)
+}
+var box_x0: word
+var box_x1: word
+
+// ------------------------------------------------------------- the picture
+
+const ARC = 1                   // a curved line: middle, where it begins, where it ends (counterclockwise)
+const PIE = 2                   // the same, filled
+const BAR = 3                   // two corners
+const CIRCLE = 4                // middle, a point on it
+const DISC = 5                  // filled
+const LINES = 6
+const MARKERS = 7
+const POLYGON = 8
+const LETTERING = 9                  // where it begins; the letters behind that, a 0 at the end
+
+const MOST = 36                 // points in an element
+struct Element {
+    bytes:  word                // all of it; 0: the list's end
+    kind:   byte
+    colour: byte
+    style:  byte                // a line's 1-5, a marker's 1-5, a filling's (below), a letter's size 1-8
+    n:      byte                // points
+    spare:  word
+    at:     word[72]            // x, y, x, y ...
+}
+const HEAD = 8                  // what comes before `at`
+
+struct Picture {                // a file begins so, then come its elements
+    name:   byte[8]             // "GSXDRAW1"
+    bytes:  word                // of the elements, with the list's end
+    spare:  byte[6]
+}
+data magic: byte[] = "GSXDRAW1"
+
+var picture: *Picture           // where memory begins
+var first:   *Element
+var last:    *Element           // the end of the list
+var current: *Element           // the current element; 0: none
+var ceiling: word               // memory ends here
+var there_is: bool              // a picture is being worked on
+var changed: bool               // and not saved
+var full:    bool               // memory was
+var new:     Element            // one that is being made
+var gone:    Element            // the last one deleted; bytes 0: none
+
+proc next(e: *Element) -> *Element { return (e as word + e.bytes) as *Element }
+
+proc empty() {
+    fill(picture, 0, 18)
+    copy(&picture.name[0], &magic, 8)
+    first = (picture as word + 16) as *Element
+    last = first
+    current = 0 as *Element
+}
+/// `from` goes to the end of the list and is the current element.
+proc append(from: *Element) {
+    var bytes = from.bytes
+    if last as word + bytes + 130 >= ceiling {
+        full = true
+        return
+    }
+    copy(last as *byte, from as *byte, bytes)
+    current = last
+    last = next(last)
+    last.bytes = 0
+    changed = true
+}
+/// Element e out of the list; it is in `to` then.
+proc take_out(e: *Element, to: *Element) {
+    copy(to as *byte, e as *byte, e.bytes)
+    var from = next(e)
+    var rest = last as word + 2 - from as word
+    copy(e as *byte, from as *byte, rest)
+    last = (last as word - to.bytes) as *Element
+    current = 0 as *Element
+    changed = true
+}
+
+// ------------------------------------------------------------- how far, and in which direction
+
+data quarter: byte[] = {        // the sine, 256 steps to a turn, 127 is 1
+    0, 3, 6, 9, 12, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 49, 51, 54, 57, 60, 63, 65, 68, 71, 73, 76, 78, 81, 83,
+    85, 88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 107, 109, 111, 112, 113, 115, 116, 117, 118, 120, 121, 122, 122,
+    123, 124, 125, 125, 126, 126, 126, 127, 127, 127, 127
+}
+/// a * b
+asm proc product(a: byte in E, b: byte in A) -> word in HL {
+        LD    HL,0
+        LD    D,H
+        LD    B,8
+PRO1:   ADD   HL,HL
+        RLCA
+        JR    NC,PRO2
+        ADD   HL,DE
+PRO2:   DJNZ  PRO1
+        RET
+}
+/// a * b / c, all of it in 32 bits; b / c at most 1, or the result must fit
+asm proc portion(a: word in HL, b: word in DE, c: word in BC) -> word in HL {
+        PUSH  BC
+        LD    B,H
+        LD    C,L
+        LD    HL,0              ; HL, then DE: b * BC
+        LD    A,16
+POR1:   ADD   HL,HL
+        RL    E
+        RL    D
+        JR    NC,POR2
+        ADD   HL,BC
+        JR    NC,POR2
+        INC   DE
+POR2:   DEC   A
+        JR    NZ,POR1
+        POP   BC                ; DE:HL / BC
+        EX    DE,HL             ; HL:DE
+        LD    A,16
+POR3:   EX    DE,HL
+        ADD   HL,HL
+        EX    DE,HL
+        ADC   HL,HL
+        JR    C,POR4
+        OR    A
+        SBC   HL,BC
+        JR    NC,POR5
+        ADD   HL,BC
+        JR    POR6
+POR4:   OR    A
+        SBC   HL,BC
+POR5:   INC   E
+POR6:   DEC   A
+        JR    NZ,POR3
+        EX    DE,HL
+        RET
+}
+proc apart(a: word, b: word) -> word {
+    if a > b { return a - b }
+    return b - a
+}
+var radius: word                // measured across; upwards the same is 1.6 times as many units
+var angle:  byte                // 256 to a turn, 0 to the right, 64 up
+
+/// From one point to another. (The direction where the point is farthest out is the right one.)
+proc measure(from: *word, to: *word) {
+    var x = apart(*from, *to)
+    var y = apart(*(from + 1), *(to + 1))
+    y = (y >> 1) + (y >> 3)
+    var halves: byte = 0
+    while x > 127 || y > 127 {
+        x = x >> 1
+        y = y >> 1
+        halves += 1
+    }
+    var best: word = 0
+    var at: byte = 0
+    for a in 0..65 {
+        var far = product(lo(x), quarter[64 - a]) + product(lo(y), quarter[a])
+        if far > best {
+            best = far
+            at = a
+        }
+    }
+    best += best >> 7
+    while halves < 7 {
+        best = best >> 1
+        halves += 1
+    }
+    while halves > 7 {
+        best = best << 1
+        halves -= 1
+    }
+    radius = best
+    var left = *to < *from
+    var down = *(to + 1) < *(from + 1)
+    if left { at = 128 - at }
+    if down { at = 0 - at }
+    angle = at
+}
+/// 256ths of a turn in tenths of a degree
+proc tenths(a: byte) -> word { return (word(a) * 225) >> 4 }
+
+// ------------------------------------------------------------- drawing it
+
+/// How it is filled: 0 hollow, 1 solid, 2-7 halftones, 8-13 hatches.
+proc filling(style: byte) {
+    if style < 2 { set(23, word(style)) } else {
+        if style < 8 {
+            set(23, 2)
+            set(24, word(style - 1))
+        } else {
+            set(23, 3)
+            set(24, word(style - 7))
+        }
+    }
+}
+proc draw(e: *Element) {
+    var colour = word(e.colour)
+    var style = word(e.style)
+    switch e.kind {
+        ARC, CIRCLE, LINES {
+            set(17, colour)
+            set(15, style)
+        }
+        MARKERS {
+            set(20, colour)
+            set(18, style)
+        }
+        LETTERING {
+            set(22, colour)
+            letters(e.style)
+        }
+        else {
+            set(25, colour)
+            filling(e.style)
+        }
+    }
+    var n = word(e.n)
+    var from: byte = 0
+    if e.kind == ARC || e.kind == PIE || e.kind == CIRCLE || e.kind == DISC {
+        measure(&e.at[0], &e.at[2])
+        from = angle
+        if e.kind <= PIE {
+            var r = radius
+            measure(&e.at[0], &e.at[4])
+            radius = r
+        }
+    }
+    copy(&points, &e.at, size(points) - 8)
+    switch e.kind {
+        LINES { gsx(6, n, 0) }
+        MARKERS { gsx(7, n, 0) }
+        POLYGON { gsx(9, n, 0) }
+        BAR { shape(1, 2) }
+        LETTERING { text(e.at[0], e.at[1], (&e.at[2]) as *byte) }
+        DISC {
+            points[4] = radius
+            shape(4, 3)
+        }
+        CIRCLE {
+            points[6] = radius
+            ints[0] = 0
+            ints[1] = 3599
+            shape(2, 4)
+        }
+        else {
+            points[6] = radius
+            ints[0] = tenths(from)
+            ints[1] = tenths(angle)
+            shape(word(e.kind) + 1, 4)
+        }
+    }
+}
+
+var left_:  word                // an element's extent
+var right_: word
+var low:    word
+var high:   word
+
+proc wider(x: word, y: word) {
+    if x < left_ { left_ = x }
+    if x > right_ { right_ = x }
+    if y < low { low = y }
+    if y > high { high = y }
+}
+proc extent(e: *Element) {
+    left_ = 0xFFFF
+    right_ = 0
+    low = 0xFFFF
+    high = 0
+    var x = e.at[0]
+    var y = e.at[1]
+    if e.kind == LETTERING {
+        wider(x, y)
+        var p = (&e.at[2]) as *byte
+        repeat e.style { wider(x, high + 1147) }
+        while *p++ != 0 {
+            repeat e.style { x += 410 }
+        }
+        wider(x, y)
+        return
+    }
+    if e.kind <= DISC && e.kind != BAR {
+        measure(&e.at[0], &e.at[2])
+        var up = radius + (radius >> 1) + (radius >> 3)
+        wider(x + radius, y + up)
+        if radius > x { x = radius }
+        if up > y { y = up }
+        wider(x - radius, y - up)
+        return
+    }
+    var p = &e.at[0]
+    repeat e.n {
+        wider(*p, *(p + 1))
+        p += 2
+    }
+}
+/// A dashed box from left_, low to right_, high, drawn or taken away again (XOR).
+proc dashed_box() {
+    set(32, 3)
+    set(17, 7)
+    set(15, 3)
+    points[0] = left_
+    points[1] = low
+    points[2] = right_
+    points[3] = low
+    points[4] = right_
+    points[5] = high
+    points[6] = left_
+    points[7] = high
+    points[8] = left_
+    points[9] = low
+    gsx(6, 5, 0)
+    set(32, 1)
+}
+var framed: bool                // the current element's extent is on the screen
+/// The current element's extent, a little outside
+proc frame() {
+    if current as word == 0 { return }
+    extent(current)
+    if left_ > 256 { left_ -= 256 }
+    if right_ < 32500 { right_ += 256 }
+    if low > 660 { low -= 492 }
+    if high < SURFACE { high += 492 }
+    dashed_box()
+    framed = !framed
+}
+proc unframe() { if framed { frame() } }
+
+// ------------------------------------------------------------- the screen
+
+const SURFACE = 28400           // the drawing surface ends below this
+const TOP     = 28830           //   its frame
+const LINE_1  = 31200           // the menus' lines
+const LINE_2  = 29330
+const EDGE_1  = 30800           // where they begin
+const EDGE_2  = 29000
+
+const ACROSS = 1024             // the grid
+const UP     = 1638
+
+var grid: bool = true
+
+proc draw_grid() {
+    if !grid { return }
+    set(18, 1)
+    set(20, 4)
+    var y: word = UP
+    while y < SURFACE {
+        var n: word = 0
+        for i in 1..32 {
+            points[n] = word(i) << 10
+            points[n + 1] = y
+            n += 2
+        }
+        gsx(7, 31, 0)
+        y += UP
+    }
+}
+proc surface_frame() {
+    set(17, 7)
+    set(15, 1)
+    points[0] = 0
+    points[1] = 0
+    points[2] = 32767
+    points[3] = 0
+    points[4] = 32767
+    points[5] = TOP
+    points[6] = 0
+    points[7] = TOP
+    points[8] = 0
+    points[9] = 0
+    gsx(6, 5, 0)
+}
+proc redraw() {
+    framed = false
+    gsx(3, 0, 0)
+    if !there_is { return }
+    draw_grid()
+    var e = first
+    while e.bytes != 0 {
+        draw(e)
+        e = next(e)
+    }
+    surface_frame()
+}
+
+/// The menus' line 1 or 2, empty.
+proc clear_line(n: byte) {
+    box_x0 = 0
+    box_x1 = 32767
+    if n == 1 { area(0, EDGE_1, 32767) } else { area(0, EDGE_2, EDGE_1 - 164) }
+}
+proc prompt(s: *byte) {
+    clear_line(2)
+    set(22, 5)
+    letters(1)
+    text(410, LINE_2, s)
+}
+
+// ------------------------------------------------------------- pointing
+
+var x: word = 16384             // the cursor
+var y: word = 16380
+var x0: word                    // where a rubber band begins
+var y0: word
+var dx: word                    // with BOX_THERE: from the cursor to the box's corner, and its size
+var dy: word
+var wide: word
+var tall: word
+
+const NOTHING = 0
+const RUBBER = 1                  // a line from x0, y0
+const BOX = 2                   // a box from there
+const BOX_THERE = 3             // a box that moves along
+
+proc band(how: byte) {
+    left_ = x0
+    low = y0
+    right_ = x
+    high = y
+    if how == RUBBER {
+        set(32, 3)
+        set(17, 7)
+        set(15, 3)
+        points[0] = x0
+        points[1] = y0
+        points[2] = x
+        points[3] = y
+        gsx(6, 2, 0)
+        set(32, 1)
+        return
+    }
+    if how == BOX_THERE {
+        left_ = x - dx
+        low = y - dy
+        right_ = left_ + wide
+        high = low + tall
+    }
+    dashed_box()
+}
+/// A locator's answer: PICK, DONE or another key; 0 none
+proc its_key(k: byte) -> byte {
+    if k == 13 || k == ESC || k == 3 { return DONE }
+    return k
+}
+proc snap() {
+    if y > SURFACE { y = SURFACE }
+    if !grid { return }
+    x = x + 512 & 0xFC00
+    if x > 31744 { x = 31744 }
+    if x == 0 { x = ACROSS }
+    var to: word = UP
+    while to + 819 < y && to + UP < SURFACE { to += UP }
+    y = to
+}
+proc input_mode(mode: word) {
+    ints[0] = 1
+    ints[1] = mode
+    gsx(33, 0, 2)
+}
+/// Waits for PICK or DONE; the cursor is in x, y.
+proc point(how: byte) -> byte {
+    var k: byte
+    if how == NOTHING {
+        loop {
+            points[0] = x
+            points[1] = y
+            ints[0] = 1
+            gsx(28, 1, 1)
+            x = points_out[0]
+            y = points_out[1]
+            k = its_key(lo(ints_out[0]))
+            if k == PICK || k == DONE { break }
+        }
+        snap()
+        return k
+    }
+    input_mode(2)
+    var begin_x = x
+    var begin_y = y
+    var here_x = x
+    var here_y = y
+    band(how)
+    loop {
+        points[0] = begin_x             // (the same each time: then the mouse is where it is)
+        points[1] = begin_y
+        ints[0] = 1
+        control[2] = 0
+        control[4] = 0
+        gsx(28, 1, 1)
+        if control[2] != 0 {
+            var to_x = points_out[0]
+            var to_y = points_out[1]
+            var old_x = x
+            var old_y = y
+            x = to_x
+            y = to_y
+            snap()
+            if x != old_x || y != old_y {
+                here_x = x
+                here_y = y
+                x = old_x
+                y = old_y
+                band(how)
+                x = here_x
+                y = here_y
+                band(how)
+            }
+        }
+        if control[4] != 0 {
+            k = its_key(lo(ints_out[0]))
+            if k == PICK || k == DONE { break }
+        }
+    }
+    band(how)
+    input_mode(1)
+    return k
+}
+
+// ------------------------------------------------------------- menus
+
+var items: *byte                // the menu's words, two spaces between them, a 0 at the end
+var item_x: word                // a word's place
+var item_end: word
+
+/// Word n of the menu, 0 if there is none; it is in `line`.
+proc item(n: byte) -> bool {
+    var p = items
+    var left = n
+    item_x = 0
+    loop {
+        var q = &line[0]
+        var at = item_x + 820
+        while *p > ' ' {
+            *q++ = *p++
+            at += 410
+        }
+        *q = 0
+        item_end = at
+        if left == 0 { return true }
+        if *p == 0 { return false }
+        p += 2
+        left -= 1
+        item_x = at
+    }
+}
+proc show_item(n: byte, row: byte, chosen: bool) {
+    if !item(n) { return }
+    var from: word = EDGE_1
+    var to: word = 32767
+    var base: word = LINE_1
+    if row == 2 {
+        from = EDGE_2
+        to = EDGE_1 - 164
+        base = LINE_2
+    }
+    box_x0 = item_x
+    box_x1 = item_end - 60
+    if chosen {
+        area(4, from, to)
+        set(22, 0)
+        set(32, 2)                      // (only the letters' points)
+    } else {
+        area(0, from, to)
+        set(22, 7)
+    }
+    letters(1)
+    text(item_x + 410, base, &line[0])
+    set(32, 1)
+}
+/// The menu `words` in line `row`, word `begin` chosen first: the one that is picked, FFh for DONE.
+proc menu(words: *byte, row: byte, begin: byte) -> byte {
+    items = words
+    clear_line(row)
+    if row == 1 { clear_line(2) }
+    set(22, 7)
+    letters(1)
+    if row == 1 { text(410, LINE_1, words) } else { text(410, LINE_2, words) }
+    var n: byte = 0
+    while item(n) { n += 1 }
+    var now = begin
+    if now >= n { now = 0 }
+    show_item(now, row, true)
+    var k: byte
+    input_mode(2)
+    item(now)
+    var begin_x = item_x + 700
+    loop {
+        points[0] = begin_x
+        points[1] = y
+        ints[0] = 1
+        control[2] = 0
+        control[4] = 0
+        gsx(28, 1, 1)
+        var to = now
+        if control[2] != 0 {
+            to = 0
+            while to < n - 1 && item(to) && item_end <= points_out[0] { to += 1 }
+        }
+        if control[4] != 0 {
+            k = its_key(lo(ints_out[0]))
+            if k == DONE {
+                now = 0xFF
+                break
+            }
+            if k == PICK { break }
+            if k == 9 {
+                to = now + 1
+                if to == n { to = 0 }
+                item(to)
+                begin_x = item_x + 700 ^ (begin_x & 1 ^ 1)      // (another place: the mouse goes there)
+            } else {
+                to = 0                          // by its first letter, or its number
+                while to < n {
+                    if item(to) && upper(line[0]) == upper(k) { break }
+                    to += 1
+                }
+                if to == n && k > '0' && k - '1' < n { to = k - '1' }
+                if to < n {
+                    show_item(now, row, false)
+                    show_item(to, row, true)
+                    input_mode(1)
+                    return to
+                }
+                to = now
+            }
+        }
+        if to != now {
+            show_item(now, row, false)
+            show_item(to, row, true)
+            now = to
+        }
+    }
+    input_mode(1)
+    return now
+}
+/// A message; it stays until a key or a button.
+proc message(s: *byte) {
+    prompt(s)
+    points[0] = x
+    points[1] = y
+    ints[0] = 1
+    gsx(28, 1, 1)
+}
+/// A question: PICK is yes.
+proc sure(s: *byte) -> bool {
+    prompt(s)
+    return point(NOTHING) == PICK
+}
+/// What is typed, behind a prompt: at most `most` characters, a 0 after them. False: nothing.
+proc ask(s: *byte, to: *byte, most: byte) -> bool {
+    prompt(s)
+    var from: word = 820
+    var p = s
+    while *p++ != 0 { from += 410 }
+    var n: byte = 0
+    loop {
+        *(to + n) = '_'
+        *(to + n + 1) = 0
+        box_x0 = from
+        box_x1 = 32767
+        area(0, EDGE_2, EDGE_1 - 164)
+        set(22, 7)
+        letters(1)
+        text(from, LINE_2, to)
+        *(to + n) = 0
+        var k: byte
+        loop {
+            k = bdos(6, 0xFF)
+            if k != 0 { break }
+        }
+        if k == ESC || k == 3 {
+            *to = 0
+            return false
+        }
+        if k == 13 { return n != 0 }
+        if k == 8 || k == 127 { if n != 0 { n -= 1 } } else if k >= ' ' && n < most {
+            *(to + n) = k
+            n += 1
+        }
+    }
+}
+
+// ------------------------------------------------------------- styles
+
+data line_styles:   byte[] = "Solid  Long  Dots  Dash-dot  Dash"
+data fill_styles:   byte[] = "Hollow  Solid  1  2  3  4  5  6  A  B  C  D  E  F"
+data marker_styles: byte[] = "Dot  Plus  *  O  X"
+data text_styles:   byte[] = "1  2  3  4  5  6  7  8"
+data colours:       byte[] = "Red  Green  Blue  Cyan  Yellow  Magenta  White"
+
+var line_style:   byte = 1      // what new elements get
+var fill_style:   byte = 1
+var marker_style: byte = 3
+var text_size:    byte = 1
+var colour:       byte = 7
+
+proc its_style(kind: byte) -> byte {
+    switch kind {
+        ARC, CIRCLE, LINES { return line_style }
+        MARKERS { return marker_style }
+        LETTERING { return text_size }
+    }
+    return fill_style
+}
+proc change_style() {
+    var e = current
+    var words = &fill_styles[0]
+    var from: byte = 0
+    switch e.kind {
+        ARC, CIRCLE, LINES {
+            words = &line_styles[0]
+            from = 1
+        }
+        MARKERS {
+            words = &marker_styles[0]
+            from = 1
+        }
+        LETTERING {
+            words = &text_styles[0]
+            from = 1
+        }
+    }
+    var k = menu(words, 2, e.style - from)
+    if k == 0xFF { return }
+    k += from
+    e = current
+    e.style = k
+    changed = true
+    switch e.kind {
+        ARC, CIRCLE, LINES { line_style = k }
+        MARKERS { marker_style = k }
+        LETTERING { text_size = k }
+        else { fill_style = k }
+    }
+    redraw()
+}
+
+// ------------------------------------------------------------- adding
+
+data add_menu: byte[] = "Arc  Bar  Circle  Lines  Markers  Polygon  Text"
+data open_menu: byte[] = "Open  Filled"
+data say_middle: byte[] = "PICK the center"
+data say_radius: byte[] = "PICK the radius"
+data say_begin:  byte[] = "PICK where the arc begins"
+data say_end:    byte[] = "PICK where it ends (counterclockwise)"
+data say_corner: byte[] = "PICK a corner"
+data say_other:  byte[] = "PICK the opposite corner"
+data say_points: byte[] = "PICK points; DONE when finished"
+data say_start:  byte[] = "PICK where the text begins; DONE when finished"
+data say_type:   byte[] = "Text:"
+data say_full:   byte[] = "There is no more room in memory. PICK"
+
+proc begin_new(kind: byte) {
+    fill(&new, 0, size(new))
+    new.kind = kind
+    new.colour = colour
+    new.style = its_style(kind)
+}
+proc put_point() {
+    var i = word(new.n) << 1
+    new.at[i] = x
+    new.at[i + 1] = y
+    new.n = new.n + 1
+    x0 = x
+    y0 = y
+}
+/// A point with a prompt; false: DONE
+proc one_more(s: *byte, how: byte) -> bool {
+    prompt(s)
+    if point(how) == DONE { return false }
+    put_point()
+    return true
+}
+/// The new element goes on the list and on the screen.
+proc finish() {
+    new.bytes = word(new.n) * 4 + HEAD
+    unframe()
+    append(&new)
+    if full {
+        full = false
+        message(&say_full)
+        return
+    }
+    draw(current)
+    surface_frame()
+}
+/// Open or filled? The kind is one more then.
+proc open_or_filled() -> bool {
+    var k = menu(&open_menu, 2, 0)
+    if k == 0xFF { return false }
+    new.kind = new.kind + k
+    new.style = its_style(new.kind)
+    return true
+}
+proc many_points() {
+    var filled = new.kind == POLYGON
+    if !one_more(&say_points, NOTHING) { return }
+    // each piece is drawn at once, in the background's place: finish() draws all again
+    while new.n < MOST {
+        var from_x = x0
+        var from_y = y0
+        var how: byte = RUBBER
+        if new.kind == MARKERS { how = NOTHING }
+        if !one_more(&say_points, how) { break }
+        if how == RUBBER {
+            set(17, word(colour))
+            set(15, 1)
+            points[0] = from_x
+            points[1] = from_y
+            points[2] = x
+            points[3] = y
+            gsx(6, 2, 0)
+        }
+    }
+    if new.kind != MARKERS && new.n < 2 { return }
+    if filled && new.n < 3 { new.kind = LINES }
+    finish()
+}
+proc some_text() {
+    loop {
+        begin_new(LETTERING)
+        if !one_more(&say_start, NOTHING) { return }
+        var to = (&new.at[2]) as *byte
+        if ask(&say_type, to, 70) {
+            var n: word = 1
+            while *to++ != 0 { n += 1 }
+            unframe()
+            new.bytes = n + 4 + HEAD
+            append(&new)
+            if full {
+                full = false
+                message(&say_full)
+                return
+            }
+            draw(current)
+            var down: word = 1638
+            repeat new.style - 1 { down += 1147 }       // the next line is below it
+            if y0 > down { y = y0 - down }
+            x = x0
+        }
+    }
+}
+proc add() {
+    var k = menu(&add_menu, 2, 3)
+    switch k {
+        0 {
+            begin_new(ARC)
+            if one_more(&say_middle, NOTHING) && one_more(&say_begin, RUBBER) {
+                x0 = new.at[0]
+                y0 = new.at[1]
+                if one_more(&say_end, RUBBER) && open_or_filled() { finish() }
+            }
+        }
+        1 {
+            begin_new(BAR)
+            if one_more(&say_corner, NOTHING) && one_more(&say_other, BOX) { finish() }
+        }
+        2 {
+            begin_new(CIRCLE)
+            if one_more(&say_middle, NOTHING) && one_more(&say_radius, RUBBER) && open_or_filled() { finish() }
+        }
+        3 {
+            begin_new(LINES)
+            many_points()
+        }
+        4 {
+            begin_new(MARKERS)
+            many_points()
+        }
+        5 {
+            begin_new(POLYGON)
+            many_points()
+        }
+        6 { some_text() }
+    }
+}
+
+// ------------------------------------------------------------- changing
+
+data change_menu: byte[] = "Color  Style  Scale  Front  Back  Grid  Redraw"
+data say_which:   byte[] = "PICK an element; DONE when it is the right one"
+data say_from:    byte[] = "PICK a reference point"
+data say_to:      byte[] = "PICK its new place; DONE when finished"
+data say_new:     byte[] = "PICK a corner of the new extent"
+data say_none:    byte[] = "There is no current element: SELECT one. PICK"
+data say_outside: byte[] = "It would not fit there. PICK"
+data say_text:    byte[] = "Text has sizes: CHANGE, STYLE. PICK"
+
+/// The element at x, y: the one in front, or the next one behind the current one there.
+proc element_here() -> *Element {
+    var found = 0 as *Element
+    var behind = 0 as *Element
+    var passed = false
+    var e = first
+    while e.bytes != 0 {
+        extent(e)
+        if x + 200 >= left_ && x <= right_ + 200 && y + 400 >= low && y <= high + 400 {
+            if e == current { passed = true }
+            if !passed { behind = e }
+            found = e
+        }
+        e = next(e)
+    }
+    if passed && behind as word != 0 { return behind }
+    return found
+}
+proc select() {
+    loop {
+        prompt(&say_which)
+        if point(NOTHING) == DONE { return }
+        var e = element_here()
+        if e as word != 0 {
+            unframe()
+            current = e
+            frame()
+        }
+    }
+}
+/// All points of e moved from x0, y0 to x, y; false: it does not fit.
+proc shift(e: *Element) -> bool {
+    extent(e)
+    var by_x = x - x0
+    var by_y = y - y0
+    if left_ + by_x > 32767 || right_ + by_x > 32767 || low + by_y > TOP || high + by_y > TOP { return false }
+    var p = &e.at[0]
+    repeat e.n {
+        *p = *p + by_x
+        *(p + 1) = *(p + 1) + by_y
+        p += 2
+    }
+    return true
+}
+proc move_or_copy(copying: bool) {
+    prompt(&say_from)
+    if point(NOTHING) == DONE { return }
+    x0 = x
+    y0 = y
+    loop {
+        extent(current)
+        dx = x0 - left_
+        dy = y0 - low
+        wide = right_ - left_
+        tall = high - low
+        prompt(&say_to)
+        if point(BOX_THERE) == DONE { return }
+        copy(&new, current as *byte, current.bytes)
+        if !shift(&new) { message(&say_outside) } else {
+            if copying {
+                unframe()
+                append(&new)
+                if full {
+                    full = false
+                    message(&say_full)
+                    return
+                }
+                draw(current)
+                frame()
+            } else {
+                copy(current as *byte, &new, new.bytes)
+                changed = true
+                redraw()
+                frame()
+            }
+            x0 = x
+            y0 = y
+        }
+    }
+}
+proc scale() {
+    if current.kind == LETTERING {
+        message(&say_text)
+        return
+    }
+    prompt(&say_new)
+    if point(NOTHING) == DONE { return }
+    x0 = x
+    y0 = y
+    prompt(&say_other)
+    if point(BOX) == DONE { return }
+    var to_x = x
+    var to_y = y
+    if x0 < x { to_x = x0 }
+    if y0 < y { to_y = y0 }
+    var new_wide = apart(x, x0)
+    var new_tall = apart(y, y0)
+    var e = current
+    extent(e)
+    wide = right_ - left_
+    tall = high - low
+    if new_wide == 0 || new_tall == 0 || wide == 0 && tall == 0 { return }
+    var p = &e.at[0]
+    repeat e.n {
+        if wide != 0 { *p = to_x + portion(*p - left_, new_wide, wide) } else { *p = to_x }
+        p += 1
+        if tall != 0 { *p = to_y + portion(*p - low, new_tall, tall) } else { *p = to_y }
+        p += 1
+    }
+    changed = true
+    redraw()
+}
+/// To the front (the list's end) or behind all others
+proc order(front: bool) {
+    take_out(current, &new)
+    if front { append(&new) } else {
+        var from = last as *byte + 1                    // the list's end is two bytes
+        var n = last as word + 2 - first as word
+        var to = from + new.bytes
+        while n != 0 {
+            *to = *from
+            to -= 1
+            from -= 1
+            n -= 1
+        }
+        copy(first as *byte, &new, new.bytes)
+        last = (last as word + new.bytes) as *Element
+        current = first
+    }
+    redraw()
+}
+proc change() {
+    var k = menu(&change_menu, 2, 0)
+    if k == 0xFF { return }
+    if k < 5 && current as word == 0 {
+        if k != 0 {
+            message(&say_none)
+            return
+        }
+    }
+    switch k {
+        0 {
+            var c = menu(&colours, 2, colour - 1)
+            if c != 0xFF {
+                colour = c + 1
+                if current as word != 0 {
+                    current.colour = colour
+                    changed = true
+                    redraw()
+                }
+            }
+        }
+        1 { change_style() }
+        2 { scale() }
+        3 { order(true) }
+        4 { order(false) }
+        5 {
+            grid = !grid
+            redraw()
+        }
+        6 { redraw() }
+    }
+}
+
+data edit_menu: byte[] = "Add  Change  Select  Move  Copy  Undelete  Delete"
+proc edit() {
+    redraw()
+    var k: byte = 0
+    loop {
+        unframe()
+        surface_frame()
+        frame()
+        k = menu(&edit_menu, 1, k)
+        if k == 0xFF { break }
+        if k >= 3 && k != 5 && current as word == 0 { message(&say_none) } else {
+            switch k {
+                0 { add() }
+                1 { change() }
+                2 { select() }
+                3 { move_or_copy(false) }
+                4 { move_or_copy(true) }
+                5 {
+                    if gone.bytes != 0 {
+                        unframe()
+                        append(&gone)
+                        gone.bytes = 0
+                        draw(current)
+                        if full { full = false }
+                    }
+                }
+                6 {
+                    take_out(current, &gone)
+                    redraw()
+                }
+            }
+        }
+    }
+    there_is = true
+}
+
+// ------------------------------------------------------------- files
+
+data say_name:    byte[] = "Name of the picture file:"
+data say_no_file: byte[] = "There is no such file. PICK"
+data say_not_ours: byte[] = "This is not a picture of GSXDRAW, or it is too big. PICK"
+data say_there:   byte[] = "It is there already. PICK: replace it, DONE: leave it"
+data say_unsaved: byte[] = "The picture is not saved. PICK: go on without, DONE: back"
+data say_no_disk: byte[] = "The disk is full, or cannot be written. PICK"
+data say_nothing: byte[] = "There is no picture: CREATE or RECALL one. PICK"
+data say_saved:   byte[] = "Saved. PICK"
+data its_type:    byte[] = "DRW"
+
+var file: Fcb
+var name: byte[24]
+
+proc file_name(s: *byte) {
+    fill(&file, 0, size(file))
+    parse_name(s, (&file) as *byte)
+    copy(&file.name[8], &its_type, 3)
+}
+proc ask_name() -> bool {
+    if !ask(&say_name, &name, 20) { return false }
+    file_name(&name)
+    return true
+}
+proc may_go() -> bool {
+    if !changed { return true }
+    return sure(&say_unsaved)
+}
+/// Reads `file`; what is wrong: 0 nothing, 1 there is none, 2 it is not ours
+proc read_file() -> byte {
+    if bdos(15, (&file) as word) == 0xFF { return 1 }
+    var to = picture as word
+    file.cr = 0
+    var ok = false
+    loop {
+        if to + 260 >= ceiling { break }
+        bdos(26, to)
+        if bdos(20, (&file) as word) != 0 {
+            ok = true
+            break
+        }
+        to += RECORD
+    }
+    bdos(26, 0x80)
+    if ok {
+        for i in 0..8 { if picture.name[i] != magic[i] { ok = false } }
+    }
+    var end = picture as word + 16 + picture.bytes
+    if picture.bytes < 2 || end > to { ok = false }
+    first = (picture as word + 16) as *Element
+    last = first
+    while ok && last.bytes != 0 {               // each element must be one
+        if last.bytes < HEAD || last.bytes > size(new) || last.kind == 0 || last.kind > LETTERING || last.n > MOST || last.n == 0 {
+            ok = false
+        } else {
+            last = next(last)
+            if last as word + 2 > end { ok = false }
+        }
+    }
+    if !ok {
+        empty()
+        return 2
+    }
+    return 0
+}
+proc recall() -> bool {
+    changed = false
+    gone.bytes = 0
+    current = 0 as *Element
+    var wrong = read_file()
+    there_is = wrong == 0
+    if wrong == 0 {
+        if first.bytes != 0 { current = first }
+        return true
+    }
+    if wrong == 1 { message(&say_no_file) } else { message(&say_not_ours) }
+    return false
+}
+proc save() {
+    if !there_is {
+        message(&say_nothing)
+        return
+    }
+    if !ask_name() { return }
+    if bdos(17, (&file) as word) != 0xFF {
+        if !sure(&say_there) { return }
+        bdos(19, (&file) as word)
+    }
+    file.ex[0] = 0
+    file.cr = 0
+    picture.bytes = last as word + 2 - first as word
+    var from = picture as word
+    var ok = bdos(22, (&file) as word) != 0xFF
+    var end = last as word + 2
+    while ok && from < end {
+        bdos(26, from)
+        ok = bdos(21, (&file) as word) == 0
+        from += RECORD
+    }
+    bdos(26, 0x80)
+    if ok { ok = bdos(16, (&file) as word) != 0xFF }
+    if !ok {
+        message(&say_no_disk)
+        return
+    }
+    changed = false
+    message(&say_saved)
+}
+data every: byte[] = "????????DRW"
+/// The picture files, five in a row.
+proc directory() {
+    gsx(3, 0, 0)
+    set(22, 7)
+    letters(1)
+    fill(&file, 0, size(file))
+    copy(&file.name, &every, 11)
+    bdos(26, 0x80)
+    var row: word = 26000
+    var column: byte = 0
+    var k = bdos(17, (&file) as word)
+    while k != 0xFF {
+        var f = (0x80 + (word(k & 3) << 5)) as *Fcb
+        fill(&line, 0, 12)
+        for i in 0..8 { line[i] = f.name[i] & 0x7F }
+        text(1230 + word(column) * 6150, row, &line[0])
+        column += 1
+        if column == 5 {
+            column = 0
+            if row > 2000 { row -= 1638 }
+        }
+        k = bdos(18, (&file) as word)
+    }
+}
+
+data main_menu: byte[] = "Create  Recall  Edit  Save  Directory  Exit"
+data no_gsx: byte[] = "GSXDRAW needs DDC128.PRL, and a video chip (VDC) with 64K\r\n$"
+data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
+
+proc main() {
+    // a name behind the program's: before the disk's buffer is used
+    var tail = 0x80 as *byte
+    var named = false
+    if *tail != 0 {
+        *(tail + 1 + *tail) = 0
+        file_name(tail + 1)
+        named = file.name[0] != ' '
+    }
+    block[0] = (&control[0]) as word
+    block[1] = (&ints[0]) as word
+    block[2] = (&points[0]) as word
+    block[3] = (&ints_out[0]) as word
+    block[4] = (&points_out[0]) as word
+    picture = free_memory as *Picture
+    ceiling = *(6 as *word) - 16
+    empty()
+    copy(&ints, &about, 20)
+    gsx(1, 0, 10)
+    if ints_out[0] == 0 { fail(&no_gsx) }
+    var k: byte = 0
+    if named && recall() {
+        edit()
+        k = 3
+    }
+    redraw()
+    loop {
+        k = menu(&main_menu, 1, k)
+        switch k {
+            0 {
+                if may_go() {
+                    empty()
+                    there_is = true
+                    changed = false
+                    gone.bytes = 0
+                    edit()
+                    k = 3
+                }
+            }
+            1 {
+                if may_go() && ask_name() && recall() {
+                    edit()
+                    k = 3
+                }
+            }
+            2 {
+                if there_is {
+                    edit()
+                    k = 3
+                } else { message(&say_nothing) }
+            }
+            3 { save() }
+            4 {
+                unframe()
+                directory()
+            }
+            5 { if may_go() { break } }
+            else { k = 0 }
+        }
+    }
+    gsx(2, 0, 0)
+}

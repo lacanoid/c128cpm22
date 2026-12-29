@@ -121,22 +121,21 @@ POI4:   CALL  0
         LD    D,B
         LD    E,C
         RET
-; HL * BC / 32768
+; HL * BC / 32768, BC up to 32767
 TO_DEV: EX    DE,HL
         LD    HL,0
-        LD    A,16
-TDE1:   ADD   HL,HL
-        RL    E
-        RL    D
+        LD    A,C               ; BC's 15 bits, the lowest first; what is halved away counts for nothing later
+        LD    C,B
+        LD    B,8
+        CALL  TDE1
+        LD    A,C
+        LD    B,7
+TDE1:   RRA
         JR    NC,TDE2
-        ADD   HL,BC
-        JR    NC,TDE2
-        INC   DE
-TDE2:   DEC   A
-        JR    NZ,TDE1
-        ADD   HL,HL
-        EX    DE,HL
-        ADC   HL,HL
+        ADD   HL,DE
+TDE2:   RR    H
+        RR    L
+        DJNZ  TDE1
         RET
 ; HL * 32768 / BC, rounded up: the first number that TO_DEV makes HL of
 FROM_DEV:

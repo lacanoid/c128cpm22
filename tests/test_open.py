@@ -64,6 +64,9 @@ VOLUME=8\r
 [OPEN]\r
 TXT=VI\r
 BBC=BASIC\r
+UA2=2:TE\r
+UA7=A7:VI\r
+UA1=1:TE\r
 BAD=NOTHERE\r
 xyz = te ; a comment\r
 [RUN]\r
@@ -125,6 +128,13 @@ class Open(unittest.TestCase):
 
     def test_lower_case_spaces_and_a_comment(self):
         self.ran(self.run_("M.XYZ"), 0, "T", " A:M.XYZ", "A:M.XYZ")
+
+    def test_a_program_in_the_user_area_given(self):
+        def with_(n):
+            return self.run_("P." + n, more=f";5:P.{n}={self.dir}/x.txt")
+        self.ran(with_("UA2"), 5, "T", " A:P.UA2", "A:P.UA2")          # 2:TE; the file's user area is current
+        self.ran(with_("UA7"), 5, "G", " A:P.UA7", "A:P.UA7")          # A7:VI, not the one in 0
+        self.assertIn("not found", with_("UA1"))                       # TE is in 2, not in 1
 
     def test_the_sections_name_in_the_line(self):
         self.ran(self.run_("N.PRE"), 0, "V", " A:N.PRE", "A:N.PRE")

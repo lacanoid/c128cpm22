@@ -110,7 +110,7 @@ sizes and speed before the assembler ones go. The BIOS and its drivers stay in a
 
 The user's idea, 2026-12-28. The modes: docs/VDCMODES.md. The GSX driver is built: docs/GRAPHICS.md, with what comes next.
 For the coming release too (the user, 2026-12-29): the 1351 as GSX's locator (done), GSXDRAW, a small drawing program like
-DR Draw, and DR Graph on our driver, with example graphs. The release after: a much better GSXDRAW, with file dialogs, desk
+DR Draw (done), and DR Graph on our driver, with example graphs. The release after: a much better GSXDRAW, with file dialogs, desk
 accessories, and GEM's formats, vectors (.GEM) and bitmaps (.IMG; only two colours a cell of 8 x 2).
 A call "set mode n" like the PC BIOS's (the user's comparison) would need room: the resident BIOS has some 50 bytes free.
 
@@ -140,6 +140,46 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 - **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW and COMPILE: done (docs/CONFIG.md, docs/CONSOLE.md).
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
+
+## A faster BDOS? (the user's question, 2026-12-29)
+
+Not a rewrite: most of the time goes into the drives and the console below the BDOS, and programs rely on its quirks. ZSDOS is
+a rewrite, and it printed a little slower than DRI's (docs/SPEED.md). First measure where the BDOS itself spends its
+time (tests/bdosrun.c can count cycles by address): directory searches on big disks, function 2's work for each
+character, the allocation vector at a login. Then patch the one or two places that stand out, as tools/ccppatch.py does for the CCP.
+
+## The joystick (JOYSTICK in config.mk, off)
+
+To try before it goes on by default: a Bluetooth game controller as VICE's joystick 2 (the user has one, later), then a real stick
+on a C128. Build with `make JOYSTICK=1 system`; all directions, the button, repeats, typing while it is held, the mouse in port 1.
+
+## Our programs on Unix (the user's idea, 2026-12-29; after the coming release)
+
+A fast CP/M emulator with a BIOS compatible with ours, so that TWDESK, MODE, NET and the rest run in a terminal window: "mouse is
+available. so are other things." What it needs: CONMODE and the settings blocks (docs/CONSOLE.md), the terminal's mouse and
+colours, the clock, and the network without a WiC64.
+
+TWIN and GSX talk to the VDC only where there is one. On Unix they give their output to a layer that converts between the Unix
+terminal and CP/M's (the user): TWIN's few lowest routines (a cell, a run, a block copy, the pointer) and the GSX driver are the
+places to change; text, colours and mouse go to the terminal, hi-res pictures too, as
+sixels, which many Unix terminals show (the user), so no window of our own is needed. TWIN is part of each program, so a program either looks at its
+start which screen it is on, or is built for Unix. tests/z80run.c has a start of each: a Z80, the BDOS, a VDC, bank 0, a WiC64. Others' emulators to look at
+first, with their licences: RunCPM, tnylpo, ntvcm (from memory, none tried).
+
+## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
+
+As on Windows: a small text file, `NAME.PIF`, that describes a program, to fit new and old programs into the system. OPEN and
+TWDESK read it. What it could say: the title, the program and where it is (drive, user area), arguments, the screen mode
+and colours, the types it opens, whether to wait for a key at the end, and an icon. [RUN] and [OPEN] in CONFIG.INI
+hold some of this now; a .PIF would come with its program instead.
+
+- **The icon**: 16 bytes in hex, an emblem as TWDESK's own (two glyphs, docs/TWIN.md "Programs' emblems"), or the number of a
+  built-in one. The user: user-defined characters too, for the program itself.
+- **Room**: font 2's 01-1E are full with TWDESK's 15 emblems; those of .PIF files would take the places of
+  emblems that are not on the screen, so 15 different ones at a time.
+- **To solve**: TWDESK never reads files to draw icons, as that is slow on a 1541 or 1571. One file for a disk's icons,
+  written by TWDESK when it finds a new .PIF, would do.
+- GEM's desktop on the PC had a set of icons for kinds of programs to choose from; its list is still to be found.
 
 ## Bring-up order rule
 

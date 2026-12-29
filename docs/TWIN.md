@@ -265,13 +265,20 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **Windows**: twaes.inc's records plus 16 bytes each (WXT: drive, user
   area, first row, full size, totals). Each window keeps its files (200 at
   most) as 16-byte records in WTAB, so redrawing never reads the disk.
-- **Icons**: 4 x 2 cells, 9 kinds, in the applications' glyphs (font 2's
-  60-7F, font 3's E0-F7) and font 2's 20-2F. Programs with windows (TW*.COM but TWRUN, SETUP) have two
+- **Icons**: 4 x 2 cells, 10 kinds, in the applications' glyphs (font 2's
+  60-7F, font 3's E0-F7) and font 2's 20-37. Programs with windows (TW*.COM but TWRUN, SETUP) have two
   windows, desk accessories (.ACC) a calculator (the user); by the name only (PKIND). Greys only (the user: "go easy on the color").
   Disks share one body, the diskette; its label is a place for an emblem of 2
   glyphs that says what kind of disk it is (the user's idea). K:, a CBM disk,
   has Commodore's mark. The folder above (`..`) is a folder with an arrow up, in
   the same place (the user). F8-FD hold three emblems, two are used (ICDRAW, EM_CBM, EM_UP).
+- **Programs' emblems** (the user: "make some cute icons! by using emblems"): an empty window with a picture
+  of 16 x 5 points in it, two glyphs (16 bytes) each: a pencil for GSXDRAW, bars for CKGSX, a curve for DR
+  Graph's GRAPH.COM, an owl for BBC BASIC, a globe for NET and TWWW and so on. PKAPP lists the names, by the start of
+  the name; APEMB has the 15 pictures, in font 2's 01-1E (00 would end a text), which is all there is room for.
+- **Back from a program**: TWDESK waits for a key, so that what the program printed can be read. It asks the
+  console for the cursor first: with nothing on the screen but its own command (a program that drew and cleared up,
+  as GSXDRAW, CKGSX), it comes back at once.
 - **User areas**: the BDOS search with '?' as the drive byte gives the
   entries of all user areas in the one pass LOAD makes; those with files
   become folders in user 0's window. (They were icons on the desktop too

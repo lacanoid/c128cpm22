@@ -18,6 +18,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Function keys**: any key can type a text, in all programs: `[KEYS]` in CONFIG.INI, or
   `MODE KEY F1=DIR^M`. On the disks HELP, F1 (DIR), F3 (XDIR) and F7 (TWDESK) have one.
   docs/CONSOLE.md "Function keys", HELP KEYS.
+- A joystick in port 2 as the cursor keys and RETURN: a build option, `JOYSTICK` (`make config`), off until it has
+  been tried with a real one.
+- **The clock from the internet at each start**: `SET=NET` in `[CLOCK]` in CONFIG.INI, with a WiC64 (docs/CONFIG.md).
 - **DUP**, for whole disks, named after RT-11's: copies (with one drive too, through the RAM disk), formats,
   makes a disk start CP/M, checks and compares. 1541, 1571 and 1581. docs/STORAGE.md "DUP", HELP DUP.
 - **Print screen**: after C= P, `SHOT PRINT` prints the picture as text and `SHOT PLOT` as it looks, on a
@@ -25,6 +28,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **TWDESK reads what is rarely needed only when it is used**: copying, moving to the trash, the
   viewer, Preferences and saving the desktop are in `TWDESK.OVL`. TWDESK.COM is 2.7 KB
   shorter, and copying has 1.6 KB more to work with. Both files are needed.
+- **Icons with a picture** for our programs in TWDESK: a pencil for GSXDRAW, a clock for TWCLOCK, an owl for
+  BBC BASIC and a dozen more. After a program that leaves an empty screen the desktop comes back without a key.
 - TWDESK: the folder above (`..`) has an icon of its own, a folder with an arrow up;
   programs with windows (TW*.COM, SETUP) and desk accessories have theirs too.
 - **OPEN**, as the Mac's: `OPEN LETTER.TXT` starts the program for that type (`[OPEN]` in
@@ -44,6 +49,12 @@ released yet is under "Unreleased". Dates are when the work was done.
   loader of our own: `GSX PROGRAM` starts a program that draws with GSX. The driver
   draws from bank 0, so it takes only 3 KB from the program; the 8502 draws slanted lines and
   filled boxes (a big one 5 times as fast as the Z80). The mouse is GSX's pointer. docs/GRAPHICS.md.
+- **GSXDRAW**, a drawing program with GSX that works as DR Draw did: lines, bars, circles, arcs, polygons, markers and text
+  that stay elements to move, copy, scale and colour, by mouse or keys. A double click on a .DRW file in TWDESK opens it. HELP GSXDRAW, docs/GRAPHICS.md.
+  GSX.SYS and DDC128.PRL are in user area 0 now, found from everywhere.
+- **DR Graph works** with our driver, from a disk of your own; three example graphs for it are on the diagnostics
+  disk. docs/GRAPHICS.md "DR Graph".
+- A program for a type of file can be in any user area: `DRW=2:GSXDRAW` in CONFIG.INI, for OPEN and TWDESK (docs/CONFIG.md).
 - **CKGSX**, a demo of it, in user area 6: boxes, lines, bars and charts; M: draw with the mouse.
 
 ### For those who build it
