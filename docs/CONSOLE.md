@@ -289,7 +289,7 @@ programs that come ready-made for one machine: Amstrad's and MSX's above all, an
 
 1. **One translator for the VT52's family**: H19, Amstrad and MSX are the same codes with additions that hardly
    collide (ESC b and ESC d differ, ESC E moves the cursor or not, ESC x and y mean something else on the Amstrad). A
-   table a machine, one program: the first to build.
+   table a machine, one program: built, see "TERM" below.
 2. **It has to be a mode**, not more codes: ESC E, Y, L, M, G and others mean something else on ours.
 3. **ANSI second.** NET has that translator already (docs/NETWORK.md), for boards; it could be shared.
 4. **Televideo is nearly ours.** Only ESC $ and ESC % (frames), ESC . (the cursor) and ESC j, k are missing: a few
@@ -307,6 +307,26 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
 [VT100](https://vt100.net/docs/vt100-ug/chapter3.html), [VT102](https://vt100.net/docs/vt102-ug/appendixc.html),
 [WordStar's menu](https://jefftranter.blogspot.com/2014/03/wordstar-30-on-briel-altair-8800.html),
 [Turbo Pascal's](https://qiita.com/ht_deko/items/0d8976801c02ec685bd6).
+
+## TERM
+
+`TERM CPC PROGRAM ARGUMENTS` runs a program made for another machine (2026-12-29; src/term). Names: `VT52`; `H19` (Heath, Zenith);
+`CPC` or `PCW` (Amstrad's CP/M Plus, the Spectrum +3's too); `MSX`.
+
+- **How**: TERM puts the translator, VT52.PRL, below the BDOS and lets it stand in front of the BIOS's CONOUT, CONIN, CONST and WBOOT
+  entries. The BDOS prints through these as well, so everything the program prints comes by there, on both systems. At the warm boot
+  the entries go back. The program has about 2.5K less memory.
+- **Where the codes come from**: the pages named above, and terminfo's h19 entry.
+- **All of the table above but**: the cursor is never hidden, character sets and screen modes are not changed (`ESC 2`, `ESC 3`: only the window
+  is reset), Amstrad's and MSX's own frame characters (above 7Fh) are printed as the font has them.
+- **24 rows** are used, as those machines have; the last one is the H19's status line if the program switches it on.
+- **Windows** (Amstrad's `ESC X`): all of it works for windows over the whole width. In a narrower one, what should scroll is
+  wiped instead: our console moves whole rows only.
+- **Keys**: up, down, right, left send `ESC A B C D` (VT52, H19) or 1E, 1F, 1C, 1D (MSX); the Amstrad's are not known and stay ours. As ours are ^E ^X ^D ^S,
+  these four can't be typed as control characters there.
+- **Speed**: plain text costs about 0.07 ms a character more (0.37 to 0.62 without); for the rest our own codes count most (docs/SPEED.md "Operations").
+- Needs 80 columns. No real program for these machines has been tried yet; tests/test_term.py compares random codes with a model of each screen.
+- Another family (ANSI, Tektronix) would be another .PRL file and a line in term.hz's table.
 
 ## Sounds
 

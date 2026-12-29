@@ -543,6 +543,17 @@ DUP - whole disks
 Instead of A: a drive's number will do, 8 to 30. DUP asks before anything
 is lost, and formats a disk that needs it. With one drive a RAM disk (M:)
 saves a lot of changing: what is read waits there. ^C stops it.
+@TERM
+TERM - programs made for another machine's screen
+
+  TERM CPC PROGRAM ...    Amstrad CPC, PCW (PCW will do too), Spectrum +3
+  TERM MSX PROGRAM ...    MSX computers
+  TERM H19 PROGRAM ...    Heath and Zenith terminals
+  TERM VT52 PROGRAM ...   DEC's VT52
+The program's screen codes become ours: cursor, erasing, colours, frames.
+The cursor keys send what the program expects (not for CPC). After the
+program all is as before. Needs 80 columns. Games that use the machine's
+own graphics can't run.
 @CBM
 CBM - files between CP/M and Commodore DOS disks
 

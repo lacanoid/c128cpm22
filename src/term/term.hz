@@ -1,0 +1,116 @@
+// term.hz - TERM.COM: runs a program made for another machine's screen (docs/CONSOLE.md "TERM"), in HZ/M.
+//
+//   TERM VT52|H19|CPC|MSX PROGRAM ARGUMENTS
+//
+// The translator, VT52.PRL (vt52.hz), goes below the BDOS and stands in front of the BIOS's console; it takes itself
+// away at the warm boot. Another family is another .PRL file and a line in the table `machines`.
+
+program term
+stack 64
+limit 4096
+
+include "c128.inc"
+
+uses "../gsx/prlload.hz"
+
+struct Machine {
+    name:   byte[5]
+    number: byte
+}
+data machines: Machine[] = {
+    { "VT52", 3 },
+    { "H19",  0 },
+    { "CPC",  1 },
+    { "PCW",  1 },
+    { "MSX",  2 },
+}
+
+extern proc CMFIND() -> bool in Z trusted
+asm {
+; the BIOS's jump table; HL = 0: not this BIOS
+TABLE:  CALL  CMFIND
+        RET   Z
+        LD    HL,0
+        RET
+; the translator's last word: it takes the console
+HOOK:   LD    HL,(CEILING)
+        LD    DE,6
+        ADD   HL,DE
+        JP    (HL)
+}
+extern proc TABLE() -> word in HL trusted
+extern proc HOOK() trusted
+
+data help: byte[] = "TERM VT52|H19|CPC|PCW|MSX PROGRAM ...\r\n" +
+    "runs a program made for that machine's screen\r\n$"
+data not_ours: byte[] = "TERM needs the C128's new BIOS\r\n$"
+data translator: byte[] = "VT52    PRL"
+data com: byte[] = "COM"
+
+proc same(p: *byte, name: *byte) -> bool {
+    var a = p
+    var b = name
+    while *b != 0 {
+        if upper(*a) != *b { return false }
+        a += 1
+        b += 1
+    }
+    return *a <= ' '
+}
+proc usage() {
+    print(&help[0])
+    exit()
+}
+
+proc main() {
+    user = bdos(32, 0xFF)
+    var bios = TABLE()
+    if bios == 0 {
+        print(&not_ours[0])
+        return
+    }
+    var tail = 0x80 as *byte
+    *(tail + 1 + *tail) = 0
+    var p = tail + 1
+    while *p == ' ' { p += 1 }
+    var number: byte = 0xFF
+    for i in 0..len(machines) {
+        if same(p, &machines[i].name[0]) { number = machines[i].number }
+    }
+    if number == 0xFF { usage() }
+    while *p > ' ' { p += 1 }
+    while *p == ' ' { p += 1 }
+    if *p == 0 { usage() }
+    fill(&file, 0, size(file))
+    parse_name(p, (&file) as *byte)
+    copy(&file.name[8], &com, 3)
+    if !find() { fail(&no_file[0]) }
+    // what follows the name is the program's own command line
+    while *p > ' ' { p += 1 }
+    var to = tail + 1
+    var count: byte = 0
+    while *p != 0 {
+        *to++ = *p++
+        count += 1
+    }
+    *to = 0
+    *tail = count
+    parse_name(parse_name(tail + 1, 0x5C as *byte), 0x6C as *byte)
+    var its_file: Fcb
+    var length = file_length()
+    copy(&its_file, &file, size(its_file))
+    var where = in_user
+    ceiling = *(6 as *word)
+    name_it(&translator[0], 8, &translator[8])
+    var t = load_prl(free_memory as word)
+    if length + 0x100 + STUBS > ceiling { full() }
+    // its head: +1 the BDOS, +3 the machine, +4 the BIOS
+    *((t + 1) as *word) = *(6 as *word)
+    *(t + 3) = number
+    *((t + 4) as *word) = bios
+    *(6 as *word) = ceiling
+    bdos(2, 26)                 // an empty screen, the cursor at the top: the translator begins so
+    HOOK()
+    bdos(32, word(where))
+    GO_READ(&its_file, ceiling, user)
+}

@@ -84,6 +84,85 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
 - Configuration utility (colours, keyboard, drives).
 - Release disk images.
 
+## The order (after v0.9; agreed with the user, 2026-12-29)
+
+What helps most people first, and what other work rests on before that work. Details are in the sections below.
+
+1. **A real C128.** Nearly everything has run in VICE only. The user has no C128 with a 1581 and an 80-column monitor
+   ready, but an SD2IEC; so others have to be able to test and report: "Reports from real machines" below.
+2. **Terminal translators**: the VT52's family is built (TERM.COM, docs/CONSOLE.md "TERM"); next ANSI, Tektronix. The speed of the console's operations is
+   measured already (CKOPS, docs/SPEED.md "Operations").
+3. **Our programs on Unix**, a first version: moved up from the last place, as it "might help us debug programs faster" (the user, 2026-12-29). Each VICE
+   run takes minutes, a run on the host seconds, with every memory access open to checks. For that a window is not needed first: whole programs
+   (TWDESK, GSXDRAW) with keys and mouse from a script, the screen as text or a picture. VICE stays for the last check: timing, disks, the 8502.
+4. **TWIN's menus, buttons and dialogs shared, in HZ/M**: GSXDRAW's file dialogs need them.
+5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats.
+6. **Files that describe programs** (.PIF; the user: "could be important").
+7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches are worth a try.
+8. **The proxy's second way in**, for WWW64: when its agent has answered; then further up.
+
+## A spreadsheet and a word processor for TWIN (the user's idea, 2026-12-29)
+
+Our own, "twin versions", with windows, menus, the mouse and the clipboard, and "something which can reasonably communicate with modern
+systems". Plans, nothing built. Both rest on item 4 above (menus, buttons, dialogs in HZ/M), so after it; the spreadsheet first: a grid
+suits a text screen, and what it needs (a field to type in, a file dialog) the word processor needs too. WordStar and SuperCalc themselves
+should run as they are, installed for the ADM-31 (not tried).
+
+**What both share**
+
+- **Modern text**: UTF-8 in and out, as TWWW does it already: the letters of the loaded font (Latin-1, Latin-2, Greek, ...) become their
+  codes, what the font has not becomes a likeness, and the user is told when saving would lose something. Lines end in LF or CR LF; both are read.
+- **How files travel**: a web address opened in place (`http://...`, through the WiC64, as NET GET does), a Commodore disk (K:), or a
+  disk image with cpmimg on the other machine. Sending *to* a modern system needs a receiver: cbmproxy could get a folder for uploads (a PUT with a
+  password). The WiC64's file upload is not tried.
+- **The clipboard** has text, so cells and paragraphs go to and from NOTEPAD, VI, TWWW and each other: cells with tabs between them.
+- **In memory**: the TPA has 52K, TWIN and a program some 20K. Files of 25K or so; more in bank 0's borrowed 10K or on M: later.
+
+**TWCALC, a spreadsheet**
+
+- **CSV is its exchange format**, and TAB-separated text: commas or semicolons, quotes, decimal point or comma (found when reading, asked when not
+  clear). CSV holds values only, so its own file keeps formulas, widths and formats: text, one cell a line (`B4 =SUM(B1:B3)`), readable
+  by any script. .XLSX is out of reach on the C128 (zipped XML); a small converter for the modern side (Python, as our tools) could do both ways.
+- **Size**: 64 columns, 254 rows, only used cells take memory: about 1500 in 20K.
+- **Numbers**: decimal, 10 digits or so, so that 0.10 stays 0.10: BCD routines of our own. The choice is measured first: recalculating 500 cells
+  should take about a second.
+- **Formulas** as everywhere: `=A1+B2*3`, `$`, SUM, AVERAGE, MIN, MAX, COUNT, IF, ROUND; recalculated in order of need, circles are found.
+- **Screen**: a grid of 8 columns by 18 rows, the formula's line above it, marking with mouse or keys; copying changes the addresses.
+- **Charts**: bars, lines and pies through GSX, in a 640 x 200 picture, printed with SHOT PLOT. DR Graph is the model, and its limits are known.
+- **Steps**: 1 the engine with its tests on the host (against Python); 2 the grid and files; 3 CSV and clipboard; 4 charts.
+
+**TWWRITE, a word processor**
+
+- **Markdown is its own format**: headings, bold, italic, lists, quotes, links are plain text that every modern system reads and turns into HTML, .docx or
+  PDF. The screen shows them as what they mean (bold bright, italic underlined or in a colour), not the signs.
+- **RTF for what goes straight to Word or LibreOffice**: writing it is easy (the same few features), reading it only as far as text, bold, italic
+  and paragraphs. HTML the same way, writing first. Plain text always. WordStar files read: strip the high bits, know ^B ^S ^Y.
+- **Editing**: paragraphs wrap by themselves; the text is a gap buffer with lines counted per paragraph; undo; find and replace; marking with mouse or
+  shift; a word count. Page breaks shown as lines.
+- **Printing** through the PRINTER option: bold and underlined by the printer's codes (Commodore, Epson), page numbers, margins.
+- **Steps**: 1 wrap, edit, Markdown on the host's test screen; 2 menus and files; 3 clipboard, RTF and HTML; 4 printing.
+- **Later**: a spelling check against a word list on M: (a 50,000-word list packed is about 150K).
+
+**Decided by the user when it starts**: the names, and whether both come on the system disk (74K free; a disk of their own, "Office", is likely).
+
+## Reports from real machines (the user's idea, 2026-12-29)
+
+"Perhaps we need a bug reporting/diagnostic tool people can run and submit reports from a true machine?" A proposal, not built:
+
+- **One program on the diagnostics disk** (diag.d81), REPORT.COM, not on the system disks. It asks little, runs the checks one after
+  another, and writes REPORT.TXT: the build, PAL or NTSC, the VDC's version and memory, the REU's size, each drive's
+  type and what its ROM says, disk speeds, the console's speeds, the mouse, the clock, the WiC64, the printer if one says yes.
+- **It writes each step down before it does it**, so that after a hang the file ends with the step that hung.
+- **What only a person sees or hears** (colours, blinking, the sound, the mouse's direction) it asks: Y, N or a remark.
+- **Sending it**: as an issue on GitHub, from a form with the same headings. Nothing is sent by the program itself, and the report has
+  no names, no network address, no file names from other disks.
+- **If CP/M does not start at all** no CP/M program helps: a small BASIC program for that case, which says on
+  the 40-column screen what the drive answers and how far the start came.
+- **Without a 1581**: a drive that knows no burst commands is taken for a 1581 already and read by the plain block commands
+  (src/bios/fd1581.z80), so an SD2IEC with cpm22.d81 mounted may start as it is, slowly. Not tried on one; the user has one.
+- **Without an 80-column monitor**: the C128's RGBI socket has a monochrome picture for a composite monitor or a TV on pin 7
+  (from memory: check the manual before anyone solders).
+
 ## TWWW, a web browser
 
 First version built 2026-12-28: docs/WWW.md. Next, if it proves useful:
@@ -120,7 +199,7 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 
 - **Terminal translators**: VT52, VT100, VT200 with sixel, ReGIS, Tektronix. First in NET's terminal, where they are of use at
   once: VT52 and VT100 text, then Tektronix (lines only), then ReGIS and sixel (two colours a cell). The line and fill
-  code of the GSX driver does the drawing. For other programs' output, on CP/M 3 an RSX; on 2.2 there is no room.
+  code of the GSX driver does the drawing. For other programs' output TERM.COM (built: the VT52's family).
   Compared, with what to build first: docs/CONSOLE.md "Other terminals, compared" (one translator for the VT52's family).
 - **Next, in this order** (2026-12-29; 1 to 4 for the coming release, the user; after a look at what the Amstrads and the MSX have):
   1. **Function keys**: done (docs/CONSOLE.md "Function keys").
@@ -146,9 +225,9 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 ## A faster BDOS? (the user's question, 2026-12-29)
 
 Not a rewrite: most of the time goes into the drives and the console below the BDOS, and programs rely on its quirks. ZSDOS is
-a rewrite, and it printed a little slower than DRI's (docs/SPEED.md). First measure where the BDOS itself spends its
-time (tests/bdosrun.c can count cycles by address): directory searches on big disks, function 2's work for each
-character, the allocation vector at a login. Then patch the one or two places that stand out, as tools/ccppatch.py does for the CCP.
+a rewrite, and it printed a little slower than DRI's (docs/SPEED.md). **Measured 2026-12-29** (docs/SPEED.md "The BDOS's own time",
+tests/bdosprof.py): two places stand out, the directory's checksum (opening files, logins) and the way in and out of function 2
+(text). Each is a small patch, as tools/ccppatch.py does for the CCP, if the bytes can be found; about 20 ms an open and 10% on text.
 
 ## The joystick (JOYSTICK in config.mk, off)
 
@@ -168,6 +247,20 @@ sixels, which many Unix terminals show (the user), so no window of our own is ne
 start which screen it is on, or is built for Unix. tests/z80run.c has a start of each: a Z80, the BDOS, a VDC, bank 0, a WiC64. Others' emulators to look at
 first, with their licences: RunCPM, tnylpo, ntvcm (from memory, none tried).
 
+**Research, 2026-12-29** (web pages and licence files only; nothing downloaded or tried):
+
+- **Proposal: our own host program**, from the device models tests/z80run.c has (the video chip, bank 0, CONMODE, the WiC64). No emulator
+  looked at has those, so building on one saves little. Under free licences there are [RunCPM](https://github.com/MockbaTheBorg/RunCPM) (MIT),
+  [tnylpo](https://gitlab.com/gbrein/tnylpo) (BSD), [ntvcm](https://github.com/davidly/ntvcm) (CC0) and
+  [z80pack](https://github.com/udo-munk/z80pack) (MIT): good for comparing.
+- **The CPU**: z80run.c's stops at some instructions. [superzazu/z80](https://github.com/superzazu/z80) (MIT, C) is said to pass zexall and
+  is among the fastest in [one comparison](https://rejunity.github.io/z80-from-schematics/). A download: ask first.
+- **The screen**: keep the simulated video memory, compare it with the last picture some 30 times a second, and send only what changed.
+  TWIN and GSX might then run as they are, without a Unix version. Not tried; the first thing to find out.
+- **Pictures as sixels**: xterm, foot, WezTerm, iTerm2 and Windows Terminal show them; kitty has its own way; Apple's Terminal
+  probably not (sources disagree; try it). All of them report the mouse. None reports a key's release or C=.
+- **First step**: TWDESK with text and mouse only.
+
 ## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
 
 As on Windows: a small text file, `NAME.PIF`, that describes a program, to fit new and old programs into the system. OPEN and
@@ -182,6 +275,10 @@ hold some of this now; a .PIF would come with its program instead.
 - **To solve**: TWDESK never reads files to draw icons, as that is slow on a 1541 or 1571. One file for a disk's icons,
   written by TWDESK when it finds a new .PIF, would do.
 - GEM's desktop on the PC had a set of icons for kinds of programs to choose from; its list is still to be found.
+- **The name** (the user, 2026-12-29: "maybe just .ini or maybe .app for extension?"). Proposal: the text inside as in our .INI files,
+  so the same code reads it, and the type **.APP**: it says what it is, and TWDESK can show an .APP as the program with its icon.
+  Plain .INI would mix them with settings. OPEN now takes an .APP for a program file; none of ours is one, so that meaning
+  goes, or OPEN looks at the first character (`[`). Not decided yet.
 
 ## Bring-up order rule
 

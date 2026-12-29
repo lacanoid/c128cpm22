@@ -148,6 +148,8 @@ nothing tried:
   (2026-12-27). So the KERNAL would be slow; the plan is to speak JiffyDOS's
   serial protocol from BIOS8502 ourselves, no ROM needed. It can be tested in
   VICE against a drive with a JiffyDOS ROM (roms/JiffyDOS_1581.bin).
+- **As it is, it may work with cpm22.d81 mounted** (2026-12-29): with every drive taken for one without burst from the start, CP/M starts from a
+  1581 in VICE through U1 alone, and passes the whole read and write test (cpmtest.d81) through U1 and U2. VICE's own drive without drive emulation (`-trapdevice8`) shows rubbish; that is VICE's shortcut, not a test.
 - VICE has no SD2IEC, as far as we know: the image and the U1/U2 code can be
   tried there on a CMD HD, the speed only on the real thing.
 

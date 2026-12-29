@@ -280,6 +280,7 @@ static u8 ioin(u16 a) {
 static char scr[25][81]; static int row, col, est, cols = 80, bells;
 static void scroll(void) { memmove(scr[0], scr[1], 24 * 81); memset(scr[24], ' ', 80); }
 static void out(u8 c) {
+    static FILE *raw; if (getenv("RAW")) { if (!raw) raw = fopen(getenv("RAW"), "wb"); fputc(c, raw); fflush(raw); }
     if (est == 1) {
         est = 0;
         if (c == '=') est = 2;
@@ -288,6 +289,8 @@ static void out(u8 c) {
         else if (c == 'E') { memmove(scr[row + 1], scr[row], (24 - row) * 81); memset(scr[row], ' ', 80); }
         else if (c == 'Y') { memset(scr[row] + col, ' ', cols - col); for (int i = row + 1; i < 25; i++) memset(scr[i], ' ', 80); }
         else if (c == 'G') est = 4;
+        else if (c == 'Q') { memmove(scr[row] + col + 1, scr[row] + col, cols - col - 1); scr[row][col] = ' '; }
+        else if (c == 'W') { memmove(scr[row] + col, scr[row] + col + 1, cols - col - 1); scr[row][cols - 1] = ' '; }
         else if (c == 'V' && vdc) est = 6;
         else if (c == 27) est = 5;
         else if (c != '(' && c != ')') die("escape sequence");
@@ -644,6 +647,7 @@ int main(int argc, char **argv) {
     for (char *c = (char *)M + 0x81; *c; c++) *c = toupper(*c);
     if (tty) { fcb(0x6C, fcb(0x5C, args)); M[0x7C] = 0; }
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
+    for (int i = 1; i < 5; i++) { M[0xE800 + 3 * i] = 0xC3; ww(0xE801 + 3 * i, 0xF380 + i); } /* WBOOT to CONOUT; a program may put its own there (TERM) */
     if (vdc) { char p[600]; snprintf(p, sizeof p, "%s/VDC", dir); if ((h = fopen(p, "rb"))) { fread(VM, 1, 65536, h); fclose(h); } } /* what is in it before */
     if (vdc) { static const u8 kint[] = { 0xED, 0x73, 0x3E, 0xF1, 0x31, 0x3E, 0xF1, 0xE5, 0x2A, 0xFE, 0xF0, 0x23, 0x22, 0xFE, 0xF0, 0xE1, 0xED, 0x7B, 0x3E, 0xF1, 0xFB, 0xC9 } /* its own stack, as kbd.z80's */;
         banks = iff = 1; memset(B0, 0x76, sizeof B0); B0[0x2606] = 159; /* the disk cache's sectors */
@@ -653,7 +657,13 @@ int main(int argc, char **argv) {
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
         if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");
+        if (!mbios) {
+            if (PC == 0 && rw(0xE804) != 0xF381) PC = rw(0xE804);
+            if (PC > 0xF380 && PC < 0xF385) PC = 0xE800 + 3 * (PC - 0xF380);
+            else if (PC > 0xE800 && PC < 0xE80D && !((PC - 0xE800) % 3) && rw(PC + 1) != 0xF380 + (PC - 0xE800) / 3) PC = rw(PC + 1);
+        }
         switch (PC) {
+        case 0xE803: show("exit"); break;
         case 0: if (tty) return 0; show("exit"); break;
         case 0xDA06: if (!mbios || !mbdos()) bdos(); PC = pop(); break;
         case 0xD200: if (!mbios) goto run; fprintf(mtr, "the CCP does %d \"%s\" C %02X at %02X%02X\n", M[0xD207], (char *)M + 0xD208, r[1], M[0xD289], M[0xD288]); show("CCP"); break;

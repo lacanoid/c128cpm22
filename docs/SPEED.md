@@ -528,3 +528,28 @@ microseconds, the timer interrupt included):
 - Frames: a run of them in one ESC G 8 ... ESC G 0, not each its own.
 - At 9600 baud a character comes every 1042 microseconds: all but scrolling, inserting and clearing keep up.
 
+## The BDOS's own time
+
+Measured 2026-12-29 on the host (`python3 tests/bdosprof.py`): Z80 cycles inside the BDOS only, without the BIOS and the drives, on a
+disk as our 1581's with 120 small files and one of 200K. The Z80 does about two cycles a microsecond, so the milliseconds are half
+the thousands.
+
+| | DRI's, cycles | | ZSDOS | Most of DRI's goes into |
+| --- | ---: | ---: | ---: | --- |
+| function 2, a character | 646 | 0.32 ms | 763 | entry and return 54%, column count 23%, the check for ^S 10% |
+| function 9, a character | 368 | 0.18 ms | 386 | column count 41%, the string 21%, ^S 17% |
+| function 11, is there a key | 457 | 0.23 ms | 514 | entry and return 75% |
+| a record, in order | 4532 | 2.3 ms | 5880 | the directory at each new extent, the seek |
+| a record written to a new file | 9724 | 4.9 ms | 13261 | the directory's checksums 28% |
+| opening the last file of the directory | 253308 | 127 ms | 281113 | the directory's checksums 42%, comparing names |
+| a record at random, each in another extent | 277480 | 139 ms | 304278 | the same: it closes one extent and opens another |
+| disk reset, one drive logged in | 723268 | 362 ms | 673003 | checksums 31%, the map of used blocks 40% |
+
+- **No rewrite.** Reading 200K in order costs the BDOS 3.6 of the 28.8 seconds a 1581 takes. ZSDOS, a rewrite, is slower in all but the login.
+- **The directory's checksum stands out**: 27 cycles a byte, over all 128 bytes of each directory record read, to notice a
+  changed disk. The loop done four bytes at a time would take 17: an open of the last file 45000 cycles (22 ms) less, a login
+  90000 (45 ms). It needs some 8 bytes more than the BDOS has there, so a patch in a free place.
+- **Function 2's way in and out** is the other: 350 cycles for each character printed. A short cut for it at the entry could save perhaps
+  150 of the 1480 a character takes in all: 10% faster text. It needs room too.
+- Programs that print with function 9 already gain: half the BDOS's time a character.
+- Not measured: the BIOS's part of a directory record from the cache; none of this has been built.

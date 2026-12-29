@@ -47,7 +47,7 @@ and loads the directory names and our terminal description
 environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
-full, so it lacks TWWW, DUP, TWCLOCK, GSX, ED and some samples.
+full, so it lacks TWWW, DUP, TERM, TWCLOCK, GSX, ED and some samples.
 
 - ZPM3's data buffer must not be in common memory: its read then jumps to
   the copy without setting the byte count (BA28 in the BDOS; the write at

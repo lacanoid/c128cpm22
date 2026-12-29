@@ -85,6 +85,7 @@ or starts from BASIC as one program.
   on another computer ([how](docs/WWW.md)).
 - **GSXDRAW** draws with the mouse: lines, circles, polygons, text, to move, copy and colour.
 - **DUP** copies, formats, checks and compares whole disks, with one drive, too.
+- **TERM** runs programs made for an Amstrad's, MSX's, Heath's or VT52's screen.
 - **OPEN** starts the right program for a file, **COMPILE** makes a program from its source,
   **SET** and **SHOW** have one word for each setting ([how](docs/CONFIG.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.

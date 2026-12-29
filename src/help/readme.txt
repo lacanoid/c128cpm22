@@ -84,6 +84,7 @@ SHOT.COM             pictures of the screen: C= P takes one, SHOT
                      saves it, SHOT name shows it, SHOT PRINT prints
                      it. HELP SHOT
 DUP.COM              copies, formats and checks whole disks. HELP DUP
+TERM.COM             runs programs made for an Amstrad, MSX, H19 or VT52. HELP TERM
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a

@@ -3,6 +3,14 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+- **Fixed: `SHOT PLOT` of a low-res picture** taken with C= P printed its left and right half over each other. In v0.9:
+  save it first, `SHOT SAVE CARD`, then `SHOT PLOT CARD`.
+- **TERM** runs programs made for another machine's screen: `TERM CPC PROGRAM`, or MSX, H19, VT52. Their codes for the cursor,
+  erasing, windows, colours and frames become ours, on CP/M 2.2 and CP/M 3 (docs/CONSOLE.md "TERM", HELP TERM).
+- The BDOS measured: where its time goes, and which two small patches would help (docs/SPEED.md).
+
 ## v0.9 (2026-12-29): a web browser, drawing with GSX, function keys, copies of whole disks
 
 ### Programs

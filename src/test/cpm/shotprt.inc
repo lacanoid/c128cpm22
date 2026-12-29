@@ -24,6 +24,11 @@ PRT0:   LD    (PLOTF),A
         CP    ' '
         JR    NZ,PRT1
         CALL  GETPIC            ; what C= P took
+        LD    A,(HDR+1)
+        OR    A
+        JR    Z,PRT2
+        LD    A,160             ; low-res: the width in pixels, as in a file (it was NCOLS)
+        LD    (HDR+3),A
         JR    PRT2
 PRT1:   LD    HL,FCB+16
         LD    DE,FCB

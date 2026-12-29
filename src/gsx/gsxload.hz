@@ -15,16 +15,8 @@ program gsxload
 stack 64
 limit 4096
 
-const RECORD = 128
-const NONE = 0xFFFF
+uses "prlload.hz"
 
-struct Fcb {
-    drive: byte
-    name:  byte[11]
-    ex:    byte[20]
-    cr:    byte
-    size_: byte[3]
-}
 struct Entry {
     device: word
     drive:  byte
@@ -35,94 +27,13 @@ asm {
 LENGTH: DW    0
 }
 
-var file:    Fcb
 var out:     Fcb
 var table:   Entry[5]
-var buffer:  byte[128]
-var at_byte: byte
-var user:    byte                       // the one we were started in
-var in_user: byte                       // where the open file is
-var ceiling: word                       // memory is free up to here
-
-asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
-        JP    5
-}
-asm proc exit() trusted {
-        JP    0
-}
-proc print(s: *byte) { bdos(9, s as word) }
-
-data no_file: byte[] = " not found\r\n$"
-data no_room: byte[] = "Not enough memory\r\n$"
-data bad_end: byte[] = " ends too soon\r\n$"
-data newline: byte[] = "\r\n$"
-
-proc print_name(f: *Fcb) {
-    for i in 0..11 {
-        if i == 8 { bdos(2, word('.')) }
-        if f.name[i] != ' ' { bdos(2, word(f.name[i] & 0x7F)) }
-    }
-}
-proc fail(s: *byte) {
-    bdos(32, word(user))
-    print_name(&file)
-    print(s)
-    exit()
-}
-proc full() {
-    print(&no_room[0])
-    exit()
-}
-
-// ------------------------------------------------------------- files
-
-proc name_it(name: *byte, count: byte, type_: *byte) {
-    fill(&file, 0, size(file))
-    fill(&file.name, ' ', 11)
-    var to = &file.name[0]
-    var from = name
-    repeat count { *to++ = *from++ }
-    to = &file.name[8]
-    from = type_
-    repeat 3 { *to++ = *from++ }
-}
-proc open_in(u: byte) -> bool {
-    in_user = u
-    bdos(32, word(u))
-    return bdos(15, (&file) as word) != 0xFF
-}
-/// Looks for the file; it stays in the user area where it was found.
-proc find() -> bool {
-    at_byte = RECORD
-    if open_in(user) { return true }
-    if open_in(0) { return true }
-    if file.drive != 0 { return false }
-    file.drive = 1
-    return open_in(0)
-}
-proc next_record() -> bool {
-    at_byte = 0
-    bdos(26, (&buffer[0]) as word)
-    return bdos(20, (&file) as word) == 0
-}
-proc next_byte() -> byte {
-    if at_byte == RECORD {
-        if !next_record() { fail(&bad_end[0]) }
-    }
-    var b = buffer[at_byte]
-    at_byte += 1
-    return b
-}
-
 // ------------------------------------------------------------- ASSIGN.SYS
 
 data assign_name: byte[] = "ASSIGN  SYS"
 data usual: byte[] = "DDC128  "
 
-proc upper(c: byte) -> byte {
-    if c >= 'a' && c <= 'z' { return c - 32 }
-    return c
-}
 /// The next character; 1Ah from the end on.
 proc text_byte() -> byte {
     if at_byte == RECORD {
@@ -179,46 +90,6 @@ proc read_table() {
     }
 }
 
-// ------------------------------------------------------------- .PRL files
-
-/// The file goes as high as it can below `ceiling`, which comes down to it; not below `floor`.
-proc load_prl(floor: word) -> *byte {
-    if !find() { fail(&no_file[0]) }
-    next_byte()                                 // the header: 256 bytes, the length at 1
-    var length = word(next_byte())
-    length = length | word(next_byte()) << 8
-    if length >= ceiling { full() }
-    var base = ceiling - length & 0xFF00
-    if base < floor { full() }
-    next_record()
-    at_byte = RECORD
-    var p = base as *byte
-    var n = length
-    while n != 0 {
-        *p++ = next_byte()
-        n -= 1
-    }
-    // a bit for each byte: 1 if the page number is to be added
-    p = base as *byte
-    n = length
-    var pages = hi(base) - 1
-    var bits: byte = 0
-    var left: byte = 0
-    while n != 0 {
-        if left == 0 {
-            bits = next_byte()
-            left = 8
-        }
-        if bits & 0x80 != 0 { *p = *p + pages }
-        bits = bits << 1
-        left -= 1
-        p += 1
-        n -= 1
-    }
-    ceiling = base
-    return base as *byte
-}
-
 data core_name:  byte[] = "GSX     SYS"
 data prl: byte[] = "PRL"
 data com: byte[] = "COM"
@@ -244,10 +115,7 @@ proc load_gsx(floor: word) {
 
 // ------------------------------------------------------------- the program
 
-// The program comes where we are now, so the last steps run from a few bytes just below GSX.SYS, with
-// the stack below them. On it a 0: a program may end with RET.
 extern proc GO_DOWN(from: *byte in HL, top: word in DE, count: word in BC) trusted
-extern proc GO_READ(f: *Fcb in HL, top: word in DE, u: byte in A) trusted
 
 asm {
 ; the program is in memory behind us: down to 0100h with it, and start it
@@ -268,48 +136,6 @@ GDC:    LD    BC,0
 GDCODE: LDIR
         JP    100h
 GDEND:
-
-        INCLUDE "goread.inc"
-}
-const STUBS = 220               // room for them and a stack
-
-/// The arguments' first two names as the CCP would leave them at 5Ch and 6Ch.
-proc parse_name(s: *byte, to: *byte) -> *byte {
-    var p = s
-    while *p == ' ' { p += 1 }
-    fill(to, 0, 16)
-    fill(to + 1, ' ', 11)
-    if *p != 0 && *(p + 1) == ':' {
-        *to = upper(*p) - '@'
-        p += 2
-    }
-    var q = to + 1
-    var room: byte = 8
-    while *p > ' ' && *p != '=' && *p != ',' {
-        if *p == '.' {
-            q = to + 9
-            room = 3
-        } else if *p == '*' {
-            while room != 0 {
-                *q++ = '?'
-                room -= 1
-            }
-        } else if room != 0 {
-            *q++ = upper(*p)
-            room -= 1
-        }
-        p += 1
-    }
-    if *p != 0 { p += 1 }
-    return p
-}
-
-/// The program's length in bytes; its FCB stays open.
-proc file_length() -> word {
-    bdos(35, (&file) as word)
-    var records = *(((&file) as *byte + 33) as *word)
-    if records >= 480 { full() }                // 60K
-    return records << 7
 }
 /// Where a program behind us begins.
 proc behind() -> *byte {

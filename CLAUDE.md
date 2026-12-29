@@ -667,7 +667,12 @@ one table (split up, VICE shifts a column in 40 columns), written as a frame sta
 the next one; off: SETMOD sets R26 last. INIT_ORG BA00. CP/M 3's banked part: ~10 bytes free. Test disks built without local.mk start in monochrome:
 `MODE CO80` first, or the mouse is refused. The docs were checked against the code that
 day; COPYING.TXT (GPL 2) had been missing from the disks without SamaruX.
-**v0.9 is ready** (build 104, 2026-12-29; publishing it is the user's word). The system disk has 74K free, the test disks
+**After v0.9** (the user, 2026-12-29; the order is in docs/PLAN.md "The order"): TERM.COM + VT52.PRL (src/term, docs/CONSOLE.md "TERM"; stands
+in front of the BIOS's entries, so all printing passes it; seen in VICE on 2.2 and 3; prlload.hz is shared with GSX.COM). The BDOS measured
+(tests/bdosprof.py): no rewrite, two small patches. No real C128 with a 1581 and 80 columns at the user's now, an SD2IEC only: a report tool for
+others is planned. Drives without burst: test with `slow` = FFh in bios8502.s and true drive emulation; `-trapdevice8` shows rubbish. TWCALC, TWWRITE:
+plans only. .APP or .INI for programs' descriptions: my proposal .APP, not decided. films/paper.py makes photographs of printed pages (the user's idea).
+**v0.9 released 2026-12-29** (build 104). The system disk has 74K free, the test disks
 less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
 `-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and
 Jamie: George and Alice, speed 1.00 (the user). Sound crackles while several VICEs run (coreaudiod), the files are fine.

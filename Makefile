@@ -332,12 +332,29 @@ $(B)/gsx.sys: $(B)/gsx.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/gsx2.cp $(B)/gsx2.bin
 	$(PYTHON) tools/hzm.py --check $< $(B)/gsx1.bin $(B)/gsx1.lst
 	$(PYTHON) tools/mkprl.py $@ $(B)/gsx1.bin $(B)/gsx2.bin $(B)/gsx1.lst
-$(B)/gsxload.z80: src/gsx/gsxload.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/gsxload.z80: src/gsx/gsxload.hz src/gsx/prlload.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/gsxload.lst -i src/test/cpm -o $(B)/gsxload.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/gsxload.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/gsxload.lst
+
+# TERM.COM and VT52.PRL: programs for other machines' screens (docs/CONSOLE.md "TERM")
+$(B)/vt52.z80: src/term/vt52.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/vt52.prl: $(B)/vt52.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/vt52-1.lst -D HZORG=0100h -o $(B)/vt52-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/vt52-2.lst -D HZORG=0200h -o $(B)/vt52-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/vt52-1.cp $(B)/vt52-1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/vt52-2.cp $(B)/vt52-2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/vt52-1.bin $(B)/vt52-1.lst
+	$(PYTHON) tools/mkprl.py $@ $(B)/vt52-1.bin $(B)/vt52-2.bin $(B)/vt52-1.lst
+$(B)/term.z80: src/term/term.hz src/gsx/prlload.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/term.com: $(B)/term.z80 $(B)/vt52.prl src/test/cpm/c128.inc src/test/cpm/goread.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/term.lst -i src/test/cpm -o $(B)/term.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/term.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/term.lst
 
 # sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
 $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
@@ -382,8 +399,10 @@ CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklor
 DEMOS = twdemo ckterm ckhires
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
-GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl
-GSXDEPS = $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl
+GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
+# TERM: programs for other machines' screens (not on ZPM3's disk: full)
+TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=$(HELPHLP) \
@@ -962,7 +981,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/ccp.bin $(B)/dup.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
+test: $(B)/z80run $(B)/term.com $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/ccp.bin $(B)/dup.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------
@@ -1142,7 +1161,7 @@ cpm3ref: $(B)/z80run $(B)/cpmimg
 	$(PYTHON) tools/cpm3ref.py $(B)/z80run $(B)/cpmimg $(B)/cpm3ref
 
 # what make can build again goes; films, trials and disks somebody has used stay
-KEPT = video pcdisk-trial line8502 *used*.d81 *user*.d81 *open*.d81
+KEPT = video kokoro pcdisk-trial line8502 *used*.d81 *user*.d81 *open*.d81
 clean:
 	@[ ! -d $(B) ] || find $(B) -mindepth 1 -maxdepth 1 $(foreach k,$(KEPT),! -name '$(k)') -exec rm -rf {} +
 	@[ ! -d $(B) ] || rmdir $(B) 2> /dev/null || { echo "kept in $(B)/, as make cannot build it again:"; du -sh $(B)/* ; }

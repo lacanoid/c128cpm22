@@ -1,0 +1,657 @@
+// vt52.hz - VT52.PRL: the screen codes of the VT52's family (DEC VT52, Heath H19, Amstrad's CP/M Plus, MSX) turned
+// into ours, for programs made for those machines. In HZ/M (docs/LANGUAGE.md); docs/CONSOLE.md "TERM" has the user's side.
+//
+// TERM.COM (term.hz) puts this file below the BDOS for the length of one program. It stands in front of four of the
+// BIOS's entries: CONOUT (what is printed comes to main, character by character), CONIN and CONST (the keys, and answers
+// to the program's questions) and WBOOT (everything goes back as it was). The BDOS prints through the BIOS, so all of it
+// comes by here, on CP/M 2.2 and 3 alike.
+//
+// The other machines have 24 rows, ours 25: the last one stays empty (the H19 has a status line there). The cursor's
+// place is kept here (row, col), as is the part of the screen that is written to (top, left, bottom, right).
+
+program vt52
+driver
+stack 80
+limit 3072
+
+asm head {
+TRMTOP: JP    0                 ; +0: the BDOS (loader)
+MACHINE: DB   0                 ; +3: the machine (loader)
+BIOSAT: DW    0                 ; +4: the BIOS's jump table (loader)
+        JP    INSTAL            ; +6: the loader's last call
+
+; the BIOS's own routines
+REALWB: JP    0
+REALCS: JP    0
+REALCI: JP    0
+REALCO: JP    0
+
+; four entries, from WBOOT on: their addresses to REALWB..., ours in their place
+INSTAL: LD    HL,(BIOSAT)
+        LD    DE,4
+        ADD   HL,DE
+        LD    DE,REALWB+1
+        LD    BC,OURS
+        LD    A,4
+INS1:   PUSH  AF
+        CALL  INS2
+        CALL  INS2
+        INC   HL
+        INC   DE
+        POP   AF
+        DEC   A
+        JR    NZ,INS1
+        RET
+INS2:   LD    A,(HL)
+        LD    (DE),A
+        LD    A,(BC)
+        LD    (HL),A
+        INC   HL
+        INC   DE
+        INC   BC
+        RET
+OURS:   DW    LEAVE,KEYST,KEYIN,PRINT
+
+; the warm boot: the entries as they were, plain characters, then the real one
+LEAVE:  LD    SP,LVSTK
+        LD    HL,(BIOSAT)
+        LD    DE,4
+        ADD   HL,DE
+        LD    DE,REALWB+1
+        LD    B,4
+LV1:    LD    A,(DE)
+        LD    (HL),A
+        INC   HL
+        INC   DE
+        LD    A,(DE)
+        LD    (HL),A
+        INC   HL
+        INC   HL
+        INC   DE
+        INC   DE
+        DJNZ  LV1
+        LD    C,1Bh
+        CALL  REALCO
+        LD    C,'G'
+        CALL  REALCO
+        LD    C,'0'
+        CALL  REALCO
+        JP    REALWB
+        DS    48
+LVSTK:
+
+; keys: an answer that waits goes first
+QUEUE:  DB    0,0,0,0
+QCOUNT: DB    0                 ; so many are left, the next one at QUEUE + 4 - QCOUNT
+KEYST:  LD    A,(QCOUNT)
+        OR    A
+        JP    Z,REALCS
+        LD    A,0FFh
+        RET
+KEYIN:  LD    HL,QCOUNT
+        LD    A,(HL)
+        OR    A
+        JR    NZ,KEYQ
+        CALL  REALCI
+        LD    HL,KTAB
+        LD    B,4
+KEY1:   CP    (HL)
+        INC   HL
+        JR    Z,KEY2
+        INC   HL
+        INC   HL
+        DJNZ  KEY1
+        RET
+KEY2:   LD    B,A
+        LD    A,(MACHINE)
+        CP    1                 ; the Amstrad's: not known, so as they are
+        LD    A,B
+        RET   Z
+        LD    A,(MACHINE)
+        CP    2
+        LD    A,(HL)
+        INC   HL
+        JR    Z,KEY3
+        LD    HL,QUEUE+3        ; ESC, then the letter
+        LD    (HL),A
+        INC   HL
+        LD    (HL),1
+        LD    A,1Bh
+        RET
+KEY3:   LD    A,(HL)
+        RET
+KEYQ:   DEC   (HL)
+        LD    E,A
+        LD    D,0
+        OR    A
+        SBC   HL,DE
+        LD    A,(HL)
+        RET
+KTAB:   DB    5,'A',1Eh, 18h,'B',1Fh, 4,'C',1Ch, 13h,'D',1Dh    ; the cursor keys, up, down, right, left: ours, the VT52's, the MSX's
+
+; most characters are plain text, not in the last column: those go on at once, only counted
+PRINT:  LD    A,(COMMAND)
+        LD    HL,FRAMES
+        OR    (HL)
+        LD    HL,INSERT
+        OR    (HL)
+        JR    NZ,PRI1
+        LD    A,C
+        CP    7Fh
+        JR    Z,PRI1
+        CP    20h
+        JR    C,PRI1
+        LD    HL,COL
+        LD    A,(RIGHT)
+        CP    (HL)
+        JR    Z,PRI1
+        INC   (HL)
+        JP    REALCO
+PRI1:   LD    E,C
+        LD    D,0
+}
+extern var MACHINE: byte
+extern var QUEUE:   byte[4]
+extern var QCOUNT:  byte
+
+const H19  = 0
+const PLUS = 1                  // Amstrad CPC, PCW and Spectrum +3 with CP/M Plus
+const MSX  = 2
+const DEC  = 3                  // the VT52 itself
+
+const ESC  = 27
+const LAST = 23
+const EDGE = 79
+
+var row:    byte
+var col:    byte
+var top:    byte
+var left:   byte
+var bottom: byte = LAST
+var right:  byte = EDGE
+var kept_row: byte
+var kept_col: byte
+var attr:   byte                // as ESC G has it: 1 underlined, 4 reverse
+var frames: bool                // the H19's graphics
+var pieces: bool                // ours are on (ESC G 8)
+var insert: bool
+var cut:    bool                // no new line at the right edge
+var line25: bool                // the H19's status line is in use
+var command: byte               // the letter whose bytes are awaited; 1: the letter itself
+var need:   byte
+var got:    byte
+var args:   byte[4]
+
+asm proc send(c: byte in C) trusted {
+        JP    REALCO
+}
+proc seq(c: byte) {
+    send(ESC)
+    send(c)
+}
+proc at(r: byte, c: byte) {
+    seq('=')
+    send(r + 32)
+    send(c + 32)
+}
+proc sync() { at(row, col) }
+
+proc set_attr() {
+    seq('G')
+    var a = attr
+    if pieces { a += 8 }
+    if a > 9 { a += 7 }
+    send(a + '0')
+}
+proc lines(on: bool) {
+    if pieces != on {
+        pieces = on
+        set_attr()
+    }
+}
+
+// ------------------------------------------------------------- erasing
+
+/// From column a to b, both too. The cursor is somewhere else afterwards.
+proc blank(r: byte, a: byte, b: byte) {
+    if a > b { return }
+    at(r, a)
+    if b == EDGE {
+        seq('T')
+        return
+    }
+    repeat b - a + 1 { send(' ') }
+}
+proc blank_rows(a: byte, b: byte) {
+    var r = a
+    while r <= b {
+        blank(r, left, right)
+        r += 1
+    }
+}
+/// Rows a to b are wiped by one code of ours if they are the rest of the screen.
+proc rest(a: byte) {
+    if a > bottom { return }
+    if left == 0 && right == EDGE && bottom == LAST && !line25 {
+        at(a, 0)
+        seq('Y')
+    } else {
+        blank_rows(a, bottom)
+    }
+}
+
+// ------------------------------------------------------------- scrolling
+
+proc is_wide() -> bool { return left == 0 && right == EDGE }
+
+/// Rows a to bottom: a goes, an empty one comes at the bottom.
+proc delete_row(a: byte) {
+    if !is_wide() {
+        // our console moves whole rows only
+        blank_rows(a, bottom)
+        return
+    }
+    if a == 0 && bottom == LAST && !line25 {
+        at(LAST + 1, 0)
+        send(10)
+        return
+    }
+    at(a, 0)
+    seq('R')
+    if bottom != LAST || line25 {
+        at(bottom, 0)
+        seq('E')
+    }
+}
+/// An empty row comes at a, the bottom one goes.
+proc insert_row(a: byte) {
+    if !is_wide() {
+        blank_rows(a, bottom)
+        return
+    }
+    at(bottom, 0)
+    seq('R')
+    at(a, 0)
+    seq('E')
+}
+
+// ------------------------------------------------------------- characters
+
+data shapes: byte[] = "*|-\\]}{[+>v#######^<>~X/\\=" // ^ ` a b c d e f g h i ... s t u v w x y z
+
+/// Letters of the H19's graphics: a frame piece is the same in ESC G 8; the others look alike at best.
+proc graphic(c: byte) {
+    if c < '^' || c == '_' || c > 'z' {
+        lines(false)
+        send(c)
+        return
+    }
+    var i: byte = 0
+    if c >= '`' { i = c - '`' + 1 }
+    lines((i >= 1 && i <= 7) || (i >= 20 && i <= 23))
+    send(shapes[i])
+}
+
+proc new_line() {
+    if row == bottom {
+        delete_row(top)
+        sync()
+    } else if row < LAST {
+        send(10)
+        row += 1
+    }
+}
+
+proc text(c: byte) {
+    if insert {
+        if right != EDGE {
+            at(row, right)
+            seq('W')
+            sync()
+        }
+        seq('Q')
+    }
+    if row > LAST && col == EDGE { return }     // the whole screen would move
+    if frames { graphic(c) } else { send(c) }
+    if col != right {
+        col += 1
+        return
+    }
+    if cut || row > LAST {
+        sync()
+        return
+    }
+    col = left
+    if row == bottom {
+        delete_row(top)
+    } else {
+        row += 1
+        if right == EDGE && left == 0 { return } // our console went there itself
+    }
+    sync()
+}
+
+proc answer(a: byte, b: byte, c: byte, d: byte, n: byte) {
+    QUEUE[0] = a
+    QUEUE[1] = b
+    QUEUE[2] = c
+    QUEUE[3] = d
+    QCOUNT = n
+}
+
+// ------------------------------------------------------------- codes below 20h
+
+proc control(c: byte) {
+    switch c {
+        7 { send(7) }
+        8 {
+            if col > left {
+                send(8)
+                col -= 1
+            } else if MACHINE == PLUS && !cut && row > top {
+                col = right
+                row -= 1
+                sync()
+            }
+        }
+        9 {
+            if MACHINE != PLUS && col != right {
+                repeat 8 - (col & 7) {
+                    if col != right { col += 1 }
+                }
+                sync()
+            }
+        }
+        10 { new_line() }
+        13 {
+            col = left
+            if left == 0 { send(13) } else { sync() }
+        }
+        27 { command = 1 }
+        else {
+            if MACHINE == MSX {
+                switch c {
+                    11 { letter('H') }
+                    12 { letter('E') }
+                    28 { letter('C') }
+                    29 { letter('D') }
+                    30 { letter('A') }
+                    31 { letter('B') }
+                    else {}
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------- ESC and a letter
+
+proc await(c: byte, n: byte) {
+    command = c
+    need = n
+    got = 0
+}
+/// The cursor comes into the window.
+proc inside() {
+    if row < top { row = top }
+    if row > bottom { row = bottom }
+    if col < left { col = left }
+    if col > right { col = right }
+    sync()
+}
+proc whole() {
+    top = 0
+    left = 0
+    bottom = LAST
+    right = EDGE
+}
+proc clear() {
+    if is_wide() && top == 0 && !line25 {
+        send(26)
+    } else {
+        rest(top)
+    }
+    if MACHINE != PLUS {
+        row = top
+        col = left
+    }
+    sync()
+}
+
+proc letter(c: byte) {
+    switch c {
+        'A' {
+            if row > top && row <= LAST {
+                send(11)
+                row -= 1
+            }
+        }
+        'B' {
+            if row < bottom {
+                send(10)
+                row += 1
+            }
+        }
+        'C' {
+            if col < right {
+                send(12)
+                col += 1
+            }
+        }
+        'D' {
+            if col > left {
+                send(8)
+                col -= 1
+            }
+        }
+        'E' { clear() }
+        'H' {
+            row = top
+            col = left
+            sync()
+        }
+        'I' {
+            if row == top { insert_row(top) } else if row <= LAST { row -= 1 }
+            sync()
+        }
+        'J' {
+            blank(row, col, right)
+            rest(row + 1)
+            sync()
+        }
+        'K' {
+            blank(row, col, right)
+            sync()
+        }
+        'L' {
+            if row <= bottom { insert_row(row) }
+            if MACHINE == H19 { col = left }
+            sync()
+        }
+        'M' {
+            if row <= bottom { delete_row(row) }
+            if MACHINE == H19 { col = left }
+            sync()
+        }
+        'N' {
+            seq('W')
+            if right != EDGE {
+                at(row, right)
+                seq('Q')
+            }
+            sync()
+        }
+        'Y' { await('Y', 2) }
+        'l' {
+            blank(row, left, right)
+            sync()
+        }
+        'j' {
+            if MACHINE == MSX {
+                clear()
+            } else {
+                kept_row = row
+                kept_col = col
+            }
+        }
+        'k' {
+            row = kept_row
+            col = kept_col
+            if row <= LAST { inside() } else { sync() }
+        }
+        'o' { before(false) }
+        'p' {
+            attr = attr | 4
+            set_attr()
+        }
+        'q' {
+            attr = attr & 1
+            set_attr()
+        }
+        'v' { cut = false }
+        'w' { cut = true }
+        else { if MACHINE == PLUS { amstrad(c) } else { heath(c) } }
+    }
+}
+/// The line up to the cursor, and all rows above it as well.
+proc before(above: bool) {
+    if above && row > top { blank_rows(top, row - 1) }
+    blank(row, left, col)
+    // (at the right edge that was one code; else the cursor stands behind it)
+    sync()
+}
+
+/// Amstrad's own
+proc amstrad(c: byte) {
+    switch c {
+        'b', 'c', '2', '3', '4', '5' { await(c, 1) }
+        'X' { await('X', 4) }
+        'd' { before(true) }
+        'r' {
+            attr = attr | 1
+            set_attr()
+        }
+        'u' {
+            attr = attr & 4
+            set_attr()
+        }
+        'x', 'y' { whole() }
+        '0', '1', 'e', 'f' {}
+        else { text(c) }        // (its manual: any other character is shown)
+    }
+}
+
+/// The H19's, some of them the MSX's too
+proc heath(c: byte) {
+    switch c {
+        'x', 'y' { await(c, 1) }
+        'b' { before(true) }
+        '@' { insert = true }
+        'O' { insert = false }
+        'F' { frames = true }
+        'G' {
+            frames = false
+            lines(false)
+        }
+        'Z' {
+            if MACHINE == DEC {
+                answer(0, ESC, '/', 'K', 3)
+            } else {
+                answer(0, 0, ESC, 'K', 2)
+            }
+        }
+        'n' { answer(ESC, 'Y', row + 32, col + 32, 4) }
+        'z' {
+            attr = 0
+            pieces = false
+            set_attr()
+            frames = false
+            insert = false
+            cut = false
+            line25 = false
+            clear()
+        }
+        else {}
+    }
+}
+
+// ------------------------------------------------------------- with bytes behind the letter
+
+/// The Amstrad's colours have two bits each for blue, red and green; ours one each, and one for bright.
+proc colour(v: byte) -> byte {
+    var n: byte = 0
+    if v & 0x15 != 0 { n = 1 }
+    if v & 0x0C != 0 { n += 8 }
+    if v & 0x30 != 0 { n += 4 }
+    if v & 0x03 != 0 { n += 2 }
+    return n
+}
+proc least(a: byte, b: byte) -> byte {
+    if a < b { return a }
+    return b
+}
+
+proc finish() {
+    var a = args[0] - 32
+    var b = args[1] - 32
+    var c = command
+    command = 0
+    switch c {
+        'Y' {
+            if MACHINE == H19 && a == LAST + 1 && line25 {
+                row = a
+            } else if a <= bottom - top {
+                row = top + a
+            } else if MACHINE != H19 {
+                row = bottom
+            }
+            col = left + least(b, right - left)
+            sync()
+        }
+        'X' {
+            top = least(a, LAST)
+            left = least(b, EDGE)
+            bottom = top + least(args[2] - 32, LAST - top)
+            right = left + least(args[3] - 32, EDGE - left)
+            inside()
+        }
+        'b' {
+            seq(ESC)
+            seq(' ' + colour(a))
+        }
+        'c' {
+            seq(ESC)
+            seq('0' + colour(a))
+        }
+        '3' {
+            whole()
+            row = 0
+            col = 0
+            clear()
+        }
+        'x' { if args[0] == '1' { line25 = true } }
+        'y' {
+            if args[0] == '1' && line25 {
+                line25 = false
+                blank(LAST + 1, 0, EDGE)
+                if row > LAST { row = LAST }
+                sync()
+            }
+        }
+        else {}
+    }
+}
+
+proc main(what: *word) {
+    var c = lo(what as word)
+    if command == 0 {
+        if c < 32 { control(c) } else if c != 127 { text(c) }
+    } else if command == 1 {
+        command = 0
+        letter(c)
+    } else {
+        args[got] = c
+        got += 1
+        if got == need { finish() }
+    }
+}
