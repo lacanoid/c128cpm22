@@ -59,7 +59,7 @@ hard-disk and REU support.
     REU, none written. Other partitions are never changed.
   - **Up to 4 MB** (the user: bigger than 512K): 256 blocks of 4-16K,
     label " C128CPM22  " (byte 15 = BSH), so CP/M 3 won't take it for
-    its own. New partitions: REUNEW K (config.mk, 512; a
+    its own. New partitions: REUNEW K (config.mk, 1024 since v0.9, the user; REU INSTALL offers a larger M:, INSROOM; a
     build option, the user); REU SIZE n changes it, files kept if they
     can (reu.z80 KEEP).
   - **Start on M:** (the user): label byte 14 = 'M' (REU BOOT
@@ -667,10 +667,10 @@ one table (split up, VICE shifts a column in 40 columns), written as a frame sta
 the next one; off: SETMOD sets R26 last. INIT_ORG BA00. CP/M 3's banked part: ~10 bytes free. Test disks built without local.mk start in monochrome:
 `MODE CO80` first, or the mouse is refused. The docs were checked against the code that
 day; COPYING.TXT (GPL 2) had been missing from the disks without SamaruX.
-**v0.9 is ready** (build 103, 2026-12-29; publishing it is the user's word). The system disk has 74K free, the test disks
+**v0.9 is ready** (build 104, 2026-12-29; publishing it is the user's word). The system disk has 74K free, the test disks
 less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
 `-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and
-Jamie; the user chooses the pair. Sound crackles while several VICEs run (coreaudiod), the files are fine.
+Jamie: George and Alice, speed 1.00 (the user). Sound crackles while several VICEs run (coreaudiod), the files are fine.
 **v0.8 released 2026-12-28** (build 87). Its TWCLOCK
 stands still on a clock that was never set, and asks the network twice: TODRUN had lost its last
 line (JP SETTOD) and ran into ARGS; fixed the same day, not in build 87. CKTERM's low-res page no longer shows

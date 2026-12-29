@@ -5,7 +5,7 @@
 ; boot record, the REU's last page; docs/STORAGE.md "The EBR"):
 ;   - an EBR with CPM: M: is that partition, wherever it lies
 ;   - an EBR without: the free space from REU address 0 up to the first
-;     partition, at most REUNEW K (config.mk: 512; Commodore's CP/M 3's
+;     partition, at most REUNEW K (config.mk: 1024; Commodore's CP/M 3's
 ;     RAM disk is there, if there is one); entered in the EBR if it has a
 ;     free slot. Under 64K free: no M:
 ;   - no EBR, a REU over 512K: a new one (EBRAUTO = 1), xdos64's
@@ -48,7 +48,7 @@ BIOSPART EVAL 0
 
         IF   BIOSPART<>2        ; ---- resident ----
         IFNDEF REUNEW           ; config.mk: K of a new CPM partition, at
-REUNEW   EQU 512                ; most (512 or more: CP/M 3's disk may be
+REUNEW   EQU 1024               ; most (512 or more: CP/M 3's disk may be
         ENDIF                   ; there and must fit)
 EBRAUTO  EQU 1          ; 1: no EBR on a REU over 512K: write one
 REUIO    EQU 0DF00h     ; REU registers, reached with IN/OUT (BC = port)

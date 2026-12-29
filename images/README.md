@@ -37,10 +37,10 @@ More to read, and sources:
 - **VICE**, with a RAM disk:
 
   ```sh
-  x128 -80col -drive8type 1581 -8 cpm22.d81 -reu -reusize 512
+  x128 -80col -drive8type 1581 -8 cpm22.d81 -reu -reusize 2048
   ```
 
-  Without a disk: `x128 -80col -reu -reusize 512 -autostartprgmode 1
+  Without a disk: `x128 -80col -reu -reusize 2048 -autostartprgmode 1
   -autostart cpm3.prg`. (Not with a disk in the drive: then start it with `RUN`.)
 
 Then `HELP` lists the topics, `MODE CO80` turns colour on and `TWDESK` starts

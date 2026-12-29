@@ -221,14 +221,14 @@ What cold boot does (`REUINIT`):
 - **An EBR with a `CPM` partition**: M: is that partition, wherever it
   is.
 - **An EBR without one**: M: gets the free space from REU address 0 up
-  to the first partition, at most `REUNEW` K (config.mk, `make config`: 512),
+  to the first partition, at most `REUNEW` K (config.mk, `make config`: 1024),
   and **is entered as `CPM`** in a
   free slot. CP/M 3's RAM disk is at address 0, so if there is one it is
   kept, files and all. All four slots used: M: works, not entered. Less
   than 64K free: no M:.
 - **No EBR, REU bigger than 512K, `EBRAUTO = 1`**: a new EBR, xdos64's
   default (XDOS = the top bank, pages 00-FE) plus `CPM` = `REUNEW` K from bank 00
-  on (512: banks 00-07). A CP/M 3 RAM disk found there is kept and must
+  on (1024: banks 00-0F, less if XDOS's bank comes first). A CP/M 3 RAM disk found there is kept and must
   fit, so `REUNEW` is not less than 512.
 - **No EBR on a REU of 512K or less**: M: is the whole REU and none is
   written (CP/M 3 writes none either).
@@ -256,7 +256,12 @@ user area, with their attributes (files of the same name are replaced,
 a running $$$.SUB left out), then does BOOT ON. User area 0 goes first, then 14
 (CONFIG.INI: a 512K M: used to be full before it), then 1. If M: gets full in
 these it stops, deletes the half file and leaves BOOT as it was; files of the
-others that do not fit are left out. src/test/cpm/reu.z80.
+others that do not fit are left out. Before it copies anything it adds up
+what A:'s files need in M:'s blocks (all of the system disk: about 690K in 2K
+blocks, 840K in 4K ones). If that is more than M: holds and the REU has room for a
+larger one (1024K, or what is free), it offers to make it, as `REU SIZE`
+does; that restarts the C128, and `REU INSTALL` then has to be typed again. N copies
+what fits. src/test/cpm/reu.z80.
 
 The C128 itself always boots from the disk in drive 8, and the BDOS
 logs in A: at each warm boot whatever the current drive is: starting on

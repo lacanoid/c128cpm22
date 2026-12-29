@@ -103,7 +103,7 @@ what each one is), or from the
 [releases](https://github.com/lacanoid/c128cpm22/releases). In VICE:
 
 ```sh
-x128 -80col -drive8type 1581 -8 images/cpm22.d81 -reu -reusize 512
+x128 -80col -drive8type 1581 -8 images/cpm22.d81 -reu -reusize 2048
 ```
 
 On a real C128: the disk in a 1581 as drive 8, the monitor on the

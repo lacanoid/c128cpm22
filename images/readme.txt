@@ -21,7 +21,7 @@ Starting it
 - cpm22.prg (images/) is all of CP/M in one program: LOAD and RUN it.
   After REU INSTALL it needs no disk: the RAM disk is A:, drive 8 is M:.
 - VICE: x128 -80col -drive8type 1581 -8 cpm22.d81
-  Add -reu -reusize 512 for the RAM disk M:.
+  Add -reu -reusize 2048 for the RAM disk M:.
 
 It uses the 80-column chip (VDC) only: connect the RGBI monitor (in
 VICE, the VDC window). It starts in monochrome 80 columns; MODE CO80
@@ -30,10 +30,11 @@ switches to colour, MODE CO40 to 40 columns on the same monitor.
 Drives
 ------
 A:  the disk in drive 8 (a 1581 or 1571), B: drive 9 (MODE DRIVE)
-M:  a RAM disk in the REU (1700, 1750, 1764 or bigger), in the same
-    layout as Commodore's CP/M 3: files put there by one are seen by
-    the other after a reset. A new M: has up to 512K; REU SIZE makes
-    it up to 4096K, but over 512K only this system can read it.
+M:  a RAM disk in the REU (1700, 1750, 1764 or bigger). A new one has
+    1024K if the REU has the room; REU SIZE n changes it, 64 to 4096K.
+    Up to 512K it is Commodore's CP/M 3's RAM disk too: files put there
+    by one are seen by the other after a reset. A larger one only this
+    system can read: REU SIZE 512 ERASE makes one for both.
 
 The disk is a CP/M disk and a normal CBM disk at once: DIRECTORY in
 BASIC shows CPM, CPM22.SYS and two partitions holding the CP/M area.

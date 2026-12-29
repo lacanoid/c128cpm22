@@ -100,7 +100,7 @@ default, S saves, Q quits.
 | Option | Variables | Choices (the first is the default) |
 |---|---|---|
 | Screen at boot | `VDCATTR` | monochrome, colour |
-| Size of a new M: | `REUNEW` | 512K, 1, 2, 4 MB: the RAM disk made in a REU over 512K that has none (docs/STORAGE.md "The EBR") |
+| Size of a new M: | `REUNEW` | 1 MB, 512K, 2, 4 MB: the RAM disk made in a REU over 512K that has none (docs/STORAGE.md "The EBR") |
 | Drive lights | `LIGHTS` | yes, no: M:'s too (docs/CONSOLE.md "Drive lights") |
 | Light for drive M: | `LIGHTM` | yes, no (docs/CONSOLE.md "Drive lights") |
 | Low-res graphics | `LOWRES` | yes, no (docs/CONSOLE.md "Low-res") |

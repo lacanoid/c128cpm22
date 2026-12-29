@@ -698,7 +698,7 @@ run-kbdtest: $(B)/kbdtest.d81
 # --- unattended runs: boot each image in x128 in the background (no
 # focus), save its screen as build/*.png (tools/vicetest.sh)
 CPM3DISK := disks/28may87-1.d64
-SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
+SHOTS := $(B)/reutest.png $(B)/reuebr1.png $(B)/reuebr2.png $(B)/reuebr3.png $(B)/reuinst.png $(B)/reuinst3.png $(if $(wildcard $(CPM3DISK)),$(B)/reu3back.png)
 SHOTS += $(B)/cpm3/onefile.png $(B)/cpm3/bdsctest.png $(B)/cpmtest.png $(B)/cpmrun.png $(B)/onefile.png $(B)/bdsctest.png $(B)/utiltest.png $(B)/drivetest.png $(B)/cpm3disk.png $(B)/swaptest.png $(B)/cpm22.png $(B)/config.png $(B)/smoke.png $(B)/vdctest.png $(B)/vdctest-attr.png
 # with a JiffyDOS 1581 too, if its ROM is in roms/ (not in git: the ROM
 # is not ours to publish)
@@ -836,6 +836,17 @@ $(B)/reuinst.png: $(B)/reuinst.d81 $(B)/reuinst2.d81 $(B)/cpmimg tools/vicetest.
 	VICE_OPTS="$(REUVICE) $(abspath $(B)/reuinst.reu)" X128=$(X128) \
 	  tools/vicetest.sh $(B)/reuinst2-run.d81 $(B)/reuinst2.png 100000000
 	$(PYTHON) tests/check_reu.py $(B)/reuinst.reu HERE.TXT $(B)/readme.txt
+
+# reuinst3: REU INSTALL in an empty 2 MB REU: the BIOS makes M: 1024K
+# (REUNEW), every file fits
+$(B)/reuinst3.d81: $(SYSDEPS)
+	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 INST" --sub "REU INSTALL"
+$(B)/reuinst3.png: $(B)/reuinst3.d81 $(B)/cpmimg tools/vicetest.sh
+	cp $< $(B)/reuinst3-run.d81
+	head -c 2097152 /dev/zero > $(B)/reuinst3.reu
+	VICE_OPTS="-reu -reusize 2048 -reuimagerw -reuimage $(abspath $(B)/reuinst3.reu)" \
+	  X128=$(X128) tools/vicetest.sh $(B)/reuinst3-run.d81 $@ 300000000
+	$(PYTHON) tests/check_reu.py --installed-all $(B)/reuinst3.reu $(B)/reuinst3-run.d81
 
 # reu3, reu3back (with CPM3DISK): that REU under Commodore's CP/M 3,
 # which lists and types our files and writes one with PIP (DRI's 2.2

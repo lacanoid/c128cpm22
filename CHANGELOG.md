@@ -11,6 +11,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   owl, a wolf and mist; TWCLOCK shows a windmill by a canal, and at night the Hermit
   walks by. Each release gets its own from now on; the old ones stay
   (`make PICTURES=v0.8`, docs/SCREENS.md)
+- **A new M: has 1024K** if the REU has the room (512K before), so `REU INSTALL` takes the whole system disk.
+  An M: that exists stays as it is; if the files don't fit it, `REU INSTALL` offers to make it larger first.
+  For Commodore's CP/M 3: `REU SIZE 512 ERASE`, or `REUNEW` in `make config`. HELP REU.
 - **SET and SHOW**, one word for each setting: `SET SCREEN CO80`, `SET FONT LATIN1`, `SET MOUSE ON`,
   `SHOW TERM` (all of the terminal's settings), `SHOW MEM`, `SHOW KEYS`, `SHOW FONT`. They start MODE, FONT and
   the others. Digital Research's options work too: `SET X.TXT [RO]`, `SHOW B:`. docs/CONFIG.md, HELP SET.

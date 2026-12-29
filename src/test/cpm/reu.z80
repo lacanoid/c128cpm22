@@ -7,7 +7,8 @@
 ;                     it is emptied. Asks first. Needs an EBR
 ;   REU BOOT ON|OFF   cold boot starts on M: instead of A:
 ;   REU INSTALL       copy all files of A: to M: (every user area,
-;                     attributes too), then BOOT ON
+;                     attributes too), then BOOT ON. Too small for them
+;                     and room in the REU: offers SIZE first (INSROOM)
 ;   REU ?             help
 ;
 ; The BIOS (src/bios/reu.z80, docs/STORAGE.md) sets M: up at cold boot
@@ -33,6 +34,7 @@ REUIO   EQU   0DF00h
 STASH   EQU   90h
 FETCH   EQU   91h
 DRVM    EQU   12
+INSPG   EQU   1024*4            ; INSTALL's larger M:, pages (1024K)
 
 START:  LD    SP,STACK
         CALL  CMFIND            ; our BIOS (c128.inc)
@@ -339,9 +341,17 @@ SZ4:    LD    HL,(PFIRST)       ; M: starts at a multiple of 32 pages
         CALL  BDOS
         AND   5Fh
         CP    'Y'
+        JR    Z,SZ4A
+        LD    A,(INSF)          ; asked by INSTALL: it goes on without
+        OR    A
+        JR    Z,SZ4N
+        LD    DE,MCRLF
+        CALL  PSTR
+        JP    INST
+SZ4N:
         LD    DE,MNOCHG
-        JP    NZ,DONE
-        LD    A,(KEPT)
+        JP    DONE
+SZ4A:   LD    A,(KEPT)
         OR    A
         JR    NZ,SZ6
         LD    HL,(PBASE)        ; the label away first
@@ -369,6 +379,10 @@ SZ6:    LD    HL,(PFIRST)       ; then the entry's last page
         INC   HL
         LD    (HL),D
         CALL  EBRWR
+        LD    A,(INSF)
+        OR    A
+        LD    DE,MAGAIN
+        CALL  NZ,PSTR
         LD    DE,MSIZED         ; restart now?
         CALL  PSTR
         LD    C,1
@@ -639,6 +653,7 @@ INST:   CALL  SELM
         OR    A
         LD    DE,MISA
         JP    Z,DONE
+        CALL  MROOM
         LD    C,13              ; the disks as they are now
         CALL  BDOS
         LD    E,0               ; A:
@@ -673,6 +688,7 @@ IN1:    LD    DE,SFCB
         LD    A,(HL)
         CP    16                ; erased, a label
         JR    NC,IN3
+        CALL  ADDREC
         PUSH  HL
         LD    DE,12
         ADD   HL,DE
@@ -718,6 +734,7 @@ IN4:    LD    HL,(LPTR)         ; the list's end
         LD    (BUFN),HL
         LD    HL,LIST
         LD    (LPTR),HL
+        CALL  INSROOM           ; may go to SIZE instead
 
 IN5:    LD    HL,(LPTR)         ; the next file of this user area: 0 and
         LD    A,(HL)            ; 1 first, should M: get full
@@ -892,6 +909,149 @@ INERR:  PUSH  DE
         CALL  PSTR
         POP   DE
         JP    DONE
+
+; MROOM - what M: has for INSTALL; in: HL = its DPH. MBLM = its BLM,
+; MSIZEK = its size, MCAP = without the directory (K); NEED = 0
+MROOM:  LD    DE,10             ; its DPB (CP/M 3: at 12 in the DPH)
+        LD    A,(CMV3)
+        ADD   A,A
+        ADD   A,E
+        LD    E,A
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,3
+        ADD   HL,DE
+        LD    A,(HL)            ; BLM
+        LD    (MBLM),A
+        INC   HL
+        INC   HL
+        LD    E,(HL)            ; DSM
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    C,(HL)            ; DRM
+        INC   HL
+        LD    B,(HL)
+        EX    DE,HL
+        INC   HL
+        INC   A                 ; blocks * records a block / 8
+MR1:    RRCA
+        BIT   2,A
+        JR    NZ,MR2
+        ADD   HL,HL
+        JR    MR1
+MR2:    LD    (MSIZEK),HL
+        INC   BC                ; the directory: 32 entries a K
+        LD    A,5
+MR3:    SRL   B
+        RR    C
+        DEC   A
+        JR    NZ,MR3
+        SBC   HL,BC             ; (carry clear: 32s)
+        LD    (MCAP),HL
+        LD    HL,0
+        LD    (NEED),HL
+        RET
+
+; ADDREC - A:'s directory entry at HL: its records, in whole blocks of
+; M:'s, to NEED. Keeps HL
+ADDREC: PUSH  HL
+        LD    DE,12
+        ADD   HL,DE
+        LD    A,(EXMASK)        ; full extents before its last one
+        CPL
+        AND   1Fh
+        AND   (HL)
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    C,(HL)            ; RC
+        LD    D,A               ; * 128
+        LD    E,0
+        SRL   D
+        RR    E
+        LD    L,C
+        LD    H,0
+        ADD   HL,DE
+        LD    A,(MBLM)
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        CPL
+        AND   L
+        LD    L,A
+        LD    DE,(NEED)
+        ADD   HL,DE
+        LD    (NEED),HL
+        POP   HL
+        RET
+
+; INSROOM - do A:'s files fit an empty M:? If not, and the REU has room
+; for a larger one (1024K, or what is free), SIZE asks and does it; the
+; answer N comes back to INST, which then copies what fits
+INSROOM: LD   A,(INSF)
+        OR    A
+        RET   NZ
+        LD    HL,(NEED)         ; K
+        LD    B,3
+IR1:    SRL   H
+        RR    L
+        DJNZ  IR1
+        LD    (NEED),HL
+        EX    DE,HL
+        LD    HL,(MCAP)
+        OR    A
+        SBC   HL,DE
+        RET   NC                ; they fit
+        LD    A,(EBROK)
+        OR    A
+        RET   Z                 ; M: is the whole REU
+        CALL  EBRFND
+        RET   C
+        LD    (PENT),HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    (PFIRST),DE
+        CALL  LIMIT
+        LD    DE,(PFIRST)
+        OR    A
+        SBC   HL,DE             ; the pages there are, whole 64K
+        LD    L,0
+        LD    A,H
+        CP    INSPG >> 8
+        JR    C,IR2
+        LD    HL,INSPG
+IR2:    LD    (NPAGES),HL
+        CALL  PG2K
+        LD    DE,(MSIZEK)
+        EX    DE,HL
+        OR    A
+        SBC   HL,DE
+        RET   NC                ; not larger than it is
+        PUSH  DE
+        LD    A,1
+        LD    (INSF),A
+        LD    DE,MROOM1
+        CALL  PSTR
+        LD    HL,(NEED)
+        CALL  PDEC
+        LD    DE,MROOM2
+        CALL  PSTR
+        LD    HL,(MCAP)
+        CALL  PDEC
+        LD    DE,MROOM3
+        CALL  PSTR
+        POP   HL
+        CALL  PDEC
+        LD    DE,MROOM4
+        CALL  PSTR
+        LD    HL,1              ; (KEEP looks for ERASE in the command
+        LD    (DMA),HL          ; line, where the directory is now)
+        POP   HL
+        JP    SZ4
 
 ; CLRD - DFCB as for a new file: extent, record count, map, record 0
 CLRD:
@@ -1321,6 +1481,11 @@ MKFMT:  DB    "That size needs a new format: this erases M:.$"
 MKUSED: DB    "Files lie past the new end (copy them, ERA them or go on):",0Dh,0Ah
         DB    "this erases M:.$"
 MNOCHG: DB    0Dh,0Ah,"Nothing changed.",0Dh,0Ah,"$"
+MAGAIN: DB    0Dh,0Ah,"Type REU INSTALL again after the restart.$"
+MROOM1: DB    "A:'s files need $"
+MROOM2: DB    "K, M: has room for $"
+MROOM3: DB    "K. Make M: $"
+MROOM4: DB    "K first?",0Dh,0Ah,"$"
 MSIZED: DB    0Dh,0Ah,"Done, from the next boot on. Restart the C128 now (Y/N)? $"
 MSIZEN: DB    0Dh,0Ah,"Do not use M: before you REBOOT.",0Dh,0Ah,"$"
 MNOLBL: DB    "M: has no label: reset and boot CP/M again.",0Dh,0Ah,"$"
@@ -1338,7 +1503,8 @@ MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
         DB    "                   keeps its files if it can, else says so",0Dh,0Ah
         DB    "  REU SIZE n ERASE the same, but empties M:",0Dh,0Ah
         DB    "  REU BOOT ON|OFF  cold boot starts on M: (ON) or A:",0Dh,0Ah
-        DB    "  REU INSTALL      copy all files of A: to M:, then BOOT ON",0Dh,0Ah
+        DB    "  REU INSTALL      copy all files of A: to M:, then BOOT ON;",0Dh,0Ah
+        DB    "                   offers a larger M: first if they need one",0Dh,0Ah
         DB    "Over 512K CP/M 3 cannot read M: (and clears it).",0Dh,0Ah,"$"
 
 EBROK:  DB    0
@@ -1366,6 +1532,11 @@ KBSH:   DB    0
 KREC:   DB    0
 KBLKS:  DB    0
 KEPT:   DB    0
+INSF:   DB    0                 ; 1: INSTALL has offered a larger M:
+MBLM:   DB    0
+MSIZEK: DW    0
+MCAP:   DW    0
+NEED:   DW    0
 LIM:    DW    0
 SAVEB:  DS    9
 LBL:    DS    128

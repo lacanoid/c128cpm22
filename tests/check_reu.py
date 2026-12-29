@@ -8,6 +8,8 @@
                                   file IMAGE.base exists, its bytes at
                                   0, filled with its own number
     python3 tests/check_reu.py --installed IMAGE DISK.d81   REU INSTALL
+    python3 tests/check_reu.py --installed-all IMAGE DISK.d81   the same,
+                                  and nothing was left out
     python3 tests/check_reu.py --rest IMAGE   those pages still are, but
                                   for the ones the EBR gives CPM
     python3 tests/check_reu.py IMAGE NAME.EXT HOST    check that M:'s
@@ -133,7 +135,7 @@ def read(img, name, user=0):
     return bytes(data)
 
 
-def installed(path, d81):
+def installed(path, d81, everything=False):
     """REU INSTALL: every file of the .d81 (cpmimg reads it) is on M:,
     the same bytes, SYS and read only as there, and M: is the boot drive.
     M: may be too small for all of user areas 2 and up."""
@@ -167,6 +169,9 @@ def installed(path, d81):
                 elif read(img, name, user) != want:
                     print(f"FAIL: {user}:{name} differs")
                     bad = 1
+    if everything and left:
+        print(f"FAIL: {left} files left out")
+        bad = 1
     attr = sum(1 for i in range(entries)
                if img[i * 32] < 16 and img[i * 32 + 10] & 0x80)
     print(f"  {count} files of {os.path.basename(d81)} compared with M:'s "
@@ -178,6 +183,8 @@ def installed(path, d81):
 def main(args):
     if args[:1] == ["--installed"]:
         return installed(args[1], args[2])
+    if args[:1] == ["--installed-all"]:
+        return installed(args[1], args[2], True)
     if args[:1] == ["--make"]:
         return make(args[1], int(args[2]), args[3:])
     if args[:1] == ["--rest"]:

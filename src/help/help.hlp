@@ -476,14 +476,14 @@ REU - the RAM expansion and the RAM disk M:
                      file of the same name is replaced), then BOOT ON.
                      User areas 0, 14 (the settings) and 1 go first; files
                      of the others that don't fit are left out: this
-                     disk needs about 700K (REU SIZE 1024). M: is full then:
-                     erase what you don't need
+                     disk needs about 850K. If M: is too small and the
+                     REU has room, it offers to make M: 1024K first
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
 
 A REU over 512K is shared with sonido64 / XDOS through a table in its
 last page (the EBR). M: is its CPM partition; without one CP/M takes
-the free space at the start, up to 512K (another size: make config,
+the free space at the start, up to 1024K (another size: make config,
 if you build CP/M yourself), and enters it.
 To 512K M: is a CP/M 3 RAM disk and CP/M 3 reads it too. A larger
 one is ours: CP/M 3 clears it, and what follows it up to 512K.

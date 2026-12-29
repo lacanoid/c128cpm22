@@ -59,10 +59,11 @@ NHDPART   = 0
 VDCATTR   = 0
 
 # The RAM disk M: (docs/STORAGE.md): how many K a new one gets in a REU over
-# 512K, if that much is free. 512 = CP/M 3 can read it; 1024, 2048, 4096:
-# our own format. Not less: a CP/M 3 RAM disk found there must fit. One that
-# exists keeps its size: REU SIZE n changes it.
-REUNEW    = 512
+# 512K, if that much is free. 1024: the whole system disk fits (REU INSTALL);
+# 1024, 2048, 4096 are our own format, 512 = Commodore's CP/M 3 can read it.
+# Not less: a CP/M 3 RAM disk found there must fit. One that exists keeps its
+# size: REU SIZE n changes it, and REU INSTALL offers to.
+REUNEW    = 1024
 
 # Drive lights (bios8502.s light, docs/CONSOLE.md "Drive lights"): 1 = yes,
 # 0 = left out
