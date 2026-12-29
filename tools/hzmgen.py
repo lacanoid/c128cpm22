@@ -412,7 +412,7 @@ class Gen:
                 self.best([lambda p=p: half(p) for p in ("HL", "DE", "BC")])
         else:
             alts = [lambda: self.viaA(e, t, d, busy)]
-            if op == "+" and d != "A" and a[1].op == "k" and a[1].a[1] in (1, 255):
+            if op == "+" and d != "A" and a[1].op == "k" and not a[1].a[0] and a[1].a[1] in (1, 255):
                 def bump():
                     self.ev8(a[0], d, busy)
                     self.em(("INC " if a[1].a[1] == 1 else "DEC ") + d)
@@ -436,11 +436,11 @@ class Gen:
         """e into A; True if Z tells whether it is 0"""
         op, a = e.op, e.a
         if op in ("+", "-", "&", "|", "^"):
-            if op == "+" and a[1].op == "k" and a[1].a[1] in (1, 255):
+            if op == "+" and a[1].op == "k" and not a[1].a[0] and a[1].a[1] in (1, 255):
                 self.ev8(a[0], "A", busy)
                 self.em("INC A" if a[1].a[1] == 1 else "DEC A")
                 return True
-            if op == "^" and a[1].op == "k" and a[1].a[1] == 255:
+            if op == "^" and a[1].op == "k" and not a[1].a[0] and a[1].a[1] == 255:
                 self.ev8(a[0], "A", busy)
                 self.em("CPL")
                 return False
@@ -741,7 +741,7 @@ class Gen:
                 self.em("LD %s,A" % r)
             self.setr("A", self.fresh())
             self.setp(d, self.val(e))
-        if a[1].op == "k":
+        if a[1].op == "k" and not a[1].a[0]:            # (a number, no address)
             pieces(None)
         else:
             def last():
@@ -976,7 +976,7 @@ class Gen:
         if e.op == "copy":
             def emit(g):
                 h, d = g.tok.get("HL"), g.tok.get("DE")
-                if n.op == "k":
+                if n.op == "k" and not n.a[0]:
                     g.em("LDIR")
                     k = n.a[1]
                     g.setp("HL", (h[0], h[1] + k & 65535) if h else g.fresh())
@@ -988,7 +988,7 @@ class Gen:
                     g.out.append(("j", "Z", x, g.line, g.w))
                     g.em("LDIR")
                     g.out.append(("l", x))
-            c = Asm([("HL", a[1]), ("DE", a[0]), ("BC", n)], "BCDEHLF" + ("" if n.op == "k" else "A"), emit)
+            c = Asm([("HL", a[1]), ("DE", a[0]), ("BC", n)], "BCDEHLF" + ("" if n.op == "k" and not n.a[0] else "A"), emit)
         else:
             v = a[1]
 
@@ -1115,7 +1115,7 @@ class Gen:
                         self.clob.add(r)
                         self.z = t
                     alts.append(test)
-            if e.op == "&" and e.a[1].op == "k" and bin(e.a[1].a[1]).count("1") == 1:
+            if e.op == "&" and e.a[1].op == "k" and not e.a[1].a[0] and bin(e.a[1].a[1]).count("1") == 1:
                 n = e.a[1].a[1].bit_length() - 1
                 alts.append(lambda: self.em("BIT %d,%s" % (n, self.opn(e.a[0], busy))))
             self.best(alts)
@@ -1741,6 +1741,8 @@ def program(u, files):
     total = max([base[p] + sum(size(v.t) for v in getattr(p, "frame", [])) for p in order] or [0])
     o = ["; made by tools/hzm.py from %s.hz: change that, not this" % u.name, "        CPU   Z80", "        ORG   %s" % ("HZORG" if u.driver else "0100h"),
          "        LD    SP,HZSTK"]
+    if u.head:
+        o[-1:-1] = [u.head.strip("\n")]
     if u.driver:                                        # called with DE = main's parameter, on the caller's stack
         o[-1:] = ["        LD    (HZSP),SP", "        LD    SP,HZSTK", "        EX    DE,HL"]
     zero = [n for n in u.vars if u.globals[n][2] is None]
@@ -1791,7 +1793,10 @@ def program(u, files):
         for v in getattr(p, "frame", []):
             o.append("HZ%d EQU HZLOC+%d ; %s.%s" % (v.id, b, p.name, v.name))
             b += size(v.t)
-    o += (["        DS    %d" % total] if total else []) + ["        DS    %d" % u.stack, "HZSTK:", "HZEND:", "        END"]
+    o += (["        DS    %d" % total] if total else []) + ["        DS    %d" % u.stack, "HZSTK:", "HZEND:"]
+    if u.driver:                                        # the page behind it
+        o += ["HZNEXT EQU HZORG+(HZEND-HZORG+255)/256*256"]
+    o += ["        END"]
     facts = {"name": u.name, "stack": u.stack, "limit": u.limit, "testing": u.testing, "main": [], "procs": [],
              "consts": [[n.upper(), u.consts[n].a[1], n] for n in u.extconst if not u.consts[n].a[0]]}
     for p in order + [p for p in u.procs.values() if p.kind == "extern" and p not in order]:

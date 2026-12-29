@@ -1,0 +1,287 @@
+// gsx.hz - GSX.SYS, the core of GSX-80 (the "GDOS"), our own, in HZ/M (docs/LANGUAGE.md);
+// it does what DRI's Programmer's Guide says; the layout of its head, which DRI's loader fills in, is
+// from their sources, no code is. docs/GRAPHICS.md has the rest.
+//
+// A program calls BDOS function 115 with DE = the addresses of five arrays: control, numbers
+// in, points in, numbers out, points out. The core turns the points, 0 to 32767 both ways, into the
+// screen's or printer's and calls the driver for that device, which it loads from the disk
+// if it is another one than before. All other BDOS calls pass through.
+//
+// A loader (GSX.COM, or the one in front of an older program) puts this file below the driver,
+// page by page, and fills in the head: the places in it are fixed.
+
+program gsx
+driver
+stack 68                        // (a driver may use it too)
+limit 1024
+
+asm head {
+GSXTOP: JP    GSXIN             ; +0: the BDOS vector points here
+REALB:  JP    0                 ; +3: the BDOS (loader)
+CURRENT:
+        DW    0FFFFh            ; +6: the device whose driver is in memory (loader)
+TABLE:  DB    55 DUP (0FFh)         ; +8: five times number, drive, name of 8 (loader)
+        DW    0FFFFh            ; +63: no more
+        DB    13,10,"GSX for CP/M, c128cpm22",13,10,"$"         ; +65: a loader shows this
+GSXIN:  LD    A,C
+        CP    115
+        JR    Z,GSXDO
+        CP    26                ; the program's DMA address: driver loading changes it
+        JR    NZ,GSXI1
+        LD    (APPDMA),DE
+GSXI1:  CP    13
+        JR    NZ,REALB
+        PUSH  HL
+        LD    HL,80h
+        LD    (APPDMA),HL
+        POP   HL
+        JR    REALB
+APPDMA: DW    80h
+GSXDO:
+}
+const MAX_POINTS = 75
+const NONE = 0xFFFF
+
+struct Entry {
+    device: word
+    drive:  byte                // 0 the current one, 1 A:
+    name:   byte[8]
+}
+extern var CURRENT: word
+extern var TABLE:   Entry[5]
+extern var APPDMA:  word
+
+struct Block {                  // as the program gives it, and as the driver gets it
+    control: *word
+    int_in:  *word
+    pts_in:  *word
+    int_out: *word
+    pts_out: *word
+}
+var block: Block
+var wide:  word                 // the device's points, across and up
+var high:  word
+
+// the points for the driver; while one is loaded, a record and the file's FCB
+var room: byte[300]
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    REALB
+}
+/// Up to here a driver may go: where the BDOS begins.
+asm proc top() -> word in HL {
+        LD    HL,(REALB+1)
+        RET
+}
+extern var HZNEXT: byte          // the page behind this: the driver's first byte
+asm proc call_driver(b: *Block in DE) trusted {
+        JP    HZNEXT
+}
+
+// ------------------------------------------------------------- points
+
+/// n points: x by the device's width, y by its height
+extern proc IN_POINTS(from: *word in HL, to: *word in DE, n: byte in A) trusted
+extern proc OUT_POINTS(from: *word in HL, to: *word in DE, n: byte in A) trusted
+
+asm {
+IN_POINTS:
+        LD    BC,TO_DEV
+        JR    POI1
+OUT_POINTS:
+        LD    BC,FROM_DEV
+POI1:   LD    (POI4+1),BC
+POI2:   OR    A
+        RET   Z
+        PUSH  AF
+        LD    BC,(WIDE)
+        CALL  POI3
+        LD    BC,(HIGH)
+        CALL  POI3
+        POP   AF
+        DEC   A
+        JR    POI2
+POI3:   PUSH  DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        PUSH  HL
+        EX    DE,HL
+POI4:   CALL  0
+        POP   DE
+        POP   BC
+        LD    A,L
+        LD    (BC),A
+        INC   BC
+        LD    A,H
+        LD    (BC),A
+        INC   BC
+        EX    DE,HL
+        LD    D,B
+        LD    E,C
+        RET
+; HL * BC / 32768
+TO_DEV: EX    DE,HL
+        LD    HL,0
+        LD    A,16
+TDE1:   ADD   HL,HL
+        RL    E
+        RL    D
+        JR    NC,TDE2
+        ADD   HL,BC
+        JR    NC,TDE2
+        INC   DE
+TDE2:   DEC   A
+        JR    NZ,TDE1
+        ADD   HL,HL
+        EX    DE,HL
+        ADC   HL,HL
+        RET
+; HL * 32768 / BC, rounded up: the first number that TO_DEV makes HL of
+FROM_DEV:
+        XOR   A
+        SRL   H
+        RR    L
+        RRA
+        LD    D,A
+        LD    E,0
+        LD    A,16
+FDE1:   SLA   E
+        RL    D
+        ADC   HL,HL
+        JR    C,FDE2
+        SBC   HL,BC
+        JR    NC,FDE3
+        ADD   HL,BC
+        JR    FDE4
+FDE2:   OR    A
+        SBC   HL,BC
+FDE3:   INC   E
+FDE4:   DEC   A
+        JR    NZ,FDE1
+        LD    A,H
+        OR    L
+        EX    DE,HL
+        RET   Z
+        INC   HL
+        RET
+}
+
+// ------------------------------------------------------------- loading a driver
+
+const RECORD = 128
+const FCB = 128                 // in room, behind the record
+const CR  = FCB + 32
+
+var at_byte: byte               // in the record
+
+proc next_byte() -> byte {
+    if at_byte == RECORD {
+        bdos(20, (&room[FCB]) as word)
+        at_byte = 0
+    }
+    var b = room[at_byte]
+    at_byte += 1
+    return b
+}
+proc open_file() -> bool {
+    return bdos(15, (&room[FCB]) as word) != 0xFF
+}
+
+/// The driver for a device comes in. False: there is none, and what was there stays, or
+/// it cannot be read.
+proc load(device: word) -> bool {
+    var e = &TABLE[0]
+    while e.device != device {
+        if e.device == NONE { return false }
+        e += 1
+    }
+    fill(&room[FCB], 0, 36)
+    room[FCB] = e.drive
+    copy(&room[FCB + 1], &e.name, 8)
+    room[FCB + 9]  = 'P'
+    room[FCB + 10] = 'R'
+    room[FCB + 11] = 'L'
+    bdos(26, (&room[0]) as word)
+    var user = bdos(32, 0xFF)
+    var there = open_file()
+    if !there {
+        bdos(32, 0)
+        there = open_file()
+    }
+    if there {
+        at_byte = RECORD
+        next_byte()                             // the header: 256 bytes, the length at 1
+        var length = word(next_byte())
+        length = length | word(next_byte()) << 8
+        if (&HZNEXT) as word + length > top() {
+            there = false
+        } else {
+            bdos(20, (&room[FCB]) as word)
+            at_byte = RECORD
+            move_in(length)
+        }
+    }
+    bdos(32, word(user))
+    bdos(26, APPDMA)
+    if there {
+        CURRENT = device
+    } else {
+        bdos(9, (&trouble[0]) as word)
+    }
+    return there
+}
+data trouble: byte[] = "\r\nGSX: no driver, or too big\r\n$"
+
+/// The program's bytes, then a bit for each of them: 1 if a page number is to be added.
+proc move_in(length: word) {
+    var p = &HZNEXT
+    var n = length
+    while n != 0 {
+        *p++ = next_byte()
+        n -= 1
+    }
+    p = &HZNEXT
+    n = length
+    var bits: byte = 0
+    var left: byte = 0
+    var pages = hi((&HZNEXT) as word) - 1
+    while n != 0 {
+        if left == 0 {
+            bits = next_byte()
+            left = 8
+        }
+        if bits & 0x80 != 0 { *p = *p + pages }
+        bits = bits << 1
+        left -= 1
+        p += 1
+        n -= 1
+    }
+}
+
+// ------------------------------------------------------------- function 115
+
+proc main(pb: *word) {
+    copy(&block, pb, size(block))
+    var c = block.control
+    var function = lo(*c)
+    if function == 1 && *block.int_in != CURRENT {
+        if !load(*block.int_in) { return }
+    }
+    if CURRENT == NONE { return }
+    var count = c + 1
+    var given = *count
+    if given > MAX_POINTS { *count = MAX_POINTS }
+    if function != 1 {
+        IN_POINTS(block.pts_in, (&room[0]) as *word, lo(*count))
+        block.pts_in = (&room[0]) as *word
+    }
+    call_driver(&block)
+    *count = given
+    if function == 1 {
+        wide = *block.int_out + 1
+        high = *(block.int_out + 1) + 1
+    }
+    OUT_POINTS(block.pts_out, block.pts_out, lo(*(c + 2)))
+}

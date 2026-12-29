@@ -232,7 +232,8 @@ change anyway, may be.
 `driver` after `program name` makes a program that another one calls at its first byte, as GSX calls its drivers:
 `main` takes one `*word`, what DE held. It runs on its own stack and returns to the caller; its variables stay from call to call. The
 origin is the assembler symbol `HZORG`, so that it can be assembled for two pages and made relocatable (tools/mkprl.py; the
-Makefile's `ddc128.prl`).
+Makefile's `ddc128.prl`). `asm head { ... }` is assembler text that comes before everything, for a fixed layout (src/gsx/gsx.hz);
+`HZNEXT` is the page behind the program.
 
 ## Open
 

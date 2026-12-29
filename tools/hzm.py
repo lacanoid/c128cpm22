@@ -179,6 +179,7 @@ class Unit:
         self.paths = paths
         self.consts, self.structs, self.globals, self.procs = {}, {}, {}, {}
         self.order, self.vars, self.datas, self.tests, self.asmtext, self.includes = [], [], [], [], [], []
+        self.head = None                # assembler text in front of a driver
         self.driver = False             # called by another program, at its first byte (GSX's)
         self.stack, self.limit, self.name, self.strings, self.used = 128, None, "program", {}, set()
         self.extconst = {}
@@ -522,6 +523,10 @@ class Parser:
         elif v == "asm":
             if self.got("proc", "id"):
                 self.proc("asm", at)
+            elif self.got("head", "id"):            # before everything: a fixed layout
+                self.want("{")
+                u.head = self.next()[1]
+                self.want("}")
             else:
                 self.want("{")
                 self.asmtext = u.asmtext.append(self.next()[1])
@@ -925,9 +930,9 @@ class Checker:
         if a.t not in ("byte", "word"):
             raise Bad(at, "%s is for numbers, not %s" % (op, show(a.t)))
         if op in ("*", "/", "%"):
-            if a.op == "k":
+            if a.op == "k" and not a.a[0]:
                 a, b = (b, a) if op == "*" else (a, b)
-            if b.op != "k":
+            if b.op != "k" or b.a[0]:
                 raise Bad(at, "%s only with a number known now" % op)
             n = b.a[1]
             if op == "*":
@@ -950,7 +955,7 @@ class Checker:
         if a.op == "k" and b.op == "k" and (not b.a[0] and op in "+-" or not a.a[0] and not b.a[0]):
             x, y = a.a[1], b.a[1]
             return K({"+": x + y, "-": x - y, "&": x & y, "|": x | y, "^": x ^ y}[op] & (top if not a.a[0] else -1), t, a.a[0])
-        if a.op == "k" and op in ("+", "&", "|", "^"):
+        if a.op == "k" and op in ("+", "&", "|", "^") and (b.op != "k" or b.a[0]):       # (a number to the right)
             a, b = b, a
         if b.op == "k" and not b.a[0]:
             n = b.a[1]
@@ -1023,7 +1028,7 @@ class Checker:
         c = self.fit(a[2], "word", at)
         if n == "fill":
             v = self.fit(a[1], "byte", at)
-            if c.op != "k" or c.a[1] < 2:
+            if c.op != "k" or c.a[0] or c.a[1] < 2:
                 raise Bad(at, "fill: a number known now, 2 at least")
             return E("fill", "void", (a[0], v, c), at)
         if c.op == "k" and not c.a[0] and c.a[1] == 0:
@@ -1371,7 +1376,7 @@ class Checker:
                 self.step("set", w, z)
                 z = E("v", t, (w,))
             body, more, test, out = self.lab(), self.lab(), self.lab(), self.lab()
-            sure = a.op == "k" and z.op == "k" and a.a[1] < z.a[1]
+            sure = a.op == "k" and z.op == "k" and not a.a[0] and not z.a[0] and a.a[1] < z.a[1]
             if not sure:
                 self.step("jmp", test)
             self.step("lab", body, True)

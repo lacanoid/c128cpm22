@@ -135,6 +135,13 @@ class Hzm(unittest.TestCase):
         self.assertIsNone(self.compile(text))
         self.assertIn("xy", self.run_com())
 
+    def test_address_and_mask(self):
+        """the program's end, rounded up (the address was taken for the number 0 once)"""
+        text = ("program t\n" + PUTC + "proc up() -> word { return (free_memory as word + 127) & 0xFF80 }\nproc main() {\n"
+                "    var e = free_memory as word\n    var u = up()\n    if u >= e && u - e < 128 && lo(u) & 127 == 0 && u > 0x100 { putc('y') } else { putc('n') }\n}\n")
+        self.assertIsNone(self.compile(text))
+        self.assertIn("y", self.run_com().split("exit")[0])
+
     def test_twww(self):
         """the tests in twww.hz"""
         self.assertIsNone(self.compile(None, "tw", "--test", os.path.join(INC, "twww.hz")))

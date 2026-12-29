@@ -72,8 +72,7 @@ A screen driver must have:
 docs/VDCMODES.md: 640 x 200, 16 colours, a cell of 8 x 2 points. It needs a VDC with 64K.
 The name is as DRI's: DD for device driver, then the machine.
 
-To use it: GSX.SYS, a program prepared with GENGRAF, `DDC128.PRL`, and `ASSIGN.SYS` with the line
-`01 A:DDC128`, on one disk. The same files work on CP/M 2.2 and CP/M 3.
+To use it: `DDC128.PRL`, GSX.SYS and GSX.COM (below) on the disk, then `GSX PROGRAM`. The same files work on CP/M 2.2 and CP/M 3.
 
 - **There**: all of the table above; also bars, arcs, pies and circles; text in 8 sizes and four directions; 6
   halftones and 6 hatches; the four writing modes; the cell array; locator (cursor keys, any other key ends it) and
@@ -103,17 +102,33 @@ millisecond, so only for whole jobs: a slanted line, an area, a string. Not trie
 
 **Tests**: tests/test_gsx.py replays calls on the host and compares every point (lines, boxes, text in all sizes
 and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.SYS: colours on CP/M 2.2 and
-CP/M 3; on 2.2 also fills, bars, arcs, pies, lines, markers and text, looked at, not measured. Not yet: circles and cell
-arrays there, DR Graph, DR Draw, a real C128.
+CP/M 3; on 2.2 also fills, bars, arcs, pies, lines, markers and text, looked at, not measured. Under our own GSX.SYS: its
+menu, lines (2.2) and cell arrays (CP/M 3). Not yet: circles there, DR Graph, DR Draw, a real C128.
+
+### Our core and loader: GSX.SYS, GSX.COM (2026-12-29)
+
+`make build/gsx.com`; src/gsx/gsx.hz and gsxload.hz, in HZ/M.
+
+- `GSX PROGRAM ARGUMENTS` starts a program with GSX, unchanged. `GSX /A PROGRAM` puts the loader in front of
+  PROGRAM.COM for good, as GENGRAF does; the old one stays as PROGRAM.BAK.
+- **ASSIGN.SYS** may be left out: then the driver is DDC128. It is needed only for a second device: a program that
+  prints opens device 21, and its driver comes in over the screen's. We have only the screen's.
+- Files are looked for in the current user area, then in user 0, then on A: in user 0. (DRI's: only the current one.)
+- **Ours and DRI's mix**: a program with DRI's loader in front runs with our GSX.SYS, and ours loads theirs. The same
+  program drew the same picture, byte for byte, in all four pairings (on the host).
+- One difference: points that come back are rounded up, so that a program which sends one back gets the same dot; DRI's
+  round down, and it can be the dot before.
+- GSX.SYS takes 1278 bytes of memory (DRI's 1024), GSX.COM is 2.3 KB on the disk and gone once the program runs.
+
+tests/test_gsxcore.py: the command line, the largest program, a second driver, what is missing. In VICE, on CP/M 2.2 and 3: a
+program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SYS.
 
 ### Next
 
-1. **GSX.SYS**: DRI's was used for the tests; it is not in the repository or on a public disk as things are (below).
-   For those, 1 KB of our own and a loader, written from the guide.
-2. DR Graph and DR Draw with it (the user's own copies, or a download the user agrees to).
-3. The mouse as locator. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
+1. DR Graph and DR Draw with it (the user's own copies, or a download the user agrees to).
+2. The mouse as locator. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
    ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the cursor keys.
-4. A drawing program of our own, like DR Draw (the user's idea). Later: the printer as device 21, a picture saved as a file.
+3. A drawing program of our own, like DR Draw (the user's idea). Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
 name GSX. We read them to know the interface; no code of theirs goes into ours.

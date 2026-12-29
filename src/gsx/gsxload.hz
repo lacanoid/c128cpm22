@@ -1,0 +1,479 @@
+// gsxload.hz - GSX.COM: starts a program with GSX, in HZ/M (docs/LANGUAGE.md).
+//
+//   GSX PROGRAM ARGUMENTS     loads the driver, GSX.SYS and the program
+//   GSX /A PROGRAM            puts this loader in front of PROGRAM.COM, for good: then the program's
+//                             name alone will do (what DRI's GENGRAF does)
+//
+// It reads ASSIGN.SYS, the list of drivers ("01 A:DDC128", at most five; the first one is loaded
+// now, and must be the largest); without one the driver is DDC128. The driver goes below the
+// BDOS, GSX.SYS (src/gsx/gsx.hz) below the driver, and the address at 0006h down to it, so the
+// program sees less memory and calls GSX first.
+//
+// Files are looked for in the current user area, then in user 0, then on A: in user 0.
+
+program gsxload
+stack 64
+limit 4096
+
+const RECORD = 128
+const NONE = 0xFFFF
+
+struct Fcb {
+    drive: byte
+    name:  byte[11]
+    ex:    byte[20]
+    cr:    byte
+    size_: byte[3]
+}
+struct Entry {
+    device: word
+    drive:  byte
+    name:   byte[8]
+}
+extern var LENGTH: word                 // in front of a program: its length; else 0
+asm {
+LENGTH: DW    0
+}
+
+var file:    Fcb
+var out:     Fcb
+var table:   Entry[5]
+var buffer:  byte[128]
+var at_byte: byte
+var user:    byte                       // the one we were started in
+var in_user: byte                       // where the open file is
+var ceiling: word                       // memory is free up to here
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+asm proc exit() trusted {
+        JP    0
+}
+proc print(s: *byte) { bdos(9, s as word) }
+
+data no_file: byte[] = " not found\r\n$"
+data no_room: byte[] = "Not enough memory\r\n$"
+data bad_end: byte[] = " ends too soon\r\n$"
+data newline: byte[] = "\r\n$"
+
+proc print_name(f: *Fcb) {
+    for i in 0..11 {
+        if i == 8 { bdos(2, word('.')) }
+        if f.name[i] != ' ' { bdos(2, word(f.name[i] & 0x7F)) }
+    }
+}
+proc fail(s: *byte) {
+    bdos(32, word(user))
+    print_name(&file)
+    print(s)
+    exit()
+}
+proc full() {
+    print(&no_room[0])
+    exit()
+}
+
+// ------------------------------------------------------------- files
+
+proc name_it(name: *byte, count: byte, type_: *byte) {
+    fill(&file, 0, size(file))
+    fill(&file.name, ' ', 11)
+    var to = &file.name[0]
+    var from = name
+    repeat count { *to++ = *from++ }
+    to = &file.name[8]
+    from = type_
+    repeat 3 { *to++ = *from++ }
+}
+proc open_in(u: byte) -> bool {
+    in_user = u
+    bdos(32, word(u))
+    return bdos(15, (&file) as word) != 0xFF
+}
+/// Looks for the file; it stays in the user area where it was found.
+proc find() -> bool {
+    at_byte = RECORD
+    if open_in(user) { return true }
+    if open_in(0) { return true }
+    if file.drive != 0 { return false }
+    file.drive = 1
+    return open_in(0)
+}
+proc next_record() -> bool {
+    at_byte = 0
+    bdos(26, (&buffer[0]) as word)
+    return bdos(20, (&file) as word) == 0
+}
+proc next_byte() -> byte {
+    if at_byte == RECORD {
+        if !next_record() { fail(&bad_end[0]) }
+    }
+    var b = buffer[at_byte]
+    at_byte += 1
+    return b
+}
+
+// ------------------------------------------------------------- ASSIGN.SYS
+
+data assign_name: byte[] = "ASSIGN  SYS"
+data usual: byte[] = "DDC128  "
+
+proc upper(c: byte) -> byte {
+    if c >= 'a' && c <= 'z' { return c - 32 }
+    return c
+}
+/// The next character; 1Ah from the end on.
+proc text_byte() -> byte {
+    if at_byte == RECORD {
+        if !next_record() { buffer[0] = 0x1A }
+    }
+    if buffer[at_byte] == 0x1A { return 0x1A }
+    return upper(next_byte())
+}
+proc read_table() {
+    fill(&table, 0xFF, size(table))
+    var e = &table[0]
+    name_it(&assign_name[0], 8, &assign_name[8])
+    if !find() {
+        e.device = 1
+        e.drive = 0
+        copy(&e.name, &usual, 8)
+        return
+    }
+    var n: byte = 0
+    while n < 5 {
+        var c = text_byte()
+        while c == ' ' || c == 10 || c == 13 { c = text_byte() }
+        if c == 0x1A { return }
+        var number: word = 0
+        var digits = false
+        while c >= '0' && c <= '9' {
+            number = (number << 3) + (number << 1) + word(c - '0')
+            digits = true
+            c = text_byte()
+        }
+        while c == ' ' { c = text_byte() }
+        if digits {
+            var name: byte[8]
+            fill(&name, ' ', 8)
+            var i: byte = 0
+            e.drive = 0
+            while c > ' ' && c != ';' && c != '.' && c != 0x1A {
+                if c == ':' {
+                    e.drive = name[0] - '@'
+                    fill(&name, ' ', 8)
+                    i = 0
+                } else if i < 8 {
+                    name[i] = c
+                    i += 1
+                }
+                c = text_byte()
+            }
+            e.device = number
+            copy(&e.name, &name, 8)
+            e += 1
+            n += 1
+        }
+        while c != 10 && c != 0x1A { c = text_byte() }
+    }
+}
+
+// ------------------------------------------------------------- .PRL files
+
+/// The file goes as high as it can below `ceiling`, which comes down to it; not below `floor`.
+proc load_prl(floor: word) -> *byte {
+    if !find() { fail(&no_file[0]) }
+    next_byte()                                 // the header: 256 bytes, the length at 1
+    var length = word(next_byte())
+    length = length | word(next_byte()) << 8
+    if length >= ceiling { full() }
+    var base = ceiling - length & 0xFF00
+    if base < floor { full() }
+    next_record()
+    at_byte = RECORD
+    var p = base as *byte
+    var n = length
+    while n != 0 {
+        *p++ = next_byte()
+        n -= 1
+    }
+    // a bit for each byte: 1 if the page number is to be added
+    p = base as *byte
+    n = length
+    var pages = hi(base) - 1
+    var bits: byte = 0
+    var left: byte = 0
+    while n != 0 {
+        if left == 0 {
+            bits = next_byte()
+            left = 8
+        }
+        if bits & 0x80 != 0 { *p = *p + pages }
+        bits = bits << 1
+        left -= 1
+        p += 1
+        n -= 1
+    }
+    ceiling = base
+    return base as *byte
+}
+
+data core_name:  byte[] = "GSX     SYS"
+data prl: byte[] = "PRL"
+data com: byte[] = "COM"
+data temporary: byte[] = "$$$"
+
+/// Driver and core come in; what is below `floor` stays.
+proc load_gsx(floor: word) {
+    ceiling = *(6 as *word)
+    read_table()
+    if table[0].device == NONE { fail(&no_file[0]) }
+    name_it(&table[0].name[0], 8, &prl[0])
+    file.drive = table[0].drive
+    load_prl(floor)
+    name_it(&core_name[0], 8, &core_name[8])
+    // the head of GSX.SYS: +4 the BDOS, +6 the driver that is loaded, +8 the table
+    var core = load_prl(floor) as *word
+    *(core + 2) = *(6 as *word)
+    *(core + 3) = table[0].device
+    copy(core + 4, &table, size(table))
+    *(6 as *word) = ceiling
+    bdos(32, word(user))
+}
+
+// ------------------------------------------------------------- the program
+
+// The program comes where we are now, so the last steps run from a few bytes just below GSX.SYS, with
+// the stack below them. On it a 0: a program may end with RET.
+extern proc GO_DOWN(from: *byte in HL, top: word in DE, count: word in BC) trusted
+extern proc GO_READ(f: *Fcb in HL, top: word in DE, u: byte in A) trusted
+
+asm {
+; the program is in memory behind us: down to 0100h with it, and start it
+GO_DOWN:
+        LD    (GDF+1),HL
+        LD    (GDC+1),BC
+        LD    HL,GDCODE
+        LD    BC,GDEND-GDCODE
+        CALL  GOCOPY
+        LD    SP,HL
+        LD    DE,0
+        PUSH  DE
+        PUSH  HL
+GDF:    LD    HL,0
+GDC:    LD    BC,0
+        LD    DE,100h
+        RET
+GDCODE: LDIR
+        JP    100h
+GDEND:
+
+; the program's file is open: read it to 0100h, go back to user area A, and start it
+GO_READ:
+        LD    (GRF+1),HL
+        LD    (GRU+1),A
+        LD    HL,GRCODE
+        LD    BC,GREND-GRCODE
+        CALL  GOCOPY
+        PUSH  HL                ; the FCB goes below them
+        LD    DE,GRF+1-GRCODE
+        ADD   HL,DE             ; where they name it
+        PUSH  HL
+        LD    HL,(GRF+1)
+        LD    BC,36
+        EX    DE,HL
+        POP   HL                ; (HL = the place, DE = the FCB)
+        EX    (SP),HL           ; HL = the bytes, the place on the stack
+        PUSH  HL
+        EX    DE,HL
+        CALL  GOCOPY            ; HL = the FCB's new place
+        EX    DE,HL
+        POP   BC                ; the bytes
+        POP   HL                ; the place
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        EX    DE,HL
+        LD    SP,HL
+        LD    DE,0
+        PUSH  DE
+        PUSH  BC
+        LD    HL,100h
+        RET
+GRCODE: PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  5
+GRF:    LD    DE,0
+        LD    C,20
+        CALL  5
+        POP   HL
+        LD    DE,128
+        ADD   HL,DE
+        OR    A
+        JR    Z,GRCODE
+        LD    DE,80h
+        LD    C,26
+        CALL  5
+GRU:    LD    E,0
+        LD    C,32
+        CALL  5
+        JP    100h
+GREND:
+; BC bytes from HL go right below DE; HL = where
+GOCOPY: PUSH  HL
+        EX    DE,HL
+        OR    A
+        SBC   HL,BC
+        EX    DE,HL
+        POP   HL
+        PUSH  DE
+        LDIR
+        POP   HL
+        RET
+}
+const STUBS = 220               // room for them and a stack
+
+/// The arguments' first two names as the CCP would leave them at 5Ch and 6Ch.
+proc parse_name(s: *byte, to: *byte) -> *byte {
+    var p = s
+    while *p == ' ' { p += 1 }
+    fill(to, 0, 16)
+    fill(to + 1, ' ', 11)
+    if *p != 0 && *(p + 1) == ':' {
+        *to = upper(*p) - '@'
+        p += 2
+    }
+    var q = to + 1
+    var room: byte = 8
+    while *p > ' ' && *p != '=' && *p != ',' {
+        if *p == '.' {
+            q = to + 9
+            room = 3
+        } else if *p == '*' {
+            while room != 0 {
+                *q++ = '?'
+                room -= 1
+            }
+        } else if room != 0 {
+            *q++ = upper(*p)
+            room -= 1
+        }
+        p += 1
+    }
+    if *p != 0 { p += 1 }
+    return p
+}
+
+/// The program's length in bytes; its FCB stays open.
+proc file_length() -> word {
+    bdos(35, (&file) as word)
+    var records = *(((&file) as *byte + 33) as *word)
+    if records >= 480 { full() }                // 60K
+    return records << 7
+}
+/// Where a program behind us begins.
+proc behind() -> *byte {
+    return ((free_memory as word + 127) & 0xFF80) as *byte
+}
+
+data back: byte[] = "BAK"
+data done: byte[] = " starts with GSX now; the old one is .BAK\r\n$"
+data no_space: byte[] = " cannot be written\r\n$"
+
+/// The program comes in behind us, and both go out as one file.
+proc attach() {
+    var length = file_length()
+    ceiling = *(6 as *word)
+    if behind() as word + length + STUBS > ceiling { full() }
+    var p = behind()
+    var n = length
+    while n != 0 {
+        bdos(26, p as word)
+        if bdos(20, (&file) as word) != 0 { fail(&bad_end[0]) }
+        p += RECORD
+        n -= RECORD
+    }
+    LENGTH = length
+    copy(&out, &file, size(out))
+    copy(&out.name[8], &temporary, 3)
+    fill(&out.ex, 0, 24)
+    bdos(19, (&out) as word)
+    out.ex[0] = 0
+    if bdos(22, (&out) as word) == 0xFF { fail(&no_space[0]) }
+    var q = 0x100 as *byte
+    while q != p {
+        bdos(26, q as word)
+        if bdos(21, (&out) as word) != 0 { fail(&no_space[0]) }
+        q += RECORD
+    }
+    if bdos(16, (&out) as word) == 0xFF { fail(&no_space[0]) }
+    // PROGRAM.BAK away, PROGRAM.COM to .BAK, PROGRAM.$$$ to .COM
+    copy(&file.name[8], &back, 3)
+    bdos(19, (&file) as word)
+    rename(&com[0], &back[0])
+    rename(&temporary[0], &com[0])
+    copy(&file.name[8], &com, 3)
+    print_name(&file)
+    print(&done[0])
+}
+proc rename(from: *byte, to: *byte) {
+    copy(&file.name[8], from, 3)
+    fill(&file.ex, 0, 24)
+    copy(((&file) as *byte) + 16, &file, 12)
+    copy(((&file) as *byte) + 24 + 1, to, 3)
+    bdos(23, (&file) as word)
+}
+
+data help: byte[] = "GSX PROGRAM ...   starts a program that draws with GSX\r\nGSX /A PROGRAM    puts GSX's loader in front of it for good\r\n$"
+
+proc main() {
+    user = bdos(32, 0xFF)
+    if LENGTH != 0 {
+        load_gsx(behind() as word + LENGTH + STUBS)
+        bdos(26, 0x80)
+        GO_DOWN(behind(), ceiling, LENGTH)
+    }
+    // the command line: a length, then the characters
+    var tail = 0x80 as *byte
+    *(tail + 1 + *tail) = 0
+    var p = tail + 1
+    while *p == ' ' { p += 1 }
+    var attaching = *p == '/' && upper(*(p + 1)) == 'A'
+    if attaching {
+        p += 2
+        while *p == ' ' { p += 1 }
+    }
+    if *p == 0 || *p == '/' {
+        print(&help[0])
+        return
+    }
+    fill(&file, 0, size(file))
+    parse_name(p, (&file) as *byte)
+    copy(&file.name[8], &com, 3)
+    if !find() { fail(&no_file[0]) }
+    if attaching {
+        attach()
+        return
+    }
+    // what follows the name is the program's own command line
+    while *p > ' ' { p += 1 }
+    var to = tail + 1
+    var count: byte = 0
+    while *p != 0 {
+        *to++ = *p++
+        count += 1
+    }
+    *to = 0
+    *tail = count
+    parse_name(parse_name(tail + 1, 0x5C as *byte), 0x6C as *byte)
+    var its_file: Fcb
+    var length = file_length()
+    copy(&its_file, &file, size(its_file))
+    var where = in_user
+    load_gsx(free_memory as word)
+    if length + 0x100 + STUBS > ceiling { full() }
+    bdos(32, word(where))
+    GO_READ(&its_file, ceiling, user)
+}

@@ -15,8 +15,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   once, not twice.
 
 - **A screen driver for GSX**, Digital Research's graphics extension (DR Graph, DR Draw):
-  640 x 200 in 16 colours, on CP/M 2.2 and 3 alike. It needs GSX itself, which is not on the
-  disks. docs/GRAPHICS.md.
+  640 x 200 in 16 colours, on CP/M 2.2 and 3 alike. With a core and
+  loader of our own: `GSX PROGRAM` starts a program that draws with GSX. Not on the disks yet.
+  docs/GRAPHICS.md.
 
 ### For those who build it
 

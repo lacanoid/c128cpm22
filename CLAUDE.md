@@ -687,8 +687,8 @@ The user: comments in .hz sources, please. Pop-up
 accessories on CP/M 3 (an RSX, the user: "try") are still to do.
 **GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md. CKHIRES.COM (ckhires.hz, test disk) shows 12
 modes and two test cards (the user's idea): 640 x 200 and 320 x 200 are exact in VICE, interlaced ones not. Next:
-**DDC128.PRL is built** (2026-12-29; src/gsx/ddc128.hz, tests/test_gsx.py, GSXTEST in VICE on 2.2 and 3); next our own
-GSX.SYS + loader (in HZ/M if it stays near 1 KB), slanted lines by the 8502 (the user: measure first), the mouse, DR Graph; the user: a DR Draw clone, terminal translators, KEYFIG-like keys, Amstrad programs (docs/PLAN.md).
+**DDC128.PRL is built** (2026-12-29; src/gsx/ddc128.hz, tests/test_gsx.py, GSXTEST in VICE on 2.2 and 3); our own
+GSX.SYS + GSX.COM (loader, /A as GENGRAF) work too (gsx.hz, gsxload.hz, tests/test_gsxcore.py; same picture as DRI's; not on the disks yet); next slanted lines by the 8502 (the user: measure first), the mouse, DR Graph; the user: a DR Draw clone, terminal translators, KEYFIG-like keys, Amstrad programs (docs/PLAN.md).
 docs/VDCMODES.md: the modes with numbers (the user: like the IBM PC BIOS; for other projects, KINO too). A bug fixed in HZ/M: `&a[0] + n` lost
 the address. DRI's guides and sources are in disks/gsx (never commit; confidential). In HZ/M a proc takes at most 3 words and a byte or so.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/

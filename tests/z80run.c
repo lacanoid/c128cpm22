@@ -321,6 +321,7 @@ static void bdos(void) {
     case 26: dma = f; break;
     case 15: res = access(n, F_OK) ? 255 : 0; break;
     case 16: res = 0; break;
+    case 35: pos = 0; if ((h = fopen(n, "rb"))) { fseek(h, 0, SEEK_END); pos = (ftell(h) + 127) / 128; fclose(h); } else res = 255; M[f + 33] = pos; M[f + 34] = pos >> 8; M[f + 35] = 0; break;
     case 17: res = access(n, F_OK) ? 255 : 0; if (!res) { M[dma] = 0; memcpy(M + dma + 1, M + f + 1, 11); if (access(n, W_OK)) M[dma + 9] |= 0x80; } break;
     case 19: res = remove(n) ? 255 : 0; break;
     case 22: h = fopen(n, "wb"); if (!h) die("make"); fclose(h); break;
@@ -442,13 +443,13 @@ int main(int argc, char **argv) {
         if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");
         switch (PC) {
         case 0: if (tty) return 0; show("exit"); break;
-        case 0xDA06: case 5: bdos(); PC = pop(); break;
+        case 0xDA06: bdos(); PC = pop(); break;
         case 0xE806: if (vdc) { static int turn; if (k == nk) show("keys"); if (keys[k] == 255) { static int w; r[7] = 0; if (++w == 200) { w = 0; k++; } } else r[7] = ++turn & 1 ? 0 : 255; PC = pop(); break; }
             r[7] = wtcp == 2 && k < nk ? 255 : 0; PC = pop(); break;
         case 0xE809: r[7] = nextkey(); PC = pop(); break;
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
         case 0xE833: r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); PC = pop(); break;
-        default: if (PC >= 0xD000) die("ran off"); step();
+        default: if (PC >= 0xDA00) die("ran off"); step();
         }
     }
 }

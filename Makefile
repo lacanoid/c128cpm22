@@ -277,6 +277,23 @@ $(B)/ddc128.prl: $(B)/ddc128.z80 src/test/cpm/c128.inc tools/mkprl.py tools/mksp
 	$(PYTHON) tools/hzm.py --check $< $(B)/ddc1.bin $(B)/ddc1.lst
 	$(PYTHON) tools/mkprl.py $@ $(B)/ddc1.bin $(B)/ddc2.bin $(B)/ddc1.lst
 
+# our own GSX: GSX.SYS, the core, made the same way, and GSX.COM, the loader
+$(B)/gsx.z80: src/gsx/gsx.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/gsx.sys: $(B)/gsx.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/gsx1.lst -D HZORG=0100h -o $(B)/gsx1.cp $<
+	$(ASL) -q -L -OLIST $(B)/gsx2.lst -D HZORG=0200h -o $(B)/gsx2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/gsx1.cp $(B)/gsx1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/gsx2.cp $(B)/gsx2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/gsx1.bin $(B)/gsx1.lst
+	$(PYTHON) tools/mkprl.py $@ $(B)/gsx1.bin $(B)/gsx2.bin $(B)/gsx1.lst
+$(B)/gsxload.z80: src/gsx/gsxload.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/gsxload.lst -o $(B)/gsxload.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/gsxload.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/gsxload.lst
+
 # sound tables for SOUND.COM: sonido64's KLING rows (src/sounds/*.s)
 $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 	python3 tools/mksfx.py $< $@
@@ -869,7 +886,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl
+test: $(B)/z80run $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------
