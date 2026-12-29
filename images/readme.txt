@@ -85,13 +85,15 @@ CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a
                      file, NET BBS for boards from a list. HELP NET
+OPEN.COM             opens a file with its program, or starts a program
+                     from any user area: OPEN README.TXT, OPEN CWORDLE
 TWFILES.COM          a file browser with windows and the mouse:
                      drives, user areas, details, a text and hex viewer;
                      RETURN runs a program, or opens a file with one
 TWDESK.COM           a desktop with windows and icons: HELP TWDESK
-TWDEMO.COM           TWIN, text-mode windows: a demo (menus, windows,
+6:TWDEMO.COM         TWIN, text-mode windows: a demo (menus, windows,
                      alerts, sounds; a 1351 mouse in port 1: MODE MOUSE)
-CKTERM.COM           shows the screen's features, from a menu: attributes,
+6:CKTERM.COM         shows the screen's features, from a menu: attributes,
                      colours, line drawing, smooth scrolling, a moving
                      low-res picture, the screen modes, the fonts
 CKHELLO CKWRITE CKSPEED CKCUR CKBELL CKMOUSE CKWBOOT CKTOP

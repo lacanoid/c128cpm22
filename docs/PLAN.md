@@ -113,7 +113,16 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 - **Terminal translators**: VT52, VT100, VT200 with sixel, ReGIS, Tektronix. First in NET's terminal, where they are of use at
   once: VT52 and VT100 text, then Tektronix (lines only), then ReGIS and sixel (two colours a cell). The line and fill
   code of the GSX driver does the drawing. For other programs' output, on CP/M 3 an RSX; on 2.2 there is no room.
-- **Redefinable keys**, like Commodore's KEYFIG: strings on the function keys first.
+- **Next, in this order** (2026-12-29, after a look at what the Amstrads and the MSX have):
+  1. **Function keys**: strings on them, set in a file; then any key redefined, like Commodore's KEYFIG and the
+     Amstrad's SETKEYS. HELP and ALT do nothing yet either.
+  2. **DUP**, one program for whole disks, named after RT-11's: format (ours, CP/M 3's), copy, verify.
+     A copy with one drive goes through the REU.
+  3. **Print screen**: C= P's picture to the printer as well (docs/SCREENS.md, docs/DEVICES.md).
+  4. **PC disks** (FAT, 720K, on a 1581): on CP/M 3 a drive letter by an RSX, as `K:` is; on 2.2 a program that
+     copies files, as CBM does. To find out first: whether VICE can test it.
+  5. Later: **other CP/M formats** (Kaypro, Osborne, ... on a 1571). They need the BIOS's sector reads and disk
+     tables, below what an RSX sees, so more likely a build option.
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
 

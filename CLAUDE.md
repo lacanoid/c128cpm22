@@ -697,6 +697,8 @@ release, in between what a change touches (the user, same day).
 **OPEN.COM** (the user, 2026-12-29: "like the one on mac does", "could also setup users ... mode settings"): open.hz,
 goread.inc (shared with GSX.COM), docs/CONFIG.md "OPEN", [RUN] in CONFIG.INI; .APP works with it only: ours stay .COM
 (the CCPs know nothing else). TWDESK's icons for TWIN programs (TW*.COM, SETUP), .ACC, "..": by name (PKIND).
+**Next features** (the user, 2026-12-29; docs/PLAN.md): function keys, DUP (whole disks, "like on rt-11 or run64"), print screen,
+PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.
 **v0.7 released 2026-12-27** (build 78; MANDEL and PAINT on 2.2 and K: with
