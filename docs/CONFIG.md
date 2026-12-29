@@ -31,6 +31,7 @@ DELAY=20
 | | `LIGHTS=ON` | the drive lights below the screen: `ON` (so on our disks), `OFF` (as without the line), or `KEY`: and one while a program waits for a key |
 | | `FONT=LATIN1` | a `.FNT` or `.FN1` file on A:, user 0 or 4 (the disk's own are in 4); `.FN1` needs colour mode |
 | `[KEYBOARD]` | `DELAY=20`, `RATE=20` | repeat after 20/60 s, 20 a second |
+| `[KEYS]` | `F1=DIR^M` | what a key types (docs/CONSOLE.md "Function keys") |
 | `[SOUND]` | `VOL=8`, `BELL=0`, `CLICK=OFF` | as MODE's |
 | `[MOUSE]` | `MOUSE=ON`, `SHAPE=ARROW`, `COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
 | `[DRIVES]` | `A=8`, `B=10` | the devices of A: and B: |

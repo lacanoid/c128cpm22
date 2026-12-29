@@ -181,6 +181,7 @@ FDL3:
 ;---------------------------------------------------------------------
         IFNDEF BANKED           ; (bios3.z80: in common memory)
 FDDEV:  DB   F81DEV, F81DEV+1
+        DW   KSVEC              ; (kbd.z80, for fkeys.inc)
         ENDIF
 FDDEVA: PUSH HL
         LD   HL,FDDEV

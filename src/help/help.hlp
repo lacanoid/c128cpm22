@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES
+MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK TWFILES
 OPEN SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK; 3: CWORDLE CPMTRIS; 6:
@@ -85,7 +85,7 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP MODE CLS FONT
-     REU REBOOT SOUND SHOT XDIR CBM NET TWWW TWDESK TWFILES OPEN
+     REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK TWFILES OPEN
      SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT; the tests CK*.COM are
      there too, with the SYS attribute (DIR leaves them out, XDIR [S] shows
      them).
@@ -384,7 +384,18 @@ The keyboard
   copies, C= V pastes, C= X cuts (HELP MOUSE)
 
 Keys are kept while a program is busy (15 of them). They repeat when
-held. Not yet: function keys, HELP, ALT, CLR/HOME.
+held.
+
+Function keys, and any other: a text for a key, in CONFIG.INI, or with
+MODE until the next cold boot:
+  [KEYS]
+  F1=DIR^M             ^M is RETURN, ^[ ESC, ^^ the ^, ^; a ;
+  SHIFT+HELP=HELP KEYS^M     CTRL+K=...
+Names: F1-F8 HELP HOME CLR ALT ESC TAB LF ENTER RETURN DEL INST UP DOWN
+LEFT RIGHT STOP SPACE, or the character. One character: it repeats.
+  MODE KEY             shows them   MODE KEY F1=   takes one away
+They type in all programs, also in VI and TWDESK.
+
 CCP line editing: ^H delete, ^X delete the line, ^R retype it,
 ^E new screen line, ^C (first) warm boot, ^P printer on/off.
 @SCREEN
@@ -515,10 +526,25 @@ SHOT - pictures of the screen
   C= P             takes one, in any program; a sound says it is done
   SHOT             save it: SHOT01.SCR, SHOT02.SCR ...
   SHOT SAVE name   save it as name.SCR
+  SHOT PRINT name  print it as text, SHOT PLOT name dot by dot; without a
+                   name what was taken (the printer: MODE PRT)
   SHOT name        show a .SCR file; SHOT * all, a key: the next, ESC ends
 Text with its colours and glyphs, or low-res. The next C= P replaces the
 picture, so save it first. TWDESK and TWFILES open .SCR files too. It
 needs a VDC with 64K (a C128D has it).
+@DUP
+DUP - whole disks
+
+  DUP COPY A: B:          every sector, CP/M or Commodore disks
+  DUP COPY A: A:          with one drive: DUP asks for the disks in turn
+  DUP FORMAT B: NAME      a new CP/M disk
+  DUP FORMAT B: [3] NAME  a 1581 disk in CP/M 3's own format
+  DUP SYSTEM A: B:        make B: start CP/M 2.2 (1581); its files stay
+  DUP VERIFY A:           can all of it be read?
+  DUP COMPARE A: B:       are the two the same?
+Instead of A: a drive's number will do, 8 to 30. DUP asks before anything
+is lost, and formats a disk that needs it. With one drive a RAM disk (M:)
+saves a lot of changing: what is read waits there. ^C stops it.
 @CBM
 CBM - files between CP/M and Commodore DOS disks
 
@@ -630,6 +656,7 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
                CURSOR=LINE,BLINK, SMOOTH=ON, LIGHTS=ON,
                FONT=LATIN1 (a font file on A:)
   [KEYBOARD]   DELAY=20, RATE=20
+  [KEYS]       F1=DIR^M (HELP KEYS)
   [SOUND]      VOL=8, BELL=0, CLICK=OFF
   [MOUSE]      MOUSE=ON, SHAPE=ARROW, COLOR=RED
   [DRIVES]     B=10 (its device), START=M: (the first drive)
@@ -910,6 +937,7 @@ MODE - console settings
   MODE CURSOR w      BLOCK or LINE (UNDERLINE), BLINK or NOBLINK
                      (STEADY); also FAST (blink) or OFF
   MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r a second
+  MODE KEY F1=DIR^M  what a key types (HELP KEYS)
   MODE SHIFT L / R   move the picture a character left or right
   MODE DRIVE A=8 B=10   which disk drive (device 8-30) is A: or B:;
                      a 1571 or 1581 is found by itself

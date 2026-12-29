@@ -284,3 +284,32 @@ changed (`make shots`: reuebr1-3).
 ### Not done yet
 
 - M: over 4 MB (it needs a larger allocation vector in the BIOS).
+
+## DUP: whole disks
+
+    DUP COPY A: B:        every sector of a disk
+    DUP COPY A: A:        the same with one drive: DUP asks for the disks in turn
+    DUP FORMAT B: NAME    a new, empty CP/M disk
+    DUP FORMAT B: [3] NAME    ... a 1581 disk in CP/M 3's own format
+    DUP SYSTEM A: B:      make B: start CP/M (1581, this system's format); its files stay
+    DUP VERIFY A:         can all of it be read?
+    DUP COMPARE A: B:     are two disks the same?
+
+- Instead of A: or B: a device number will do (8-30).
+- It copies any disk made of the DOS's own sectors: CP/M's and Commodore's, 1541, 1571 and 1581, both of the same kind.
+  Not MFM disks of other systems, nor protected ones.
+- A disk to copy to that is not formatted is formatted first. Before anything is lost it asks; ^C stops it.
+- **With one drive** what is read waits in a file on the RAM disk M: (DUP.$$$), as much as is free there, so a 1581
+  disk needs one or two rounds with an empty 512K M:. Without M: it waits in memory, about 40K a round: that is a
+  lot of changing for a 1581 disk.
+- It takes no disk for the other: when it asks for the first one again it must be the same as before, and if the disk
+  to write to looks like the one to read, it asks.
+- FORMAT makes a 1581 disk in this system's format or a 1571 disk (both sides, CP/M 3's format). The drive's own DOS
+  formats, about as long as in BASIC.
+- After DUP the disk cache is empty and the BIOS looks at each disk anew.
+
+- SYSTEM is for CP/M 2.2 (and ZSDOS) only: CP/M 3 keeps CPM3.SYS among the files, so there DUP says to copy the whole disk.
+  The new disk has no CONFIG.COM, so it says `A:CONFIG?` at the start: copy CONFIG.COM to it, and CONFIG.INI if wanted.
+
+It works on DOS sectors through BIOS8502's commands 2 and 3, as `K:` does (src/test/cpm/dup.hz). tests/test_dup.py runs it
+against emulated drives and compares new disks with those of tools/cpmimg.c.

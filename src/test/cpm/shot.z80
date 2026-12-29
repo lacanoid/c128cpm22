@@ -4,6 +4,8 @@
 ;   SHOT               save what C= P took (vdc.z80 SHOT) as SHOTnn.SCR
 ;   SHOT SAVE name     ... as name.SCR
 ;   SHOT name          show a .SCR file; *.SCR all, a key: the next
+;   SHOT PRINT [name]  what was taken, or a file, to the printer: as text
+;   SHOT PLOT [name]   ... dot by dot (shotprt.inc)
 ;
 ; Text in 80 or 40 columns with its attributes and the glyphs it uses, so
 ; it looks the same with any font loaded; or low-res, any size, some
@@ -43,20 +45,36 @@ FILE    EQU   6000h             ; the .SCR file
         LD    A,H
         CP    ' '
         JP    Z,QUIT
-ST1:    LD    HL,FCB+1
+ST1:    LD    DE,TPRINT
+        CALL  ISWORD
+        JP    Z,PRINT
+        LD    DE,TPLOT
+        CALL  ISWORD
+        JP    Z,PLOT
         LD    DE,TSAVE
-        LD    B,11
-ST2:    LD    A,(DE)
-        CP    (HL)
+        CALL  ISWORD
         JP    NZ,SHOW
-        INC   HL
-        INC   DE
-        DJNZ  ST2
 
 ;---------------------------------------------------------------------
 ; save
 ;---------------------------------------------------------------------
-SAVE:   LD    A,28              ; a 64K VDC?
+SAVE:   CALL  GETPIC
+        CALL  SVNAME
+        JP    NZ,QUIT
+        JP    SVPIC
+; ISWORD - Z: the first word is the one at DE (11 characters)
+ISWORD: LD    HL,FCB+1
+        LD    B,11
+ST2:    LD    A,(DE)
+        CP    (HL)
+        RET   NZ
+        INC   HL
+        INC   DE
+        DJNZ  ST2
+        RET
+; GETPIC - the picture that was taken: HDR, and the VDC's 16K in BUF; ends
+; the program if there is none
+GETPIC: LD    A,28              ; a 64K VDC?
         CALL  VR
         AND   10h
         LD    DE,M16K
@@ -87,9 +105,7 @@ SV2:    LD    DE,MNONE
         CALL  BDOS
         LD    DE,MHELP
         JP    QUIT
-SV3:    CALL  SVNAME
-        JP    NZ,QUIT
-        CALL  LOCK              ; the copy from the VDC
+SV3:    CALL  LOCK              ; the copy from the VDC
         LD    HL,0C000h
         CALL  VUA
         LD    HL,BUF
@@ -102,8 +118,8 @@ SV4:    LD    A,31
         LD    A,D
         OR    E
         JR    NZ,SV4
-        CALL  UNLOCK
-        LD    HL,FILE           ; the header
+        JP    UNLOCK
+SVPIC:  LD    HL,FILE           ; the header
         LD    D,H
         LD    E,L
         INC   DE
@@ -517,7 +533,16 @@ SH4:    LD    A,(HL)
 SH9:    JP    0
 
 ; SHOWF - the file FCB; A = the key that ended it
-SHOWF:  LD    HL,FCB+12
+SHOWF:  CALL  LOADF
+        LD    A,(FILE+SC_KND)
+        OR    A
+        JR    Z,SFTXT
+        JP    SFLR
+SFBAD:  LD    DE,MBAD
+        JP    QUIT
+; LOADF - the file FCB to FILE, looked at; ends the program if it is no
+; picture
+LOADF:  LD    HL,FCB+12
         LD    B,24
 SF1:    LD    (HL),0
         INC   HL
@@ -556,12 +581,9 @@ SF3:    LD    DE,FILE           ; nothing in it?
         CALL  SCSIG
         JR    NZ,SFBAD
         LD    A,(FILE+SC_KND)
-        OR    A
-        JR    Z,SFTXT
-        DEC   A
-        JP    Z,SFLR
-SFBAD:  LD    DE,MBAD
-        JP    QUIT
+        CP    2
+        RET   C
+        JR    SFBAD
 
 ; a text screen: its mode, its glyphs, its cells
 SFTXT:  LD    HL,(MODEB)
@@ -866,8 +888,11 @@ VR1:    IN    A,(C)
 
         INCLUDE "c128.inc"
         INCLUDE "scr.inc"
+        INCLUDE "shotprt.inc"
 
 TSAVE:  DB    "SAVE       "
+TPRINT: DB    "PRINT      "
+TPLOT:  DB    "PLOT       "
 TSCR:   DB    "SCR"
 MCLS:   DB    ESC,"(",1Ah,'$'
 MLRON:  DB    ESC,"V1$"
@@ -878,7 +903,9 @@ MNONE:  DB    "No picture has been taken.",0Dh,0Ah,'$'
 MHELP:  DB    "C= P takes a picture of the screen, in any program. Then:",0Dh,0Ah
         DB    "  SHOT             save it as SHOT01.SCR, SHOT02.SCR ...",0Dh,0Ah
         DB    "  SHOT SAVE name   save it as name.SCR",0Dh,0Ah
-        DB    "  SHOT name        show a .SCR file (SHOT *: all, a key: the next)$"
+        DB    "  SHOT name        show a .SCR file (SHOT *: all, a key: the next)",0Dh,0Ah
+        DB    "  SHOT PRINT name  print it as text; without a name: what was taken",0Dh,0Ah
+        DB    "  SHOT PLOT name   print it dot by dot$"
 MSAVED: DB    " saved.$"
 MFULL:  DB    "SHOT: the disk is full.$"
 MTHERE: DB    "SHOT: that file is there already.$"

@@ -612,7 +612,7 @@ LRCON:  LD   A,11
 ; of it (bios8502.s nline; the GSX driver), then LROFF
 CACHEB:
         IFDEF BANKED
-        LD   A,80
+        LD   A,79
         LD   (2606h),A
         ELSE
         LD   HL,CACHEN
@@ -633,7 +633,7 @@ LROFF:  LD   A,(LORES)
         LD   (VDCBSY),A
         RET
         IFNDEF BANKED
-CACHEN: DB   160
+CACHEN: DB   159
         ENDIF
 ; LRON - ESC V n: '1' the picture, cleared; '2' as it was left. It
 ; stays text without a 64K VDC. VDCBSY stays 1 while it is on, so the
@@ -983,7 +983,8 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,16               ; version 16: C= P, SHOT; 15: the printer and RS-232 (bios8502.s popt);
+        LD   A,17               ; version 17: function keys (FDDEV+2: KSVEC);
+                                ; 16: C= P, SHOT; 15: the printer and RS-232 (bios8502.s popt);
                                 ; 14: the mouse's low-res pixel (13:
                                 ; low-res; 12: drive lights, 2200)
         RET

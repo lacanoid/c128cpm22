@@ -10,6 +10,8 @@ has saved it, the next one, a reset or the end of the power. Then, at the prompt
 |---|---|
 | `SHOT` | save it as SHOT01.SCR, SHOT02.SCR ... (the first free number) |
 | `SHOT SAVE name` | save it as name.SCR |
+| `SHOT PRINT` | print it as text; `SHOT PRINT name` a .SCR file |
+| `SHOT PLOT` | print it dot by dot, as it looks; `SHOT PLOT name` a file |
 | `SHOT name` | show a .SCR file; `SHOT *` all of them, a key for the next, ESC ends |
 
 TWDESK and TWFILES open .SCR files too (`SCR=SHOT` in CONFIG.INI's `[OPEN]`; an older
@@ -21,6 +23,15 @@ CONFIG.INI needs that line).
   the keyboard: one that asks for a key, or whether there is one. In a long
   calculation the picture is taken when it next does.
 - There is one picture at a time: a second C= P replaces the first.
+
+**Printing** (docs/DEVICES.md has the printer's settings):
+
+- `PRINT`: letters as they are, frames as `+ - |`, other signs as spaces. Any printer.
+- `PLOT`: with `MODE PRT 4` for a Commodore MPS-801 or 803: 480 dots across, so a text screen lies sideways. With
+  `MODE PRT 4 ASCII` for an Epson or one like it (`ESC *`): upright, 640 dots across. What is lit on
+  the screen is black. Low-res pictures (`PRINT` too) come in greys, a pattern of dots for each colour.
+- It takes minutes: a page is 16000 to 40000 bytes, one by one over the serial bus. ESC or ^C stops it.
+- Of a file with several pictures the first is printed.
 
 `tools/scr.py` on the host makes a PNG of a .SCR (`png`), and a .SCR of one or more PNGs
 (`make`), for pictures and sprites; `info` says what is in one.

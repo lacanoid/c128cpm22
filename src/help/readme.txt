@@ -80,7 +80,9 @@ CONFIG.COM           does what CONFIG.INI says, at each start
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
 SHOT.COM             pictures of the screen: C= P takes one, SHOT
-                     saves it, SHOT name shows it. HELP SHOT
+                     saves it, SHOT name shows it, SHOT PRINT prints
+                     it. HELP SHOT
+DUP.COM              copies, formats and checks whole disks. HELP DUP
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a

@@ -149,7 +149,7 @@ The driver took 10.7 KB of the program's memory; now it takes 2.6. DDC128.PRL ho
 
 **Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
 10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
-cache"). The warm boot gives it back. The disk is slower meanwhile: 120 sectors are kept instead of 160, on CP/M 3 40 instead of 80.
+cache"). The warm boot gives it back. The disk is slower meanwhile: 120 sectors are kept instead of 159, on CP/M 3 40 instead of 79.
 
 **The file**: a loader (DRI's too) takes only as much of a .PRL as its header says. The other half is behind that: a record
 "DDC0" with the number of groups, then groups of 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half

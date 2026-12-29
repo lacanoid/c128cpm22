@@ -33,7 +33,7 @@ What is different from our CP/M 2.2 (cpm22.d81)
 
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
 the screen modes, and our programs MODE CLS FONT REU REBOOT SOUND SHOT XDIR
-CBM NET VI TWFILES TWDESK OPEN SETUP CONFIG HELP DUMP. (TWRUN helps
+CBM DUP NET VI TWFILES TWDESK OPEN SETUP CONFIG HELP DUMP. (TWRUN helps
 TWFILES and TWDESK.) User areas: 2 TWCLOCK, a clock with a picture (not on
 the ZPM3 disk), 4 fonts, sounds and desk accessories, 5 BBC BASIC (the
 command BASIC), 6 demos, 13 TWDESK's trash, 14 settings (CONFIG.INI, DESKTOP.INI).

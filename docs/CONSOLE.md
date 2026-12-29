@@ -36,6 +36,7 @@ console's settings while CP/M runs, as MS-DOS's MODE does:
 | `MODE COLOR f[,b]` | character [and background] colour, 0-15 or a name |
 | `MODE CURSOR w ...` | `BLOCK`, `LINE` (`UNDERLINE`); `BLINK`, `NOBLINK` (`STEADY`), `FAST`, `OFF`. The scan lines are not settable (the user's choice) |
 | `MODE KBD DELAY=n RATE=r` | keys repeat after n/60 s, then r times a second |
+| `MODE KEY name=text` | what a key types ("Function keys"); `MODE KEY` shows them all, `KEY name=` takes one away, `KEY OFF` all |
 | `MODE SHIFT L` / `R` | move the picture a character left / right |
 | `MODE SOUND VOL=n` / `ON` / `OFF` | the volume of all the sounds (0: none) |
 | `MODE BELL w ...` / `MODE CLICK w ...` | the ^G sound / the key click: a slot 0-47, `OFF`, or a change to that slot: `PITCH=Hz`, `WAVE=TRI\|SAW\|PULSE\|NOISE`, `LENGTH=frames`, `ATTACK=` `DECAY=` `SUSTAIN=` `RELEASE=` (0-15, the SID's) |
@@ -249,6 +250,63 @@ The colours n (0-15) are the VDC's RGBI values:
 
 Protected fields, pages, block mode, sending to the host and printing
 belong to a block-mode terminal and are not planned.
+
+## Other terminals, compared
+
+For a translator (docs/PLAN.md), 2026-12-29: what each terminal's programs send, and what our console does for
+it now. Sources are at the end; **?** = not found there.
+
+| | Ours (ADM-3A, ADM-31, Kaypro) | VT52 | Heath/Zenith H19 | Amstrad CP/M Plus | MSX | Televideo 9xx | VT100, VT102, ANSI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Cursor to row, column | ESC = r c | ESC Y r c | ESC Y r c | ESC Y r c | ESC Y r c | ESC = r c | ESC [ r ; c H, decimal |
+| Up, down, right, left | ^K ^J ^L ^H | ESC A B C D | ESC A B C D | ESC A B C D | ESC A B C D | ^K ^V ^L ^H | ESC [ n A B C D |
+| Home; clear | ^^; ^Z | ESC H; no code of its own | ESC H; ESC E | ESC H; ESC E (the cursor stays) | ESC H; ESC E, ESC j, ^L | ^^; ^Z | ESC [ H; ESC [ 2 J |
+| Clear to line's, screen's end | ESC T, ESC Y | ESC K, ESC J | ESC K, ESC J | ESC K, ESC J | ESC K, ESC J | ESC T, ESC Y | ESC [ K, ESC [ J |
+| Clear from the start | no | no | ESC o, ESC b; the line ESC l | ESC o, ESC d; the line ESC l | no | no | ESC [ 1 K, 1 J; the line 2 K |
+| Insert, delete a line | ESC E, ESC R | no | ESC L, ESC M | ESC L, ESC M | ESC L, ESC M | ESC E, ESC R | VT102: ESC [ n L, M |
+| Insert, delete a character | ESC Q, ESC W | no | mode ESC @ / O; ESC N | -; ESC N | ? | ESC Q, ESC W | VT102: -; ESC [ n P |
+| Scroll down at the top | no | ESC I | ESC I | ESC I | no | ? | ESC M |
+| Part of the screen scrolls | no | no | no | ESC X: any rectangle | no | ? | ESC [ t ; b r: rows |
+| Reverse | ESC G 4, ESC B 0 | no | ESC p, q | ESC p, q | no | ESC G 4; some ESC j, k | ESC [ 7 m |
+| Underline, blink, bold or half | ESC G 1, 2; ESC ) | no | no | underline ESC r, u | no | ESC G n; ESC ( ) | ESC [ 4, 5, 1 m |
+| Colour | ESC ESC ESC n | no | no | ESC b, ESC c | no | no | ANSI: ESC [ 30-47 m |
+| Frames | ESC G 8 | ESC F, G | ESC F, G | in the character set | in the character set | ESC $, % | ESC ( 0 |
+| Cursor hidden | MODE | no | ESC x 5, y 5 | ESC f, e | ESC x 5, y 5 | ESC . 0 | not on a VT100 |
+| Cursor kept, put back | no | no | ESC j, k | ESC j, k | no | ? | ESC 7, 8 |
+| Status line | no (drive lights) | no | line 25: ESC x 1 | ESC 1, 0 | no | 950: ESC h, g | no |
+| Wrap off | no | - | ESC w | ESC w | no | ? | ESC [ ? 7 l |
+| Answers | ESC ? the cursor | ESC Z | ESC Z, ESC n | no | no | ESC ? | ESC [ c, ESC [ 6 n |
+| Cursor keys send | ^E ^X ^D ^S | ESC A B C D | ESC A B C D | ? | codes 1C-1F | ? | ESC [ A B C D |
+
+r and c are 20h + the number from 0 everywhere but in the last column.
+
+**Programs.** WordStar 3.0's menu has the ADM-3A, ADM-31, Hazeltine 1500 and Soroc IQ-120 on its first page; it
+has no VT100 (people patch it in). Turbo Pascal 3's has 30: ADM-3A, ADM-31, Kaypro, ANSI, Hazeltine, Osborne, Soroc,
+Zenith and others. So a program that can be installed needs no translator here: ADM-31 is in both. A translator is for
+programs that come ready-made for one machine: Amstrad's and MSX's above all, and Heath's.
+
+**What follows.**
+
+1. **One translator for the VT52's family**: H19, Amstrad and MSX are the same codes with additions that hardly
+   collide (ESC b and ESC d differ, ESC E moves the cursor or not, ESC x and y mean something else on the Amstrad). A
+   table a machine, one program: the first to build.
+2. **It has to be a mode**, not more codes: ESC E, Y, L, M, G and others mean something else on ours.
+3. **ANSI second.** NET has that translator already (docs/NETWORK.md), for boards; it could be shared.
+4. **Televideo is nearly ours.** Only ESC $ and ESC % (frames), ESC . (the cursor) and ESC j, k are missing: a few
+   entries in our own table, once the BIOS has room, no translator.
+5. **Missing underneath**: scrolling down, a region that scrolls, clearing from the start, and keeping the cursor's
+   place. A translator can do the last two with what is there. A region needs the BIOS; scrolling down is
+   "home, insert a line".
+
+**What it would cost** is mostly our own escape sequences, not the translation: docs/SPEED.md "Operations".
+
+Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an emulator's page),
+[VT52](https://gunkies.org/wiki/VT52), [Amstrad and Spectrum +3](https://k1.spdns.de/Vintage/Sinclair/86/ZX%20Spectrum+3/ZX%20Spectrum+3%20CP:M%20Manual/appendix3.html),
+[MSX](https://konamiman.github.io/MSX2-Technical-Handbook/md/Appendices8and10.html),
+[Televideo](https://vt100.net/shuford/terminal/televideo_codes_news.txt) (its author warns of mistakes in the 925's column),
+[VT100](https://vt100.net/docs/vt100-ug/chapter3.html), [VT102](https://vt100.net/docs/vt102-ug/appendixc.html),
+[WordStar's menu](https://jefftranter.blogspot.com/2014/03/wordstar-30-on-briel-altair-8800.html),
+[Turbo Pascal's](https://qiita.com/ht_deko/items/0d8976801c02ec685bd6).
 
 ## Sounds
 
@@ -583,6 +641,28 @@ turns them on (the user, 2026-12-27), so without that file they stay off:
   while a file scrolls by, the light only flashes.
 - **Programs**: the byte at 2200 in bank 0 is the switch (CONMODE 7 and 8
   write and read it).
+
+## Function keys
+
+A key can type a text of up to 63 characters (2026-12-29; the idea is Commodore's KEYFIG and the Amstrad's
+SETKEYS). In CONFIG.INI, used at each cold boot:
+
+    [KEYS]
+    F1=DIR^M
+    SHIFT+HELP=HELP KEYS^M
+    CTRL+K=^KB
+
+or `MODE KEY F1=DIR^M` (the CCP makes it upper case) until the next cold boot. Names: F1-F8 (F2 is SHIFT F1), HELP,
+HOME, CLR, ALT, ESC, TAB, LF, ENTER, RETURN, DEL, INST, UP, DOWN, LEFT, RIGHT, STOP, SPACE, or the character the key types;
+SHIFT+ and CTRL+ before it. In the text `^M` is RETURN, `^[` ESC and so on; `^^` is ^, `^;` a semicolon (else a comment
+starts), `^?` DEL, `^ ` a blank at the start or end. A text of one character is as any key: it repeats. All together 151 bytes, with 2
+for each key.
+
+It is an extension, as copy and paste is: src/test/cpm/fkeys.inc, loaded by CONFIG or MODE into the last page of the disk
+cache's room (CF00 in bank 0, CP/M 3: 8700; the cache keeps 159 sectors, or 79, since then). It puts itself before
+the keyboard's scan (KSVEC, whose address is at FDDEV+2) and hands a text out a character a tick, 60 a second, while the key
+buffer has room. So it works in all programs, also those that ask the BIOS, and also in those where the text makes no
+sense: F1 in VI types DIR and RETURN as commands. With no key defined nothing is loaded. tests/test_fkeys.py runs the code.
 
 ## Smooth scrolling
 

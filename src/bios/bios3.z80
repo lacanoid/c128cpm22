@@ -471,6 +471,7 @@ FDDEV:  DB   F81DEV,F81DEV+1    ; A:'s and B:'s devices
         IF   FDDEV-CURDRV<>16   ; (CBM MOUNT's RSX: cbmrsx.z80 BIOLOG)
         ERROR "CURDRV must be 16 before FDDEV"
         ENDIF
+        DW   KSVEC              ; (kbd.z80, for fkeys.inc: FDDEV+2)
 FNBNK:  DB   0                  ; vdc.z80 FNTPUT, FNTGET: the glyphs' bank
 CSP:    DW   0
 CRETA:  DB   0

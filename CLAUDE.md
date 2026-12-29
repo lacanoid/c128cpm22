@@ -697,7 +697,14 @@ release, in between what a change touches (the user, same day).
 **OPEN.COM** (the user, 2026-12-29: "like the one on mac does", "could also setup users ... mode settings"): open.hz,
 goread.inc (shared with GSX.COM), docs/CONFIG.md "OPEN", [RUN] in CONFIG.INI; .APP works with it only: ours stay .COM
 (the CCPs know nothing else). TWDESK's icons for TWIN programs (TW*.COM, SETUP), .ACC, "..": by name (PKIND).
-**Next features** (the user, 2026-12-29; docs/PLAN.md): function keys, DUP (whole disks, "like on rt-11 or run64"), print screen,
+**Function keys** (2026-12-29): fkeys.inc, `[KEYS]`, MODE KEY; CONMODE version 17, KSVEC at FDDEV+2; the cache's last page (NLINE 159 / 79) is
+theirs. FDDEV stays 16 bytes after CURDRV on CP/M 3 (K:). VICE: keys faked at KMAT.
+**DUP, SHOT PRINT / PLOT, CKOPS** (2026-12-29): dup.hz (docs/STORAGE.md "DUP"; tests/test_dup.py; it ends by forget(), or
+the BIOS takes the last disk for the known one: a 1571 hung), shotprt.inc (printed bytes drawn from VICE's raw printer: `-busdevice4
+-devicebackend4 1 -pr4drv raw -pr4output text -pr4txtdev 0 -prtxtdev1 FILE`), ckops.hz (test disk). Terminals compared:
+docs/CONSOLE.md (a VT52-family translator first). ZPM3's disk is full: without DUP, TWWW, Snake. INSLIN is 3 times as slow as a
+delete: worth improving. VICE's .d81 always has 10 sectors a track: 720K FAT needs a real 1581 (docs/PLAN.md).
+**Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Films** (the user, 2026-12-28): the films go on YouTube, never on GitHub; their scripts are in films/
 (README.md there; work in build/film/, films in build/video/). README gets links once they are online.

@@ -105,10 +105,12 @@ B85TP   = $FD10                 ; the sector's position on the track
 B85ADR  = $FD11                 ; CP/M 3: the read's address
 .ifdef CPM3                     ; (banked CP/M 3: BDOS and BIOS from 8800)
 CPAGE   = $38
-NLINE   = 80
+NLINE   = 79                    ; sectors: 2 for each position; the last page
+                                ; (8700) is the function keys' (fkeys.inc)
 .else
 CPAGE   = $30                   ; the sector cache: first page,
-NLINE   = 160                   ; sectors: 4 for each position
+NLINE   = 159                   ; sectors: 4 for each position; the last page
+                                ; (CF00) is the function keys' (fkeys.inc)
 .endif
 NPOS    = 40                    ; positions (a 1581 track's sectors)
 .ifndef RAHEAD

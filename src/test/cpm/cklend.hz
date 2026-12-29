@@ -1,5 +1,5 @@
 // cklend.hz - CKLEND.COM: is the disk still right while a program has borrowed the disk cache's
-// last 10K (docs/DESIGN.md "Borrowing from the disk cache")? In HZ/M (docs/LANGUAGE.md).
+// last 10K but a page (docs/DESIGN.md "Borrowing from the disk cache")? In HZ/M (docs/LANGUAGE.md).
 //
 // It adds up HELP.HLP, borrows the room as the GSX driver does (src/gsx/ddc128.hz load) and fills
 // it, adds up HELP.HLP twice more, writes CKLEND.DAT, reads it back, and looks whether what it put into
@@ -80,7 +80,7 @@ proc all_right() -> bool {
     fill(&buffer, 0, SET)
     to_bank0(&buffer[0], CDEV + word(lines), SET)
     var at = room
-    for i in 0..80 {
+    for i in 0..78 {
         pattern(i ^ 0x55)
         to_bank0(&buffer[0], at, 128)
         at += 128
@@ -106,7 +106,7 @@ proc all_right() -> bool {
     }
     say("written, $")
     at = room
-    for i in 0..80 {
+    for i in 0..78 {
         from_bank0(at, &buffer[0], 128)
         if !is_pattern(i ^ 0x55) { return false }
         at += 128

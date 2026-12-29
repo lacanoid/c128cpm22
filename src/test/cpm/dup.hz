@@ -1,0 +1,828 @@
+// dup.hz - DUP.COM: whole disks (the user, 2026-12-29: "like on rt-11 or run64"). In HZ/M
+// (docs/LANGUAGE.md); docs/STORAGE.md "DUP".
+//
+//   DUP COPY A: B:         every sector; with one drive (DUP COPY A: A:) the disks are changed
+//   DUP FORMAT B: [NAME]   a new, empty CP/M disk; [3]: in CP/M 3's own 1581 format
+//   DUP SYSTEM A: B:       makes B: start CP/M: the system tracks
+//   DUP VERIFY A:          reads all of it
+//   DUP COMPARE A: B:      two disks, sector by sector
+//
+// A drive is a letter (A:, B:) or a device number (8-30). It works on DOS sectors, through BIOS8502's
+// commands 2 and 3 (src/boot/bios8502.s; as K: does, cbmrsx.z80), so any disk can be copied that has the
+// DOS's own sectors: CP/M's and Commodore's, not MFM or protected ones.
+//
+// With one drive what is read waits in memory, and before that in a file on the RAM disk if there is
+// one: a 1581 disk is 800K, memory holds 40.
+
+program dup
+stack 120
+limit 7168
+
+struct Mail {                   // BIOS8502's mailbox (common memory)
+    device: byte
+    track:  byte
+    sector: byte
+    result: byte                // 0 right
+    burst:  byte                // 80h: a 1581, 10h: a 1571's other side, FFh: no burst
+    btrack: byte
+    many:   byte                // sectors on the track; 0: past the cache
+    place:  byte                // where on the track the drive sends it
+    rest:   byte[7]
+}
+struct Fcb {
+    drive: byte
+    name:  byte[11]
+    ex:    byte[20]
+    cr:    byte
+    size_: byte[3]
+}
+struct Drive {
+    device: byte
+    kind:   byte                // the disk's format: K1541 ...
+    state:  byte                // what INQUIRE said
+}
+struct Place {                  // on the way through a disk
+    track:  byte
+    at:     byte                // the how-manyth sector as the drive sends them
+}
+const NONE = 0
+const K1541 = 41
+const K1571 = 71
+const K1581 = 81
+const CDEV = 0x1F20             // bank 0: the cached sectors' devices, 0: empty
+const RECORD = 128
+const E5 = 0xE5
+
+var one:    Drive               // from
+var two:    Drive               // to
+var fdd:    byte[2]             // the devices of A: and B:
+var buffer: *byte               // whole sectors, `room` of them
+var room:   byte
+var held:   byte                // so many are in it
+var from:   Place
+var to:     Place
+var back:   Place               // where the buffer began
+var bad:    word                // sectors that could not be read
+var fcb:    Fcb
+var spool:  byte                // the RAM disk (1 = A:), 0: none
+var words:  byte[128]           // the command line
+var next:   *byte
+var word_:  byte[20]
+var single: bool
+var header:  word                // the source's header sector, added up
+var chunks: byte                // buffers full in the file
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+B85DAT  EQU   0FD09h
+HOST    EQU   0FE00h            ; the sector
+NAME_   EQU   0FF10h            ; a DOS command
+CPMTAIL EQU   81h
+        JP    5
+}
+extern var B85DAT:  Mail
+extern var HOST:    byte[256]
+extern var NAME_:   byte[40]
+extern var CPMTAIL: byte[127]
+asm proc exit() trusted {
+        JP    0
+}
+/// BIOS8502's command: true if it went right.
+asm proc b85(command: byte in A) -> bool in Z trusted {
+        CALL  0FD20h
+        LD    A,(0FD0Ch)
+        OR    A
+        RET
+}
+include "c128.inc"
+extern var CMV3: byte
+asm proc find_bios() -> bool in Z trusted {
+        CALL  CMFIND
+        LD    (BASE),HL
+        RET
+BASE:   DW    0
+}
+/// The devices of A: and B:
+asm proc devices() -> *byte in HL trusted {
+        LD    C,0
+        CALL  CMCALL
+        LD    H,B
+        LD    L,C
+        RET
+}
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+/// Is there a drive n (0 = A:)? The BIOS's SELDSK.
+asm proc is_drive(n: byte in C) -> bool in NZ trusted {
+        LD    B,0
+        LD    E,1               ; (not a first login: only asking)
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,ISD1
+        LD    (SELPB+2),BC
+        LD    A,E
+        LD    (SELPB+4),A
+        LD    DE,SELPB
+        LD    C,50
+        CALL  5
+        JR    ISD2
+ISD1:   LD    HL,(BASE)
+        LD    DE,27
+        ADD   HL,DE
+        LD    DE,ISD2
+        PUSH  DE
+        LD    E,1
+        JP    (HL)
+ISD2:   LD    A,H
+        OR    L
+        RET
+SELPB:  DB    9,0,0,0,1,0,0,0
+}
+/// The current drive's DPB
+asm proc dpb() -> *word in HL trusted {
+        LD    C,31
+        JP    5
+}
+
+// ------------------------------------------------------------- the console
+
+proc type(c: byte) { bdos(2, word(c)) }
+proc print(s: *byte) { bdos(9, s as word) }
+proc number(n: word) {
+    var left = n
+    var any = false
+    var unit: word = 1000
+    loop {
+        var d: byte = '0'
+        while left >= unit {
+            left -= unit
+            d += 1
+        }
+        if d != '0' || any || unit == 1 {
+            type(d)
+            any = true
+        }
+        if unit == 1 { return }
+        if unit == 1000 { unit = 100 } else if unit == 100 { unit = 10 } else { unit = 1 }
+    }
+}
+proc key() -> byte {
+    loop {
+        var c = bdos(6, 0xFF)
+        if c >= 'a' && c <= 'z' { return c - 32 }
+        if c != 0 { return c }
+    }
+}
+/// The end, right or not: the disks may be others now, so the BDOS forgets what it knew.
+proc finish() {
+    if spool != 0 {
+        spool_name()
+        bdos(19, (&fcb) as word)
+    }
+    forget()                                            // and the BIOS: else it takes the disk
+    bdos(13, 0)                                         // that look() saw for the one it knows, a
+    exit()                                              // 1571's for a 1581's (its FDTYPE)
+}
+proc fail(s: *byte) {
+    print(s)
+    finish()
+}
+proc stop_key() {
+    if bdos(6, 0xFF) == 3 { fail(&stopped[0]) }
+}
+
+// ------------------------------------------------------------- drives
+
+proc sectors(kind: byte, track: byte) -> byte {
+    if kind == K1581 { return 40 }
+    var t = track
+    if t > 35 { t -= 35 }
+    if t < 18 { return 21 }
+    if t < 25 { return 19 }
+    if t < 31 { return 18 }
+    return 17
+}
+proc tracks(kind: byte) -> byte {
+    if kind == K1581 { return 80 }
+    if kind == K1571 { return 70 }
+    return 35
+}
+proc show_drive(d: *Drive) {
+    print("drive $")
+    number(word(d.device))
+    if d.kind == K1541 { print(" (a 1541 disk)$") }
+    if d.kind == K1571 { print(" (a 1571 disk)$") }
+    if d.kind == K1581 { print(" (a 1581 disk)$") }
+}
+/// The mailbox for the sector at a place on a track.
+proc address(d: *Drive, track: byte, at: byte) {
+    B85DAT.device = d.device
+    B85DAT.track = track
+    B85DAT.btrack = track
+    B85DAT.place = at
+    B85DAT.rest[1] = 1                                  // to FE00
+    B85DAT.sector = at
+    B85DAT.burst = 0x80
+    var n = sectors(d.kind, track)
+    if d.kind != K1581 {
+        var s: byte = 0
+        if d.state != 0xFF {                            // every fifth sector
+            repeat at {
+                s += 5
+                if s >= n { s -= n }
+            }
+        } else { s = at }
+        B85DAT.sector = s
+        B85DAT.burst = 0
+        if track > 35 { B85DAT.burst = 0x10 }
+    }
+    if d.state == 0xFF {
+        B85DAT.burst = 0xFF
+        n = 0
+    }
+    B85DAT.many = n
+}
+/// The sector at a place to HOST.
+proc read(d: *Drive, track: byte, at: byte) -> bool {
+    address(d, track, at)
+    return b85(2)
+}
+proc write(d: *Drive, track: byte, at: byte) -> bool {
+    address(d, track, at)
+    return b85(3)
+}
+/// Which drive, and is there a disk the DOS can read? Twice: after a change the first answer is
+/// an error.
+proc look(d: *Drive) -> bool {
+    d.kind = NONE
+    var tries: byte = 2
+    loop {
+        B85DAT.device = d.device
+        b85(5)
+        d.state = B85DAT.result
+        if d.state == 0xFF { break }                    // no burst
+        if d.state & 0x0E == 0 {
+            d.kind = K1571
+            if d.state & 0x30 == 0x20 { d.kind = K1581 }
+            break
+        }
+        tries -= 1
+        if tries == 0 { return false }
+    }
+    if d.state == 0xFF {
+        d.kind = K1541
+        // a 1581 without burst has a sector 40/0
+        if read(d, 40, 0) { d.kind = K1581 }
+    }
+    if d.kind == K1581 { return read(d, 40, 0) }
+    if !read(d, 18, 0) { return false }
+    if HOST[3] & 0x80 == 0 { d.kind = K1541 }           // one side only
+    return true
+}
+/// The cache in bank 0 forgets everything: what is read then is really read.
+proc forget() {
+    fill(&words, 0, 80)
+    to_bank0(&words[0], CDEV, 80)
+    to_bank0(&words[0], CDEV + 80, 80)
+}
+/// A command for the drive's DOS.
+proc dos(d: *Drive, s: *byte) -> bool {
+    var n: byte = 0
+    var p = s
+    while *p != 0 {
+        NAME_[n] = *p++
+        n += 1
+    }
+    B85DAT.device = d.device
+    B85DAT.track = 15
+    B85DAT.sector = n
+    var right = b85(6)
+    B85DAT.device = d.device
+    b85(9)
+    return right
+}
+
+// ------------------------------------------------------------- the way through a disk
+
+/// To the next sector; false at the end of the disk.
+proc advance(p: *Place, kind: byte) -> bool {
+    p.at += 1
+    if p.at == sectors(kind, p.track) {
+        p.at = 0
+        p.track += 1
+        return p.track <= tracks(kind)
+    }
+    return true
+}
+proc show_track(what: *byte, p: *Place, kind: byte) {
+    if p.at != 0 { return }
+    type(13)
+    print(what)
+    number(word(p.track))
+    print(" of $")
+    number(word(tracks(kind)))
+    print("  $")
+    stop_key()
+}
+proc at_end(p: *Place, kind: byte) -> bool { return p.track > tracks(kind) }
+
+proc read_error(p: *Place) {
+    print("\r\nCan't read track $")
+    number(word(p.track))
+    print(", sector $")
+    number(word(B85DAT.sector))
+    print("\r\n$")
+    bad += 1
+}
+/// As many sectors as fit into memory.
+proc fill_buffer() { fill_buffer_to(255) }
+/// The same, but not from track `last` on, nor over the gap in copy_system
+proc fill_buffer_to(last: byte) {
+    held = 0
+    var b = buffer
+    back.track = from.track
+    back.at = from.at
+    while held != room && !at_end(&from, one.kind) && from.track != last && (last == 255 || from.track != 3) {
+        show_track("Reading track $", &from, one.kind)
+        if read(&one, from.track, from.at) {
+            copy(b, &HOST[0], 256)
+        } else {
+            read_error(&from)
+            fill(b, 0, 256)
+        }
+        b += 256
+        held += 1
+        advance(&from, one.kind)
+    }
+}
+/// And out to the other disk.
+proc empty_buffer() {
+    var b = buffer
+    repeat held {
+        show_track("Writing track $", &to, two.kind)
+        copy(&HOST[0], b, 256)
+        if !write(&two, to.track, to.at) {
+            print("\r\nCan't write track $")
+            number(word(to.track))
+            fail(". Write protected?\r\n$")
+        }
+        b += 256
+        advance(&to, two.kind)
+    }
+    held = 0
+}
+
+// ------------------------------------------------------------- one drive
+
+proc spool_name() {
+    fill(&fcb, 0, 36)
+    fcb.drive = spool
+    copy(&fcb.name[0], &spool_file[0], 11)
+}
+data spool_file: byte[] = "DUP     $$$"
+
+/// The RAM disk: M:, but A: after CPM22.PRG or CPM3.PRG, where M: is drive 8. It has 64 records a
+/// track, no floppy has.
+proc find_spool() {
+    spool = 0
+    if !is_drive(12) { return }
+    var was = bdos(25, 0)
+    bdos(14, 12)
+    spool = 13
+    if *dpb() != 64 { spool = 1 }
+    bdos(14, word(was))
+}
+/// The header sector, which look() has left in HOST, as a number
+proc sum() -> word {
+    var n: word = 0
+    for i in 0..256 { n = (n << 1 ^ n >> 15) + word(HOST[i]) }
+    return n
+}
+proc return_key() {
+    loop {
+        var c = key()
+        if c == 13 { return }
+        if c == 3 { fail(&stopped[0]) }
+    }
+}
+proc ask_source() {
+    loop {
+        print("\r\nPut in the disk to copy FROM, then RETURN$")
+        return_key()
+        forget()
+        if look(&one) {
+            if header == 0 { header = sum() }
+            if sum() == header { return }
+            print("\r\nThat is another disk.$")
+        } else { print(&no_disk[0]) }
+    }
+}
+proc ask_target() {
+    loop {
+        print("\r\nPut in the disk to copy TO, then RETURN$")
+        return_key()
+        forget()
+        if !look(&two) { format_new(&two, one.kind) }
+        if two.kind == one.kind {
+            if sum() != header { return }
+            // the very same header: the source, or a copy of it (this one, if we are far enough)
+            print("\r\nIt looks like the disk to copy from. Write to it (Y/N)?$")
+            if key() == 'Y' { return }
+        } else { print(&other_kind[0]) }
+    }
+}
+/// The source to the RAM disk until that is full or the disk at its end. `chunks`: how many
+/// buffers full are in the file; 0: no RAM disk, it is in memory only.
+proc fill_spool() {
+    chunks = 0
+    if spool != 0 {
+        spool_name()
+        bdos(19, (&fcb) as word)
+        spool_name()
+        if bdos(22, (&fcb) as word) == 0xFF { spool = 0 }
+    }
+    loop {
+        fill_buffer()
+        if spool == 0 { return }
+        var b = buffer
+        repeat room {
+            repeat 2 {
+                bdos(26, b as word)
+                if bdos(21, (&fcb) as word) != 0 {      // full
+                    if chunks == 0 { return }           // so small: do without it
+                    from.track = back.track             // this part next time
+                    from.at = back.at
+                    bdos(16, (&fcb) as word)
+                    return
+                }
+                b += RECORD
+            }
+        }
+        chunks += 1
+        if at_end(&from, one.kind) {
+            bdos(16, (&fcb) as word)
+            return
+        }
+    }
+}
+/// And from there to the other disk.
+proc empty_spool() {
+    if chunks == 0 {
+        empty_buffer()
+        return
+    }
+    spool_name()
+    bdos(15, (&fcb) as word)
+    fcb.cr = 0
+    repeat chunks {
+        var b = buffer
+        repeat room {
+            repeat 2 {
+                bdos(26, b as word)
+                bdos(20, (&fcb) as word)
+                b += RECORD
+            }
+        }
+        held = left_to_write()
+        empty_buffer()
+    }
+}
+/// The last buffer may not be full: no more than up to `from`.
+proc left_to_write() -> byte {
+    var p = &back
+    p.track = to.track
+    p.at = to.at
+    var n: byte = 0
+    while n != room && !(p.track == from.track && p.at == from.at) {
+        advance(p, one.kind)
+        n += 1
+    }
+    return n
+}
+
+// ------------------------------------------------------------- new disks
+
+data stopped:    byte[] = "\r\nStopped.\r\n$"
+data no_disk:    byte[] = "\r\nNo disk there that can be read.$"
+data other_kind: byte[] = "\r\nThe two disks are not of the same kind.$"
+data dos_new:    byte[] = "N0:CP/M,22"
+data dos_init:   byte[] = "I0"
+data area1:      byte[] = "CP/M AREA 1"
+data area2:      byte[] = "CP/M AREA 2"
+
+proc no_format(d: *Drive) {
+    print("\r\nCan't format the disk in $")
+    show_drive(d)
+    fail(". Write protected?\r\n$")
+}
+/// The drive's DOS formats it: all of it, some minutes.
+proc format_dos(d: *Drive) {
+    print("Formatting ...$")
+    if !dos(d, &dos_new[0]) { no_format(d) }
+    forget()
+    if !look(d) { no_format(d) }
+}
+/// To copy to: a disk that can't be read is formatted first.
+proc format_new(d: *Drive, kind: byte) {
+    print("\r\nThe disk to copy to is not formatted.\r\n$")
+    sure(d)
+    format_dos(d)
+    print("\r\n$")
+}
+proc put(d: *Drive, track: byte, at: byte) {
+    if !write(d, track, at) { no_format(d) }
+}
+/// n empty directory sectors, from a place on
+proc empty_directory(d: *Drive, track: byte, at: byte, n: byte) {
+    fill(&HOST[0], E5, 256)
+    var place = at
+    repeat n {
+        put(d, track, place)
+        place += 1
+    }
+}
+/// A partition in the CBM directory: no CBM file gets in there
+proc partition(e: *byte, name: *byte, first: byte, blocks: word) {
+    e[2] = 0x85
+    e[3] = first
+    e[4] = 0
+    fill(e + 5, 0xA0, 16)
+    copy(e + 5, name, 11)
+    e[30] = lo(blocks)
+    e[31] = hi(blocks)
+}
+/// The block map: n tracks from entry `first` on are full.
+proc full(first: byte, n: byte) {
+    var e = &HOST[16]
+    repeat first { e += 6 }
+    repeat n {
+        fill(e, 0, 6)
+        e += 6
+    }
+}
+proc title(at: byte) {
+    if word_[0] == 0 { return }
+    var p = &HOST[0] + word(at)
+    fill(p, 0xA0, 16)
+    var q = &word_[0]
+    repeat 16 {
+        if *q == 0 { return }
+        *p++ = *q++
+    }
+}
+/// A 1581 disk: ours, or CP/M 3's own (docs/STORAGE.md; the same as tools/cpmimg.c writes)
+proc new_1581(d: *Drive, theirs: bool) {
+    if theirs { empty_directory(d, 1, 0, 16) } else { empty_directory(d, 3, 0, 32) }
+    if !read(d, 40, 0) { no_format(d) }
+    title(4)
+    put(d, 40, 0)
+    if !read(d, 40, 1) { no_format(d) }
+    if theirs { full(0, 40) } else { full(2, 37) }
+    put(d, 40, 1)
+    if !read(d, 40, 2) { no_format(d) }
+    full(0, 40)
+    put(d, 40, 2)
+    if theirs { return }
+    if !read(d, 40, 3) { no_format(d) }
+    partition(&HOST[0], &area1[0], 3, 1480)
+    partition(&HOST[32], &area2[0], 41, 1600)
+    put(d, 40, 3)
+}
+/// A 1571 disk, as CP/M 3's FORMAT: the directory is at places 2-17 of track 1, and 18/0 says
+/// that every sector is used.
+proc new_1571(d: *Drive) {
+    empty_directory(d, 1, 2, 16)
+    fill(&HOST[0], 0, 256)
+    put(d, 53, 0)
+    if !read(d, 18, 0) { no_format(d) }
+    HOST[0] = 1
+    HOST[1] = 5
+    HOST[3] = 0x81
+    fill(&HOST[4], 0, 140)
+    fill(&HOST[221], 0, 35)
+    title(0x90)
+    put(d, 18, 0)
+}
+
+// ------------------------------------------------------------- the commands
+
+proc begin(p: *Place) {
+    p.track = 1
+    p.at = 0
+}
+proc result(right: *byte) {
+    print("\r\n$")
+    if bad == 0 { fail(right) }
+    number(bad)
+    fail(" sectors are bad.\r\n$")
+}
+proc sure(d: *Drive) {
+    print("Everything on the disk in $")
+    show_drive(d)
+    print(" will be lost. Go on (Y/N)?$")
+    if key() != 'Y' { fail("\r\nNothing changed.\r\n$") }
+    print("\r\n$")
+}
+proc source() {
+    if !look(&one) { fail("No disk in the first drive, or it can't be read.\r\n$") }
+}
+proc both() {
+    if single { usage() }
+    source()
+    if !look(&two) { fail("No disk in the second drive, or it can't be read.\r\n$") }
+    if one.kind != two.kind { fail(&other_kind[0]) }
+}
+proc copy_disk() {
+    begin(&from)
+    begin(&to)
+    if single {
+        ask_source()
+        print("\r\n$")
+        loop {
+            fill_spool()
+            ask_target()
+            print("\r\n$")
+            empty_spool()
+            if at_end(&from, one.kind) { break }
+            ask_source()
+            print("\r\n$")
+        }
+    } else {
+        source()
+        if look(&two) {
+            if one.kind != two.kind { fail(&other_kind[0]) }
+            sure(&two)
+        } else { format_new(&two, one.kind) }
+        if two.kind != one.kind { fail(&other_kind[0]) }
+        while !at_end(&from, one.kind) {
+            fill_buffer()
+            empty_buffer()
+        }
+    }
+    dos(&two, &dos_init[0])
+    result("Copied.\r\n$")
+}
+proc format_disk() {
+    look(&one)
+    if one.kind == K1541 && one.state == 0xFF { fail("CP/M disks need a 1571 or 1581.\r\n$") }
+    var theirs = false
+    if word_[0] == '[' {
+        theirs = true
+        get_word()
+    }
+    sure(&one)
+    format_dos(&one)
+    if one.kind == K1581 { new_1581(&one, theirs) } else if one.kind == K1571 { new_1571(&one) } else { no_format(&one) }
+    dos(&one, &dos_init[0])
+    fail("\r\nFormatted.\r\n$")
+}
+/// Is the 1581 disk one of ours: has it the partitions?
+proc is_ours(d: *Drive) -> bool {
+    if d.kind != K1581 || !read(d, 40, 3) { return false }
+    // any of the sector's 8 entries, as the BIOS looks: a system disk has the CBM files first
+    var e: *byte = &HOST[5]
+    for n in 0..8 {
+        var same_: bool = true
+        for i in 0..9 { if e[i] != area1[i] { same_ = false } }
+        if same_ { return true }
+        e = e + 32
+    }
+    return false
+}
+/// The system: DOS tracks 1 and 2, and 40 with the CBM directory and the rest of CPM22.SYS
+proc copy_system() {
+    both()
+    if !is_ours(&one) || !is_ours(&two) { fail("Only for 1581 disks in this system's own format.\r\n$") }
+    if !read(&one, 1, 0) || HOST[0] != 'C' || HOST[1] != 'B' || HOST[2] != 'M' {
+        fail("There is no system on the first disk.\r\n$")
+    }
+    // CP/M 3's CPM3.SYS is among the files, where these tracks do not reach
+    read(&one, 40, 3)
+    var e: *byte = &HOST[2]
+    for n in 0..8 {
+        if e[0] != 0 && e[0] & 7 != 5 && e[1] > 2 && e[1] != 40 {
+            fail("CP/M 3 has its system in a file too: use DUP COPY for the whole disk.\r\n$")
+        }
+        e = e + 32
+    }
+    begin(&from)
+    begin(&to)
+    while from.track != 41 {
+        fill_buffer_to(41)
+        if bad != 0 { fail("Nothing more written.\r\n$") }
+        empty_buffer()
+        if from.track == 3 {
+            from.track = 40
+            to.track = 40
+        }
+    }
+    dos(&two, &dos_init[0])
+    fail("\r\nThe disk starts CP/M now.\r\n$")
+}
+proc verify() {
+    source()
+    forget()
+    begin(&from)
+    while !at_end(&from, one.kind) { fill_buffer() }
+    result("All of it can be read.\r\n$")
+}
+proc compare() {
+    both()
+    forget()
+    begin(&from)
+    begin(&to)
+    while !at_end(&from, one.kind) {
+        fill_buffer()
+        var b = buffer
+        repeat held {
+            if !read(&two, to.track, to.at) || !same(b) {
+                print("\r\nDifferent: track $")
+                number(word(to.track))
+                print(", sector $")
+                number(word(B85DAT.sector))
+                print("\r\n$")
+                bad += 1
+            }
+            b += 256
+            advance(&to, two.kind)
+        }
+        stop_key()
+    }
+    result("The two are the same.\r\n$")
+}
+proc same(p: *byte) -> bool {
+    var q = p
+    for i in 0..256 { if *q++ != HOST[i] { return false } }
+    return true
+}
+
+// ------------------------------------------------------------- the command line
+
+data help: byte[] = "DUP COPY A: B:      copy a disk (DUP COPY A: A: with one drive)\r\nDUP FORMAT B: NAME  a new CP/M disk (DUP FORMAT B: [3] NAME: as CP/M 3's 1581)\r\nDUP SYSTEM A: B:    let B: start CP/M\r\nDUP VERIFY A:       can all of it be read?\r\nDUP COMPARE A: B:   are they the same?\r\nInstead of A: a drive's number will do: 8 to 30\r\n$"
+
+proc usage() { fail(&help[0]) }
+/// The next word of the command line; empty at the end
+proc get_word() {
+    fill(&word_, 0, size(word_))
+    while *next == ' ' { next += 1 }
+    var n: byte = 0
+    while *next > ' ' {
+        if n != 19 {
+            word_[n] = *next
+            n += 1
+        }
+        next += 1
+    }
+}
+/// A: or 8 -> the device
+proc get_drive() -> byte {
+    get_word()
+    var c = word_[0]
+    if word_[1] == ':' {
+        if c == 'A' && spool != 1 { return fdd[0] }
+        if c == 'B' { return fdd[1] }
+        if c == 'M' && spool == 1 { return fdd[0] }     // (CPM22.PRG)
+        fail("Only drives A: and B:, or a drive's number.\r\n$")
+    }
+    var n: byte = 0
+    var p = &word_[0]
+    while *p != 0 {
+        if *p < '0' || *p > '9' || n > 30 { usage() }
+        n = n * 10 + *p - '0'
+        p += 1
+    }
+    if n < 8 || n > 30 { usage() }
+    return n
+}
+
+proc main() {
+    if !find_bios() {
+        print("Only for the C128's CP/M with its own BIOS\r\n$")
+        exit()
+    }
+    copy(&fdd[0], devices(), 2)
+    var top = (6 as *word)
+    buffer = free_memory
+    room = hi(*top - (buffer as word)) - 1
+    copy(&words[0], &CPMTAIL[0], 127)
+    next = &words[0]
+    get_word()
+    var what = word_[0]
+    var second = word_[2]
+    if what == 0 { usage() }
+    find_spool()
+    one.device = get_drive()
+    two.device = 0
+    if what == 'C' || what == 'S' {
+        two.device = get_drive()
+        single = one.device == two.device
+    } else { get_word() }
+    bdos(13, 0)
+    if what == 'C' && second == 'P' { copy_disk() }
+    if what == 'C' && second == 'M' { compare() }
+    if what == 'F' { format_disk() }
+    if what == 'S' { copy_system() }
+    if what == 'V' { verify() }
+    usage()
+}

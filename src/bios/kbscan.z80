@@ -4,6 +4,10 @@
 ; KSCN0  in:  L = KDLY, H = KRAT, C = KCAPS (kbd.z80)
 ;        out: D = 1: a key went down or repeats, E = its character (0:
 ;             none); B = 1: no key is down (kbd.z80's KIDLE)
+; fkeys.inc (MODE KEY, [KEYS] in CONFIG.INI) puts itself in between, at
+; KSVEC. It needs KREP, KCNT, KMODS, KSCAP, KRPT in this order and the
+; LD (KRPT),HL at the start; it also gets E = KHEAD, D = KTAIL, and
+; gives D = 2 for a character without a click.
 ; Called by the timer tick, interrupts off. In the 2.2 BIOS it is in
 ; bank 0 (bank0.z80 function 10; KBDB0) and sees nothing of the resident
 ; BIOS but these registers; elsewhere kbd.z80 includes it.

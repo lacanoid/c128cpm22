@@ -183,11 +183,13 @@ KPT2:
 KPFULL: LD   HL,(KDLY)          ; L = KDLY, H = KRAT
         LD   A,(KCAPS)
         LD   C,A
+        LD   DE,(KHEAD)         ; (for fkeys.inc: is there room in KBUF?)
         IFDEF KBDB0
         LD   A,10               ; the scan and its tables are in bank 0
         CALL B0CALL             ; (bank0.z80)
         ELSE
         CALL KSCN0
+KSVEC    EQU $-2                ; fkeys.inc puts itself there
         ENDIF
         LD   A,B
         LD   (KIDLE),A
@@ -196,7 +198,8 @@ KPFULL: LD   HL,(KDLY)          ; L = KDLY, H = KRAT
         RET  Z
         LD   A,E
         PUSH AF                 ; the key click (sound.z80)
-        CALL KCLICK
+        DEC  D                  ; (2: the rest of a key's text)
+        CALL Z,KCLICK
         POP  AF                 ; its character: to KEPUT
 
 ;---------------------------------------------------------------------

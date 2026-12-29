@@ -87,3 +87,14 @@ No data sheet of the 8563 VDC was found.
   commodore-128.org forum "Z80 program I've written" (JP at FFEE, bank 2 to
   avoid the Z80 ROM).
 - D64/D71/D81 formats: https://ist.uwaterloo.ca/~schepers/formats/D64.TXT, D71.TXT and D81.TXT
+
+## Terminals
+
+Compared in docs/CONSOLE.md "Other terminals, compared".
+
+- VT52: https://gunkies.org/wiki/VT52
+- Heathkit H19: https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html
+- Amstrad (the Spectrum +3's CP/M manual): https://k1.spdns.de/Vintage/Sinclair/86/ZX%20Spectrum+3/ZX%20Spectrum+3%20CP:M%20Manual/appendix3.html
+- MSX: https://konamiman.github.io/MSX2-Technical-Handbook/md/Appendices8and10.html
+- Televideo: https://vt100.net/shuford/terminal/televideo_codes_news.txt
+- VT100 and VT102: https://vt100.net/docs/vt100-ug/chapter3.html, https://vt100.net/docs/vt102-ug/appendixc.html

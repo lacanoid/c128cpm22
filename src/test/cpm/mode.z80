@@ -10,6 +10,7 @@
 ;   MODE COLOR f[,b]  character [and background] colour, 0-15 or a name
 ;   MODE CURSOR ...   BLOCK LINE (UNDERLINE)  BLINK NOBLINK (STEADY) FAST OFF
 ;   MODE KBD DELAY=n RATE=r   keys repeat after n/60 s, r times a second
+;   MODE KEY [name=text | OFF]   what a key types (fkeys.inc)
 ;   MODE SHIFT L | R  move the picture a character left / right
 ;   MODE DRIVE A=d B=d   the devices (8-30) of A: and B:
 ;   MODE SMOOTH ON | OFF | 1 | 2 | 4   smooth scrolling, 1, 2 (ON) or 4
@@ -307,7 +308,10 @@ NX16:   INC   HL
         CP    07h               ; (SERADR + 3)
         JR    NZ,NX15
         CALL  SETCTB
-NX14:   LD    A,(DCHG)
+NX14:   LD    A,(FKCHG)         ; MODE KEY
+        OR    A
+        CALL  NZ,FKPUT
+        LD    A,(DCHG)
         OR    A
         JR    Z,NX8
         LD    DE,NDRV
@@ -383,6 +387,12 @@ CFL1:   LD    A,(HL)
         JR    Z,CFL1
         CP    ';'
         JR    NZ,CFL2
+        DEC   DE                ; (^; is one that stays: fkeys.inc)
+        LD    A,(DE)
+        INC   DE
+        CP    '^'
+        LD    A,';'
+        JR    Z,CFL2
         LD    C,1
 CFL2:   INC   C                 ; (a comment, or the line is full: skip)
         DEC   C
@@ -2477,6 +2487,8 @@ SECTAB: DB    "[DISPLAY]",0
         DW    NOPFX
         DB    "[KEYBOARD]",0
         DW    PFKBD
+        DB    "[KEYS]",0
+        DW    PFKEY
         DB    "[SOUND]",0
         DW    PFSND
         DB    "[MOUSE]",0
@@ -2489,6 +2501,7 @@ SECTAB: DB    "[DISPLAY]",0
         DW    NOPFX
 NOPFX:  DB    0
 PFKBD:  DB    "KBD",0
+PFKEY:  DB    "KEY",0
 PFSND:  DB    "SOUND",0
 PFMOU:  DB    "MOUSE",0
 PFDRV:  DB    "DRIVE",0
@@ -2554,6 +2567,8 @@ CMDTAB: DB    "MONO",0
         DW    DOKBD
         DB    "KEYS",0
         DW    DOKBD
+        DB    "KEY",0
+        DW    DOKEY
         DB    "SHIFT",0
         DW    DOSHFT
         DB    "VIC",0
@@ -2753,6 +2768,7 @@ NMCOL:  DB    0                 ; 10h+c: COLOR=c
 NMSHP:  DB    0                 ; 20h+n: SHAPE=s
 NCOPY:  DB    1                 ; COPY=: 1 on, 0 off
         INCLUDE "clip.z80"
+        INCLUDE "fkeys.inc"
         IF    CFGPGM = 0
 MLGT0:  DB    "Lights:   off",0Dh,0Ah,"$"
 MLGT3:  DB    "Lights:   on, and one while a program waits for a key",0Dh,0Ah,"$"
@@ -2860,6 +2876,7 @@ MHELP:  DB    "MODE - console settings (C128 CP/M)",0Dh,0Ah
         DB    "  MODE CURSOR w ...  w: BLOCK LINE BLINK NOBLINK FAST OFF",0Dh,0Ah
         DB    "  MODE KBD DELAY=n RATE=r   keys repeat after n/60 s,",0Dh,0Ah
         DB    "                     then r times a second",0Dh,0Ah
+        DB    "  MODE KEY F1=DIR^M  what a key types; KEY: all; KEY F1=, KEY OFF",0Dh,0Ah
         DB    "  MODE SHIFT L | R   move the picture left / right",0Dh,0Ah
         DB    "  MODE DRIVE A=d B=d the disk devices (8-30) of A: and B:",0Dh,0Ah
         DB    "  MODE SMOOTH ON|OFF smooth scrolling; 1, 2 (ON), 4: rows a frame",0Dh,0Ah
@@ -2903,6 +2920,8 @@ NEWS:   DS    3                 ; MODEBLK+7: SNDVOL, BELSLT, CLKSLT
 SHB:    DS    12
 CLTAB:  DS    MXLEN             ; the mouse driver's variables and table
 TOK:    DS    16
+FKNEW:  DS    64
+FKBUF:  DS    512
         IF    CFGPGM
 CFSP:   DS    2                 ; the CCP's stack
         DS    128

@@ -7,6 +7,13 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
+- **Function keys**: any key can type a text, in all programs: `[KEYS]` in CONFIG.INI, or
+  `MODE KEY F1=DIR^M`. On the disks HELP, F1 (DIR), F3 (XDIR) and F7 (TWDESK) have one.
+  docs/CONSOLE.md "Function keys", HELP KEYS.
+- **DUP**, for whole disks, named after RT-11's: copies (with one drive too, through the RAM disk), formats,
+  makes a disk start CP/M, checks and compares. 1541, 1571 and 1581. docs/STORAGE.md "DUP", HELP DUP.
+- **Print screen**: after C= P, `SHOT PRINT` prints the picture as text and `SHOT PLOT` as it looks, on a
+  Commodore MPS-801/803 or an Epson; .SCR files too, low-res ones in greys.
 - **TWDESK reads what is rarely needed only when it is used**: copying, moving to the trash, the
   viewer, Preferences and saving the desktop are in `TWDESK.OVL`. TWDESK.COM is 2.7 KB
   shorter, and copying has 1.6 KB more to work with. Both files are needed.
@@ -31,6 +38,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   docs/GRAPHICS.md.
 
 ### For those who build it
+
+- **CKOPS** on the test disk times the console's operations (docs/SPEED.md "Operations"); docs/CONSOLE.md compares
+  other terminals (VT52, H19, Amstrad, MSX, Televideo, VT100) with ours.
 
 - **A program can borrow 10 KB of bank 0** from the disk cache until the next warm boot:
   docs/DESIGN.md "Borrowing from the disk cache". `CKLEND` on the test disk checks it.

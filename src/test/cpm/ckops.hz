@@ -1,0 +1,222 @@
+// ckops.hz - CKOPS.COM: how long the console's common operations take (the user, 2026-12-29: before
+// terminal emulations). In HZ/M (docs/LANGUAGE.md); on the test disk. docs/SPEED.md "Operations".
+//
+// Each is done n times through the BIOS's CONOUT, timed by CIA2's timers A and B chained (as CKSPEED),
+// and shown as microseconds each: whole ones, on a PAL C128 (985 cycles a ms). CONOUT's own share for
+// n plain characters is the first line. MONO or CO80 before it makes a difference: attributes.
+
+program ckops
+stack 80
+limit 4096
+
+struct Op {
+    text: *byte                 // what is done: in the table
+    codes: *byte                // sent each time, 0 at the end
+    before: *byte               // once before, not timed
+    times: byte
+}
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+asm proc find_conout() trusted {
+        LD    HL,(1)
+        LD    DE,9
+        ADD   HL,DE
+        LD    (CONV+1),HL
+        RET
+}
+asm proc conout(c: byte in C) trusted {
+CONV:   JP    0
+}
+/// CIA2's timers from FFFFFFFF down, one clock cycle each
+asm proc start() trusted {
+        LD    BC,0DD0Dh
+        LD    A,3
+        OUT   (C),A
+        XOR   A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        DEC   A
+        LD    C,4
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,15
+        LD    A,51h
+        OUT   (C),A
+        DEC   C
+        LD    A,11h
+        OUT   (C),A
+        RET
+}
+/// Stops them: the cycles since, in 16s: up to a million
+asm proc stop() -> word in HL trusted {
+        LD    BC,0DD0Eh
+        XOR   A
+        OUT   (C),A
+        LD    C,6
+        IN    A,(C)
+        CPL
+        LD    D,A               ; bits 16-23
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    H,A
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    L,A
+        LD    B,4
+STP1:   SRL   D
+        RR    H
+        RR    L
+        DJNZ  STP1
+        RET
+}
+proc print(s: *byte) { bdos(9, s as word) }
+proc send(s: *byte) {
+    var p = s
+    while *p != 0 { conout(*p++) }
+}
+proc number(n: word, wide: byte) {
+    var digits: byte[6]
+    var left = n
+    var at: byte = 0
+    loop {
+        var q: word = 0
+        while left >= 1000 { 
+            left -= 1000
+            q += 100
+        }
+        while left >= 10 { 
+            left -= 10
+            q += 1
+        }
+        digits[at] = lo(left) + '0'
+        at += 1
+        left = q
+        if left == 0 { break }
+    }
+    var pad = at
+    while pad < wide {
+        bdos(2, ' ')
+        pad += 1
+    }
+    while at != 0 {
+        at -= 1
+        bdos(2, word(digits[at]))
+    }
+}
+/// n * 16 cycles for `times` of them -> microseconds each: n * 16 / 0.985248 / times
+proc micros(n: word, times: byte) -> word {
+    // a 24 bit number / times, by shifting: n * 16 * 1.015 is near n * 16 + n / 4
+    var high: byte = 0
+    var low = n
+    repeat 4 {
+        high = high << 1
+        if low >= 0x8000 { high += 1 }
+        low = low << 1
+    }
+    var more = n >> 2
+    low += more
+    if low < more { high += 1 }
+    var rest: word = 0
+    var q: word = 0
+    repeat 24 {
+        rest = rest << 1
+        if high >= 0x80 { rest += 1 }
+        high = high << 1
+        if low >= 0x8000 { high += 1 }
+        low = low << 1
+        q = q << 1
+        if rest >= word(times) {
+            rest -= word(times)
+            q += 1
+        }
+    }
+    return q
+}
+
+data home:   byte[] = "\x1B=  "
+data mid:    byte[] = "\x1B=,H"
+data bottom: byte[] = "\x1B=8 "
+data c_a:    byte[] = "A"
+data c_ten:  byte[] = "The quick brown fox jumps over the lazy dog, 1234567890 times."
+data c_pos:  byte[] = "\x1B=,H"
+data c_up:   byte[] = "\x0B"
+data c_down: byte[] = "\x0A"
+data c_rt:   byte[] = "\x0C\x08"
+data c_eol:  byte[] = "\x1BT"
+data c_eos:  byte[] = "\x1BY"
+data c_cls:  byte[] = "\x1A"
+data c_insl: byte[] = "\x1BE"
+data c_dell: byte[] = "\x1BR"
+data c_insc: byte[] = "\x1BQ"
+data c_delc: byte[] = "\x1BW"
+data c_rev:  byte[] = "\x1BG4\x1BG0"
+data c_col:  byte[] = "\x1B\x1B\x1B\x25"
+data c_line: byte[] = "\x1BG8-\x1BG0"
+
+data t_a:    byte[] = "a character                 $"
+data t_ten:  byte[] = "a line of 62                $"
+data t_pos:  byte[] = "cursor to row, column       $"
+data t_updn: byte[] = "cursor up                   $"
+data t_down: byte[] = "line feed, not at the bottom$"
+data t_rt:   byte[] = "cursor right and left       $"
+data t_scr:  byte[] = "line feed that scrolls      $"
+data t_eol:  byte[] = "clear to the line's end     $"
+data t_eos:  byte[] = "clear to the screen's end   $"
+data t_cls:  byte[] = "clear the screen            $"
+data t_insl: byte[] = "insert a line, row 12       $"
+data t_dell: byte[] = "delete a line, row 12       $"
+data t_insc: byte[] = "insert a character, col. 40 $"
+data t_delc: byte[] = "delete a character, col. 40 $"
+data t_rev:  byte[] = "reverse on and off          $"
+data t_col:  byte[] = "a colour                    $"
+data t_line: byte[] = "a frame character           $"
+data ops: Op[] = {
+    { &t_a[0], &c_a[0], &home[0], 200 },
+    { &t_ten[0], &c_ten[0], &home[0], 10 },
+    { &t_pos[0], &c_pos[0], &home[0], 100 },
+    { &t_updn[0], &c_up[0], &bottom[0], 20 },
+    { &t_down[0], &c_down[0], &home[0], 20 },
+    { &t_rt[0], &c_rt[0], &mid[0], 100 },
+    { &t_scr[0], &c_down[0], &bottom[0], 20 },
+    { &t_eol[0], &c_eol[0], &mid[0], 50 },
+    { &t_eos[0], &c_eos[0], &mid[0], 20 },
+    { &t_cls[0], &c_cls[0], &mid[0], 20 },
+    { &t_insl[0], &c_insl[0], &mid[0], 20 },
+    { &t_dell[0], &c_dell[0], &mid[0], 20 },
+    { &t_insc[0], &c_insc[0], &mid[0], 20 },
+    { &t_delc[0], &c_delc[0], &mid[0], 20 },
+    { &t_rev[0], &c_rev[0], &mid[0], 50 },
+    { &t_col[0], &c_col[0], &mid[0], 50 },
+    { &t_line[0], &c_line[0], &home[0], 50 },
+}
+var took: word[17]
+
+proc main() {
+    find_conout()
+    for i in 0..17 {
+        var o = &ops[i]
+        send(&c_cls[0])
+        send(o.before)
+        start()
+        repeat o.times { send(o.codes) }
+        took[i] = stop()
+    }
+    send(&c_cls[0])
+    print("CKOPS: microseconds each, through CONOUT\r\n\r\n$")
+    for i in 0..17 {
+        var o = &ops[i]
+        print(o.text)
+        number(micros(took[i], o.times), 7)
+        print("\r\n$")
+    }
+}

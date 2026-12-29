@@ -239,13 +239,13 @@ proc load() -> bool {
     var lines: byte = 0
     from_bank0(NLINE, &lines, 1)
     TRAPAGE = 0xA8
-    var whole: byte = 160
+    var whole: byte = 159                               // (the 160th is the function keys')
     if CMV3 != 0 {
         TRAPAGE = 0x60
-        whole = 80
+        whole = 79
     }
-    if lines != whole && lines != whole - SET { return false }     // another BIOS
-    lines = whole - SET
+    if lines != whole && lines != whole + 1 - SET { return false }     // another BIOS
+    lines = whole + 1 - SET
     to_bank0(&lines, NLINE, 1)
     fill(&piece, 0, SET)
     to_bank0(&piece[0], CDEV + word(lines), SET)       // nothing in there when it is given back

@@ -80,6 +80,7 @@ B0ENT:  OR   A
         DEC  A
         IFDEF KBDB0
         JP   Z,KSCN0
+KSVEC    EQU $-2                ; fkeys.inc puts itself there
         ENDIF
         IF   LOWRES
         DEC  A

@@ -210,9 +210,9 @@ with more, part of the BIOS at E800-FBFF would be bank 0's RAM.
 ### Borrowing from the disk cache (2026-12-29)
 
 A program that needs room in bank 0 can borrow the cache's last set of 40 sectors: 10 KB in one piece, A800-CFFF, on CP/M
-3 6000-87FF. The GSX driver does (docs/GRAPHICS.md).
+3 6000-87FF; all but its last page, which is the function keys' (docs/CONSOLE.md). The GSX driver does (docs/GRAPHICS.md).
 
-1. NLINE, a byte at 2606 (B85ORG+6), says how many sectors the cache may keep: 160, on CP/M 3 80. Another value: an older BIOS, or it
+1. NLINE, a byte at 2606 (B85ORG+6), says how many sectors the cache may keep: 159, on CP/M 3 79. Another value: an older BIOS, or it
    is lent already. Write 40 less there (CONMODE 7).
 2. Write 40 zeros to 1F20 + the new number: those places are empty when they come back. Writes go to the disk
    at once, so nothing is lost.

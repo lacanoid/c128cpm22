@@ -24,7 +24,7 @@ def make(at100, at200, end):
     return mkspr.make(at100.ljust(n, b"\0"), at200.ljust(n, b"\0"))
 
 
-ROOM = 10240
+ROOM = 10240 - 256         # (the last page is the function keys': fkeys.inc)
 
 
 def end_of(lst):

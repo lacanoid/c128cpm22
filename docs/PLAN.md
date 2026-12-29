@@ -52,7 +52,6 @@ simpler BIOS interface and adding what CP/M 3's BDOS did for us
   ($D02F), shift/ctrl, CAPS LOCK (via the 8502: CAPSRD), auto-repeat,
   type-ahead buffer; scanned from the CIA1 timer B interrupt (Z80 IM 2).
   Test: `make run-kbdtest`, by hand.
-- Keyboard, later: function keys with strings.
 - Warm boot from bank 0 or the REU system track instead of disk.
 
 ## Step 3: storage
@@ -113,16 +112,22 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 - **Terminal translators**: VT52, VT100, VT200 with sixel, ReGIS, Tektronix. First in NET's terminal, where they are of use at
   once: VT52 and VT100 text, then Tektronix (lines only), then ReGIS and sixel (two colours a cell). The line and fill
   code of the GSX driver does the drawing. For other programs' output, on CP/M 3 an RSX; on 2.2 there is no room.
-- **Next, in this order** (2026-12-29, after a look at what the Amstrads and the MSX have):
-  1. **Function keys**: strings on them, set in a file; then any key redefined, like Commodore's KEYFIG and the
-     Amstrad's SETKEYS. HELP and ALT do nothing yet either.
-  2. **DUP**, one program for whole disks, named after RT-11's: format (ours, CP/M 3's), copy, verify.
-     A copy with one drive goes through the REU.
-  3. **Print screen**: C= P's picture to the printer as well (docs/SCREENS.md, docs/DEVICES.md).
+  Compared, with what to build first: docs/CONSOLE.md "Other terminals, compared" (one translator for the VT52's family).
+- **Next, in this order** (2026-12-29; 1 to 4 for the coming release, the user; after a look at what the Amstrads and the MSX have):
+  1. **Function keys**: done (docs/CONSOLE.md "Function keys").
+  2. **DUP**, one program for whole disks, named after RT-11's: done (docs/STORAGE.md "DUP").
+  3. **Print screen**: done: SHOT PRINT and SHOT PLOT (docs/SCREENS.md).
   4. **PC disks** (FAT, 720K, on a 1581): on CP/M 3 a drive letter by an RSX, as `K:` is; on 2.2 a program that
-     copies files, as CBM does. To find out first: whether VICE can test it.
+     copies files, as CBM does. VICE (its source, src/drive/iec/fdd.c, 2026-12-29): a .d81 always has 10 sectors of
+     512 bytes a track, whatever is on it, and a file of 737280 bytes is not taken for a 1581 disk. So a FAT disk with
+     10 sectors a track (800K, which FAT allows) can be tested there; 720K, with 9, only on a real 1581. The number of
+     sectors must come from the disk's first sector (its BPB), nowhere fixed.
   5. Later: **other CP/M formats** (Kaypro, Osborne, ... on a 1571). They need the BIOS's sector reads and disk
      tables, below what an RSX sees, so more likely a build option.
+- **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW, COMPILE as OPEN is: they work out the program and hand
+  over to it (CP/M 3: BDOS 47; 2.2: the CCP's buffer). COMPILE by file type first. SET and SHOW: our words (screen, keys,
+  mouse, drives: MODE's) and DRI's options too (the user): `SET FILE.TXT [RO]`, `SHOW B: [SPACE]` go on to DRI's own
+  programs on CP/M 3, kept apart under other names (decided 2026-12-29: ours stay small); on 2.2 ours do attributes and free space themselves.
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
 

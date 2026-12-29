@@ -304,13 +304,55 @@ static void fname(u16 f, char *o) {
 }
 static void ttybdos(void); static u8 nextkey(void);
 static int cpm3;       /* -3: as CP/M 3; a chained command line goes to the file CHAIN */
+/* disk drives for DUP: D8, D9 = image files, D8B = the disk the key 254 puts into drive 8 (and
+   back). BIOS8502's commands 2, 3, 5, 6, 9 as src/boot/bios8502.s; an image of no known size is
+   an unformatted disk, FMT = its size once it is formatted. DRAM: there is an M: */
+static struct { char *n; u8 *d; long l; int fresh; } dk[3]; static int drives, busy;
+static void dload(int i, const char *e) {
+    char *n = getenv(e); if (!n) return;
+    FILE *h = fopen(n, "rb"); if (!h) die("disk image");
+    dk[i].n = n; dk[i].d = calloc(1, 900000); dk[i].l = fread(dk[i].d, 1, 900000, h); fclose(h); dk[i].fresh = 1; drives = 1;
+}
+static void dsave(void) { for (int i = 0; i < 3; i++) if (dk[i].n) { FILE *h = fopen(dk[i].n, "wb"); fwrite(dk[i].d, 1, dk[i].l, h); fclose(h); } }
+static int dspt(long l, int t) { if (l > 400000) return t >= 1 && t <= 80 ? 40 : 0; if (t > 35 && l > 200000) t -= 35; return t < 1 || t > 35 ? 0 : t < 18 ? 21 : t < 25 ? 19 : t < 31 ? 18 : 17; }
+static void b85(void) {
+    u8 *m = M + 0xFD09, c = r[7]; int i = m[0] - 8, t = m[1], s = m[2]; long o = 0, l;
+    busy = 1;
+    if (i < 0 || i > 1 || !dk[i].d) { m[3] = c == 5 ? 0xFF : 1; return; }
+    l = dk[i].l;
+    if (c == 5) { m[3] = l < 100000 ? 0x0F : dk[i].fresh ? 0x0B : l > 400000 ? 0x20 : 0; dk[i].fresh = 0; return; }
+    if (c == 6) {
+        if (t != 15) die("not a DOS command");
+        if (!memcmp(M + 0xFF10, "N0:", 3)) { l = dk[i].l = atol(getenv("FMT")); memset(dk[i].d, 0x4B, l); if (l > 400000) { u8 *h = dk[i].d + 39 * 10240; memset(h, 0, 10240); h[0] = 40; h[1] = 3; h[2] = 0x44; h[256] = 40; h[257] = 2; h[513] = 255; h[769] = 255; for (int k = 0; k < 80; k++) { u8 *e = h + 256 + k / 40 * 256 + 16 + k % 40 * 6; memset(e, 255, 6); e[0] = 40; if (k == 39) e[0] = 36, e[1] = 0xF0; } } else { u8 *h = dk[i].d + 17 * 21 * 256; memset(h, 0, 256); h[0] = 18; h[1] = 1; h[2] = 0x41; h[3] = 0x80; } }
+        else if (memcmp(M + 0xFF10, "I0", 2) || s != 2) die("DOS command");
+        m[3] = 0; return;
+    }
+    if (c == 9) { m[3] = 0; return; }
+    if (c != 2 && c != 3) die("BIOS8502 command");
+    if (m[9] != 1) die("address");
+    m[3] = 1; if (s >= dspt(l, t)) return;
+    if (m[5] != t || (m[6] && m[6] != dspt(l, t))) die("track");
+    if (l > 400000 ? m[4] != 0x80 || m[7] != s : m[4] != (t > 35 ? 16 : 0) || m[7] * 5 % dspt(l, t) != s) die("position");
+    for (int k = 1; k < t; k++) o += dspt(l, k);
+    o = (o + s) * 256; m[3] = 0;
+    if (getenv("BAD") && c == 2 && t == atoi(getenv("BAD")) && !s) { m[3] = 1; return; }
+    if (c == 3) memcpy(dk[i].d + o, M + 0xFE00, 256); else memcpy(M + 0xFE00, dk[i].d + o, 256);
+}
+static u8 nextkey(void); static u8 keys[1 << 20]; static size_t nk, k_;
+static u8 diskkey(void) {
+    if (busy && keys[k_] != 3) { busy = 0; return 0; } /* a look at the keys in between: none but ^C */
+    u8 k = nextkey();
+    if (k == 254) { void *t = dk[0].n; u8 *d = dk[0].d; long l = dk[0].l; dk[0] = dk[2]; dk[2].n = t; dk[2].d = d; dk[2].l = l; dk[0].fresh = 1; k = nextkey(); }
+    return k;
+}
 static void bdos(void) {
     if (tty) { ttybdos(); return; }
     char n[512], n2[512]; u16 f = DE; static u16 dma = 0x80; int res = 0; FILE *h; long pos;
+    if (r[1] != 6) busy = 1;
     fname(f, n);
     switch (r[1]) {
     case 2: out(r[3]); break;
-    case 6: if (r[3] < 253) out(r[3]); else if (r[3] == 255) { if ((res = nextkey()) == 255) res = 0; } else die("BDOS 6"); break;
+    case 6: if (r[3] < 253) out(r[3]); else if (r[3] == 255) { if ((res = diskkey()) == 255) res = 0; } else die("BDOS 6"); break;
     case 9: while (M[f] != '$') out(M[f++]); break;
     case 10: res = nextkey(); for (pos = 0; res != 13; res = nextkey()) { M[f + 2 + pos++] = res; out(res); } M[f + 1] = pos; out(13); res = 0; break;
     case 11: break;
@@ -326,8 +368,9 @@ static void bdos(void) {
     case 16: res = 0; break;
     case 35: pos = 0; if ((h = fopen(n, "rb"))) { fseek(h, 0, SEEK_END); pos = (ftell(h) + 127) / 128; fclose(h); } else res = 255; M[f + 33] = pos; M[f + 34] = pos >> 8; M[f + 35] = 0; break;
     case 17: res = access(n, F_OK) ? 255 : 0; if (!res) { M[dma] = 0; memcpy(M + dma + 1, M + f + 1, 11); if (access(n, W_OK)) M[dma + 9] |= 0x80; } break;
-    case 19: res = remove(n) ? 255 : 0; break;
+    case 19: res = remove(n) ? 255 : 0; if (drives) full = getenv("DRAM") ? atoi(getenv("DRAM")) : 0; break;
     case 22: h = fopen(n, "wb"); if (!h) die("make"); fclose(h); break;
+    case 31: ww(0xF030, 64); r[7] = r[5] = 0x30; r[4] = r[0] = 0xF0; return;
     case 23: fname(f + 16, n2); res = rename(n, n2) ? 255 : 0; break;
     case 20: case 21:
         pos = (M[f + 12] * 128L + M[f + 32]) * 128;
@@ -412,9 +455,9 @@ static void show(const char *why) {
         for (int i = 0; i < 25; i++) { for (int j = 0; j < cols; j++) printf("%02x", VM[0x800 + i * cols + j]); putchar('\n'); }
     } else
     for (int i = 0; i < 25; i++) { fwrite(scr[i], 1, cols, stdout); putchar('\n'); }
-    printf("%s %d %d bells %d cycles %llu\n", why, row, col, bells, cyc); exit(0);
+    printf("%s %d %d bells %d cycles %llu\n", why, row, col, bells, cyc); if (drives) dsave(); exit(0);
 }
-static u8 keys[1 << 20]; static size_t nk, k;
+#define k k_
 static u8 nextkey(void) { if (k == nk) show("keys"); return keys[k++]; }
 int main(int argc, char **argv) {
     FILE *h; char args[128] = "";
@@ -442,8 +485,9 @@ int main(int argc, char **argv) {
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
     if (vdc) { char p[600]; snprintf(p, sizeof p, "%s/VDC", dir); if ((h = fopen(p, "rb"))) { fread(VM, 1, 65536, h); fclose(h); } } /* what is in it before */
     if (vdc) { static const u8 kint[] = { 0xED, 0x73, 0x3E, 0xF1, 0x31, 0x3E, 0xF1, 0xE5, 0x2A, 0xFE, 0xF0, 0x23, 0x22, 0xFE, 0xF0, 0xE1, 0xED, 0x7B, 0x3E, 0xF1, 0xFB, 0xC9 } /* its own stack, as kbd.z80's */;
-        banks = iff = 1; memset(B0, 0x76, sizeof B0); B0[0x2606] = 160; /* the disk cache's sectors */
+        banks = iff = 1; memset(B0, 0x76, sizeof B0); B0[0x2606] = 159; /* the disk cache's sectors */
         memcpy(M + 0xF100, kint, sizeof kint); ww(0xF0FE, 0); M[0xFDFD] = 0xC3; ww(0xFDFE, 0xF100); }
+    dload(0, "D8"); dload(1, "D9"); dload(2, "D8B");
     SP = 0xD9FE; ww(SP, 0); PC = 0x100;
     for (;;) {
         if (cyc > (getenv("Z80MAX")?strtoull(getenv("Z80MAX"),0,10):4000000000ull)) die("too long");
@@ -456,8 +500,10 @@ int main(int argc, char **argv) {
         case 0xE80C: if (tty) putchar(r[1] & 127); else out(r[1]); r[7] = 0x55; s16(0, 0x5555); s16(1, 0x5555); s16(2, 0x5555); F = 0x55; PC = pop(); break;
         case 0xE833:
             if (banks && (r[1] == 7 || r[1] == 8)) { u8 *b = B0 + (r[1] == 7 ? DE : HL), *m = M + (r[1] == 7 ? HL : DE); if (r[1] == 7) memcpy(b, m, r[0]); else memcpy(m, b, r[0]); }
-            r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); PC = pop(); break;
-        default:
+            r[7] = vdc ? r[1] == 10 ? 255 : 16 : r[7]; s16(2, 0xF000); if (drives) { M[0xF020] = 8; M[0xF021] = 9; s16(0, 0xF020); } PC = pop(); break;
+        case 0xFD20: if (!drives) goto run; b85(); PC = pop(); break;
+        case 0xE81B: s16(2, drives && getenv("DRAM") && r[1] == 12 ? 0xF030 : 0); PC = pop(); break;
+        default: run:
             if (PC >= 0xDA00 && !(banks && ((PC >= 0xF100 && PC < 0xF120) || PC >= 0xFD00))) die("ran off");
             { u8 op = M[PC]; static unsigned long long due = 5000; step();
               if (op == 0xFB) iff = 2; else if (op == 0xF3) iff = 0; else if (iff == 2) iff = 1;

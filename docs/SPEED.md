@@ -495,3 +495,36 @@ some are read again. The figures are single runs.
 
 The login check now compares the first sector cached after the last
 login (the directory's first), not the first of the latest track.
+
+## Operations
+
+How long the console's common operations take (CKOPS.COM on the test disk; VICE, PAL, through CONOUT, 2026-12-29;
+microseconds, the timer interrupt included):
+
+| | 2.2 mono | 2.2 colour | CP/M 3 mono | CP/M 3 colour |
+| --- | ---: | ---: | ---: | ---: |
+| a character | 369 | 619 | 467 | 726 |
+| a line of 62 | 18081 | 33523 | 24103 | 39901 |
+| cursor to row, column | 1526 | 1395 | 1910 | 1780 |
+| cursor up | 549 | 536 | 645 | 632 |
+| line feed, not at the bottom | 521 | 509 | 616 | 614 |
+| cursor right and left | 995 | 966 | 1184 | 1157 |
+| line feed that scrolls | 4433 | 7982 | 4549 | 8107 |
+| clear to the line's end | 1442 | 1936 | 1647 | 2125 |
+| clear to the screen's end, from the middle | 2115 | 3193 | 2295 | 3390 |
+| clear the screen | 2595 | 4485 | 2762 | 4630 |
+| insert a line, row 12 | 10482 | 18378 | 10725 | 18717 |
+| delete a line, row 12 | 3484 | 5698 | 3736 | 5901 |
+| insert a character, column 40 | 2850 | 4502 | 3014 | 4711 |
+| delete a character, column 40 | 2380 | 3423 | 2617 | 3631 |
+| reverse on and off | 3347 | 3172 | 3915 | 3777 |
+| a colour | 1789 | 1817 | 2164 | 2204 |
+| one frame character, with ESC G 8 and ESC G 0 | 3829 | 3790 | 4514 | 4495 |
+
+- **An escape sequence costs about 0.4 ms a byte**, whatever it does: a cursor position is as much as four
+  characters. A translator that adds its own work to each byte is hardly noticed; one that sends ours in fewer bytes gains.
+- **Inserting a line takes three times as long as deleting one**: the rows go down one by one, from the last. That is
+  what editors do most after text, so it is the first to look at.
+- Frames: a run of them in one ESC G 8 ... ESC G 0, not each its own.
+- At 9600 baud a character comes every 1042 microseconds: all but scrolling, inserting and clearing keep up.
+
