@@ -295,6 +295,18 @@ $(B)/mode.com $(B)/config.com $(B)/setup.com: $(B)/%.com: $(B)/%.z80 $(addprefix
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
 
+# REPORT.COM: what a real C128 is like, for us (docs/REPORT.md); askdrive.s is 8502 code in it
+$(B)/askdrive.inc: src/test/cpm/askdrive.s | $(B)
+	$(CA65) -t none -o $(B)/askdrive.o $<
+	$(LD65) -t none --start-addr 0x3800 -o $(B)/askdrive.bin $(B)/askdrive.o
+	$(PYTHON) -c 'd=open("$(B)/askdrive.bin","rb").read(); assert len(d)<=256; d=d.ljust(256,b"\0"); print("ASKBIN: DB "+"\n        DB ".join(",".join(map(str,d[i:i+16])) for i in range(0,256,16)))' > $@
+$(B)/report.z80: src/test/cpm/report.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/report.com: $(B)/report.z80 $(B)/askdrive.inc $(B)/buildno.inc src/test/cpm/c128.inc src/test/cpm/wic64.inc tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/report.lst -i src/test/cpm -i $(B) -o $(B)/report.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/report.cp $@
+	$(PYTHON) tools/hzm.py --check $< $@ $(B)/report.lst
+
 # CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
 GSXPROGS = ckgsx gsxdraw
 $(GSXPROGS:%=$(B)/%0.com): $(B)/%0.com: $(B)/%.z80 tools/z80flow.py
@@ -405,6 +417,7 @@ endif
 CLOCKFILES = --cpmfile 2:TWCLOCK.COM=$(B)/twclock.com --cpmfile 4:TWCLOCK.SCR=$(B)/twclock.scr
 # the diagnostics disk's (the user: not on the others)
 CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklores cklend ckops
+# (REPORT.COM is on the diagnostics disk too, but not on the test disks)
 DEMOS = twdemo ckterm ckhires
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
@@ -548,10 +561,10 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # and is as good a drive B: for CP/M 3. src/help/readmed.txt
 $(B)/readmed.txt: src/help/readmed.txt | $(B)
 	$(crlf) $< $@
-$(B)/diag.d81: $(SYSDEPS) $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS)))
+$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS)))
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	  --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 --name DIAGNOSTICS --cpmfile README.TXT=$(B)/readmed.txt \
-	  $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
+	  --cpmfile REPORT.COM=$(B)/report.com $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
 	  $(foreach f,PIP STAT SUBMIT,--cpmfile $(f).COM=$(DRIBIN)/$(f).COM) \
 	  $(foreach f,mode vi xdir reu cbm dump reboot config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile 14:CONFIG.INI=$(B)/config.ini \
 	  $(foreach f,MEMORY SPEED DAYS,--cpmfile 2:$(f)=src/gsx/graphs/$(f))

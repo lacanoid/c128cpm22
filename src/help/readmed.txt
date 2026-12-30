@@ -5,6 +5,16 @@ The test programs, on a disk of their own. It starts CP/M 2.2 (drive 8); or
 put it in another drive and run them from there, with CP/M 2.2 or 3.
 Most print OK, or what was wrong. ^C ends the long ones.
 
+A REPORT FOR US: type REPORT
+  Most of this CP/M was only seen in an emulator. REPORT looks at your C128,
+  asks a few questions and writes REPORT.TXT. Please send it to us:
+      github.com/lacanoid/c128cpm22, Issues, "Report from a real C128"
+  Getting it there: from a disk image with cpmimg; or CBM, then PUT, copies
+  it to a Commodore disk; or TYPE REPORT.TXT and take photos of the screen.
+  If it hangs, the file ends with the check that hung: that is what we want
+  to know. REPORT 9 leaves out check 9. REPORT A asks nothing. REPORT S
+  writes no file.
+
 DISKS AND MEMORY
   CKHELLO    prints a line: programs load and run
   CKWRITE    writes CKWRITE.DAT (200 records), reads it back, checks each byte

@@ -679,6 +679,9 @@ a row showed the last row only; q=2 is needed on every piece, or its answers are
 in points or in finer ones: compared with the last cell). KEYTAB's address must be checked before each key: found while booting it is a copy in the disk cache. **v0.10 started** (docs/PLAN.md "v0.10"). It showed: a group of 1K of DDC128's bank 0 half went over the function keys' page (CF00 / 8700); KINT ends with
 EI, RETI, so a second tick can come in a caller's stub before its DI (TRINT now points the vector to KINT meanwhile). Both are in v0.9's images. ddc128.hz has
 9 bytes left below its page: own_ctl and own share their memory with fcb and bits.
+**REPORT.COM** (2026-12-29; report.hz, askdrive.s, docs/REPORT.md, tests/test_report.py; diag.d81 only, form in .github/ISSUE_TEMPLATE): for people with a real C128. **The Z80 cannot
+read bank 0 below 1000**: PALNTS (0A03) read that way made all C128s NTSC (fixed: SNDINI counts lines). Before `UI` or `UJ` to a 1581: go to another track (its track buffer is lost
+otherwise), then an empty command 6 (BIOS8502 closes its channels, forgets its drive code). Raw sector reads use FE00, the 2.2 BIOS's own buffer: write out before, HOME after.
 **v0.9 released 2026-12-29** (build 104). The system disk has 74K free, the test disks
 less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
 `-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and

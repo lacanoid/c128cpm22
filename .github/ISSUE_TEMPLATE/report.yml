@@ -1,0 +1,27 @@
+name: Report from a real C128
+description: What REPORT.COM on the diagnostics disk found, or how CP/M failed to start
+title: "Report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Start `images/diag.d81` on your C128 and type `REPORT` ([how](https://github.com/lacanoid/c128cpm22/blob/main/docs/REPORT.md)).
+        This page is public: please no names or addresses in the text.
+  - type: textarea
+    id: machine
+    attributes:
+      label: The machine
+      description: Flat C128 or C128D, monitor, drives, cartridges
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: REPORT.TXT
+      description: The file's text, or photos of the screen (drag them in here)
+      placeholder: "C128 CP/M REPORT, build ..."
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What went wrong, if anything
+      description: If CP/M did not start, what the 40-column and the 80-column screen showed last

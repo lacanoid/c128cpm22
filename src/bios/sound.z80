@@ -23,7 +23,7 @@
 ; The player is sonido64's snd_frame: once a frame, from the timer
 ; interrupt (kbd.z80 KINT -> SNDTIK). Our tick is about 60 Hz, KLING's
 ; frame 50 Hz: every 6th tick is skipped, as run64 does on NTSC. On an
-; NTSC C128 (the KERNAL's $0A03 at cold boot) pitches are scaled by
+; NTSC C128 (SNDINI counts the VIC's lines) pitches are scaled by
 ; 123/128, so they sound the same.
 ;
 ; Starting a row (SFXPLY) reads it from bank 0 into the voice's state
@@ -385,18 +385,31 @@ SNTSC:   DS  1                  ; 1: NTSC
 
 ; SNDINI - cold boot: NTSC or PAL, the SID quiet, the slots: all empty
 ; but the bell (0), the key click (1) and the system's sounds
-SNDINI: LD   HL,0A03h           ; the KERNAL's PALNTS: 0 NTSC, FFh PAL
-        LD   DE,SNTSC
-        LD   BC,1
-        IFDEF BANKED
-        LDIR
-        ELSE
-        CALL BK0GET
-        ENDIF
-        LD   A,(SNTSC)
-        CPL
-        AND  1
-        LD   (SNTSC),A
+SNDINI: LD   DE,0800h           ; some pictures long: is there a line 272
+SNP4:   LD   BC,0D011h          ; or higher (PAL has 312, NTSC 263)? Not
+        IN   A,(C)              ; the KERNAL's PALNTS, 0A03 in bank 0: the
+        INC  C                  ; Z80 sees its own ROM there (until
+        IN   L,(C)              ; 2026-12-29 every C128 was NTSC)
+        RLA
+        JR   NC,SNP5
+        LD   A,L
+        CP   10h
+        LD   A,0
+        JR   NC,SNP6
+SNP5:   DEC  DE
+        LD   A,D
+        OR   E
+        JR   NZ,SNP4
+        INC  A
+SNP6:   LD   (SNTSC),A
+        DEC  A                  ; the clock's mains: PAL 50 Hz, NTSC 60
+        AND  80h
+        LD   L,A
+        LD   BC,0DC0Eh
+        IN   A,(C)
+        AND  7Fh
+        OR   L
+        OUT  (C),A
         LD   BC,0D400h          ; SID registers 00-17h to 0
 SNI1:   XOR  A
         OUT  (C),A

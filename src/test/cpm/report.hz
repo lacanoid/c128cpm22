@@ -1,0 +1,1436 @@
+// report.hz - REPORT.COM, on the diagnostics disk: looks at the C128 it runs on and writes what it finds to
+// REPORT.TXT, for people with a real one to send to us (the user's idea, 2026-12-29). In HZ/M (docs/LANGUAGE.md);
+// docs/REPORT.md.
+//
+//   REPORT              all checks, some with a question (Y, N, or R and a remark)
+//   REPORT A            alone: without questions
+//   REPORT S            on the screen only, no file
+//   REPORT 9 10         without the checks 9 and 10: the numbers the report shows
+//
+// The name of each check is on the disk before the check begins: after a hang the file ends with the one that hung. An older
+// report is kept as REPORT.OLD. No names of files or disks and no network address go into it.
+
+program report
+stack 140
+limit 14336
+
+struct Mail {                   // BIOS8502's mailbox (common memory)
+    device: byte
+    track:  byte
+    sector: byte
+    result: byte                // 0 right
+    burst:  byte                // 80h: a 1581, 10h: a 1571's other side, FFh: no burst
+    btrack: byte
+    many:   byte                // sectors on the track; 0: past the cache
+    place:  byte
+    rest:   byte[7]
+}
+struct Fcb {
+    drive: byte
+    name:  byte[11]
+    ex:    byte[20]
+    cr:    byte
+    size_: byte[3]
+}
+const CDEV    = 0x1F20          // bank 0: the cached sectors' devices, 0: empty
+const ASKCODE = 0x3800          // bank 0: askdrive.s runs here, in the cache
+const RECORD  = 128
+const FETCH   = 0xB1            // the REU's commands
+const STASH   = 0xB0
+const FILE_RECORDS = 128        // of the file written as a test: 16K
+
+var fcb:    Fcb                 // REPORT.TXT
+var test_:  Fcb                 // REPORT.$$$
+var rec:    byte[128]           // its last record, `used` bytes of it
+var used:   byte
+var at:     word
+var saving: bool
+var alone:  bool
+var skipped: byte[24]           // 1: leave this check out
+var check_: byte                // its number
+var pal:    bool
+var colour: bool
+var wide:   bool                // 80 columns
+var words:  byte[128]
+var buffer: byte[128]
+var line:   byte[82]            // a remark: BDOS 10's
+var cycles_low:  word
+var cycles_high: word
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+B85DAT  EQU   0FD09h
+HOST    EQU   0FE00h            ; a sector
+SHARED  EQU   0FF10h            ; 128 bytes: the REU's, commands' and answers
+TAIL    EQU   80h
+        JP    5
+}
+extern var B85DAT:  Mail
+extern var HOST:    byte[256]
+extern var SHARED:  byte[128]
+extern var TAIL:    byte[128]
+asm proc exit() trusted {
+        JP    0
+}
+include "c128.inc"
+extern var CMV3: byte
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 0: its version; `settings`, `devices`: where its blocks are
+asm proc conmode() -> byte in A trusted {
+        LD    C,0
+        CALL  CMCALL
+        LD    (SETTINGS),HL
+        LD    (DEVICES),BC
+        RET
+SETTINGS: DW  0
+DEVICES:  DW  0
+}
+extern var SETTINGS: *byte
+extern var DEVICES:  *byte
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+asm proc from_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
+/// CONMODE 10, the mouse: its answer, and its column and row
+asm proc mouse(e: byte in E) -> byte in A trusted {
+        LD    C,10
+        CALL  CMCALL
+        LD    (MROW),HL
+        RET
+MROW:   DB    0
+MCOLUMN: DB   0
+}
+extern var MROW:    byte
+extern var MCOLUMN: byte
+/// BIOS8502's command: true if its result is 0
+asm proc b85(command: byte in A) -> bool in Z trusted {
+        CALL  0FD20h
+        LD    A,(0FD0Ch)
+        OR    A
+        RET
+}
+asm proc conout(c: byte in C) trusted {
+        LD    HL,(1)
+        LD    DE,9
+        ADD   HL,DE
+        JP    (HL)
+}
+
+// ------------------------------------------------------------- time
+
+/// CIA2's timers A and B from FFFFFFFF down, one clock cycle each
+asm proc start() trusted {
+        LD    BC,0DD0Dh
+        LD    A,3
+        OUT   (C),A
+        XOR   A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        DEC   A
+        LD    C,4
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,15
+        LD    A,51h
+        OUT   (C),A
+        DEC   C
+        LD    A,11h
+        OUT   (C),A
+        RET
+}
+/// Stops them: the cycles to cycles_low, cycles_high
+asm proc stop_timers(low: *word in HL, high: *word in DE) trusted {
+        LD    BC,0DD0Eh
+        XOR   A
+        OUT   (C),A
+        LD    C,4
+        IN    A,(C)
+        CPL
+        LD    (HL),A
+        INC   HL
+        INC   C
+        IN    A,(C)
+        CPL
+        LD    (HL),A
+        EX    DE,HL
+        INC   C
+        IN    A,(C)
+        CPL
+        LD    (HL),A
+        INC   HL
+        INC   C
+        IN    A,(C)
+        CPL
+        LD    (HL),A
+        RET
+}
+/// The time since start(), in 65536 cycles: 15 a second
+asm proc elapsed() -> word in HL trusted {
+        LD    BC,0DD07h
+        IN    A,(C)
+        CPL
+        LD    H,A
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    L,A
+        RET
+}
+/// a * b / c; FFFF if that is too much
+asm proc scale(a: word in HL, b: word in DE, c: word in BC) -> word in HL trusted {
+        PUSH  BC
+        LD    B,H
+        LD    C,L
+        LD    HL,0
+        LD    A,16
+SCA1:   ADD   HL,HL
+        RL    E
+        RL    D
+        JR    NC,SCA2
+        ADD   HL,BC
+        JR    NC,SCA2
+        INC   DE
+SCA2:   DEC   A
+        JR    NZ,SCA1
+        POP   BC                ; DE:HL / BC
+        PUSH  HL
+        EX    DE,HL
+        OR    A
+        SBC   HL,BC
+        ADD   HL,BC
+        EX    DE,HL
+        POP   HL
+        JR    C,SCA3
+        LD    HL,0FFFFh
+        RET
+SCA3:   LD    A,16
+SCA4:   ADD   HL,HL
+        RL    E
+        RL    D
+        PUSH  HL
+        EX    DE,HL
+        JR    C,SCA5
+        OR    A
+        SBC   HL,BC
+        JR    NC,SCA6
+        ADD   HL,BC
+        EX    DE,HL
+        POP   HL
+        JR    SCA7
+SCA5:   OR    A
+        SBC   HL,BC
+SCA6:   EX    DE,HL
+        POP   HL
+        INC   L
+SCA7:   DEC   A
+        JR    NZ,SCA4
+        RET
+}
+/// Stops: milliseconds, 65 seconds at most.
+proc stop() -> word {
+    stop_timers(&cycles_low, &cycles_high)
+    if cycles_high >= 960 { return 0xFFFF }
+    var k = (cycles_high << 6) | (cycles_low >> 10)      // 1024 cycles each
+    if pal { return scale(k, 10393, 10000) }             // 985.2 cycles a ms
+    return scale(k, 10013, 10000)                        // 1022.7
+}
+
+// ------------------------------------------------------------- the report
+
+proc call(function: byte) -> byte { return bdos(function, (&fcb) as word) }
+/// The record to the file; false: it did not go.
+proc write_record() -> bool {
+    bdos(26, (&rec[0]) as word)
+    fcb.size_[0] = lo(at)
+    fcb.size_[1] = hi(at)
+    fcb.size_[2] = 0
+    return call(34) == 0
+}
+proc open_it() -> bool {
+    fill(&fcb.ex, 0, 24)
+    return call(15) != 0xFF
+}
+proc no_file() {
+    saving = false
+    bdos(9, "\r\n*** REPORT.TXT cannot be written: from here on only on the screen (take photos)\r\n$" as word)
+}
+/// All that was said so far is on the disk after this.
+proc sync() {
+    if !saving { return }
+    for i in used..128 { rec[i] = 0x1A }
+    if !write_record() {
+        no_file()
+        return
+    }
+    fcb.ex[2] = fcb.ex[2] & 0x7F                        // CP/M 2.2: as changed, so that the directory is
+    call(16)                                            // written, and before it the BIOS's sector
+    if CMV3 != 0 { bdos(48, 0xFFFF) }                   // CP/M 3: flush, and forget
+    if !open_it() { no_file() }
+}
+/// A character on the screen and in the report.
+proc put(c: byte) {
+    bdos(2, word(c))
+    if !saving { return }
+    rec[used] = c
+    used += 1
+    if used == RECORD {
+        used = 0
+        if !write_record() { no_file() }
+        at += 1
+    }
+}
+proc say(s: *byte) {
+    var p = s
+    while *p != 0 { put(*p++) }
+}
+/// On the screen only.
+proc show(s: *byte) {
+    var p = s
+    while *p != 0 { bdos(2, word(*p++)) }
+}
+proc new_line() { say("\r\n    ") }
+proc number(n: word) {
+    var left = n
+    var unit: word = 10000
+    var any = false
+    loop {
+        var d: byte = '0'
+        while left >= unit {
+            left -= unit
+            d += 1
+        }
+        if d != '0' || any || unit == 1 {
+            put(d)
+            any = true
+        }
+        if unit == 1 { return }
+        if unit == 10000 { unit = 1000 } else if unit == 1000 { unit = 100 } else if unit == 100 { unit = 10 } else { unit = 1 }
+    }
+}
+/// n in tenths
+proc tenths(n: word) {
+    var whole = scale(n, 1, 10)
+    number(whole)
+    put('.')
+    put(lo(n - (whole << 3) - (whole << 1)) + '0')
+}
+proc digit(n: byte) {
+    if n > 9 { put(n + 'A' - 10) } else { put(n + '0') }
+}
+proc hex(n: byte) {
+    digit(n >> 4)
+    digit(n & 15)
+}
+proc hex_word(n: word) {
+    hex(hi(n))
+    hex(lo(n))
+}
+proc yes_no(yes: bool) {
+    if yes { say("yes") } else { say("NO") }
+}
+/// The next check: its name is on the disk before anything else happens. False: it is left out.
+proc step(name: *byte) -> bool {
+    check_ += 1
+    say("\r\n[")
+    number(word(check_))
+    say("] ")
+    say(name)
+    say(": ")
+    if skipped[check_] != 0 {
+        say("left out")
+        return false
+    }
+    sync()
+    return true
+}
+
+// ------------------------------------------------------------- keys and questions
+
+proc upper(c: byte) -> byte {
+    if c >= 'a' && c <= 'z' { return c - 32 }
+    return c
+}
+proc key() -> byte {
+    loop {
+        var c = bdos(6, 0xFF)
+        if c != 0 { return upper(c) }
+    }
+}
+/// A line of text into the report; false: an empty one.
+proc remark() -> bool {
+    line[0] = 70
+    line[1] = 0
+    bdos(10, (&line[0]) as word)
+    var n = line[1]
+    if n == 0 { return false }
+    var had = saving                                    // (it is on the screen already)
+    var p = &line[2]
+    if had {
+        bdos(2, 13)
+        repeat n { put(*p++) }
+    }
+    return true
+}
+/// Y or N, or R and a remark: true for Y.
+proc ask(s: *byte) -> bool {
+    new_line()
+    say(s)
+    say("? ")
+    show("(Y, N, R = a remark) ")
+    while bdos(6, 0xFF) != 0 { }                        // (keys from before; the mouse may have pasted)
+    loop {
+        var c = key()
+        if c == 'Y' {
+            say("yes")
+            return true
+        }
+        if c == 'N' || c == 13 {
+            say("NO")
+            return false
+        }
+        if c == 'R' {
+            show("\r\n")
+            remark()
+            return false
+        }
+        if c == 3 { finish() }
+    }
+}
+
+// ------------------------------------------------------------- the machine
+
+/// The highest raster line the VIC comes to, in about half a second
+asm proc raster() -> word in HL trusted {
+        LD    HL,0
+        LD    DE,12000
+RAS1:   LD    BC,0D011h
+        IN    A,(C)
+        RLA
+        JR    NC,RAS3
+        INC   C
+        IN    B,(C)
+        LD    A,B
+        LD    B,0D0h
+        PUSH  AF
+        DEC   C                 ; still past 255?
+        IN    A,(C)
+        RLA
+        JR    NC,RAS2
+        POP   AF
+        CP    L
+        JR    C,RAS3
+        LD    L,A
+        LD    H,1
+        JR    RAS3
+RAS2:   POP   AF
+RAS3:   DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,RAS1
+        RET
+}
+/// What the MMU says it is (D50B), which wants the I/O area mapped
+asm proc mmu_version() -> byte in A trusted {
+        DI
+        LD    A,(0FF00h)
+        PUSH  AF
+        LD    A,7Eh
+        LD    (0FF00h),A
+        LD    BC,0D50Bh
+        IN    E,(C)
+        POP   AF
+        LD    (0FF00h),A
+        EI
+        LD    A,E
+        RET
+}
+/// Pages of ROM, added up as sum() does: all of them mapped over our memory from 4000 up, so the program and its stack
+/// must be below
+asm proc rom_sum(from: *byte in HL, pages: byte in B) -> word in HL trusted {
+        DI
+        LD    A,(0FF00h)
+        PUSH  AF
+        LD    A,41h
+        LD    (0FF00h),A
+        LD    C,B
+        LD    B,0
+        LD    DE,0
+ROM1:   LD    A,(HL)
+        ADD   A,E
+        LD    E,A
+        ADD   A,D
+        LD    D,A
+        INC   HL
+        DJNZ  ROM1
+        DEC   C
+        JR    NZ,ROM1
+        POP   AF
+        LD    (0FF00h),A
+        EI
+        EX    DE,HL
+        RET
+}
+/// n bytes (0: 256) added up so that their order counts
+asm proc sum(p: *byte in HL, n: byte in B, before: word in DE) -> word in HL trusted {
+SUM1:   LD    A,(HL)
+        ADD   A,E
+        LD    E,A
+        ADD   A,D
+        LD    D,A
+        INC   HL
+        DJNZ  SUM1
+        EX    DE,HL
+        RET
+}
+asm proc vdc_get(register: byte in A) -> byte in A trusted {
+        DI
+        LD    BC,0D600h
+        OUT   (C),A
+VGT1:   IN    A,(C)
+        RLA
+        JR    NC,VGT1
+        INC   C
+        IN    A,(C)
+        EI
+        RET
+}
+asm proc vdc_status() -> byte in A trusted {
+        LD    BC,0D600h
+        IN    A,(C)
+        RET
+}
+/// How many of n bytes (0: 256) in the VDC's memory are not what is at p
+asm proc vdc_wrong(address: word in DE, p: *byte in HL, n: byte in B) -> byte in A trusted {
+        PUSH  BC
+        DI
+        LD    BC,0D600h
+        LD    A,18
+        OUT   (C),A
+VWG1:   IN    A,(C)
+        RLA
+        JR    NC,VWG1
+        INC   C
+        OUT   (C),D
+        DEC   C
+        LD    A,19
+        OUT   (C),A
+VWG2:   IN    A,(C)
+        RLA
+        JR    NC,VWG2
+        INC   C
+        OUT   (C),E
+        DEC   C
+        LD    A,31
+        OUT   (C),A
+        POP   AF                ; A = how many
+        LD    D,A
+        LD    E,0
+VWG3:   IN    A,(C)
+        RLA
+        JR    NC,VWG3
+        INC   C
+        IN    A,(C)
+        DEC   C
+        CP    (HL)
+        JR    Z,VWG4
+        INC   E
+VWG4:   INC   HL
+        DEC   D
+        JR    NZ,VWG3
+        EI
+        LD    A,E
+        RET
+}
+proc system_() {
+    if !step("System") { return }
+    var version = conmode()
+    if CMV3 != 0 { say("CP/M 3") } else { say("CP/M 2.2") }
+    say(", BDOS ")
+    hex(bdos(12, 0))
+    say("h, CONMODE ")
+    number(word(version))
+    say(", BIOS at ")
+    hex_word(*(1 as *word) - 3)
+    new_line()
+    if colour { say("colour, ") } else { say("monochrome, ") }
+    number(word(*(SETTINGS + 1)))
+    say(" columns; drives ")
+    for i in 0..2 {
+        if i != 0 { say(", ") }
+        put('A' + i)
+        say(": = ")
+        number(word(*(DEVICES + i)))
+    }
+}
+proc machine() {
+    if !step("Computer") { return }
+    var lines = raster() + 1
+    pal = lines > 290
+    if pal { say("PAL, ") } else { say("NTSC, ") }
+    number(lines)
+    say(" lines; MMU ")
+    hex(mmu_version())
+    new_line()
+    say("ROMs: BASIC ")
+    hex_word(rom_sum(0x4000 as *byte, 0x80))
+    say(", editor ")
+    hex_word(rom_sum(0xC000 as *byte, 0x10))
+    say(", KERNAL ")
+    hex_word(rom_sum(0xE000 as *byte, 0x1F))
+    new_line()
+    say("VDC: version ")
+    number(word(vdc_status() & 7))
+    if vdc_get(28) & 0x10 != 0 { say(", 64K") } else { say(", 16K") }
+    say(". Its registers:")
+    for i in 0..37 {
+        if i & 15 == 0 { new_line() }
+        hex(vdc_get(i))
+        put(' ')
+    }
+}
+/// The other processor does nothing and gives back, 1024 times: that is where a hang would be the hardest to find.
+proc both() {
+    if !step("Both processors in turn, 1024 times") { return }
+    start()
+    repeat 4 { repeat 256 { b85(0) } }
+    stop()
+    // cycles / 1024 = one of them; to 1/100 ms
+    var each = (cycles_high << 6) | (cycles_low >> 10)
+    say("OK, ")
+    number(each)
+    say(" cycles each")
+}
+/// Memory from `from` on, `pages` of them, with a pattern: how many bytes were wrong
+asm proc ram_test(from: *byte in HL, pages: byte in B, seed: byte in E) -> word in HL trusted {
+        PUSH  HL
+        LD    C,B
+        LD    B,0
+        PUSH  BC
+RAM1:   LD    A,L
+        XOR   H
+        XOR   E
+        LD    (HL),A
+        INC   HL
+        DJNZ  RAM1
+        DEC   C
+        JR    NZ,RAM1
+        POP   BC
+        POP   HL
+        LD    D,E
+        PUSH  DE
+        LD    DE,0
+        LD    (RWRONG),DE
+        POP   DE
+RAM2:   LD    A,L
+        XOR   H
+        XOR   D
+        CP    (HL)
+        JR    Z,RAM3
+        PUSH  HL
+        LD    HL,(RWRONG)
+        INC   HL
+        LD    (RWRONG),HL
+        POP   HL
+RAM3:   INC   HL
+        DJNZ  RAM2
+        DEC   C
+        JR    NZ,RAM2
+        LD    HL,(RWRONG)
+        RET
+RWRONG: DW    0
+}
+proc memory() {
+    if !step("Memory for programs") { return }
+    var from = ((free_memory as word) + 255) & 0xFF00
+    var pages = hi(*(6 as *word)) - hi(from)
+    var wrong = ram_test(from as *byte, pages, 0)
+    wrong += ram_test(from as *byte, pages, 0xFF)
+    wrong += ram_test(from as *byte, pages, 0xA5)
+    hex_word(from)
+    say(" up, ")
+    number(word(pages >> 2))
+    say("K: ")
+    if wrong == 0 {
+        say("OK")
+        return
+    }
+    number(wrong)
+    say(" bytes WRONG")
+}
+/// The clock's tenths change ten times; false: they stand still.
+asm proc one_second() -> bool in Z trusted {
+        LD    HL,10
+        LD    BC,0DC08h
+        IN    D,(C)
+ONE1:   PUSH  HL
+        LD    HL,0
+ONE2:   IN    A,(C)
+        CP    D
+        JR    NZ,ONE3
+        EX    (SP),HL
+        EX    (SP),HL
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,ONE2
+        POP   HL
+        OR    1
+        RET
+ONE3:   LD    D,A
+        POP   HL
+        DEC   L
+        JR    NZ,ONE1
+        RET
+}
+/// A clock that was never set starts when its tenths are written, and stops when its hours are.
+asm proc clock_start() trusted {
+        LD    BC,0DC08h
+        XOR   A
+        OUT   (C),A
+        RET
+}
+/// CIA1's control register A: bit 7, the clock counts 50 Hz
+asm proc mains() -> byte in A trusted {
+        LD    BC,0DC0Eh
+        IN    A,(C)
+        RET
+}
+asm proc clock_stop() trusted {
+        LD    BC,0DC0Bh
+        LD    A,1
+        OUT   (C),A
+        RET
+}
+proc clock() {
+    if !step("Clock") { return }
+    var stood = !one_second()
+    if stood {
+        say("was never set, ")
+        clock_start()
+        if !one_second() {
+            say("and does NOT start")
+            return
+        }
+    }
+    start()
+    one_second()
+    var ms = stop()
+    if mains() & 0x80 != 0 { say("set for 50 Hz") } else { say("set for 60 Hz") }
+    say(" mains, its second takes ")
+    number(ms)
+    say(" ms")
+    if ms < 970 || ms > 1030 { say(": WRONG") }
+    if stood { clock_stop() }
+}
+
+// ------------------------------------------------------------- the screen
+
+/// Row r of the pattern, to `words`.
+proc pattern_row(r: byte) {
+    var c = r << 1
+    for i in 0..80 {
+        if c > 93 { c -= 94 }
+        words[i] = c + '!'
+        c += 1
+    }
+}
+proc place(row: byte, column: byte) {
+    conout(27)
+    conout('=')
+    conout(row + ' ')
+    conout(column + ' ')
+}
+/// Are rows 0-22 the pattern, `less` rows further on? How many characters are not.
+proc rows_wrong(less: byte) -> word {
+    var wrong: word = 0
+    var address: word = 0
+    for r in 0..23 {
+        if r + less < 23 {
+            pattern_row(r + less)
+            wrong += word(vdc_wrong(address, &words[0], 80))
+        }
+        address += 80
+    }
+    return wrong
+}
+proc screen_() {
+    var printed: word = 0
+    var moved: word = 0
+    if !step("Screen, what was written read back") { return }
+    if !wide {
+        say("80 columns only")
+        return
+    }
+    conout(26)
+    start()
+    for r in 0..23 {
+        pattern_row(r)
+        for i in 0..80 { conout(words[i]) }
+    }
+    var ms = stop()
+    printed = rows_wrong(0)
+    place(0, 0)
+    conout(27)                                          // delete the first line: all others move
+    conout('R')
+    moved = rows_wrong(1)
+    var scrolled: word = 0
+    start()
+    place(24, 0)
+    repeat 50 { conout(10) }
+    scrolled = stop()
+    conout(26)
+    say("\r\n    1840 characters, ")
+    number(printed)
+    say(" wrong; after a line was deleted ")
+    number(moved)
+    say(" wrong")
+    new_line()
+    number(scale(1840, 1000, ms))
+    say(" characters a second, ")
+    tenths(scale(scrolled, 1, 5))
+    say(" ms to scroll a line")
+}
+
+// ------------------------------------------------------------- the REU
+
+/// n bytes (1-128) between SHARED and the REU's byte 0 of a page (H the bank, L the page in it)
+asm proc reu(command: byte in A, page: word in HL, n: byte in E) trusted {
+        PUSH  AF
+        LD    BC,0DF02h
+        LD    A,SHARED & 0FFh
+        OUT   (C),A
+        INC   C
+        LD    A,SHARED >> 8
+        OUT   (C),A
+        INC   C
+        XOR   A
+        OUT   (C),A
+        INC   C
+        OUT   (C),L
+        INC   C
+        OUT   (C),H
+        INC   C
+        OUT   (C),E
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        POP   AF
+        LD    (0FD09h),A
+        LD    A,4
+        JP    0FD20h
+}
+asm proc reu_there() -> bool in Z trusted {
+        LD    BC,0DF02h
+        LD    DE,55AAh
+        OUT   (C),D
+        INC   C
+        OUT   (C),E
+        DEC   C
+        IN    A,(C)
+        CP    D
+        RET   NZ
+        INC   C
+        IN    A,(C)
+        CP    E
+        RET
+}
+data banks: byte[] = { 0, 1, 3, 7, 15, 31, 63, 127, 255 }
+/// Its size in 64K banks: each bank's number to its first byte, from the last down, and read back; then the bytes are put back.
+proc reu_banks() -> word {
+    var kept: byte[9]
+    var i: byte = 9
+    while i != 0 {
+        i -= 1
+        reu(FETCH, word(banks[i]) << 8, 1)
+        kept[i] = SHARED[0]
+    }
+    i = 9
+    while i != 0 {
+        i -= 1
+        SHARED[0] = banks[i]
+        reu(STASH, word(banks[i]) << 8, 1)
+    }
+    var n: byte = 0
+    while n < 9 {
+        SHARED[0] = ~banks[n]
+        reu(FETCH, word(banks[n]) << 8, 1)
+        if SHARED[0] != banks[n] { break }
+        n += 1
+    }
+    i = 9
+    while i != 0 {
+        i -= 1
+        SHARED[0] = kept[i]
+        reu(STASH, word(banks[i]) << 8, 1)
+    }
+    if n == 0 { return 0 }
+    return word(banks[n - 1]) + 1
+}
+/// 32K from a bank, added up
+proc reu_sum(bank: byte) -> word {
+    var s: word = 0
+    var page = word(bank) << 8
+    repeat 256 {
+        reu(FETCH, page, 128)
+        s = sum(&SHARED[0], 128, s)
+        page += 1
+    }
+    return s
+}
+proc expansion() {
+    if !step("REU") { return }
+    if !reu_there() {
+        say("none")
+        return
+    }
+    var n = reu_banks()
+    if n == 0 {
+        say("its registers are there, but NO memory")
+        return
+    }
+    number(n << 6)
+    say("K, ")
+    start()
+    var first = reu_sum(0)
+    var ms = stop()
+    var same = reu_sum(0) == first
+    if n > 1 {
+        first = reu_sum(lo(n - 1))
+        if reu_sum(lo(n - 1)) != first { same = false }
+    }
+    if same { say("reads the same twice, ") } else { say("DIFFERENT when read twice, ") }
+    number(ms)
+    say(" ms for 32K")
+}
+
+// ------------------------------------------------------------- drives
+
+include "askdrive.inc"
+extern var ASKBIN: byte[256]    // askdrive.s, made by the Makefile, zeros behind it
+const K1541 = 41
+const K1571 = 71
+const K1581 = 81
+var state: byte                 // what INQUIRE said; FFh: no burst
+
+/// The cache in bank 0 forgets everything: what is read then is really read.
+proc forget() {
+    fill(&words, 0, 80)
+    to_bank0(&words[0], CDEV, 80)
+    if CMV3 == 0 { to_bank0(&words[0], CDEV + 80, 80) }
+}
+/// read() goes through FE00, where CP/M 2.2's BIOS keeps the sector it is working on: so sync() before it, as nothing may be
+/// waiting there to be written, and this after it, before anything is said: the BIOS reads its sector again (its HOME).
+asm proc give_back() trusted {
+        LD    A,(CMV3)
+        OR    A
+        RET   NZ
+        LD    HL,(1)
+        LD    L,24
+        JP    (HL)
+}
+/// The device's name for itself, into `words`; how long, 0: it said nothing.
+proc drive_name(device: byte) -> byte {
+    forget()                                            // (the code goes into the cache)
+    copy(&words[0], &ASKBIN[0], 128)
+    words[3] = device
+    to_bank0(&words[0], ASKCODE, 128)
+    to_bank0(&ASKBIN[128], ASKCODE + 128, 128)
+    B85DAT.device = lo(ASKCODE)
+    B85DAT.track = hi(ASKCODE)
+    b85(14)
+    var n: byte = 0
+    from_bank0(ASKCODE + 4, &n, 1)
+    from_bank0(ASKCODE + 5, &words[0], 60)
+    return n
+}
+proc sectors(kind: byte, track: byte) -> byte {
+    if kind == K1581 { return 40 }
+    if track < 18 { return 21 }
+    if track < 25 { return 19 }
+    return 17
+}
+/// The sector that comes at a place on a track, to HOST.
+proc read(device: byte, kind: byte, track: byte, place_: byte) -> bool {
+    B85DAT.device = device
+    B85DAT.track = track
+    B85DAT.btrack = track
+    B85DAT.place = place_
+    B85DAT.rest[1] = 1                                  // CP/M 3: to FE00
+    var s = place_
+    var n = sectors(kind, track)
+    B85DAT.burst = 0x80
+    if kind != K1581 {
+        B85DAT.burst = 0
+        if state != 0xFF {                              // a 1571 sends every fifth
+            s = 0
+            repeat place_ {
+                s += 5
+                if s >= n { s -= n }
+            }
+        }
+    }
+    if state == 0xFF {
+        B85DAT.burst = 0xFF
+        n = 0
+    }
+    B85DAT.sector = s
+    B85DAT.many = n
+    return b85(2)
+}
+/// Which disk? 0: none that can be read.
+proc disk_kind(device: byte) -> byte {
+    var kind: byte = K1541
+    var tries: byte = 2                                 // (after a change the first answer is an error)
+    loop {
+        B85DAT.device = device
+        B85DAT.burst = 0
+        b85(5)
+        state = B85DAT.result
+        if state == 0xFF { break }
+        if state & 0x0E == 0 {
+            kind = K1571
+            if state & 0x30 == 0x20 { kind = K1581 }
+            break
+        }
+        tries -= 1
+        if tries == 0 { return 0 }
+    }
+    if state == 0xFF && read(device, K1581, 40, 0) { return K1581 }
+    if kind == K1581 { return kind }
+    if !read(device, kind, 18, 0) { return 0 }
+    if HOST[3] & 0x80 == 0 { return K1541 }
+    return kind
+}
+var failed: byte
+/// `many` sectors from track 1 on, added up.
+proc read_some(device: byte, kind: byte, many: byte) -> word {
+    var s: word = 0
+    var track: byte = 1
+    var p: byte = 0
+    failed = 0
+    forget()
+    repeat many {
+        if !read(device, kind, track, p) { failed += 1 }
+        s = sum(&HOST[0], 0, s)
+        p += 1
+        if p == sectors(kind, track) {
+            p = 0
+            track += 1
+        }
+    }
+    return s
+}
+/// An empty DOS command: BIOS8502 closes its own channels to the drive and forgets its code in it. False: nobody answers.
+proc let_go(device: byte) -> bool {
+    B85DAT.device = device
+    B85DAT.track = 15
+    B85DAT.sector = 0
+    b85(6)
+    return B85DAT.many != '?'                           // (where the DOS's answer is)
+}
+proc drive(device: byte, name: *byte) {
+    if !step(name) { return }
+    if !let_go(device) {
+        say("none")
+        return
+    }
+    var kind = disk_kind(device)
+    if kind == K1581 {                                  // a 1581 writes a track when it goes to another one: what
+        forget()                                        // its DOS has not written yet is lost when it starts afresh
+        read(device, kind, 1, 0)
+        read(device, kind, 80, 0)
+    }
+    give_back()
+    let_go(device)                                      // (last: the reads put BIOS8502's own code into a 1581)
+    var n = drive_name(device)
+    if n == 0 { say("answers, but does not say what it is") }
+    var p: byte = 0
+    while p < n && p < 60 {
+        var c = words[p] & 0x7F
+        if c >= ' ' && c != 0x7F { put(c) }
+        p += 1
+    }
+    new_line()
+    sync()
+    kind = disk_kind(device)
+    give_back()
+    say("INQUIRE says ")
+    hex(state)
+    if state == 0xFF { say(" (no burst)") }
+    if kind == 0 {
+        say(", no disk that can be read")
+        return
+    }
+    say(", a 15")
+    number(word(kind))
+    say(" disk")
+    new_line()
+    sync()
+    var many: byte = 120
+    if state == 0xFF { many = 40 }
+    start()
+    var first = read_some(device, kind, many)
+    var ms = stop()
+    var bad = failed
+    var same = read_some(device, kind, many) == first && failed == bad
+    give_back()
+    number(word(many >> 2))
+    say("K in ")
+    number(ms)
+    say(" ms, ")
+    tenths(scale(word(many >> 2), 10000, ms))
+    say(" K a second")
+    if bad != 0 {
+        say(", ")
+        number(word(bad))
+        say(" sectors FAILED")
+    }
+    if same { say(", the same again") } else { say(", DIFFERENT when read again") }
+}
+
+// ------------------------------------------------------------- writing
+
+data test_name: byte[] = "REPORT  $$$"
+proc test_open() {
+    fill(&test_, 0, size(test_))
+    test_.drive = fcb.drive
+    copy(&test_.name, &test_name, 11)
+    bdos(26, (&buffer[0]) as word)
+}
+proc test_call(function: byte) -> byte { return bdos(function, (&test_) as word) }
+proc fill_pattern(n: byte) {
+    var c = n
+    for i in 0..128 {
+        buffer[i] = c
+        c += n | 1
+    }
+}
+proc is_pattern(n: byte) -> bool {
+    var c = n
+    for i in 0..128 {
+        if buffer[i] != c { return false }
+        c += n | 1
+    }
+    return true
+}
+proc writing() {
+    if !step("A file of 16K written and read") { return }
+    if !saving {
+        say("left out")
+        return
+    }
+    test_open()
+    test_call(19)
+    test_open()
+    if test_call(22) == 0xFF {
+        say("NO room in the directory")
+        return
+    }
+    start()
+    var n: byte = 0
+    while n < FILE_RECORDS {
+        fill_pattern(n)
+        if test_call(21) != 0 { break }
+        n += 1
+    }
+    test_call(16)
+    var ms = stop()
+    if n < FILE_RECORDS {
+        test_call(19)
+        say("the disk is full")
+        return
+    }
+    if CMV3 != 0 { bdos(48, 0xFFFF) }
+    say("written in ")
+    number(ms)
+    say(" ms, ")
+    sync()
+    forget()
+    test_open()
+    var wrong: byte = 0
+    test_call(15)
+    start()
+    for i in 0..FILE_RECORDS {
+        if test_call(20) != 0 || !is_pattern(i) { wrong += 1 }
+    }
+    ms = stop()
+    say("read in ")
+    number(ms)
+    say(" ms, ")
+    if wrong == 0 { say("OK") } else {
+        number(word(wrong))
+        say(" records WRONG")
+    }
+    test_open()
+    test_call(19)
+}
+
+// ------------------------------------------------------------- what somebody has to do, see or hear
+
+proc mouse_() {
+    var left: byte = 255
+    var right: byte = 0
+    var top: byte = 255
+    var bottom: byte = 0
+    var pressed: byte = 0
+    if !step("Mouse, a 1351 in port 1") { return }
+    if !ask("Is there one") { return }
+    var was = mouse(0xFF)
+    var got = mouse(1)
+    if got == 2 {
+        say(" (this system was built without it)")
+        return
+    }
+    if got != 0 {
+        say(" (in colour only: MODE CO80, then REPORT again)")
+        return
+    }
+    show("\r\n    Move it to all four edges, press both buttons; any key ends this. ")
+    start()
+    loop {
+        var b = mouse(0xFF)
+        pressed = pressed | b
+        if MCOLUMN < left { left = MCOLUMN }
+        if MCOLUMN > right { right = MCOLUMN }
+        if MROW < top { top = MROW }
+        if MROW > bottom { bottom = MROW }
+        if bdos(6, 0xFF) != 0 || elapsed() > 900 { break }      // (a minute)
+    }
+    new_line()
+    say("columns ")
+    number(word(left))
+    say(" to ")
+    number(word(right))
+    say(", rows ")
+    number(word(top))
+    say(" to ")
+    number(word(bottom))
+    say(", left button ")
+    yes_no(pressed & 1 != 0)
+    say(", right button ")
+    yes_no(pressed & 2 != 0)
+    ask("Did the pointer go where you moved it")
+    if was == 0xFF { mouse(0) }
+}
+/// The WiC64's version into `buffer`: how many characters, 0: no answer, 0xFF: it says no
+asm proc wic64() -> byte in A trusted {
+CIA2    EQU   0DD00h
+CTRLC   EQU   3
+        LD    (WICSP),SP
+        LD    A,0               ; its firmware's version, as text
+        LD    BC,0
+        LD    DE,0
+        CALL  WREQ
+        CALL  WANSW
+        LD    A,0FFh
+        JR    NZ,WICEND
+        LD    HL,BUFFER_
+        LD    B,0
+WIC1:   PUSH  BC
+        PUSH  HL
+        CALL  WLEFT
+        JR    Z,WIC2
+        CALL  WGETB
+        POP   HL
+        POP   BC
+        LD    (HL),A
+        LD    A,B
+        CP    30
+        JR    NC,WIC1
+        INC   HL
+        INC   B
+        JR    WIC1
+WIC2:   POP   HL
+        POP   BC
+        LD    A,B
+        JR    WICEND
+WSTOP:
+NOWIC:  XOR   A
+WICEND: LD    SP,(WICSP)
+        PUSH  AF
+        CALL  WIDLE
+        POP   AF
+        RET
+WICSP:  DW    0
+WHDR:   DB    0,0,0,0,0,0
+WSTAT:  DB    0
+WSIZE:  DB    0,0,0,0
+WPROT:  DB    'R'
+BUFFER_: DS   32
+BCONST: LD    HL,(1)
+        LD    L,6
+        JP    (HL)
+BCONIN: LD    HL,(1)
+        LD    L,9
+        JP    (HL)
+}
+include "wic64.inc"
+extern var BUFFER_: byte[32]
+proc network() {
+    if !step("WiC64 on the user port") { return }
+    if !ask("Is there one") { return }
+    var n = wic64()
+    if n == 0 {
+        say(", but it does NOT answer")
+        return
+    }
+    if n == 0xFF {
+        say(", it answers with an error")
+        return
+    }
+    say(", version ")
+    for i in 0..n { if BUFFER_[i] > ' ' && BUFFER_[i] < 0x7F { put(BUFFER_[i]) } }
+}
+proc printer() {
+    if !step("Printer") { return }
+    if !ask("Is there one, switched on") { return }
+    var p: *byte = "C128 CP/M, a line of REPORT.COM: 0123456789 ABCDEF abcdef\r\n"
+    while *p != 0 { bdos(5, word(*p++)) }
+    ask("Did it print a line with capitals and small letters")
+}
+proc sight() {
+    if !step("What you see and hear") { return }
+    if colour {
+        show("\r\n\n    ")
+        for i in 1..16 {
+            show("\x1B\x1B\x1B")
+            bdos(2, word(i + 0x20))
+            show("\x1BG4   \x1BG0")
+        }
+        show("\x1B\x1B\x1B/ \x1BG1underlined\x1BG0  \x1BG2blinking\x1BG0")
+        ask("Fifteen different colours, one word underlined, one blinking")
+    }
+    ask("Is the picture steady, with all 25 rows and all columns on the screen")
+    repeat 3 { bdos(2, 7) }
+    ask("Did you hear a bell")
+    ask("Does each key click or type once, also when you type fast")
+}
+proc remarks() {
+    if !step("Your own words") { return }
+    show("\r\n    Which C128 (flat, D, with a metal case), monitor, drives, cartridges? What went wrong?")
+    show("\r\n    As many lines as you like; an empty one ends it. No name or address, please: it will be public.\r\n")
+    loop {
+        say("\r\n")
+        if !remark() { break }
+        sync()
+    }
+}
+
+// ------------------------------------------------------------- all of it
+
+data report_name: byte[] = "REPORT  TXT"
+data old_name:    byte[] = "REPORT  OLD"
+
+proc finish() {
+    say("\r\n\r\nEND OF REPORT\r\n")
+    sync()
+    if saving {
+        show("It is in REPORT.TXT. Please send it: github.com/lacanoid/c128cpm22, Issues.\r\n")
+        show("How to get it there: README.TXT. Wait until the drive's light is out before you take the disk.\r\n")
+    }
+    if fcb.drive != 0 { bdos(14, word(fcb.drive - 1)) }
+    exit()
+}
+proc begin() {
+    fcb.drive = bdos(25, 0) + 1
+    if saving {
+        copy(&fcb.name, &old_name, 11)                  // the last one is kept
+        call(19)
+        fill(&fcb.ex, 0, 24)
+        copy(&fcb.name, &report_name, 11)
+        copy(&fcb.ex[4], &fcb, 12)
+        copy(&fcb.ex[5], &old_name, 11)
+        call(23)
+        fill(&fcb.ex, 0, 24)
+        copy(&fcb.name, &report_name, 11)
+        if call(22) == 0xFF { no_file() }
+    }
+}
+proc arguments() {
+    var n = TAIL[0]
+    var i: byte = 1
+    var value: byte = 0
+    var any = false
+    TAIL[n + 1] = ' '
+    while i <= n + 1 {
+        var c = upper(TAIL[i])
+        if c >= '0' && c <= '9' {
+            value = (value << 3) + (value << 1) + c - '0'
+            any = true
+        } else {
+            if any && value < 24 { skipped[value] = 1 }
+            any = false
+            value = 0
+            if c == 'A' { alone = true }
+            if c == 'S' { saving = false }
+        }
+        i += 1
+    }
+}
+asm proc build_() -> *byte in HL trusted {
+        LD    HL,BUILDS
+        RET
+        INCLUDE "buildno.inc"
+BUILDS: DB    BUILDT,0
+}
+
+proc main() {
+    saving = true
+    arguments()
+    if !find_bios() {
+        bdos(9, "This is not our CP/M: github.com/lacanoid/c128cpm22\r\n$" as word)
+        return
+    }
+    if conmode() < 17 {
+        bdos(9, "Please start CP/M from this disk: this one is too old.\r\n$" as word)
+        return
+    }
+    colour = *SETTINGS != 0
+    wide = *(SETTINGS + 1) == 80
+    show("REPORT looks at your C128 and writes what it finds to REPORT.TXT, for the authors of this CP/M.\r\n")
+    show("It takes a few minutes. If it hangs, that is worth knowing too: the file ends where it did.\r\n")
+    show("HANGS AND ERRORS: start it again without that check, with its number: REPORT 9\r\n")
+    begin()
+    say("\r\nC128 CP/M REPORT, ")
+    say(build_())
+    if alone { say(", without questions") }
+    system_()
+    machine()
+    both()
+    memory()
+    clock()
+    var pointer = mouse(0xFF)
+    if pointer != 0xFF { mouse(0) }
+    screen_()
+    expansion()
+    drive(8, "Drive 8")
+    drive(9, "Drive 9")
+    drive(10, "Drive 10")
+    drive(11, "Drive 11")
+    forget()
+    writing()
+    if pointer != 0xFF { mouse(1) }
+    if !alone {
+        mouse_()
+        network()
+        printer()
+        sight()
+        remarks()
+    }
+    finish()
+}

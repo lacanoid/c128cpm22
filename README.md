@@ -144,13 +144,14 @@ Building and changing it:
 18. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
 19. [LANGUAGE.md](docs/LANGUAGE.md): HZ/M, the language our newer programs are written in
 20. [VDCMODES.md](docs/VDCMODES.md): the 80-column chip's graphics modes, for other projects too
-21. [UNIX.md](docs/UNIX.md): the disks in a terminal on a Mac or Linux, and by scripts, without VICE
+21. [REPORT.md](docs/REPORT.md): have a real C128? What REPORT.COM tells us, and how to send it
+22. [UNIX.md](docs/UNIX.md): the disks in a terminal on a Mac or Linux, and by scripts, without VICE
 
 Background:
 
-22. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-23. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
-24. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
+23. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+24. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
+25. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
 
 The scripts of the films about it, with what is said and what is typed, are in
 [films/](films/).

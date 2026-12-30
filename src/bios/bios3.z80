@@ -615,16 +615,7 @@ CDG2:   ADD  A,'0'
 ; about every 4 s (CLKTIK), so also when nobody asks for the time.
 ;---------------------------------------------------------------------
 CIAHR    EQU 0DC0Bh             ; 0A minutes, 09 seconds, 08 tenths
-CLKINI: LD   BC,0DC0Eh          ; the mains: PAL 50 Hz, NTSC 60
-        LD   A,(SNTSC)
-        DEC  A
-        AND  80h
-        LD   L,A
-        IN   A,(C)
-        AND  7Fh
-        OR   L
-        OUT  (C),A
-        LD   HL,1               ; not set: 1 January 1978, 00:00
+CLKINI: LD   HL,1               ; (the mains: SNDINI) not set: 1 January 1978, 00:00
         LD   (SCBDAT),HL
         DEC  HL
         LD   (SCBHR),HL

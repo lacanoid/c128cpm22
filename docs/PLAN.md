@@ -158,7 +158,8 @@ should run as they are, installed for the ADM-31 (not tried).
 
 ## Reports from real machines (the user's idea, 2026-12-29)
 
-"Perhaps we need a bug reporting/diagnostic tool people can run and submit reports from a true machine?" A proposal, not built:
+"Perhaps we need a bug reporting/diagnostic tool people can run and submit reports from a true machine?" **REPORT.COM is built** (2026-12-29): docs/REPORT.md. What was
+planned; open are the BASIC program and all that needs a real machine:
 
 - **One program on the diagnostics disk** (diag.d81), REPORT.COM, not on the system disks. It asks little, runs the checks one after
   another, and writes REPORT.TXT: the build, PAL or NTSC, the VDC's version and memory, the REU's size, each drive's

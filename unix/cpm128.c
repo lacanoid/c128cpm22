@@ -296,6 +296,19 @@ static u8 *cbmfile(int dev, const char *name, long *len) {
 /* ------------------------------------------------------------------ an 8502, for the programs that bring code for it */
 static u8 rd65(u16 a) { return a >> 12 == 13 ? in(a) : rd(a); }
 static void wr65(u16 a, u8 v) { if (a >> 12 == 13) out(a, v); else wr(a, v); }
+/* Of the KERNAL (the ROM is in: CR bits 4, 5 are 0) only what asks a drive for its status line; the others do nothing. -> carry */
+static int kernal(u16 at, u8 *a, u8 x, u8 y) {
+    static int dev, sa, in, pos; static char line[64];
+    switch (at) {
+    case 0xFFBA: dev = x & 31; sa = y; return 0;                                    /* SETLFS */
+    case 0xFFC0: pos = 0; snprintf(line, sizeof line, "73,CPM128 %s,00,00\r", dk[dev].n >= 819200 ? "1581" : dk[dev].n >= 200000 ? "1571" : "1541"); return sa != 15 || !dk[dev].d;     /* OPEN */
+    case 0xFFC6: in = 1; return 0;                                                  /* CHKIN */
+    case 0xFFCC: in = 0; return 0;                                                  /* CLRCHN */
+    case 0xFFCF: *a = in && line[pos] ? line[pos++] : 13; return 0;                 /* CHRIN */
+    case 0xFFB7: *a = in && line[pos] ? 0 : 0x40; return 0;                         /* READST */
+    }
+    return 0;
+}
 static void run8502(u16 pc) {
     u8 a = 0, x = 0, y = 0, s = 0xFF, c = 0, n = 0, z = 0, v = 0, dm = 0; int depth = 0;
 #define NZ(q) (n = (u8)(q) >> 7, z = !(u8)(q))
@@ -307,7 +320,8 @@ static void run8502(u16 pc) {
         cyc += 3;
         if ((op & 31) == 16) { int f[4] = { n, v, c, z }; pc += 2; if (f[op >> 6] == (op >> 5 & 1)) pc += (int8_t)b; continue; }
         switch (op) {
-        case 0x20: PU((pc + 2) >> 8); PU((u8)(pc + 2)); pc = w; depth++; continue;
+        case 0x20: if (w >= 0xFF47 && !(cr & 0x30)) { c = kernal(w, &a, x, y); NZ(a); pc += 3; continue; }
+            PU((pc + 2) >> 8); PU((u8)(pc + 2)); pc = w; depth++; continue;
         case 0x4C: pc = w; continue; case 0x6C: pc = rd(w) | rd(w + 1) << 8; continue;
         case 0x60: if (!depth--) return; pc = PO(); pc |= PO() << 8; pc++; continue;
         case 0x08: PU(n << 7 | v << 6 | 0x30 | dm << 3 | z << 1 | c); pc++; continue;
@@ -361,7 +375,7 @@ static void b85(void) {
     case 3: p = sect(dev, d[1], d[2]); d[3] = !p; if (p) { memcpy(p, ram[0] + 0xFE00, 256); dk[dev].dirty = 1; } cyc += 2000; break;
     case 4: if (reu) reugo(d[0]); break;
     case 5: d[4] = dk[dev].known; d[3] = !dk[dev].d || dk[dev].n < 200000 ? 0xFF : dk[dev].n >= 819200 ? 0x20 : 0x10; dk[dev].known = dk[dev].d != 0; break;
-    case 6: case 7: case 8: case 9: d[3] = 1; d[6] = '7'; d[7] = '4'; break;    /* CBM files: not yet */
+    case 6: case 7: case 8: case 9: d[3] = 1; d[6] = dk[dev].d ? '7' : '?'; d[7] = dk[dev].d ? '4' : '?'; break;    /* CBM files: not yet */
     case 10: if (printer) putc(d[0], printer); break;
     case 12: d[0] = 0; break;
     case 13: case 14: on8502 = 1; map(); run8502(m[0] == 13 ? 0x0D00 : d[0] | d[1] << 8); on8502 = 0; map(); break;

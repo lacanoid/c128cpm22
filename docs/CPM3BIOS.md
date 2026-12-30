@@ -18,7 +18,7 @@ What works, checked in VICE:
 - **M:** (reu.z80, as in 2.2): 512K, 1 MB in a 2 MB REU, REU INSTALL,
   start on M: (REU BOOT ON sets the CCP's drive, SCB+13h). 128-byte
   sectors, so no data buffer. The files checked on the host.
-- **The clock:** CIA1's time of day, 50 Hz on PAL and 60 on NTSC
+- **The clock:** CIA1's time of day, 50 Hz on PAL and 60 on NTSC (rightly so only since 2026-12-29: docs/REPORT.md)
   machines. A reset sets it to 1 January 1978, 00:00. The tick notices
   midnight. DATE shows and sets it.
 - **Our programs:** those of the 2.2 disk (but for the assemblers and the free programs), on the disk with CONFIG.INI, the fonts and sounds.
