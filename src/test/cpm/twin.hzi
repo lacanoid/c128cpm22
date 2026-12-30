@@ -3,6 +3,15 @@
 
 const EVKEY  = 1                // events (wait_event)
 const EVDOWN = 2
+const EVUP   = 3
+const EVMOVE = 4
+const EVTIME = 5                // a tenth of a second, if TWTIME is not 0
+const S_OPEN  = 36              // TWIN's sounds (TWSON)
+const S_CLOSE = 37
+const S_TICK  = 38
+const S_CLICK = 39
+const S_ALERT = 40
+const S_BOING = 47
 const G_LEFT  = 0xAB            // glyphs, with attribute bit 7
 const G_RIGHT = 0xAC
 
@@ -11,6 +20,11 @@ extern var TWAT: byte           // the attribute drawn with
 extern var TWCH: byte           // VBAR's character
 extern var TWFRM: byte          // VBOX's frame: 0 lines, 1, 2 the Atari ST's
 extern var EVBUT: byte          // the mouse's buttons as TWEVNT saw them last
+
+extern var TWTIME: byte
+extern var TWSNDF: byte         // 0: no sounds
+extern var TWKPT: byte          // the cursor keys are the pointer (TWKBEG)
+extern var EVPOS: word          // where it is: row, column
 
 extern proc TWINIT() -> bool in C                                   // true: not our BIOS
 extern proc TWCM(function: byte in C) trusted                       // CONMODE; some want E too
@@ -22,6 +36,8 @@ extern proc TWMOUS() -> byte in A                keeps BC, DE       // its butto
 extern proc TWSON(room: *byte in DE)                                // TWIN's sounds; 240 bytes for the old
 extern proc TWSOFF(room: *byte in HL)
 extern proc TWSND(slot: byte in E)               keeps BC, DE, HL
+extern proc TWTOD()                                                 // starts the clock, if it stands still
+extern proc TWDLY(tenths: byte in A) -> bool in C                   // waits; true: a key or a button cut it short
 extern proc TWBEG()                              keeps A, BC, DE, HL   // the draw lock
 extern proc TWEND()                              keeps A, BC, DE, HL
 
@@ -31,6 +47,13 @@ extern proc VCELL(char: byte in A, row: byte in D, col: byte in E)  keeps BC, DE
 extern proc VTEXT(s: *byte in HL, row: byte in D, col: byte in E) -> *byte in HL  keeps BC, D
 extern proc VBAR(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)  keeps BC, DE, HL
 
+// the last kept is put back first; at most 8, 1968 cells in all; true: no room
+extern proc VSAVE(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C) -> bool in C  keeps BC, DE, HL
+extern proc VREST()                              keeps BC, DE, HL
+extern proc VFRAME(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)  keeps BC, DE, HL
+// draw off the screen (true: no, on it, as VSAVE keeps something), then copy a rectangle of it back
+extern proc TWOFF() -> bool in C
+extern proc TWBLIT(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)
 extern proc VBOX(row: byte in D, col: byte in E, rows: byte in B, cols: byte in C)  keeps BC, DE, HL
 
 struct Event {

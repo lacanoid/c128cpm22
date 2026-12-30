@@ -1,0 +1,287 @@
+// twwin.hz - windows for TWIN's programs in HZ/M (docs/TWIN.md): their order, frames, moving them, and drawing no more
+// than what changed. (twaes.inc is the same in assembler, for TWDESK.)
+//
+// `uses` it after twin.hzi and twui.hz. The program has
+//     const NWINDOWS = 5
+//     var windows: Window[NWINDOWS]            with values, or filled in at the start
+//     proc window_inside(n: byte)              draws what is in window n; not outside the frame, not the frame
+//     proc desktop(row: byte, col: byte, rows: byte, cols: byte)       draws the desktop there
+// and calls win_start() first, then win_all(). The windows stay between rows 1 and 23.
+
+const WK_TITLE = 0x01          // a window's parts
+const WK_CLOSE = 0x02          //   the top left corner
+const WK_FULL  = 0x04          //   the top right one
+const WK_MOVE  = 0x08
+const WK_INFO  = 0x10          //   a line of text below the title
+const WK_SIZE  = 0x20          //   the bottom right corner
+const WK_VERT  = 0x40          //   scroll bars
+const WK_HORI  = 0x80
+const WIN_IDLE  = 0x01          // the frame of one that is not in front
+
+struct Window {
+    row:    byte
+    col:    byte
+    rows:   byte                // with the frame
+    cols:   byte
+    kind:   byte
+    colour: byte                // of its frame, when it is in front
+    title:  *byte
+    open:   bool
+}
+var win_order: byte[NWINDOWS]   // back to front
+var win_marks: bool[NWINDOWS]
+var win_gone:  Window           // where something was uncovered
+var win_info:  *byte            // the info line
+var win_thumb: byte             // the vertical bar's thumb: its first cell, its cells
+var win_thumbs: byte
+
+proc win_start() {
+    for i in 0..NWINDOWS { win_order[i] = i }
+}
+/// The front window, or UI_NONE if all are closed
+proc win_top() -> byte {
+    var i: byte = NWINDOWS
+    while i != 0 {
+        i--
+        var n = win_order[i]
+        if windows[n].open { return n }
+    }
+    return UI_NONE
+}
+
+// ------------------------------------------------------------- frames, the Atari ST's way
+
+data win_bar:   byte[] = { 0x9D, 0x9E, 0x9F }       // a title's bar: left, middle ..., right
+data win_front: byte[] = { 0xA0, 0xA2, 0xA1 }       //   the front window's, with a halftone
+
+proc win_title_bar(w: *Window, glyphs: *byte, a: byte) {
+    ui_start()
+    *ui_end = *glyphs
+    ui_end++
+    repeat w.cols - 2 {
+        *ui_end = *(glyphs + 1)
+        ui_end++
+    }
+    *ui_end = *(glyphs + 2)
+    ui_end++
+    ui_write(w.row, w.col, w.cols, a)
+}
+/// w's frame and title in this colour. A window that is not in front shows no other parts, as GEM's.
+/// Only the frame: what is inside stays; else that is blank then.
+proc win_frame(w: *Window, colour: byte, front: bool, only: bool) {
+    var kind = w.kind
+    var row = w.row
+    var col = w.col
+    var right = col + w.cols - 1
+    var bottom = row + w.rows - 1
+    TWFRM = 3
+    TWAT = colour
+    if only { VFRAME(row, col, w.rows, w.cols) } else { VBOX(row, col, w.rows, w.cols) }
+    TWFRM = 1
+    if kind & (WK_TITLE | WK_MOVE) != 0 {
+        if front { win_title_bar(w, &win_front[0], 0xCF) } else { win_title_bar(w, &win_bar[0], 0x8F) }
+    }
+    if kind & WK_TITLE != 0 {
+        TWAT = 0x0F
+        if front { TWAT = 0x4F }
+        VTEXT(w.title, row, col + ((w.cols - ui_length(w.title)) >> 1))
+    }
+    if kind & WK_INFO != 0 {
+        TWAT = colour
+        VTEXT(win_info, row + 1, col + 2)
+    }
+    if !front { return }
+    if kind & WK_CLOSE != 0 { ui_glyph(0xAD, row, col, colour) }
+    if kind & WK_FULL != 0 { ui_glyph(0xAE, row, right, colour) }
+    if kind & WK_VERT != 0 {
+        var last = bottom
+        if kind & (WK_SIZE | WK_HORI) != 0 { last-- }
+        ui_glyph(0xA3, row + 1, right, colour)
+        for i in row + 2..last {
+            var c: byte = 0xB1
+            if i - row - 2 - win_thumb < win_thumbs { c = 0xDB }
+            ui_glyph(c, i, right, colour)
+        }
+        ui_glyph(0xA4, last, right, colour)
+    }
+    if kind & WK_HORI != 0 {
+        var last = right
+        if kind & (WK_SIZE | WK_VERT) != 0 { last-- }
+        ui_glyph(0xA5, bottom, col, colour)
+        for i in col + 1..last {
+            var c: byte = 0xB1
+            if i - col < 5 { c = 0xDB }
+            ui_glyph(c, bottom, i, colour)
+        }
+        ui_glyph(0xA6, bottom, last, colour)
+    }
+    if kind & WK_SIZE != 0 { ui_glyph(0xAF, bottom, right, colour) }
+}
+
+// ------------------------------------------------------------- drawing
+
+/// Window n, if it is open; as one that is not in front, if `behind`
+proc win_draw(n: byte, only: bool, behind: bool) {
+    var w = &windows[n]
+    if !w.open { return }
+    var front = !behind && win_top() == n
+    var colour: byte = WIN_IDLE
+    if front { colour = w.colour }
+    win_frame(w, colour, front, only)
+    if !only { window_inside(n) }
+}
+/// The desktop and all windows
+proc win_all() {
+    TWBEG()
+    desktop(1, 0, 23, TWNC)
+    for i in 0..NWINDOWS { win_draw(win_order[i], false, false) }
+    TWEND()
+}
+proc win_overlap(a: *Window, b: *Window) -> bool {
+    return a.row < b.row + b.rows && b.row < a.row + a.rows && a.col < b.col + b.cols && b.col < a.col + a.cols
+}
+/// What was under win_gone is seen again: the desktop there, then the windows over it, the front one (its frame may have
+/// changed) and those over one of these. It is made off the screen, so each cell changes once.
+proc win_uncover() {
+    TWBEG()
+    var direct = TWOFF()
+    desktop(win_gone.row, win_gone.col, win_gone.rows, win_gone.cols)
+    var top = win_top()
+    for i in 0..NWINDOWS {
+        var n = win_order[i]
+        win_marks[i] = windows[n].open && (n == top || win_overlap(&windows[n], &win_gone))
+    }
+    for i in 0..NWINDOWS {
+        if win_marks[i] {
+            var w = &windows[win_order[i]]
+            for j in i + 1..NWINDOWS {
+                var o = &windows[win_order[j]]
+                if o.open && win_overlap(o, w) { win_marks[j] = true }
+            }
+            win_draw(win_order[i], false, false)
+        }
+    }
+    if !direct { TWBLIT(1, 0, 23, TWNC) }
+    TWEND()
+}
+proc win_last(n: byte) {
+    var i: byte = 0
+    while win_order[i] != n { i++ }
+    while i < NWINDOWS - 1 {
+        win_order[i] = win_order[i + 1]
+        i++
+    }
+    win_order[NWINDOWS - 1] = n
+}
+/// Window n opened if it was closed, and to the front: only it is drawn, and the old front one's frame.
+proc win_open(n: byte) {
+    var old = win_top()
+    windows[n].open = true
+    win_last(n)
+    TWBEG()
+    if old != UI_NONE && old != n { win_draw(old, true, true) }
+    var direct = TWOFF()
+    win_draw(n, false, false)
+    if !direct {
+        var w = &windows[n]
+        TWBLIT(w.row, w.col, w.rows, w.cols)
+    }
+    TWEND()
+}
+proc win_close(n: byte) {
+    if n == UI_NONE { return }
+    var w = &windows[n]
+    w.open = false
+    copy(&win_gone, w, size(Window))
+    win_uncover()
+}
+/// The backmost open window to the front
+proc win_next() {
+    for i in 0..NWINDOWS {
+        var n = win_order[i]
+        if windows[n].open {
+            if n != win_top() { win_open(n) }
+            return
+        }
+    }
+}
+/// The front window's frame as if it was not in front (an accessory's is), or as it is
+proc win_focus(on: bool) {
+    var n = win_top()
+    if n == UI_NONE { return }
+    TWBEG()
+    win_draw(n, true, !on)
+    TWEND()
+}
+
+// ------------------------------------------------------------- moving
+
+var win_row_: byte              // the place win_clamp found
+var win_col_: byte
+
+/// This place, but so that all of w is on the screen (80h and up: beyond the left or upper edge)
+proc win_clamp(w: *Window, row: byte, col: byte) {
+    if row >= 0x80 || row == 0 { row = 1 }
+    if row > 24 - w.rows { row = 24 - w.rows }
+    if col >= 0x80 { col = 0 }
+    if col > TWNC - w.cols { col = TWNC - w.cols }
+    win_row_ = row
+    win_col_ = col
+}
+/// True: it moved.
+proc win_move(n: byte, row: byte, col: byte) -> bool {
+    var w = &windows[n]
+    win_clamp(w, row, col)
+    if win_row_ == w.row && win_col_ == w.col { return false }
+    copy(&win_gone, w, size(Window))
+    w.row = win_row_
+    w.col = win_col_
+    win_uncover()
+    return true
+}
+proc win_outline(w: *Window) {
+    TWBEG()
+    VSAVE(win_row_, win_col_, w.rows, w.cols)
+    TWFRM = 1
+    TWAT = 0x0F
+    VFRAME(win_row_, win_col_, w.rows, w.cols)
+    TWEND()
+}
+proc win_no_outline() {
+    TWBEG()
+    VREST()
+    TWEND()
+}
+/// Window n goes with the pointer until the button is up: an outline, then the window.
+proc win_drag(n: byte) {
+    var w = &windows[n]
+    var grab = event.col - w.col
+    win_clamp(w, w.row, w.col)
+    win_outline(w)
+    loop {
+        var what = wait_event()
+        if what == EVUP { break }
+        if what == EVMOVE {
+            var row = win_row_
+            var col = win_col_
+            win_clamp(w, event.row, event.col - grab)
+            if win_row_ != row || win_col_ != col {
+                win_no_outline()
+                win_outline(w)
+            }
+        }
+    }
+    win_no_outline()
+    win_move(n, win_row_, win_col_)
+}
+/// The window seen at that place, or UI_NONE
+proc win_at(row: byte, col: byte) -> byte {
+    var i: byte = NWINDOWS
+    while i != 0 {
+        i--
+        var n = win_order[i]
+        var w = &windows[n]
+        if w.open && row - w.row < w.rows && col - w.col < w.cols { return n }
+    }
+    return UI_NONE
+}

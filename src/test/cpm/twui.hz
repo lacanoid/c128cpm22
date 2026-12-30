@@ -1,0 +1,808 @@
+// twui.hz - menus, alerts and dialogs for TWIN's programs in HZ/M (docs/TWIN.md "Menus and dialogs in HZ/M").
+//
+// The program says `uses "twin.hzi"` and then `uses "twui.hz"`. All drawing goes through VBAR, VTEXT, VCELL, VBOX, VSAVE
+// and VREST, all input through wait_event: another module with these names (one that draws with GSX) can take TWIN's place.
+//
+// **Menus.** A menu's item has a label and a key, and choosing it is the same as typing the key: ui_menu gives the key
+// back, and the program does what it does for a key. What has no key gets a number from 80h on. The program has
+//     proc item_state(key: byte) -> byte       0, UI_CHECKED, UI_OFF (cannot be chosen now)
+//
+// **Dialogs.** A table of parts in a box in the middle of the screen:
+//     ui_open(&its_dialog, 0)                  the first part that takes keys is the chosen one
+//     loop { switch ui_ask() { ... } }         the key of a button that was pressed, 0 for ESC
+//     ui_close()
+// A check box, a radio button or a list with a key gives that back too when it was changed; without one it only changes its
+// value. In between the program may change the values (ui_show draws them) or show an alert.
+//   TAB, cursor keys: the next part. SPACE: presses, checks. RETURN: the chosen button, else the first one. A letter: the
+//   part that begins with it (not while a field is chosen). ESC: 0. The mouse: a button works when it is let go.
+
+const UI_CHECKED = 1
+const UI_OFF     = 2
+
+const UI_PLAIN = 0x4F           // attributes: the bar, the menus
+const UI_HIGH   = 0x0F           //   what is chosen
+const UI_DIM   = 0x4E           //   an item that is off; a dialog's box
+const UI_FIELD = 0x0E           // a field, a list, not the chosen part
+const UI_NONE  = 0xFF
+
+const K_RETURN = 13
+const K_ESC    = 27
+const K_TAB    = 9
+const K_UP     = 5
+const K_DOWN   = 0x18
+const K_LEFT   = 0x13
+const K_RIGHT  = 4
+
+struct Item {
+    label: *byte                // "": a line
+    key:   byte
+}
+struct Menu {
+    title: *byte                // with a blank at both ends
+    items: *Item
+    count: byte
+}
+
+proc ui_length(s: *byte) -> byte {
+    var n: byte = 0
+    while *s++ != 0 { n++ }
+    return n
+}
+proc ui_upper(c: byte) -> byte {
+    if c >= 'a' && c <= 'z' { return c - 0x20 }
+    return c
+}
+
+// a row is made here and goes on the screen in one go: nothing flickers
+var ui_row: byte[81]
+var ui_end: *byte
+
+proc ui_start() { ui_end = &ui_row[0] }
+/// More than 80 characters are left out.
+proc ui_put(s: *byte) {
+    while *s != 0 && ui_end < &ui_row[80] {
+        *ui_end = *s++
+        ui_end++
+    }
+}
+/// The row at row, col in attribute a, with blanks up to this width.
+proc ui_write(row: byte, col: byte, width: byte, a: byte) {
+    var end = &ui_row[0] + width
+    while ui_end < end {
+        *ui_end = ' '
+        ui_end++
+    }
+    *end = 0
+    TWAT = a
+    VTEXT(&ui_row[0], row, col)
+}
+/// One of the second set's glyphs
+proc ui_glyph(c: byte, row: byte, col: byte, a: byte) {
+    TWAT = a | 0x80
+    VCELL(c, row, col)
+}
+
+// ------------------------------------------------------------- the menu bar
+
+var ui_menus:  *Menu            // the program's
+var ui_nmenus: byte
+var ui_first:  byte             // the first title's column
+var ui_now:    byte             // the open menu
+var ui_lit:    byte             // its chosen item, or UI_NONE
+var ui_last:   byte[8]          // each menu's item chosen last
+var ui_col:    byte             // the open menu's items: columns, width
+var ui_width:  byte
+var ui_name:   byte[4]
+
+/// Menu n's title in attribute a; the column behind it
+proc ui_title(n: byte, a: byte) -> byte {
+    var col = ui_first
+    var m = ui_menus
+    repeat n {
+        col += ui_length(m.title)
+        m++
+    }
+    ui_start()
+    ui_put(m.title)
+    var width = ui_length(m.title)
+    ui_col = col
+    if a != 0 { ui_write(0, col, width, a) }
+    return col + width
+}
+/// The titles, from this column on; the program has drawn the rest of the row. At most 8 menus.
+proc ui_bar(menus: *Menu, count: byte, col: byte) {
+    ui_menus = menus
+    ui_nmenus = count
+    ui_first = col
+    TWBEG()
+    for i in 0..count { ui_title(i, UI_PLAIN) }
+    TWEND()
+}
+/// The menu whose title is there, or UI_NONE
+proc ui_title_at(row: byte, col: byte) -> byte {
+    if row != 0 || col < ui_first { return UI_NONE }
+    for i in 0..ui_nmenus { if col < ui_title(i, 0) { return i } }
+    return UI_NONE
+}
+/// What a key is called in a menu
+proc ui_key_name(key: byte) -> *byte {
+    switch key {
+        ' '      { return "SPACE" }
+        K_RETURN { return "RETURN" }
+        K_TAB    { return "TAB" }
+        K_ESC    { return "ESC" }
+        8, 0x7F  { return "DEL" }
+    }
+    fill(&ui_name[0], 0, 3)
+    if key < 0x80 {
+        ui_name[0] = key
+        if key < ' ' {
+            ui_name[0] = '^'
+            ui_name[1] = key + '@'
+        }
+    }
+    return &ui_name[0]
+}
+proc ui_item(n: byte) -> *Item { return &ui_menus[ui_now].items[n] }
+
+proc ui_can(n: byte) -> bool {
+    var it = ui_item(n)
+    if *it.label == 0 { return false }
+    return item_state(it.key) & UI_OFF == 0
+}
+/// Item n of the open menu, as it is now
+proc ui_draw_item(n: byte) {
+    var it = ui_item(n)
+    var row = n + 2
+    if *it.label == 0 {
+        TWAT = UI_PLAIN
+        VCELL(0x0B, row, ui_col - 1)            // |- --- -|
+        ui_start()
+        repeat ui_width {
+            *ui_end = 1
+            ui_end++
+        }
+        ui_write(row, ui_col, ui_width, UI_PLAIN)
+        VCELL(0x0A, row, ui_col + ui_width)
+        return
+    }
+    var state = item_state(it.key)
+    var a: byte = UI_PLAIN
+    if state & UI_OFF != 0 { a = UI_DIM }
+    if n == ui_lit { a = UI_HIGH }
+    ui_start()
+    ui_put("  ")
+    ui_put(it.label)
+    var name = ui_key_name(it.key)
+    var end = &ui_row[0] + (ui_width - 1 - ui_length(name))
+    while ui_end < end {
+        *ui_end = ' '
+        ui_end++
+    }
+    ui_put(name)
+    ui_write(row, ui_col, ui_width, a)
+    if state & UI_CHECKED != 0 { ui_glyph(0x44, row, ui_col, a) }
+}
+/// The menu ui_now goes down.
+proc ui_down() {
+    var m = &ui_menus[ui_now]
+    var most: byte = 0
+    var names: byte = 0
+    for i in 0..m.count {
+        var it = &m.items[i]
+        var n = ui_length(it.label)
+        if n > most { most = n }
+        n = ui_length(ui_key_name(it.key))
+        if n > names { names = n }
+    }
+    ui_width = most + names + 5
+    TWBEG()
+    ui_title(ui_now, UI_HIGH)
+    if ui_col + ui_width + 2 > TWNC { ui_col = TWNC - ui_width - 2 }
+    VSAVE(1, ui_col, m.count + 2, ui_width + 2)
+    TWAT = UI_PLAIN
+    var frame = TWFRM
+    TWFRM = 0
+    VBOX(1, ui_col, m.count + 2, ui_width + 2)
+    TWFRM = frame
+    ui_col++
+    for i in 0..m.count { ui_draw_item(i) }
+    TWEND()
+    TWSND(S_TICK)
+}
+/// and up again
+proc ui_up() {
+    if ui_lit != UI_NONE { ui_last[ui_now] = ui_lit }
+    TWBEG()
+    VREST()
+    ui_title(ui_now, UI_PLAIN)
+    TWEND()
+}
+proc ui_light(n: byte) {
+    if n == ui_lit { return }
+    var old = ui_lit
+    ui_lit = n
+    TWBEG()
+    if old != UI_NONE { ui_draw_item(old) }
+    if n != UI_NONE { ui_draw_item(n) }
+    TWEND()
+}
+/// The next item that can be chosen, down or up, from the lit one on
+proc ui_step(by: byte) {
+    var count = ui_menus[ui_now].count
+    var n = ui_lit
+    if n == UI_NONE && by != 1 { n = 0 }
+    repeat count {
+        n += by
+        if n == UI_NONE { n = count - 1 }
+        if n >= count { n = 0 }
+        if ui_can(n) {
+            ui_light(n)
+            return
+        }
+    }
+}
+/// The item chosen last in the menu ui_now, for the keyboard
+proc ui_again() {
+    ui_light(UI_NONE)
+    var n = ui_last[ui_now]
+    if n < ui_menus[ui_now].count && ui_can(n) { ui_light(n) } else { ui_step(1) }
+}
+proc ui_other(n: byte) {
+    ui_up()
+    ui_lit = UI_NONE
+    ui_now = n
+    ui_down()
+}
+/// Menu n, opened by a key or by the mouse: the chosen item's key; 0: none was.
+proc ui_menu(n: byte, by_key: bool) -> byte {
+    ui_now = n
+    ui_lit = UI_NONE
+    ui_down()
+    if by_key { ui_again() }
+    var moved = false                   // the button may stay down until it is on an item
+    loop {
+        var what = wait_event()
+        if what == EVKEY {
+            var k = ui_upper(event.key)
+            switch k {
+                K_ESC { break }
+                K_UP { ui_step(0xFF) }
+                K_DOWN { ui_step(1) }
+                K_LEFT, K_RIGHT, K_TAB {
+                    var to = ui_now
+                    if k == K_LEFT {
+                        if to == 0 { to = ui_nmenus }
+                        to--
+                    } else {
+                        to++
+                        if to == ui_nmenus { to = 0 }
+                    }
+                    ui_other(to)
+                    ui_again()
+                }
+                else {
+                    if (k == K_RETURN || k == ' ') && ui_lit != UI_NONE { return ui_chosen() }
+                    for i in 0..ui_menus[ui_now].count {
+                        if ui_item(i).key == k && ui_can(i) {
+                            ui_light(i)
+                            return ui_chosen()
+                        }
+                    }
+                    for i in 0..ui_menus[ui_now].count {
+                        if ui_upper(*ui_item(i).label) == k && ui_can(i) {      // or the item that begins with it
+                            ui_light(i)
+                            return ui_chosen()
+                        }
+                    }
+                }
+            }
+        } else if what <= EVMOVE {
+            var at: byte = UI_NONE
+            var i = event.row - 2
+            if event.col >= ui_col && event.col < ui_col + ui_width && i < ui_menus[ui_now].count {
+                if ui_can(i) { at = i }
+            }
+            var title = ui_title_there()
+            if what == EVMOVE { moved = true }
+            if what == EVDOWN && at == UI_NONE && (title == UI_NONE || title == ui_now) { break }
+            if title != UI_NONE && title != ui_now { ui_other(title) } else { ui_light(at) }
+            if at != UI_NONE && (what == EVDOWN || what == EVUP && moved) { return ui_chosen() }
+        }
+    }
+    ui_lit = UI_NONE
+    ui_up()
+    TWSND(S_CLOSE)
+    return 0
+}
+/// The title under the pointer; the open menu's place stays.
+proc ui_title_there() -> byte {
+    var col = ui_col
+    var n = ui_title_at(event.row, event.col)
+    ui_col = col
+    return n
+}
+proc ui_chosen() -> byte {
+    var key = ui_item(ui_lit).key
+    ui_up()
+    TWSND(S_CLICK)
+    return key
+}
+
+// ------------------------------------------------------------- dialogs
+
+const UI_TEXT   = 0             // kinds of parts
+const UI_BUTTON = 1             // text in the middle of width; key
+const UI_CHECK  = 2             // value: 0 or 1
+const UI_RADIO  = 3             // value: `most` when it is this one
+const UI_EDIT   = 4             // value: the text, at most `most` characters and a 0; no label of its own
+const UI_LIST   = 5             // value: a List; `most` rows
+
+struct Part {
+    kind:  byte
+    row:   byte                 // in the box: 1, 2 ... from its frame
+    col:   byte
+    width: byte                 // all of it
+    text:  *byte
+    key:   byte
+    value: *byte
+    most:  byte
+}
+struct Dialog {
+    title: *byte
+    parts: *Part
+    count: byte
+    rows:  byte                 // with the frame
+    cols:  byte
+}
+struct List {
+    items:  *byte               // 16 bytes each: a text and a 0
+    count:  byte
+    top:    byte                // the first one seen
+    chosen: byte
+}
+
+var ui_dialog: *Dialog          // the open one
+var ui_focus:  byte             // its chosen part
+var ui_at:     byte             // the cursor in its text
+var ui_top:    byte             // the box's place
+var ui_left:   byte
+var ui_held:   bool             // the button went down on the chosen part
+
+proc ui_place() {
+    ui_top = (25 - ui_dialog.rows) >> 1
+    ui_left = (TWNC - ui_dialog.cols) >> 1
+}
+proc ui_its_list(p: *Part) -> *List { return p.value as *List }
+
+/// The thumb's row in a list's bar, 0 ...
+proc ui_thumb(l: *List, rows: byte) -> byte {
+    if l.count <= rows { return 0 }
+    var sum = word(l.top) * 1
+    var n: byte = 0                     // top * (rows - 3) / (count - rows)
+    var all: word = 0
+    repeat rows - 3 { all += sum }
+    var by = word(l.count - rows)
+    while all >= by {
+        all -= by
+        n++
+    }
+    return n
+}
+proc ui_draw_list(p: *Part, focus: bool) {
+    var l = ui_its_list(p)
+    var row = ui_top + p.row
+    var col = ui_left + p.col
+    var width = p.width - 1
+    for i in 0..p.most {
+        var n = l.top + i
+        var a: byte = UI_FIELD
+        ui_start()
+        if n < l.count {
+            ui_put(" ")
+            ui_put(l.items + (word(n) << 4))
+            if n == l.chosen {
+                a = UI_PLAIN
+                if !focus { a = UI_DIM }
+            }
+        }
+        ui_write(row + i, col, width, a)
+    }
+    var c: byte = 0xA3                  // boxed arrows, a shaded bar, a solid thumb
+    var thumb = ui_thumb(l, p.most) + 1
+    for i in 0..p.most {
+        if i == p.most - 1 { c = 0xA4 } else if i == thumb && l.count > p.most { c = 0xDB } else if i != 0 { c = 0xB1 }
+        ui_glyph(c, row + i, col + width, UI_FIELD)
+    }
+}
+proc ui_draw_edit(p: *Part, focus: bool) {
+    var row = ui_top + p.row
+    var col = ui_left + p.col
+    var s = p.value
+    var at = ui_at
+    if focus && at >= p.width {                 // the cursor stays in sight
+        s += at - p.width + 1
+        at = p.width - 1
+    }
+    ui_start()
+    repeat p.width {
+        if *s == 0 { break }
+        *ui_end = *s++
+        ui_end++
+    }
+    var a: byte = UI_FIELD
+    if focus { a = UI_HIGH }
+    ui_write(row, col, p.width, a)
+    if focus {
+        TWAT = UI_PLAIN
+        VCELL(ui_row[at], row, col + at)
+    }
+}
+/// Part n, inside the draw lock
+proc ui_draw_part(n: byte) {
+    var p = &ui_dialog.parts[n]
+    var focus = n == ui_focus
+    var row = ui_top + p.row
+    var col = ui_left + p.col
+    if p.kind == UI_LIST {
+        ui_draw_list(p, focus)
+        return
+    }
+    if p.kind == UI_EDIT {
+        ui_draw_edit(p, focus)
+        return
+    }
+    var a: byte = UI_DIM
+    if focus { a = UI_HIGH }
+    ui_start()
+    switch p.kind {
+        UI_BUTTON {
+            ui_put("[")
+            repeat (p.width - 2 - ui_length(p.text)) >> 1 { ui_put(" ") }
+            ui_put(p.text)
+            while ui_end < &ui_row[0] + (p.width - 1) { ui_put(" ") }
+            ui_put("]")
+            if !focus { a = UI_PLAIN }
+        }
+        UI_CHECK, UI_RADIO {
+            var on = *p.value != 0
+            if p.kind == UI_RADIO { on = *p.value == p.most }
+            if p.kind == UI_RADIO {
+                if on { ui_put("(*) ") } else { ui_put("( ) ") }
+            } else {
+                if on { ui_put("[x] ") } else { ui_put("[ ] ") }
+            }
+            ui_put(p.text)
+        }
+        else { ui_put(p.text) }
+    }
+    ui_write(row, col, p.width, a)
+}
+/// All parts as they are now
+proc ui_show() {
+    TWBEG()
+    for i in 0..ui_dialog.count { ui_draw_part(i) }
+    TWEND()
+}
+/// Part n is the chosen one; a text's cursor goes to its end.
+proc ui_choose(n: byte) {
+    var old = ui_focus
+    ui_focus = n
+    var p = &ui_dialog.parts[n]
+    if p.kind == UI_EDIT { ui_at = ui_length(p.value) }
+    TWBEG()
+    ui_draw_part(old)
+    ui_draw_part(n)
+    TWEND()
+}
+/// The next part that takes keys, forwards (1) or back (FFh)
+proc ui_next(by: byte) {
+    var n = ui_focus
+    repeat ui_dialog.count {
+        n += by
+        if n == UI_NONE { n = ui_dialog.count - 1 }
+        if n >= ui_dialog.count { n = 0 }
+        if ui_dialog.parts[n].kind != UI_TEXT { break }
+    }
+    ui_choose(n)
+}
+/// The dialog on the screen, part `focus` chosen (or the first one behind it that takes keys).
+/// What is under it is kept if it has room: at most 1968 cells, with all that is open.
+proc ui_open(d: *Dialog, focus: byte) {
+    ui_dialog = d
+    ui_held = false
+    ui_place()
+    ui_focus = focus
+    while d.parts[ui_focus].kind == UI_TEXT { ui_focus++ }
+    var p = &d.parts[ui_focus]
+    if p.kind == UI_EDIT { ui_at = ui_length(p.value) }
+    TWBEG()
+    VSAVE(ui_top, ui_left, d.rows, d.cols)
+    TWAT = UI_DIM
+    var frame = TWFRM
+    TWFRM = 1
+    VBOX(ui_top, ui_left, d.rows, d.cols)
+    TWFRM = frame
+    if *d.title != 0 {
+        ui_start()
+        ui_put(" ")
+        ui_put(d.title)
+        ui_put(" ")
+        var n = ui_length(d.title) + 2
+        ui_write(ui_top, ui_left + ((d.cols - n) >> 1), n, UI_PLAIN)
+    }
+    ui_show()
+    TWEND()
+}
+proc ui_close() {
+    TWBEG()
+    VREST()
+    TWEND()
+}
+/// The first button's key
+proc ui_default() -> byte {
+    var p = ui_dialog.parts
+    repeat ui_dialog.count {
+        if p.kind == UI_BUTTON { return p.key }
+        p++
+    }
+    return 0
+}
+/// The chosen part is used: what ui_ask gives back, 0 for nothing
+proc ui_use() -> byte {
+    var p = &ui_dialog.parts[ui_focus]
+    switch p.kind {
+        UI_BUTTON {
+            TWSND(S_CLICK)
+            return p.key
+        }
+        UI_CHECK { *p.value = *p.value ^ 1 }
+        UI_RADIO { *p.value = p.most }
+        else { return 0 }
+    }
+    TWSND(S_TICK)
+    ui_show()                           // (a radio button changes others)
+    return p.key
+}
+/// Item n of the chosen list; what ui_ask gives back
+proc ui_pick(n: byte) -> byte {
+    var p = &ui_dialog.parts[ui_focus]
+    var l = ui_its_list(p)
+    if n >= l.count || n == l.chosen { return 0 }
+    l.chosen = n
+    if n < l.top { l.top = n }
+    if n - l.top >= p.most { l.top = n - p.most + 1 }
+    TWBEG()
+    ui_draw_part(ui_focus)
+    TWEND()
+    return p.key
+}
+/// A key in a list: up, down, or the next item with this letter
+proc ui_list_key(k: byte) -> byte {
+    var l = ui_its_list(&ui_dialog.parts[ui_focus])
+    if k == K_UP {
+        if l.chosen == 0 { return 0 }
+        return ui_pick(l.chosen - 1)
+    }
+    if k == K_DOWN { return ui_pick(l.chosen + 1) }
+    var n = l.chosen
+    repeat l.count {
+        n++
+        if n >= l.count { n = 0 }
+        if ui_upper(*(l.items + (word(n) << 4))) == k { return ui_pick(n) }
+    }
+    return 0
+}
+/// A key in a text
+proc ui_edit_key(k: byte) {
+    var p = &ui_dialog.parts[ui_focus]
+    var n = ui_length(p.value)
+    var at = p.value + ui_at
+    if k == K_LEFT {
+        if ui_at != 0 { ui_at-- }
+    } else if k == K_RIGHT {
+        if ui_at < n { ui_at++ }
+    } else if k == 0x15 {                       // ^U: all of it
+        *p.value = 0
+        ui_at = 0
+    } else if k == 8 || k == 0x7F {
+        if ui_at != 0 {
+            repeat n - ui_at + 1 {
+                *(at - 1) = *at
+                at++
+            }
+            ui_at--
+        }
+    } else if k >= ' ' && k < 0x80 && n < p.most {
+        var c = k
+        repeat n - ui_at + 2 {
+            var old = *at
+            *at = c
+            at++
+            c = old
+            if c == 0 { *at = 0; break }
+        }
+        ui_at++
+    }
+    TWBEG()
+    ui_draw_part(ui_focus)
+    TWEND()
+}
+/// The part under the pointer, or UI_NONE
+proc ui_part_there() -> byte {
+    var row = event.row - ui_top
+    var col = event.col - ui_left
+    for i in 0..ui_dialog.count {
+        var p = &ui_dialog.parts[i]
+        var rows: byte = 1
+        if p.kind == UI_LIST { rows = p.most }
+        if p.kind != UI_TEXT && row - p.row < rows && col - p.col < p.width { return i }
+    }
+    return UI_NONE
+}
+/// The button went down on a list: an item, or its bar
+proc ui_list_click() -> byte {
+    var p = &ui_dialog.parts[ui_focus]
+    var l = ui_its_list(p)
+    var row = event.row - ui_top - p.row
+    if event.col - ui_left - p.col < p.width - 1 {
+        if l.top + row == l.chosen { return ui_default() }      // the chosen one again: as RETURN
+        return ui_pick(l.top + row)
+    }
+    if l.count <= p.most { return 0 }
+    var most = l.count - p.most                 // the last top
+    var thumb = ui_thumb(l, p.most) + 1
+    var to = l.top
+    if row == 0 { if to != 0 { to-- } } else if row == p.most - 1 { to++ } else if row < thumb {
+        if to > p.most { to -= p.most } else { to = 0 }
+    } else if row > thumb {
+        if most - to > p.most { to += p.most } else { to = most }
+    }
+    if to > most { to = most }
+    l.top = to
+    TWBEG()
+    ui_draw_part(ui_focus)
+    TWEND()
+    return 0
+}
+proc ui_click(what: byte) -> byte {
+    var n = ui_part_there()
+    if what == EVUP {
+        var held = ui_held
+        ui_held = false
+        if held && n == ui_focus { return ui_use() }
+        return 0
+    }
+    if what != EVDOWN || n == UI_NONE { return 0 }
+    ui_held = false
+    var again = n == ui_focus
+    if !again { ui_choose(n) }
+    var p = &ui_dialog.parts[n]
+    if p.kind == UI_LIST { return ui_list_click() }
+    if p.kind == UI_EDIT {
+        var at = event.col - ui_left - p.col
+        if ui_at >= p.width { at += ui_at - p.width + 1 }       // (as it is shown)
+        if at < ui_at || again {
+            var n2 = ui_length(p.value)
+            if at > n2 { at = n2 }
+            ui_at = at
+            TWBEG()
+            ui_draw_part(n)
+            TWEND()
+        }
+        return 0
+    }
+    ui_held = true
+    return 0
+}
+/// Waits until a button is pressed, or a part with a key changes: that key; ESC: 0.
+proc ui_ask() -> byte {
+    loop {
+        var what = wait_event()
+        var key: byte = 0
+        if what != EVKEY { key = ui_click(what) } else {
+            var kind = ui_dialog.parts[ui_focus].kind
+            var k = event.key
+            if k == K_ESC {
+                TWSND(S_CLOSE)
+                return 0
+            }
+            if k == K_RETURN {
+                if kind == UI_BUTTON { return ui_use() }
+                TWSND(S_CLICK)
+                return ui_default()
+            }
+            if k == K_TAB { ui_next(1) } else if kind == UI_LIST && k != K_LEFT && k != K_RIGHT {
+                key = ui_list_key(ui_upper(k))
+            } else if k == K_DOWN { ui_next(1) } else if k == K_UP { ui_next(0xFF) } else if kind == UI_EDIT {
+                ui_edit_key(k)
+            } else if k == K_RIGHT { ui_next(1) } else if k == K_LEFT { ui_next(0xFF) } else if k == ' ' {
+                key = ui_use()
+            } else { key = ui_letter(ui_upper(k)) }
+        }
+        if key != 0 { return key }
+    }
+}
+/// The part that begins with this letter
+proc ui_letter(k: byte) -> byte {
+    for i in 0..ui_dialog.count {
+        var p = &ui_dialog.parts[i]
+        if p.kind != UI_TEXT && p.kind < UI_EDIT && ui_upper(*p.text) == k {
+            ui_choose(i)
+            return ui_use()
+        }
+    }
+    return 0
+}
+
+// ------------------------------------------------------------- alerts
+
+const UI_LINES = 8              // at most
+var ui_timeout: byte            // tenths of a second: then an alert goes by itself
+var ui_box:   Dialog
+var ui_parts: Part[11]
+
+/// A box with these lines ("one\0two\0") and at most 3 buttons ("OK\0Cancel\0"): 1 the first, 2 ...; 0: ESC.
+/// Over an open dialog too.
+proc ui_alert(lines: *byte, buttons: *byte) -> byte {
+    var dialog = ui_dialog
+    var focus = ui_focus
+    var at = ui_at
+    var p = &ui_parts[0]
+    fill(p, 0, size(ui_parts))
+    var most: byte = 20
+    var n: byte = 0
+    while *lines != 0 {
+        n++
+        p.row = n
+        p.text = lines
+        p.width = ui_length(lines)
+        if p.width > most { most = p.width }
+        lines += word(p.width) + 1
+        p++
+    }
+    var first = n
+    var count: byte = 0
+    var s = buttons
+    while *s != 0 {
+        s += word(ui_length(s)) + 1
+        count++
+    }
+    var wide: byte = 0                          // 10 a button, 2 between them
+    repeat count { wide += 12 }
+    wide -= 2
+    if wide > most { most = wide }
+    most += 6
+    var col = (most - wide) >> 1
+    for i in 1..count + 1 {
+        p.kind = UI_BUTTON
+        p.row = first + 2
+        p.col = col
+        p.width = 10
+        p.text = buttons
+        p.key = i
+        buttons += word(ui_length(buttons)) + 1
+        col += 12
+        p++
+    }
+    p = &ui_parts[0]
+    repeat first {
+        p.col = (most - p.width) >> 1
+        p++
+    }
+    ui_box.title = ""
+    ui_box.parts = &ui_parts[0]
+    ui_box.count = first + count
+    ui_box.rows = first + 4
+    ui_box.cols = most
+    ui_open(&ui_box, first)
+    TWSND(S_ALERT)
+    var answer: byte = 0
+    if ui_timeout != 0 { TWDLY(ui_timeout) } else { answer = ui_ask() }
+    ui_close()
+    ui_dialog = dialog
+    ui_focus = focus
+    ui_at = at
+    if dialog as word != 0 { ui_place() }
+    return answer
+}

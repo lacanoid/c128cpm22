@@ -97,7 +97,7 @@ WM_ messages through the event wait. A frame redraw after a change
 the frame cells, never the insides.
 
 The look is the Atari ST's (the user: "the entire Atari ST window
-decorations"; TWDEMO's F shows it, FDRAW in twdemo.z80): thin lines
+decorations"; TWDEMO's F shows it, win_frame in twwin.hz): thin lines
 at the cells' outer edges (frame style 3, glyphs 95-9C), so they meet
 the boxed parts; close (an X), full (a diamond) in the top corners,
 size (a diagonal) in the bottom right; the title bar a bar (lines top
@@ -137,7 +137,8 @@ virtual consoles, the loadable extension.
   pointer to another cell, a tenth of a second from CIA1's time-of-day
   clock), TWMOUS, TWSND (CONMODE 9), TWDLY. Its header lists the
   registers.
-- **TWDEMO.COM** (src/test/cpm/twdemo.z80, on the system disk in user
+- **TWDEMO.COM** (then twdemo.z80; in HZ/M since 2026-12-30, "Menus, dialogs and
+  windows in HZ/M" below; on the system disk in user
   6; HELP TWDEMO): a menu bar with a clock, four windows (text, the 16
   colours, MouseText and the line glyphs, the mouse live), pull-down
   menus with check marks and lines, alert boxes, a desktop pattern,
@@ -157,7 +158,7 @@ virtual consoles, the loadable extension.
   VTEXT selected R31 a byte (now once), a frame row's middle was
   written a byte (now a block fill). So a drag moves an outline (save
   the area, draw the frame, put it back) and redraws once at the end.
-- **Partial redraws** (twdemo.z80, 2026-12-20): raising a window
+- **Partial redraws** (now in twaes.inc and twwin.hz, 2026-12-20): raising a window
   (RAISE) draws only it and the old front one (its frame turns
   single). Closing or moving one (UNCOV) draws the desktop in the
   rectangle it left, then, back to front, the open windows over that
@@ -180,8 +181,47 @@ virtual consoles, the loadable extension.
   the tour (the user, by hand: `-controlport1device 3 -mouse`).
 
 Next: fewer register accesses per cell (VCELL sets the address twice),
-a .REL for RMAC/LINK, dialogs with
-fields.
+a .REL for RMAC/LINK.
+
+## Menus, dialogs and windows in HZ/M (2026-12-30)
+
+For new programs, and for ours as they move from assembler (docs/PLAN.md). Four files, each `uses` those before it; TWDEMO is the
+example (src/test/cpm/twdemo.hz) and CKUI.COM on the diagnostics disk the test.
+
+| File | What |
+| --- | --- |
+| `twin.hzi` | twin.z80: drawing, events, the mode of the screen |
+| `twui.hz` | the menu bar, dialogs, alerts |
+| `twwin.hz` | windows: order, frames, dragging, drawing only what changed. As twaes.inc, which TWDESK keeps for now |
+| `twacc.hz` | the desk accessories on the disk as menu items, and running one |
+
+**Menus.** A menu is a table of labels and keys. Choosing an item *is* typing its key: `ui_menu` returns the key, and the program has one place
+that does things, for keys and menus alike. The key's name is shown at the right by itself. Items without a key get a number from 80h on. The
+program's `item_state(key)` says what has a check mark and what can't be chosen now (grey, and passed over).
+
+    data window_items: Item[] = {
+        { "Close", 'X' },
+        { "", 0 },                      // a line
+        { "Tidy up", TIDY },
+    }
+
+SPACE or a letter opens a menu, as the program likes; in it the cursor keys, TAB, RETURN or SPACE, ESC, an item's key or first letter. With
+the mouse: click and click, or hold the button down and let go on the item.
+
+**Dialogs.** A table of parts: text, button, check box, radio button, field, list. `ui_open` shows it, `ui_ask` waits and returns the key of
+the button (0 for ESC), `ui_close` puts back what was under it. The values are the program's own bytes and texts, changed in place. A part with a
+key also comes back from `ui_ask` when it was changed, so the program can act at once (TWDEMO's colour list). An alert may
+come over an open dialog.
+
+- RETURN is the chosen button, or the first one in the table. TAB and the cursor keys go from part to part; letters press what begins with them, except in a
+  field. In a field: left, right, DEL, ^U. In a list: up, down, letters, the bar at its right; a click on the chosen line is RETURN.
+- What is under menus and dialogs is kept in the VDC's spare memory: 1968 cells for all that is open.
+- Tables cost little: TWDEMO's Settings dialog is 110 bytes of parts and 20 lines. twui.hz itself is about 5K.
+
+**For GSX programs too**: twui.hz draws with seven calls (VBAR, VTEXT, VCELL, VBOX, VSAVE, VREST, TWSND) and gets its events from `wait_event`. A
+file that has these names but draws with GSX is what GSXDRAW needs for file dialogs. Not written yet.
+
+TWDEMO: 15.5K, 9K in assembler, with three dialogs, a list, the accessories and check boxes more.
 
 ## Desk accessories (a start, 2026-12-27)
 
@@ -252,6 +292,7 @@ whole numbers, decimal and hex side by side.
   - SOUNDS.ACC: the sound slots that have a name as buttons; B and K choose
     the bell and the key click.
   tests/test_accs.py runs all five on the host (the calendar against Python's).
+- TWDEMO has them in its Desk menu too (2026-12-30), by twacc.hz.
 - Not there: accessories in SETUP.
 
 ## TWDESK, a desktop (a prototype, 2026-12-26)

@@ -42,10 +42,6 @@ const A_TEXT  = 0x0E
 const A_SEL   = 0x47            // the chosen link
 const A_SELF  = 0x4D            // the chosen field or button
 
-const S_TICK  = 38                // TWIN's sounds
-const S_CLICK = 39
-const S_BOING = 47
-
 // what a style looks like
 data styles: byte[] = {
     A_TEXT,                     // 0 text: grey

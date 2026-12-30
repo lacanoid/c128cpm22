@@ -221,7 +221,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 uc = $(shell echo $(1) | tr a-z A-Z)
 CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/screen.com $(B)/twclock.com $(B)/twww.com \
 	$(B)/alarms.sfx $(B)/game.sfx
-$(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twin.z80
+$(B)/twdesk.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
 # desk accessories (docs/TWIN.md): code at C000
 ACCNAMES = calc calendar charmap control keycaps notepad puzzle sounds
@@ -231,10 +231,10 @@ $(B)/calendar.acc $(B)/control.acc: src/test/cpm/clkdate.inc src/test/cpm/systim
 $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc | $(B)
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i src/bios -o $(B)/$*.ap $<
 	$(P2BIN) -q -l '$$00' -r '$$C000-$$' $(B)/$*.ap $@
-$(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
+$(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu sound xdir twdemo twdesk vi screen twclock)): src/test/cpm/c128.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu sound xdir twdesk vi screen twclock)): src/test/cpm/c128.inc
 $(B)/screen.cp $(B)/twclock.cp: src/test/cpm/scr.inc
 $(B)/screen.cp: src/test/cpm/scrprt.inc
 # the clock's pictures and sprites
@@ -274,12 +274,16 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/twdemo.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80: src/test/cpm/shell.hz
+$(B)/ckui.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
+$(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz)
+$(B)/ckui.com $(B)/twdemo.com: src/test/cpm/twin.z80
+$(B)/twdemo.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
-$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com: $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/twdemo.com: $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
@@ -416,7 +420,7 @@ endif
 # the clock and its pictures (not on ZPM3's disk: it is full)
 CLOCKFILES = --cpmfile 2:TWCLOCK.COM=$(B)/twclock.com --cpmfile 4:TWCLOCK.SCR=$(B)/twclock.scr
 # the diagnostics disk's (the user: not on the others)
-CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklores cklend ckops
+CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklores cklend ckops ckui
 # (REPORT.COM is on the diagnostics disk too, but not on the test disks)
 DEMOS = twdemo ckterm ckhires
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
@@ -580,7 +584,7 @@ CPMTEST = $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) 
 	  --sub CKZAP --sub CKLORES --sub DIR --sub "TYPE TEST.TXT" --sub "TYPE FAR.TXT" --sub CKHELLO \
 	  --sub CKWRITE --sub CKLEND --sub "SAVE 1 X.COM" --sub "REN Y.COM=X.COM" --sub DIR \
 	  --sub "ERA Y.COM" --sub DIR
-$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com
+$(B)/cpmtest.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
 	$(PYTHON) tools/mkd64.py $@ $(TESTSYS) --name "CPM22 TEST" $(CPMTEST)
 
 # utiltest.d81: HELP and DRI's programs, checked by tests/check_utiltest.py
@@ -671,7 +675,7 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 	  Z.TXT src/help/sample.asm TWO.TXT src/test/cpm/two.txt
 
 # cpmrun.d81: the same without a boot sector, started by RUN"CPM"
-$(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com
+$(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
 	$(PYTHON) tools/mkd64.py $@ $(subst $(CLOCKFILES),,$(SYSFILES)) --name "CPM22 RUN" $(CPMTEST)
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
@@ -926,7 +930,7 @@ $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh
 
 # onefile: and from cpm22.prg, on a disk without the system's files (VICE's
 # -autostart stops at BASIC's sign-on when a disk is in the drive)
-$(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com
+$(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
 	tail -c +3 $(B)/cpm22.prg > $(B)/onefile.bin
 	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(subst $(CLOCKFILES),,$(SYSFILES))) --name "CPM22 ONE" $(CPMTEST)
 $(B)/onefile.png: $(B)/onefile.d81 tools/vicetest.sh

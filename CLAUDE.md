@@ -296,14 +296,14 @@ hard-disk and REU support.
   TWIN redraws (the user, 2026-12-20): raising a window draws only that
   window (nothing covers it then); closing, moving or lowering one
   redraws only the uncovered areas, and only the windows under them.
-  Less flicker in TWDEMO. Raising done 2026-12-20 (twdemo.z80 RAISE);
+  Less flicker in TWDEMO. Raising done 2026-12-20 (RAISE);
   closing/moving done too (UNCOV: the desktop in the old rectangle,
   then the windows over it and over those, back to front).
   Off-screen drawing (twin.z80 TWOFF/TWBLIT, VDC 1000-1FFF, refused
   while VSAVE holds something): each cell changes once. Menu moves
   change attributes only. Next (the user, 2026-12-20): the window
   manager (records, z-order, frames, raise/close/move with these
-  redraws) moves from twdemo.z80 into twin.z80 as the AES's: "AES
+  redraws) moves from TWDEMO into twin.z80 as the AES's: "AES
   should handle the window frames anyway, so it can redraw them
   quickly"; programs draw only the insides (a callback per window).
   Icons (the user, 2026-12-20, after the Atari ST's 4-glyph man with a
@@ -740,6 +740,9 @@ Keep the driver's TPA part and GSX.SYS within their pages (test_gsxcore checks).
 **MODE, CONFIG, SETUP in HZ/M** (the user, 2026-12-29): setmode.hz, keytext.hz, words.hz; docs/LANGUAGE.md has sizes and how they
 were compared: `z80run -m` models CONMODE, tests/test_mode.py keeps the old answers (MODE_NEW=1 after a meant change). CONFIG runs at each cold
 boot: look at its cycles. In zsh never leave a `$_` on a command line (it ran a source file as a script once). `make clean` keeps films (KEPT).
+**TWDEMO and TWIN's menus in HZ/M** (the user, 2026-12-30; docs/TWIN.md "Menus, dialogs and windows in HZ/M"): twui.hz, twwin.hz, twacc.hz; twdemo.hz
+is the example (accessories too), CKUI the test (diag disk); tests/test_twui.py, test_twdemo.py. Next to convert, ours only: TWCLOCK, FONT, SOUND, SCREEN,
+HELP. TWDESK still has twaes.inc. In HZ/M `+` binds tighter than `&`. 132 columns: an idea for cpm128 only, never the C128 (the user).
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

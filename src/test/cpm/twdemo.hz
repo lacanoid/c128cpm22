@@ -1,0 +1,781 @@
+// twdemo.hz - TWDEMO.COM: what TWIN can do (docs/TWIN.md), in HZ/M (docs/LANGUAGE.md); in assembler until v0.9
+//
+// A desktop with a menu bar and a clock, five windows (text, the 16 colours, MouseText and line glyphs, the mouse live, a
+// soundboard), menus, dialogs, alerts, sounds of its own (slots 36-47, put back at the end), and the desk accessories
+// that are on the disk. It starts with a short tour, which any key or click cuts short; then:
+//   mouse: click a menu's title, a window (to the front), its box (close it), drag its title bar (move it)
+//   keys:  SPACE the menus, or D W S O; what else there is stands in the menus. The cursor keys move the front window
+//   TWDEMO B draws everything 20 times and ends, TWDEMO C the same with the windows closed (a benchmark: CKWBOOT S)
+// It switches to 80-column colour mode and the mouse on, if they were not, and back at the end.
+//
+// The menus, dialogs and alerts are twui.hz's, the windows twwin.hz's, the accessories twacc.hz's: this is also the
+// example of a program that uses them.
+
+program twdemo
+stack 256
+limit 16384
+
+uses "shell.hz"
+uses "twin.hzi"
+uses "twui.hz"
+uses "twwin.hz"
+uses "twacc.hz"
+
+data name_: byte[] = "TWIN demo 0.4"
+
+const A_STATUS = 0x06
+const S_TADA   = 42             // sounds: TWIN's,
+const S_SWISH  = 46
+const S_BELL   = 0              //   the BIOS's
+const S_KEY    = 1
+
+// what a menu's item without a key does
+const DO_ABOUT     = 0x80
+const DO_TIDY      = 0x81
+const DO_SOUNDS    = 0x82
+const DO_SETTINGS  = 0x83
+const DO_PATTERN   = 0x88          // three
+const DO_POINTER   = 0x8C          // two
+const DO_PLAY      = 0x90          // and the sound's slot: to BF
+const DO_ACCESSORY = 0xC0          // twelve
+
+// ------------------------------------------------------------- the windows
+
+const NWINDOWS = 5
+const W_COLOURS = 1
+const W_SYMBOLS = 2
+const W_MOUSE   = 3
+const W_BOARD   = 4
+const PLAIN_WINDOW = 0x0B       // title, close box, moves
+
+data window_names: byte[] = " Welcome \0 Colours \0 Symbols \0 Mouse \0 Soundboard \0"
+data places: byte[] = { 3, 4, 11, 52,  6, 44, 12, 34,  13, 6, 9, 40,  15, 52, 7, 26,  8, 15, 7, 50 }
+var windows: Window[NWINDOWS]
+var titles:  byte[120]          // 24 each: they can be changed
+
+/// All windows where they start, the first four open; the soundboard at the back
+proc tidy(open: bool) {
+    var s = &window_names[0]
+    for i in 0..NWINDOWS {
+        var w = &windows[i]
+        copy(w as *byte, &places[0] + (word(i) << 2), 4)
+        w.kind = PLAIN_WINDOW
+        w.colour = 0x0E
+        if i == 0 { w.colour = 0x0F }
+        w.open = open && i != W_BOARD
+        var t = &titles[0] + word(i) * 24
+        w.title = t
+        while *s != 0 { *t++ = *s++ }
+        *t = 0
+        s++
+    }
+    win_start()
+    win_last(3)
+}
+
+// 48 characters a line at most
+data welcome: byte[] = "TWIN: Textmode WINdows for CP/M on the C128\0" +
+    "Bars, boxes, frames, text, saved areas; events,\0" +
+    "menus, dialogs, windows, alerts, sounds. Only\0" +
+    "the mouse driver is in the BIOS; the rest comes\0" +
+    "with the program: this one is written in HZ/M.\0" +
+    " \0" +
+    "SPACE opens the menus, the cursor keys move a\0" +
+    "window. With the mouse: drag its title; its box\0" +
+    "closes it. The Desk menu has accessories.\0"
+data colour_names: byte[] = "Black\0Dark grey\0Dark blue\0Light blue\0Dark green\0Light green\0Dark cyan\0Light cyan\0" +
+    "Dark red\0Light red\0Dark purple\0Light purple\0Brown\0Yellow\0Light grey\0White\0"
+data board: byte[] = "  Open  \0 Close  \0  Tick  \0 Click  \0 Alert  \0Fanfare \0 Swoosh \0 Boing  \0  Bell  \0  Key   \0"
+data board_slots: byte[] = { S_OPEN, S_CLOSE, S_TICK, S_CLICK, S_ALERT, S_TADA, S_SWISH, S_BOING, S_BELL, S_KEY }
+
+proc draw_welcome(row: byte, col: byte) {
+    var s = &welcome[0]
+    TWAT = 0x0F
+    repeat 9 {
+        s = VTEXT(s, row, col)
+        TWAT = 0x07
+        row++
+    }
+}
+proc draw_colours(row: byte, col: byte) {
+    TWAT = 0x0F
+    VTEXT("The VDC's 16 colours (RGBI)", row, col)
+    var s = &colour_names[0]
+    for c in 0..16 {
+        var y = row + 2 + (c & 7)
+        var x = col + ((c & 8) << 1)
+        TWAT = c | 0x40
+        VTEXT("  ", y, x)
+        TWAT = c
+        if c == 0 { TWAT = 1 }                      // (black's name: dark grey)
+        s = VTEXT(s, y, x + 3)
+    }
+}
+/// n characters from c on, a column between them
+proc glyphs(c: byte, n: byte, row: byte, col: byte) {
+    repeat n {
+        VCELL(c, row, col)
+        c++
+        col += 2
+    }
+}
+proc draw_symbols(row: byte, col: byte) {
+    TWAT = 0x0F
+    VTEXT("MouseText, in the second set:", row, col)
+    TWAT = 0x8D
+    glyphs(0x40, 16, row + 1, col)
+    glyphs(0x50, 16, row + 2, col)
+    TWAT = 0x07
+    VTEXT("Lines: ", row + 4, col)
+    TWAT = 0x05
+    glyphs(1, 11, row + 4, col + 7)
+    TWAT = 0x27
+    VTEXT("underline", row + 6, col)
+    TWAT = 0x17
+    VTEXT("blink", row + 6, col + 10)
+    TWAT = 0x47
+    VTEXT("reverse", row + 6, col + 16)
+    TWAT = 0x8F
+    VTEXT("@ABCD", row + 6, col + 24)
+}
+proc draw_board(row: byte, col: byte) {
+    var s = &board[0]
+    TWAT = 0x4E
+    for i in 0..10 {
+        if i == 5 { row += 2; col -= 45 }
+        s = VTEXT(s, row + 1, col)
+        col += 9
+    }
+}
+proc window_inside(n: byte) {
+    var row = windows[n].row + 1
+    var col = windows[n].col + 2
+    switch n {
+        W_COLOURS { draw_colours(row, col) }
+        W_SYMBOLS { draw_symbols(row, col) }
+        W_MOUSE   { draw_mouse(row, col) }
+        W_BOARD   { draw_board(row, col) }
+        else      { draw_welcome(row, col) }
+    }
+}
+
+// ------------------------------------------------------------- the mouse's window, live
+
+var events:   word
+var last_key: byte
+var clock:    byte[4]           // hours, minutes, seconds, tenths, BCD
+
+/// The time of day; reading the hours holds the rest until the tenths are read.
+asm proc read_clock(to: *byte in HL) keeps DE {
+        LD    BC,0DC0Bh
+        IN    A,(C)
+        LD    (HL),A
+        INC   HL
+        DEC   C
+        IN    A,(C)
+        LD    (HL),A
+        INC   HL
+        DEC   C
+        IN    A,(C)
+        LD    (HL),A
+        INC   HL
+        DEC   C
+        IN    A,(C)
+        LD    (HL),A
+        RET
+}
+asm proc pointer_column() -> byte in A {
+        CALL  TWMOUS
+        LD    A,H
+        RET
+}
+asm proc pointer_row() -> byte in A {
+        CALL  TWMOUS
+        LD    A,L
+        RET
+}
+proc put_digit(n: byte) {
+    var c = (n & 15) + '0'
+    if c > '9' { c += 7 }
+    *ui_end = c
+    ui_end++
+}
+proc put_two(bcd: byte) {
+    put_digit(bcd >> 4)
+    put_digit(bcd)
+}
+proc put_number(n: byte) {
+    var tens: byte = 0
+    while n >= 10 {
+        n -= 10
+        tens++
+    }
+    put_digit(tens)
+    put_digit(n)
+}
+data powers: word[] = { 10000, 1000, 100, 10, 1 }
+proc put_word(n: word) {
+    for i in 0..5 {
+        var d: byte = 0
+        while n >= powers[i] {
+            n -= powers[i]
+            d++
+        }
+        put_digit(d)
+    }
+}
+/// A name in grey; the value, which is in the row, in white behind it
+proc figure(name: *byte, row: byte, col: byte, width: byte) {
+    TWAT = 0x07
+    VTEXT(name, row, col)
+    ui_write(row, col + ui_length(name), width, 0x0F)
+}
+proc draw_mouse(row: byte, col: byte) {
+    var b = TWMOUS()
+    ui_start()
+    put_number(pointer_column())
+    figure("Column ", row, col, 2)
+    ui_start()
+    put_number(pointer_row())
+    figure("Row ", row, col + 11, 2)
+    TWAT = 0x07
+    VTEXT("Buttons ", row + 1, col)
+    if b & 1 != 0 { TWAT = 0x4F }
+    VTEXT("left", row + 1, col + 8)
+    TWAT = 0x07
+    if b & 2 != 0 { TWAT = 0x4F }
+    VTEXT("right", row + 1, col + 13)
+    ui_start()
+    put_word(events)
+    figure("Events  ", row + 2, col, 5)
+    read_clock(&clock[0])
+    ui_start()
+    put_two(clock[1])
+    ui_put(":")
+    put_two(clock[2])
+    ui_put(".")
+    put_digit(clock[3])
+    figure("Time    ", row + 3, col, 7)
+    ui_start()
+    put_two(last_key)
+    ui_put("h")
+    figure("Key     ", row + 4, col, 3)
+}
+/// Its figures, if it is in front
+proc live() {
+    if win_top() != W_MOUSE { return }
+    TWBEG()
+    window_inside(W_MOUSE)
+    TWEND()
+}
+
+// ------------------------------------------------------------- the desktop, the bar
+
+data pattern_chars: byte[] = { 0x56, 0xB0, ' ' }    // MouseText's checkerboard, a light shade, nothing
+var pattern: byte
+var colour:  byte = 1
+var pointer: byte                                   // 0 the arrow, 1 a block
+var second:  byte                                   // the clock's, as shown
+
+proc desktop(row: byte, col: byte, rows: byte, cols: byte) {
+    TWCH = pattern_chars[pattern]
+    TWAT = colour | 0x80
+    if pattern == 2 { TWAT = 0x07 }
+    VBAR(row, col, rows, cols)
+}
+/// The clock on the bar, if a second went by
+proc draw_clock(always: bool) {
+    read_clock(&clock[0])
+    if clock[2] == second && !always { return }
+    second = clock[2]
+    var h = clock[0] & 0x7F                         // (12 AM is 0; BCD)
+    if h == 0x12 { h = 0 }
+    if clock[0] >= 0x80 {
+        h += 0x12
+        if h & 15 > 9 { h += 6 }
+    }
+    ui_start()
+    put_two(h)
+    ui_put(":")
+    put_two(clock[1])
+    ui_put(":")
+    put_two(clock[2])
+    TWBEG()
+    ui_write(0, 71, 8, UI_PLAIN)
+    TWEND()
+}
+proc say(s: *byte) {
+    ui_start()
+    ui_put(" ")
+    ui_put(s)
+    TWBEG()
+    ui_write(24, 0, 80, A_STATUS)
+    TWEND()
+}
+data the_keys: byte[] = "SPACE menus   1-5 windows   TAB next   cursor keys move   X close   Q quit"
+proc draw_all() {
+    TWBEG()
+    TWCH = ' '
+    TWAT = UI_PLAIN
+    VBAR(0, 0, 1, 80)
+    VTEXT(&name_[0], 0, 56)
+    ui_bar(&menus[0], len(menus), 1)
+    draw_clock(true)
+    win_all()
+    say(&the_keys[0])
+    TWEND()
+}
+
+// ------------------------------------------------------------- the menus
+
+var desk_items: Item[16]
+data window_items: Item[] = {
+    { "Welcome", '1' },
+    { "Colours", '2' },
+    { "Symbols", '3' },
+    { "Mouse", '4' },
+    { "Soundboard", '5' },
+    { "", 0 },
+    { "Next", K_TAB },
+    { "Close", 'X' },
+    { "New title...", 'N' },
+    { "Tidy up", DO_TIDY },
+    { "Frame kinds", 'F' },
+}
+data sound_items: Item[] = {
+    { "Sounds on", DO_SOUNDS },
+    { "", 0 },
+    { "Open", DO_PLAY + S_OPEN },
+    { "Close", DO_PLAY + S_CLOSE },
+    { "Alert", DO_PLAY + S_ALERT },
+    { "Fanfare", DO_PLAY + S_TADA },
+    { "Boing", DO_PLAY + S_BOING },
+    { "Bell", DO_PLAY + S_BELL },
+}
+data option_items: Item[] = {
+    { "Checkerboard", DO_PATTERN },
+    { "Shade", DO_PATTERN + 1 },
+    { "Plain", DO_PATTERN + 2 },
+    { "Colour...", 'C' },
+    { "", 0 },
+    { "Arrow pointer", DO_POINTER },
+    { "Block pointer", DO_POINTER + 1 },
+    { "", 0 },
+    { "All settings...", DO_SETTINGS },
+}
+const M_SOUND = 2
+var menus: Menu[4]
+
+/// A menu; the first one gets the accessories when they are known.
+proc set_menu(n: byte, title: *byte, items: *Item, count: byte) {
+    var m = &menus[n]
+    m.title = title
+    m.items = items
+    m.count = count
+}
+proc desk_item(n: byte, label: *byte, key: byte) {
+    desk_items[n].label = label
+    desk_items[n].key = key
+}
+proc make_menus() {
+    var n = acc_count
+    desk_item(0, "About TWIN...", DO_ABOUT)
+    desk_item(1, "", 0)
+    if n != 0 {
+        desk_item(n + 2, "", 0)
+        n++
+    }
+    desk_item(n + 2, "Quit...", 'Q')
+    set_menu(0, " Desk ", &desk_items[0], n + 3)
+    set_menu(1, " Window ", &window_items[0], len(window_items))
+    set_menu(M_SOUND, " Sound ", &sound_items[0], len(sound_items))
+    set_menu(3, " Options ", &option_items[0], len(option_items))
+}
+proc item_state(key: byte) -> byte {
+    if key == DO_SOUNDS && TWSNDF != 0 { return UI_CHECKED }
+    if key == DO_PATTERN + pattern || key == DO_POINTER + pointer { return UI_CHECKED }
+    if key == 'C' && pattern == 2 { return UI_OFF }             // (no colour in nothing)
+    if (key == 'X' || key == 'N' || key == K_TAB) && win_top() == UI_NONE { return UI_OFF }
+    if key >= '1' && key <= '5' && key - '1' == win_top() { return UI_CHECKED }
+    return 0
+}
+
+// ------------------------------------------------------------- what they do
+
+/// A sound slot, even with the sounds off
+asm proc play(slot: byte in E) trusted {
+        LD    C,9
+        JP    TWCM
+}
+proc set_pointer(n: byte) {
+    pointer = n
+    mouse(n + 0x20)
+}
+
+// all settings, in one dialog
+var new_pattern: byte
+var new_pointer: byte
+var new_sounds:  byte
+data setting_parts: Part[] = {
+    { UI_TEXT,   2, 3, 12, "The desktop", 0, "", 0 },
+    { UI_RADIO,  3, 3, 16, "Checkerboard", 0, &new_pattern, 0 },
+    { UI_RADIO,  4, 3, 16, "Shade", 0, &new_pattern, 1 },
+    { UI_RADIO,  5, 3, 16, "Plain", 0, &new_pattern, 2 },
+    { UI_TEXT,   2, 23, 12, "The pointer", 0, "", 0 },
+    { UI_RADIO,  3, 23, 12, "Arrow", 0, &new_pointer, 0 },
+    { UI_RADIO,  4, 23, 12, "Block", 0, &new_pointer, 1 },
+    { UI_CHECK,  7, 3, 16, "With sounds", 0, &new_sounds, 0 },
+    { UI_BUTTON, 9, 8, 10, "OK", 'O', "", 0 },
+    { UI_BUTTON, 9, 20, 10, "Cancel", 'N', "", 0 },
+}
+data setting_dialog: Dialog = { "Settings", &setting_parts[0], len(setting_parts), 11, 38 }
+proc settings() {
+    new_pattern = pattern
+    new_pointer = pointer
+    new_sounds = TWSNDF
+    ui_open(&setting_dialog, 0)
+    var ok = ui_ask() == 'O'
+    ui_close()
+    if !ok { return }
+    TWSNDF = new_sounds
+    if new_pointer != pointer { set_pointer(new_pointer) }
+    if new_pattern != pattern {
+        pattern = new_pattern
+        win_all()
+    }
+}
+
+// the desktop's colour, from a list; it changes at once, Cancel puts the old one back
+var colour_items: byte[256]
+var colour_list:  List
+data colour_parts: Part[] = {
+    { UI_LIST,   2, 3, 24, "", 'L', (&colour_list) as *byte, 8 },
+    { UI_BUTTON, 11, 3, 10, "OK", 'O', "", 0 },
+    { UI_BUTTON, 11, 17, 10, "Cancel", 'C', "", 0 },
+}
+data colour_dialog: Dialog = { "The desktop's colour", &colour_parts[0], len(colour_parts), 13, 30 }
+proc show_colour(c: byte) {
+    colour = c
+    ui_close()
+    win_all()
+    ui_open(&colour_dialog, 0)
+}
+proc choose_colour() {
+    var old = colour
+    var s = skip_first(&colour_names[0])            // (not black)
+    for i in 0..15 {
+        var to = &colour_items[0] + (word(i) << 4)
+        while *s != 0 { *to++ = *s++ }
+        *to = 0
+        s++
+    }
+    colour_list.items = &colour_items[0]
+    colour_list.count = 15
+    colour_list.chosen = colour - 1
+    colour_list.top = 0
+    if colour > 8 { colour_list.top = 7 }
+    ui_open(&colour_dialog, 0)
+    loop {
+        switch ui_ask() {
+            'L' { show_colour(colour_list.chosen + 1) }
+            'O' {
+                ui_close()
+                return
+            }
+            else {
+                ui_close()
+                if colour != old {
+                    colour = old
+                    win_all()
+                }
+                return
+            }
+        }
+    }
+}
+proc skip_first(s: *byte) -> *byte {
+    while *s++ != 0 { }
+    return s
+}
+
+// a window's title, typed
+var new_title: byte[21]
+data title_parts: Part[] = {
+    { UI_TEXT,   2, 3, 12, "Its new name", 0, "", 0 },
+    { UI_EDIT,   3, 3, 21, "", 0, &new_title[0], 20 },
+    { UI_BUTTON, 5, 3, 10, "OK", 'O', "", 0 },
+    { UI_BUTTON, 5, 14, 10, "Cancel", 'C', "", 0 },
+}
+data title_dialog: Dialog = { "New title", &title_parts[0], len(title_parts), 7, 27 }
+proc change_title(n: byte) {
+    var t = windows[n].title
+    copy(&new_title[0], t + 1, 21)
+    new_title[ui_length(t) - 2] = 0                 // (it has a blank at both ends)
+    ui_open(&title_dialog, 0)
+    var ok = false
+    loop {
+        ok = ui_ask() == 'O'
+        if !ok || new_title[0] != 0 { break }
+        ui_alert("A window needs a name.\0", "OK\0")
+    }
+    ui_close()
+    if !ok { return }
+    ui_start()
+    ui_put(" ")
+    ui_put(&new_title[0])
+    ui_put(" ")
+    *ui_end = 0
+    copy(t, &ui_row[0], 23)
+    TWBEG()
+    win_draw(n, true, false)
+    TWEND()
+}
+
+// window kinds: frames from their flags, one of each
+struct Example {
+    window: Window
+    front:  bool
+    lines:  *byte
+}
+data example_info: byte[] = "3 files, 12K"
+data examples: Example[] = {
+    { { 2, 2, 7, 26, 0, 0x07, "", true }, true, "An alert or dialog:\0no parts, a plain box\0" },
+    { { 2, 28, 7, 26, 0x1F, 0x05, " Viewer ", true }, false, "Not in front (GEM):\0title and info only\0" },
+    { { 2, 54, 7, 26, 0x1F, 0x0D, " Viewer ", true }, true, "In front: close, full\0and a lined title bar\0" },
+    { { 10, 2, 13, 48, 0xFF, 0x0B, " Editor ", true }, true, "All the parts: close, full,\0an info line, both scroll\0bars and the size box\0" },
+    { { 10, 52, 13, 26, 0x49, 0x03, " List ", true }, true, "No close or full box:\0the title bar runs\0to the corners\0" },
+}
+proc frame_kinds() {
+    TWSND(S_OPEN)
+    TWBEG()
+    desktop(1, 0, 23, 80)
+    say("Window kinds, the Atari ST's way: frames from their flags. A key goes back")
+    win_info = &example_info[0]
+    win_thumbs = 2
+    for i in 0..len(examples) {
+        var x = &examples[i]
+        var w = &x.window
+        win_frame(w, w.colour, x.front, false)
+        TWAT = 0x0F
+        var row = w.row + 2
+        if w.kind & WK_INFO != 0 { row++ }
+        var s = x.lines
+        while *s != 0 {
+            s = VTEXT(s, row, w.col + 2)
+            row++
+        }
+    }
+    TWEND()
+    loop {
+        var what = wait_event()
+        if what == EVKEY || what == EVDOWN { break }
+    }
+    TWSND(S_CLOSE)
+    draw_all()
+}
+proc open_window(n: byte) {
+    if windows[n].open { TWSND(S_CLICK) } else { TWSND(S_OPEN) }
+    win_open(n)
+}
+proc close_window(n: byte) {
+    if n == UI_NONE { return }
+    TWSND(S_CLOSE)
+    win_close(n)
+}
+proc accessory(n: byte) {
+    say("Its window: ESC closes it, ^W moves it with the cursor keys")
+    win_focus(false)
+    var ran = acc_run(n)
+    win_focus(true)
+    if !ran { ui_alert("This accessory is not there any more,\0or there is no room for it.\0", "OK\0") }
+    say(&the_keys[0])
+}
+proc quit() {
+    TWSOFF(&old_sounds[0])
+    if pointer != 0 { mouse(0x20) }
+    close_screen()
+    bdos(2, 0x1A)
+    exit()
+}
+var old_sounds: byte[240]
+var opened: byte                // a menu's answer, still to be done
+
+/// The front window a step up, down, left or right
+proc step(rows: byte, cols: byte) {
+    var n = win_top()
+    if n == UI_NONE { return }
+    var w = &windows[n]
+    if win_move(n, w.row + rows, w.col + cols) { TWSND(S_TICK) } else { TWSND(S_BOING) }
+}
+proc do_key(k: byte) {
+    switch k {
+        ' '     { opened = ui_menu(0, true) }
+        'D'     { opened = ui_menu(0, true) }
+        'W'     { opened = ui_menu(1, true) }
+        'S'     { opened = ui_menu(M_SOUND, true) }
+        'O'     { opened = ui_menu(3, true) }
+        '1', '2', '3', '4', '5' { open_window(k - '1') }
+        K_TAB   {
+            TWSND(S_CLICK)
+            win_next()
+        }
+        'X'     { close_window(win_top()) }
+        'N'     { if win_top() != UI_NONE { change_title(win_top()) } }
+        'F'     { frame_kinds() }
+        'C'     { if pattern != 2 { choose_colour() } }
+        K_UP    { step(0xFF, 0) }
+        K_DOWN  { step(1, 0) }
+        K_LEFT  { step(0, 0xFF) }
+        K_RIGHT { step(0, 1) }
+        'Q', K_ESC { if ui_alert("Quit the TWIN demo?\0", "OK\0Cancel\0") == 1 { quit() } }
+        DO_ABOUT {
+            ui_alert("TWIN demo 0.4\0TWIN: Textmode WINdows\0for CP/M on the Commodore 128\0github.com/lacanoid/c128cpm22\0", "OK\0")
+        }
+        DO_TIDY {
+            tidy(true)
+            win_all()
+            TWSND(S_OPEN)
+        }
+        DO_SOUNDS {
+            TWSNDF = TWSNDF ^ 1
+            TWSND(S_CLICK)
+        }
+        DO_SETTINGS { settings() }
+        else {
+            if k >= DO_ACCESSORY { accessory(k - DO_ACCESSORY) } else if k >= DO_PLAY { play(k - DO_PLAY) } else if k >= DO_POINTER {
+                set_pointer(k - DO_POINTER)
+            } else if k >= DO_PATTERN {
+                pattern = k - DO_PATTERN
+                win_all()
+            } else { TWSND(S_BOING) }
+        }
+    }
+}
+/// The soundboard: which of its buttons is there
+proc press_board() {
+    var w = &windows[W_BOARD]
+    var row = event.row - w.row
+    var col = event.col - w.col - 2
+    if row != 2 && row != 4 || col >= 45 { return }
+    var n: byte = 0
+    if row == 4 { n = 5 }
+    while col >= 9 {
+        col -= 9
+        n++
+    }
+    if col != 8 { play(board_slots[n]) }
+}
+proc press() {
+    var t = ui_title_at(event.row, event.col)
+    if t != UI_NONE {
+        opened = ui_menu(t, false)
+        return
+    }
+    if event.row == 0 || event.row == 24 { return }
+    var n = win_at(event.row, event.col)
+    if n == UI_NONE {
+        TWSND(S_BOING)
+        return
+    }
+    if n != win_top() {
+        TWSND(S_CLICK)
+        win_open(n)
+    }
+    var w = &windows[n]
+    if event.row == w.row {
+        if event.col == w.col { close_window(n) } else {
+            TWSND(S_SWISH)
+            win_drag(n)
+            TWSND(S_CLICK)
+        }
+    } else if n == W_BOARD { press_board() }
+}
+
+// ------------------------------------------------------------- the tour
+
+/// False: cut short
+proc tour() -> bool {
+    TWSND(S_TADA)
+    if TWDLY(10) { return false }
+    for i in 0..4 {
+        open_window(i)
+        if TWDLY(6) { return false }
+    }
+    ui_now = M_SOUND                                // a menu, an item at a time
+    ui_lit = UI_NONE
+    ui_down()
+    var cut = false
+    for i in 2..6 {
+        ui_light(i)
+        TWSND(S_TICK)
+        cut = TWDLY(4)
+        if cut { break }
+    }
+    ui_up()
+    if cut { return false }
+    win_open(W_SYMBOLS)                             // a window moves
+    TWSND(S_SWISH)
+    repeat 8 {
+        win_move(W_SYMBOLS, windows[W_SYMBOLS].row, windows[W_SYMBOLS].col + 2)
+        if TWDLY(1) { return false }
+    }
+    ui_timeout = 30                                 // an alert, gone by itself
+    ui_alert("Welcome to TWIN!\0Have a look around.\0", "OK\0")
+    ui_timeout = 0
+    return true
+}
+
+proc main() {
+    var option = *(0x5D as *byte)
+    if TWINIT() { fail("TWDEMO needs this C128 BIOS, CONMODE version 9.\r\n$") }
+    open_screen()
+    get_mode().columns = 80
+    set_mode()
+    TWCOLS(80)
+    mouse(1)
+    TWSON(&old_sounds[0])
+    TWTOD()
+    TWTIME = 1
+    tidy(option == 'B')
+    make_menus()
+    draw_all()
+    if option == 'B' || option == 'C' {
+        repeat 19 { draw_all() }
+        quit()
+    }
+    say("Looking for desk accessories ...")
+    acc_find(&desk_items[2], DO_ACCESSORY)
+    make_menus()
+    say(&the_keys[0])
+    if !tour() {                                    // all open at the end
+        for i in 0..4 { windows[i].open = true }
+        win_all()
+    }
+    loop {
+        switch wait_event() {
+            EVTIME {
+                draw_clock(false)
+                live()
+            }
+            EVKEY {
+                events++
+                last_key = event.key
+                do_key(ui_upper(event.key))
+            }
+            EVDOWN {
+                events++
+                press()
+            }
+            else {
+                events++
+                live()
+            }
+        }
+        while opened != 0 {
+            var k = opened
+            opened = 0
+            do_key(k)
+        }
+    }
+}
+include "twin.z80"

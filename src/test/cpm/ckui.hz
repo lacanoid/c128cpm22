@@ -1,0 +1,171 @@
+// ckui.hz - CKUI.COM: tries twui.hz, the menus, alerts and dialogs of TWIN's programs in HZ/M (tests/test_twui.py;
+// on the diagnostics disk). What was chosen last is in the bottom row.
+//   SPACE or a click on a title: the menus
+
+program ckui
+stack 160
+limit 10240
+
+uses "twin.hzi"
+uses "twui.hz"
+
+const ALL   = 0x80              // items without a key
+const NEVER = 0x81
+
+data one: Item[] = {
+    { "About CKUI...", 'A' },
+    { "", 0 },
+    { "Quit", 'Q' },
+}
+data two: Item[] = {
+    { "Dialog...", 'D' },
+    { "List...", 'L' },
+    { "Question...", '?' },
+    { "", 0 },
+    { "Has a mark", 'M' },
+    { "All marks off", ALL },
+    { "Cannot be chosen", NEVER },
+}
+data menus: Menu[] = {
+    { " CKUI ", &one[0], len(one) },
+    { " Try ", &two[0], len(two) },
+}
+var marked: byte
+proc item_state(key: byte) -> byte {
+    if key == 'M' { return marked }
+    if key == NEVER || key == ALL && marked == 0 { return UI_OFF }
+    return 0
+}
+
+var name:   byte[31]
+var loud:   byte
+var colour: byte = 1
+data parts: Part[] = {
+    { UI_TEXT,   2, 3, 6, "Name:", 0, "", 0 },
+    { UI_EDIT,   2, 10, 16, "", 0, &name[0], 30 },
+    { UI_CHECK,  4, 3, 12, "Loud", 0, &loud, 0 },
+    { UI_RADIO,  5, 3, 12, "Red", 0, &colour, 1 },
+    { UI_RADIO,  6, 3, 12, "Green", 0, &colour, 2 },
+    { UI_BUTTON, 8, 6, 10, "OK", 'O', "", 0 },
+    { UI_BUTTON, 8, 18, 10, "Cancel", 'C', "", 0 },
+}
+data dialog: Dialog = { "A dialog", &parts[0], len(parts), 10, 34 }
+
+data animals: byte[] = "ANT............\0BEE............\0CAT............\0COW............\0DOG............\0" +
+    "EEL............\0FOX............\0GNU............\0HEN............\0OWL............\0"
+var list: List
+data list_parts: Part[] = {
+    { UI_LIST,   2, 3, 20, "", 'S', (&list) as *byte, 5 },
+    { UI_TEXT,   8, 3, 20, &name[0], 0, "", 0 },
+    { UI_BUTTON, 10, 4, 10, "Take", 'T', "", 0 },
+}
+data list_dialog: Dialog = { "A list", &list_parts[0], len(list_parts), 12, 27 }
+
+proc say(s: *byte) {
+    ui_start()
+    ui_put(" ")
+    ui_put(s)
+    ui_write(24, 0, TWNC, 0x0E)
+}
+/// The dialog, until its name is good
+proc try_dialog() {
+    ui_open(&dialog, 0)
+    loop {
+        var k = ui_ask()
+        if k != 'O' {
+            say("Cancel")
+            break
+        }
+        if name[0] != 0 {
+            say(&name[0])
+            break
+        }
+        ui_alert("A name, please.\0", "OK\0")
+    }
+    ui_close()
+}
+proc try_list() {
+    list.items = &animals[0]
+    list.count = 10
+    list.top = 0
+    list.chosen = 0
+    copy(&name[0], &animals[0], 4)
+    name[3] = 0
+    ui_open(&list_dialog, 0)
+    loop {
+        var k = ui_ask()
+        if k != 'S' {
+            if k == 0 { say("None") } else { say(&name[0]) }
+            break
+        }
+        copy(&name[0], &animals[0] + (word(list.chosen) << 4), 3)
+        ui_show()
+    }
+    ui_close()
+}
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A {
+        JP    5
+}
+asm proc exit() trusted {
+        JP    0
+}
+var sounds: byte[240]
+
+proc do_key(k: byte) {
+    switch k {
+        'A' { ui_alert("Menus, alerts and dialogs\0for TWIN's programs in HZ/M\0", "OK\0") }
+        'D' { try_dialog() }
+        'L' { try_list() }
+        '?' {
+            var n = ui_alert("Tea or coffee?\0", "Tea\0Coffee\0Neither\0")
+            ui_start()
+            ui_name[0] = n + '0'
+            ui_name[1] = 0
+            say(&ui_name[0])
+        }
+        'M' { marked = marked ^ UI_CHECKED }
+        ALL { marked = 0 }
+        'Q', K_ESC {
+            TWSOFF(&sounds)
+            close_screen()
+            bdos(2, 0x1A)
+            exit()
+        }
+        ' ' { do_menu(0, true) }
+    }
+}
+var waiting: byte               // a menu's key that is still to be done
+proc do_menu(n: byte, by_key: bool) { waiting = ui_menu(n, by_key) }
+
+proc main() {
+    if TWINIT() {
+        bdos(9, ("CKUI needs CP/M for the C128.\r\n$") as word)
+        exit()
+    }
+    open_screen()
+    TWSON(&sounds)
+    TWBEG()
+    TWAT = 0x01
+    TWCH = 0x0D
+    VBAR(1, 0, 24, TWNC)
+    TWCH = ' '
+    TWAT = UI_PLAIN
+    VBAR(0, 0, 1, TWNC)
+    TWEND()
+    ui_bar(&menus[0], len(menus), 1)
+    say("SPACE: menus")
+    loop {
+        var what = wait_event()
+        if what == EVKEY { do_key(ui_upper(event.key)) }
+        if what == EVDOWN {
+            var n = ui_title_at(event.row, event.col)
+            if n != UI_NONE { do_menu(n, false) }
+        }
+        while waiting != 0 {
+            var k = waiting
+            waiting = 0
+            do_key(k)
+        }
+    }
+}
+include "twin.z80"

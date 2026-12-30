@@ -103,7 +103,8 @@ What helps most people first, and what other work rests on before that work. Det
 
 - Done: boxes with patterns by the 8502 (the user asked, 2026-12-29), the two GSX faults of v0.9, TERM, SCREEN PLOT, the first cpm128. Until it is out, the v0.9 disks still crash when a key is pressed in GSX.
 - **REPORT.COM**, item 1 above: "Reports from real machines" below.
-- **TWIN's menus, buttons and dialogs in HZ/M**, item 4, and the first of a better GSXDRAW on them: file dialogs.
+- **TWIN's menus, buttons and dialogs in HZ/M**, item 4: done (2026-12-30, docs/TWIN.md), TWDEMO uses them. Next, the first of a better GSXDRAW on them: file
+  dialogs, which need the same calls drawn with GSX.
 - **The picture**: trump X, the Wheel of Fortune, for CKTERM; a new place for TWCLOCK (docs/SCREENS.md).
 - If there is time: .APP files, the two BDOS patches, ANSI in TERM.
 
@@ -199,6 +200,10 @@ docs/LANGUAGE.md. Open: whether the checker is run over the BIOS too.
 should HZ/M know about TWIN? In part it does (twin.hzi: registers, the screen); menus, buttons and dialogs as tables, in a file that all
 TWIN programs share, would be next, with the first of them that is remade. The BIOS and its drivers stay in assembler.
 
+**The order** (the user, 2026-12-30; "we are only interested in those we wrote"): TWDEMO first, "rewrite it and update it some, so that it has desk
+accessories, etc.", on the shared menus, dialogs and windows (twui.hz, twwin.hz, twacc.hz); then TWCLOCK, FONT, SOUND, SCREEN, HELP. TWDESK after that, a
+part at a time, its dialogs in TWDESK.OVL first. VI and K: work well and stay.
+
 ## Hi-res graphics and GSX
 
 The user's idea, 2026-12-28. The modes: docs/VDCMODES.md. The GSX driver is built: docs/GRAPHICS.md, with what comes next.
@@ -255,6 +260,11 @@ what is tested is what is on the disk.
 What could come next, most useful first: more of our tests on it instead of in VICE; the WiC64 (tests/z80run.c has a model of it); CBM files
 and `K:`; a folder of this computer as a drive; pictures as sixels, which xterm, foot, WezTerm, iTerm2 and Windows Terminal show (from
 their web pages; not tried).
+
+**132 columns on Unix** (the user, 2026-12-30: "on unix, we could support up to 132 columns", "that's still sensible for cp/m"). For cpm128 only: the C128 stays at 80 and 40 columns. Many CP/M programs can be set up for
+a 132-column terminal; wide listings and spreadsheets gain most. cpm128 draws its own picture, so VICE's limit of 81 columns (docs/CONSOLE.md) does not
+hold there. To solve: it runs the real disks, whose BIOS knows 80 or 40 columns, and 132 x 25 is 3300 characters, more than the 2K between the
+text and its attributes. So the BIOS's tables and TWIN's (a fixed + 0800h) would need another layout for this mode.
 
 ## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
 

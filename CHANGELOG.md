@@ -12,6 +12,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   little low.
 - **K: shows a Commodore file's type** when its name has none: LETTER.SEQ, GAME.PRG, .USR. A new or changed X.SEQ is a SEQ file X again, so that
   a C64 finds it. `K:LETTER` still works. If two files look alike, deleting takes only the first (both before).
+- **TWDEMO is new**, written again in HZ/M: the desk accessories in its Desk menu, dialogs (all settings, the desktop's
+  colour from a list, a new title for a window), and items that can't be chosen are grey. Its menus open with SPACE or D W S O.
+- **Menus, dialogs, alerts and windows for programs in HZ/M** (twui.hz, twwin.hz, twacc.hz; docs/TWIN.md): tables instead of code.
 - **SHOT is called SCREEN now**: `SCREEN`, `SCREEN PRINT`, `SCREEN PLOT` and so on, and it saves as SCREEN01.SCR. In a CONFIG.INI of your own,
   change `SCR=SHOT` to `SCR=SCREEN`. The screen's codes, HELP SCREEN before, are in HELP CODES.
 - **REPORT.COM on the diagnostics disk**: looks at a real C128 (video chip, memory, REU, drives, speeds), asks a few questions and writes
