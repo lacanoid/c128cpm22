@@ -90,8 +90,8 @@ What helps most people first, and what other work rests on before that work. Det
 
 1. **A real C128.** Nearly everything has run in VICE only. The user has no C128 with a 1581 and an 80-column monitor
    ready, but an SD2IEC; so others have to be able to test and report: "Reports from real machines" below.
-2. **Terminal translators**: the VT52's family is built (TERM.COM, docs/CONSOLE.md "TERM"); next ANSI, Tektronix. The speed of the console's operations is
-   measured already (CKOPS, docs/SPEED.md "Operations").
+2. **Terminal translators**: the VT52's family and ANSI are built (TERM.COM, docs/CONSOLE.md "TERM") and their speed compared
+   (docs/SPEED.md "Terminals"); next Tektronix.
 3. **Our programs on Unix**: a first version is built (cpm128, [UNIX.md](UNIX.md)); it found two faults on its first day.
 4. **TWIN's menus, buttons and dialogs shared, in HZ/M**: GSXDRAW's file dialogs need them.
 5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats.
@@ -105,7 +105,8 @@ What helps most people first, and what other work rests on before that work. Det
 - **REPORT.COM**, item 1 above: "Reports from real machines" below.
 - **TWIN's menus, buttons and dialogs in HZ/M**, item 4: done (2026-12-30, docs/TWIN.md), TWDEMO uses them. **File dialogs in GSXDRAW**, on the same: done (same day).
 - **The picture**: trump X, the Wheel of Fortune, for CKTERM; a fair by a river for TWCLOCK: done (2026-12-30, docs/SCREENS.md).
-- If there is time: .APP files, the two BDOS patches, ANSI in TERM.
+- **ANSI in TERM**, and HELP, FONT, SOUND, SCREEN and TWCLOCK in HZ/M: done (same day; docs/LANGUAGE.md).
+- If there is time: .APP files, the two BDOS patches.
 
 ## A spreadsheet and a word processor for TWIN (the user's idea, 2026-12-29)
 
@@ -215,7 +216,7 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 
 - **Terminal translators**: VT52, VT100, VT200 with sixel, ReGIS, Tektronix. First in NET's terminal, where they are of use at
   once: VT52 and VT100 text, then Tektronix (lines only), then ReGIS and sixel (two colours a cell). The line and fill
-  code of the GSX driver does the drawing. For other programs' output TERM.COM (built: the VT52's family).
+  code of the GSX driver does the drawing. For other programs' output TERM.COM (built: the VT52's family, ANSI).
   Compared, with what to build first: docs/CONSOLE.md "Other terminals, compared" (one translator for the VT52's family).
 - **Next, in this order** (2026-12-29; 1 to 4 for the coming release, the user; after a look at what the Amstrads and the MSX have):
   1. **Function keys**: done (docs/CONSOLE.md "Function keys").

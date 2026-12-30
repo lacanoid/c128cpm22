@@ -4,16 +4,20 @@
 // Each is done n times through the BIOS's CONOUT, timed by CIA2's timers A and B chained (as CKSPEED),
 // and shown as microseconds each: whole ones, on a PAL C128 (985 cycles a ms). CONOUT's own share for
 // n plain characters is the first line. MONO or CO80 before it makes a difference: attributes.
+//
+//   CKOPS                     our own codes
+//   TERM H19 CKOPS H19        another terminal's, through TERM (VT52, H19, CPC, MSX, VT100): how much that costs
 
 program ckops
 stack 80
 limit 4096
 
+const COUNT = 17
 struct Op {
     text: *byte                 // what is done: in the table
-    codes: *byte                // sent each time, 0 at the end
-    before: *byte               // once before, not timed
-    times: byte
+    before: byte                // where the cursor is put first: 0 home, 1 the middle, 2 the last row
+    times: byte                 // so many are timed
+    twice: bool                 // two different ones are sent each time
 }
 asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
         JP    5
@@ -82,7 +86,7 @@ STP1:   SRL   D
 proc print(s: *byte) { bdos(9, s as word) }
 proc send(s: *byte) {
     var p = s
-    while *p != 0 { conout(*p++) }
+    while *p != '|' { conout(*p++) }
 }
 proc number(n: word, wide: byte) {
     var digits: byte[6]
@@ -143,25 +147,42 @@ proc micros(n: word, times: byte) -> word {
     return q
 }
 
-data home:   byte[] = "\x1B=  "
-data mid:    byte[] = "\x1B=,H"
-data bottom: byte[] = "\x1B=8 "
-data c_a:    byte[] = "A"
-data c_ten:  byte[] = "The quick brown fox jumps over the lazy dog, 1234567890 times."
-data c_pos:  byte[] = "\x1B=,H"
-data c_up:   byte[] = "\x0B"
-data c_down: byte[] = "\x0A"
-data c_rt:   byte[] = "\x0C\x08"
-data c_eol:  byte[] = "\x1BT"
-data c_eos:  byte[] = "\x1BY"
-data c_cls:  byte[] = "\x1A"
-data c_insl: byte[] = "\x1BE"
-data c_dell: byte[] = "\x1BR"
-data c_insc: byte[] = "\x1BQ"
-data c_delc: byte[] = "\x1BW"
-data c_rev:  byte[] = "\x1BG4\x1BG0"
-data c_col:  byte[] = "\x1B\x1B\x1B\x25"
-data c_line: byte[] = "\x1BG8-\x1BG0"
+// what is sent for each line of the table, in order; first the three places; "": the terminal has no such code
+struct Codes {
+    name: byte
+    codes: *byte                // home, the middle, the last row, clear; then the table's. | between them
+}
+data terms: Codes[] = {
+    { ' ', "\x1B=  |\x1B=,H|\x1B=8 |\x1A|" +
+        "A|The quick brown fox jumps over the lazy dog, 1234567890 times.|\x1B=,H\x1B=-I|\x0B|\x0A|\x0C\x08|\x0A|\x1BT|\x1BY|\x1A|" +
+        "\x1BE|\x1BR|\x1BQ|\x1BW|\x1BG4\x1BG0|\x1B\x1B\x1B\x25\x1B\x1B\x1B\x24|\x1BG8-\x1BG0|" },
+    { 'V', "\x1BY  |\x1BY,H|\x1BY7 |\x1BH\x1BJ|" +
+        "A|The quick brown fox jumps over the lazy dog, 1234567890 times.|\x1BY,H\x1BY-I|\x1BA|\x0A|\x1BC\x1BD|\x0A|\x1BK|\x1BJ|\x1BH\x1BJ|" +
+        "|||||||" },
+    { 'H', "\x1BY  |\x1BY,H|\x1BY7 |\x1BE|" +
+        "A|The quick brown fox jumps over the lazy dog, 1234567890 times.|\x1BY,H\x1BY-I|\x1BA|\x0A|\x1BC\x1BD|\x0A|\x1BK|\x1BJ|\x1BE|" +
+        "\x1BL|\x1BM|\x1B@ \x1BO\x08|\x1BN|\x1Bp\x1Bq||\x1BFa\x1BG|" },
+    { 'C', "\x1BY  |\x1BY,H|\x1BY7 |\x1BH\x1BJ|" +
+        "A|The quick brown fox jumps over the lazy dog, 1234567890 times.|\x1BY,H\x1BY-I|\x1BA|\x0A|\x1BC\x1BD|\x0A|\x1BK|\x1BJ|\x1BH\x1BJ|" +
+        "\x1BL|\x1BM||\x1BN|\x1Bp\x1Bq|\x1Bb\x25\x1Bb\x24||" },
+    { 'M', "\x1BY  |\x1BY,H|\x1BY7 |\x1BE|" +
+        "A|The quick brown fox jumps over the lazy dog, 1234567890 times.|\x1BY,H\x1BY-I|\x1BA|\x0A|\x1BC\x1BD|\x0A|\x1BK|\x1BJ|\x1BE|" +
+        "\x1BL|\x1BM||||||" },
+    { 'A', "\x1B[H|\x1B[13;41H|\x1B[24;1H|\x1B[H\x1B[2J|" +
+        "A|The quick brown fox jumps over the lazy dog, 1234567890 times.|\x1B[13;41H\x1B[14;42H|\x1B[A|\x0A|\x1B[C\x1B[D|\x0A|\x1B[K|\x1B[J|\x1B[2J|" +
+        "\x1B[L|\x1B[M|\x1B[@|\x1B[P|\x1B[7m\x1B[m|\x1B[31m\x1B[32m|\x1B(0q\x1B(B|" },
+}
+const PLACES = 0
+const CLEAR  = 3
+const TABLE  = 4
+var term: *Codes
+
+/// The n-th of the terminal's codes.
+proc code(n: byte) -> *byte {
+    var p = term.codes
+    repeat n { while *p++ != '|' { } }
+    return p
+}
 
 data t_a:    byte[] = "a character                 $"
 data t_ten:  byte[] = "a line of 62                $"
@@ -181,42 +202,59 @@ data t_rev:  byte[] = "reverse on and off          $"
 data t_col:  byte[] = "a colour                    $"
 data t_line: byte[] = "a frame character           $"
 data ops: Op[] = {
-    { &t_a[0], &c_a[0], &home[0], 200 },
-    { &t_ten[0], &c_ten[0], &home[0], 10 },
-    { &t_pos[0], &c_pos[0], &home[0], 100 },
-    { &t_updn[0], &c_up[0], &bottom[0], 20 },
-    { &t_down[0], &c_down[0], &home[0], 20 },
-    { &t_rt[0], &c_rt[0], &mid[0], 100 },
-    { &t_scr[0], &c_down[0], &bottom[0], 20 },
-    { &t_eol[0], &c_eol[0], &mid[0], 50 },
-    { &t_eos[0], &c_eos[0], &mid[0], 20 },
-    { &t_cls[0], &c_cls[0], &mid[0], 20 },
-    { &t_insl[0], &c_insl[0], &mid[0], 20 },
-    { &t_dell[0], &c_dell[0], &mid[0], 20 },
-    { &t_insc[0], &c_insc[0], &mid[0], 20 },
-    { &t_delc[0], &c_delc[0], &mid[0], 20 },
-    { &t_rev[0], &c_rev[0], &mid[0], 50 },
-    { &t_col[0], &c_col[0], &mid[0], 50 },
-    { &t_line[0], &c_line[0], &home[0], 50 },
+    { &t_a[0], 0, 200, false },
+    { &t_ten[0], 0, 10, false },
+    { &t_pos[0], 0, 100, true },
+    { &t_updn[0], 2, 20, false },
+    { &t_down[0], 0, 20, false },
+    { &t_rt[0], 1, 100, false },
+    { &t_scr[0], 2, 20, false },
+    { &t_eol[0], 1, 50, false },
+    { &t_eos[0], 1, 20, false },
+    { &t_cls[0], 1, 20, false },
+    { &t_insl[0], 1, 20, false },
+    { &t_dell[0], 1, 20, false },
+    { &t_insc[0], 1, 20, false },
+    { &t_delc[0], 1, 20, false },
+    { &t_rev[0], 1, 50, false },
+    { &t_col[0], 1, 50, true },
+    { &t_line[0], 0, 50, false },
 }
-var took: word[17]
+var took: word[COUNT]
 
+/// The codes of the terminal named in the command line, by its letter: VT52, H19, CPC, MSX, VT100, ANSI.
+proc choose() -> *Codes {
+    var c = *(0x5D as *byte)
+    if c == 'V' && *(0x5F as *byte) == '1' { c = 'A' }
+    var t = &terms[0]
+    repeat len(terms) {
+        if t.name == c { return t }
+        t += 1
+    }
+    return &terms[0]
+}
 proc main() {
     find_conout()
-    for i in 0..17 {
+    term = choose()
+    for i in 0..COUNT {
         var o = &ops[i]
-        send(&c_cls[0])
-        send(o.before)
-        start()
-        repeat o.times { send(o.codes) }
-        took[i] = stop()
+        var codes = code(TABLE + i)
+        if *codes != '|' {
+            send(code(CLEAR))
+            send(code(PLACES + o.before))
+            start()
+            var n = o.times
+            if o.twice { n = n >> 1 }
+            repeat n { send(codes) }
+            took[i] = stop()
+        }
     }
-    send(&c_cls[0])
+    send(code(CLEAR))
     print("CKOPS: microseconds each, through CONOUT\r\n\r\n$")
-    for i in 0..17 {
+    for i in 0..COUNT {
         var o = &ops[i]
         print(o.text)
-        number(micros(took[i], o.times), 7)
+        if *code(TABLE + i) != '|' { number(micros(took[i], o.times), 7) } else { print("      -$") }
         print("\r\n$")
     }
 }

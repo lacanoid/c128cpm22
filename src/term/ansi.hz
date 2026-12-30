@@ -1,0 +1,602 @@
+// ansi.hz - ANSI.PRL: the screen codes of DEC's VT100 and VT102 and of "ANSI" terminals turned into ours, for programs
+// made for those. In HZ/M (docs/LANGUAGE.md); docs/CONSOLE.md "TERM" has the user's side. front.hz has what TERM's
+// translators share.
+//
+// A code is ESC, `[`, numbers with `;` between them, and a letter. The machine byte is not used: a VT100 and an ANSI
+// terminal differ in what they know, not in what it means.
+
+program ansi
+driver
+stack 80
+limit 4096
+
+uses "front.hz"
+
+asm {
+CURKEY: LD    (QEND-1),A        ; ESC [ A, or ESC O A if the program wants that
+        LD    A,'['
+        LD    HL,APPKEY
+        INC   (HL)
+        DEC   (HL)
+        JR    Z,CKY1
+        LD    A,'O'
+CKY1:   LD    (QEND-2),A
+        LD    A,2
+        LD    (QCOUNT),A
+        LD    A,1Bh
+        RET
+}
+var appkey: bool                // ESC [ ? 1 h
+
+// `command`: what comes next
+const AFTER   = 1               // the character after ESC
+const NUMBERS = 2               // the rest of ESC [
+const SKIP    = 3               // a character without use to us
+const STRING  = 4               // text up to BEL or ESC \
+const CLOSING = 5               // ... after an ESC in it
+const SET0    = 6               // the character set G0
+const SET1    = 7
+
+var args:   byte[8]             // the numbers, 255 at most
+var last_arg: byte              // the place of the last one
+var mark:   byte                // the ? or > before them, or a character we don't know between them
+var full:   bool                // a character was printed in the last column: the next one goes to a new line
+var origin: bool                // rows count from the top of the region
+var sets:   byte[2] = { 'B', 'B' } // G0, G1: '0' is frames
+var shift:  byte                // the one in use
+
+struct Look {                   // how characters look
+    mask:   byte                // as ESC G: 1 underlined, 2 blinking, 4 reverse
+    bold:   bool
+    ink:    byte                // 0-7 as ANSI counts; 8: as the program found it
+    paper:  byte
+}
+var look:   Look = { 0, false, 8, 8 }
+var sent:   byte = 0xFF         // the colour our console has; FFh: none was set here yet
+struct Kept {                   // ESC 7
+    row:    byte
+    col:    byte
+    look:   Look
+    sets:   byte[2]
+    shift:  byte
+    origin: bool
+}
+var kept:   Kept = { 0, 0, { 0, false, 8, 8 }, { 'B', 'B' }, 0, false }
+
+// ------------------------------------------------------------- characters
+
+// ` a ... ~ of the VT100's frames; j-r and t-x are ESC G 8's, the others look alike at best
+data shapes: byte[] = "+#    o#  }][{\\----_><^~|<>*##."
+
+proc graphic(c: byte) {
+    if c < '`' || c == 127 {
+        lines(false)
+        send(c)
+        return
+    }
+    lines(c >= 'j' && c <= 'x' && c != 's')
+    send(shapes[c - '`'])
+}
+proc choose_set() {
+    frames = sets[shift] == '0'
+    if !frames { lines(false) }
+}
+
+proc down() {
+    if row == bottom {
+        delete_row(top)
+    } else if row < LAST {
+        row += 1
+    }
+}
+proc text(c: byte) {
+    if full {
+        full = false
+        send(13)
+        col = 0
+        if row < bottom || (row > bottom && row < LAST) {
+            send(10)
+            row += 1
+        } else {
+            down()
+            sync()
+        }
+    }
+    if insert { seq('Q') }
+    if frames { graphic(c) } else { send(c) }
+    if col != EDGE {
+        col += 1
+        return
+    }
+    full = !cut
+    sync()                      // (our console went to the next row)
+}
+
+// ------------------------------------------------------------- colours
+
+data inks: byte[] = "\x01\x08\x04\x0C\x02\x0A\x06\x0E"     // ANSI's as the VDC has them; black would not be seen: dark grey
+
+/// Our screen has one background, so text on a coloured one is reverse in that colour.
+proc show_look() {
+    var a = look.mask
+    var ink = look.ink
+    var bold = look.bold
+    if look.paper != 8 && look.paper != 0 {
+        if a & 4 == 0 {
+            ink = look.paper
+            bold = false
+            a = a | 4
+        } else if ink == 0 {
+            ink = look.paper
+            a = a & 3
+        }
+    }
+    if a != attr {
+        attr = a
+        set_attr()
+    }
+    var c = COLOURS[0]
+    if ink != 8 { c = inks[ink] }
+    if bold { c = c | 1 }
+    if sent == 0xFF { sent = COLOURS[0] }
+    if c != sent {
+        sent = c
+        seq(ESC)
+        seq(' ' + c)
+    }
+}
+proc plain() {
+    look.mask = 0
+    look.bold = false
+    look.ink = 8
+    look.paper = 8
+}
+proc looks() {
+    var i: byte = 0
+    while i <= last_arg {
+        var n = args[i]
+        i += 1
+        switch n {
+            0 { plain() }
+            1 { look.bold = true }
+            2, 22 { look.bold = false }
+            4 { look.mask = look.mask | 1 }
+            5, 6 { look.mask = look.mask | 2 }
+            7 { look.mask = look.mask | 4 }
+            24 { look.mask = look.mask & 6 }
+            25 { look.mask = look.mask & 5 }
+            27 { look.mask = look.mask & 3 }
+            39 { look.ink = 8 }
+            49 { look.paper = 8 }
+            38, 48 {            // of 256 colours, or by red, green, blue: only the first 16 are known
+                if args[i] == 5 && i < last_arg {
+                    var k = args[i + 1]
+                    if k < 16 {
+                        if n == 48 { look.paper = k & 7 } else {
+                            look.ink = k & 7
+                            look.bold = k > 7
+                        }
+                    }
+                    i += 2
+                } else { i = last_arg + 1 }
+            }
+            else {
+                if n >= 30 && n < 38 { look.ink = n - 30 }
+                if n >= 40 && n < 48 { look.paper = n - 40 }
+                if n >= 90 && n < 98 {
+                    look.ink = n - 90
+                    look.bold = true
+                }
+                if n >= 100 && n < 108 { look.paper = n - 100 }
+            }
+        }
+    }
+    show_look()
+}
+
+// ------------------------------------------------------------- the cursor
+
+/// To a row and a column as programs count them, from 0.
+proc go(r: byte, c: byte) {
+    full = false
+    row = r
+    var end = LAST
+    if origin {
+        row = r + top
+        end = bottom
+    }
+    if row > end || row < r { row = end }
+    col = c
+    if col > EDGE { col = EDGE }
+    sync()
+}
+proc up(n: byte) {
+    var end: byte = 0
+    if row >= top { end = top }
+    if n == 1 && row != end {
+        send(11)
+        row -= 1
+        return
+    }
+    if n > row - end { row = end } else { row -= n }
+    sync()
+}
+proc lower(n: byte) {
+    var end = LAST
+    if row <= bottom { end = bottom }
+    if n == 1 && row != end {
+        send(10)
+        row += 1
+        return
+    }
+    if n > end - row { row = end } else { row += n }
+    sync()
+}
+
+proc keep() {
+    kept.row = row
+    kept.col = col
+    copy(&kept.look, &look, size(look))
+    kept.sets[0] = sets[0]
+    kept.sets[1] = sets[1]
+    kept.shift = shift
+    kept.origin = origin
+}
+proc put_back() {
+    row = kept.row
+    col = kept.col
+    copy(&look, &kept.look, size(look))
+    sets[0] = kept.sets[0]
+    sets[1] = kept.sets[1]
+    shift = kept.shift
+    origin = kept.origin
+    choose_set()
+    show_look()
+    sync()
+}
+
+proc reset() {
+    top = 0
+    bottom = LAST
+    row = 0
+    col = 0
+    insert = false
+    cut = false
+    origin = false
+    appkey = false
+    shift = 0
+    sets[0] = 'B'
+    sets[1] = 'B'
+    choose_set()
+    plain()
+    show_look()
+    keep()
+    wipe()
+}
+
+// ------------------------------------------------------------- answers
+
+proc tell_number(n: byte) {
+    var tens: byte = '0'
+    var ones = n
+    while ones > 9 {
+        ones -= 10
+        tens += 1
+    }
+    if tens != '0' { tell(tens) }
+    tell(ones + '0')
+}
+proc report() {
+    tell(ESC)
+    tell('[')
+    if args[0] == 6 {
+        var r = row
+        if origin { r -= top }
+        tell_number(r + 1)
+        tell(';')
+        tell_number(col + 1)
+        tell('R')
+    } else {
+        tell('0')
+        tell('n')
+    }
+}
+data vt102: byte[] = "\x1b[?6c"
+proc who() { for i in 0..5 { tell(vt102[i]) } }
+
+// ------------------------------------------------------------- codes below 20h
+
+proc control(c: byte) {
+    if c >= 8 && c <= 13 { full = false }
+    switch c {
+        7 { send(7) }
+        8 {
+            if col != 0 {
+                send(8)
+                col -= 1
+            }
+        }
+        9 {
+            col = (col | 7) + 1
+            if col > EDGE { col = EDGE }
+            sync()
+        }
+        10, 11, 12 {
+            if row == bottom {
+                delete_row(top)
+                sync()
+            } else if row < LAST {
+                send(10)
+                row += 1
+            }
+        }
+        13 {
+            send(13)
+            col = 0
+        }
+        14, 15 {
+            shift = 15 - c
+            choose_set()
+        }
+        24, 26 { command = 0 }
+        27 { command = AFTER }
+        else {}
+    }
+}
+
+// ------------------------------------------------------------- ESC and a letter
+
+proc letter(c: byte) {
+    switch c {
+        '[' {
+            command = NUMBERS
+            last_arg = 0
+            args[0] = 0
+            mark = 0
+            return
+        }
+        '(' {
+            command = SET0
+            return
+        }
+        ')' {
+            command = SET1
+            return
+        }
+        '#', '*', '+', '%', ' ' {
+            command = SKIP
+            return
+        }
+        ']', 'P', 'X', '^', '_' {
+            command = STRING
+            return
+        }
+        'Z' { who() }
+        '7' {
+            keep()
+            return
+        }
+        '8' { put_back() }
+        'c' { reset() }
+        'D' { control(10) }
+        'E' {
+            control(13)
+            control(10)
+        }
+        'M' {
+            if row == top { insert_row(top) } else if row != 0 { row -= 1 }
+            sync()
+        }
+        else { return }
+    }
+    full = false
+}
+
+// ------------------------------------------------------------- the letter after the numbers
+
+/// ESC [ ... h and l
+proc mode(on: bool) {
+    for i in 0..last_arg + 1 {
+        var n = args[i]
+        if mark == 0 {
+            if n == 4 { insert = on }
+        } else if mark == '?' {
+            switch n {
+                1 { appkey = on }
+                6 {
+                    origin = on
+                    go(0, 0)
+                }
+                7 { cut = !on }
+                else {}
+            }
+        }
+    }
+}
+
+proc clear_all() {
+    if !is_wide() || line25 { return }
+    wipe()
+    sync()
+}
+
+proc finish(c: byte) {
+    if c == 'h' || c == 'l' {
+        mode(c == 'h')
+        return
+    }
+    if mark != 0 { return }
+    if c == 'm' {
+        looks()
+        return
+    }
+    full = false
+    var a = args[0]
+    var n = a                                   // how many: at least one
+    if n == 0 { n = 1 }
+    var second: byte = 0
+    if last_arg != 0 { second = args[1] }
+    switch c {
+        'A' { up(n) }
+        'B', 'e' { lower(n) }
+        'C', 'a' {
+            if n == 1 && col != EDGE {
+                send(12)
+                col += 1
+            } else {
+                if n > EDGE - col { col = EDGE } else { col += n }
+                sync()
+            }
+        }
+        'D' {
+            if n == 1 && col != 0 {
+                send(8)
+                col -= 1
+            } else {
+                if n > col { col = 0 } else { col -= n }
+                sync()
+            }
+        }
+        'E' {
+            send(13)
+            col = 0
+            lower(n)
+        }
+        'F' {
+            send(13)
+            col = 0
+            up(n)
+        }
+        'G', '`' {
+            col = n - 1
+            if col > EDGE { col = EDGE }
+            sync()
+        }
+        'd' { go(n - 1, col) }
+        'H', 'f' {
+            if second != 0 { second -= 1 }
+            go(n - 1, second)
+        }
+        'J' {
+            var was = bottom                    // erasing knows no region
+            var first = top
+            bottom = LAST
+            top = 0
+            switch a {
+                0 {
+                    if row == 0 && col == 0 { clear_all() } else {
+                        erase_on()
+                    }
+                }
+                1 {
+                    if row != 0 { blank_rows(0, row - 1) }
+                    blank(row, 0, col)
+                }
+                2, 3 { clear_all() }
+                else {}
+            }
+            bottom = was
+            top = first
+            sync()
+        }
+        'K' {
+            switch a {
+                0 { blank(row, col, EDGE) }
+                1 { blank(row, 0, col) }
+                2 { blank(row, 0, EDGE) }
+                else {}
+            }
+            sync()
+        }
+        'L', 'M' {
+            if row >= top && row <= bottom {
+                if n > bottom - row + 1 { n = bottom - row + 1 }
+                repeat n {
+                    if c == 'L' { insert_row(row) } else { delete_row(row) }
+                }
+                col = 0
+                sync()
+            }
+        }
+        'S', 'T' {
+            if n > bottom - top + 1 { n = bottom - top + 1 }
+            repeat n {
+                if c == 'T' { insert_row(top) } else { delete_row(top) }
+            }
+            sync()
+        }
+        '@', 'P' {
+            if n > EDGE - col {
+                blank(row, col, EDGE)
+                sync()
+            } else {
+                repeat n {
+                    if c == 'P' { seq('W') } else { seq('Q') }
+                }
+            }
+        }
+        'X' {
+            var end = EDGE
+            if n <= EDGE - col { end = col + n - 1 }
+            blank(row, col, end)
+            sync()
+        }
+        'r' {
+            if second == 0 || second > LAST + 1 { second = LAST + 1 }
+            if n < second {
+                top = n - 1
+                bottom = second - 1
+                go(0, 0)
+            }
+        }
+        's' { keep() }
+        'u' { put_back() }
+        'n' { if a == 5 || a == 6 { report() } }
+        'c' { who() }
+        else {}
+    }
+}
+
+/// A character of ESC [ ...
+proc number(c: byte) {
+    if c >= '0' && c <= '9' {
+        var n = args[last_arg]
+        if n > 25 || n == 25 && c > '5' { n = 255 } else { n = n * 10 + (c - '0') }
+        args[last_arg] = n
+    } else if c == ';' {
+        if last_arg < len(args) - 1 { last_arg += 1 }
+        args[last_arg] = 0
+    } else if c < '@' {
+        mark = c
+    } else {
+        command = 0
+        finish(c)
+    }
+}
+
+proc main(what: *word) {
+    here()
+    var c = lo(what as word)
+    if command == STRING {
+        if c == 7 { command = 0 } else if c == ESC { command = CLOSING }
+        return
+    }
+    if c < 32 {
+        control(c)
+        return
+    }
+    switch command {
+        0 { if c != 127 { text(c) } }
+        AFTER {
+            command = 0
+            letter(c)
+        }
+        NUMBERS { number(c) }
+        SET0, SET1 {
+            sets[command - SET0] = c
+            command = 0
+            choose_set()
+        }
+        else { command = 0 }
+    }
+}

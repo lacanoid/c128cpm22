@@ -550,6 +550,7 @@ TERM - programs made for another machine's screen
   TERM MSX PROGRAM ...    MSX computers
   TERM H19 PROGRAM ...    Heath and Zenith terminals
   TERM VT52 PROGRAM ...   DEC's VT52
+  TERM VT100 PROGRAM ...  DEC's VT100, VT102; ANSI is the same
 The program's screen codes become ours: cursor, erasing, colours, frames.
 The cursor keys send what the program expects (not for CPC). After the
 program all is as before. Needs 80 columns. Games that use the machine's

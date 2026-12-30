@@ -1,0 +1,1422 @@
+// twclock.hz - TWCLOCK.COM: a clock for the shop window (the user, 2026-12-27: "a colorful picture ... with clock / calendar
+// overlay ... seasons, maybe? ... moving sprites for sun, moon. be creative!"). In HZ/M (docs/LANGUAGE.md).
+//
+//   TWCLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [ANALOG] [DEMO]
+//   TWCLOCK NET [+h[:mm]]    the time and date from a WiC64
+// ANALOG: a face with hands.
+//   keys: A hands or digits, C the calendar (now and then, always, never), S the next season, F fast, SPACE the cat, Q ends
+//
+// One place through the year (tools/mkclock.py: TWCLOCK.SCR, four low-res frames whose sky is see-through). Each minute a
+// picture is made in BASE: the sky for the hour, stars, sun or moon (its real phase), clouds; upside down in the lake; the
+// landscape in the colours of the day, the dusk or the night; the time and the date. On top of it, on the screen only: snow,
+// leaves, petals, smoke, butterflies, a bird, a cat. Where these are goes with the picture: LEAFX to CATY, SPTREE in
+// clkspr.inc. Without a date (CP/M 2.2, none given) each hour has another season.
+
+program twclock
+stack 80
+limit 0x3100                    // the tables begin
+
+uses "shell.hz"
+uses "scr.hz"
+
+asm {
+CTRLC   EQU   3
+CIA2    EQU   0DD00h
+LUT     EQU   3100h
+MAP16   EQU   3200h
+PIC     EQU   3300h
+}
+extern var LUT:   byte[256]     // a landscape byte in the hour's colours
+extern var MAP16: byte[16]      // the same, a colour; at a page's start
+extern var PIC:   Picture       // TWCLOCK.SCR: 18688 bytes at most (mkclock.py)
+const PACKED   = 0x3300 + 32
+const PIC_END  = 0x7C00
+const LAND     = 0x7C00         // the season's frame, unpacked
+const BASE     = 0x9C02         // the picture without what moves (2 bytes before it: its size)
+const BEHIND   = 0xBC00         // under the calendar
+const TMP      = 0xC320         // a block for CONMODE 13 (to CA40)
+const LAKE_ROW = 58
+const PAN_COL  = 92             // the calendar
+const PAN_ROW  = 3
+const PAN_WIDE = 66
+const PAN_HIGH = 55
+const DIAL_COL = 29             // the middle of the clock's face
+const DIAL_ROW = 26
+
+// ------------------------------------------------------------- the time, the date, the network
+
+include "clkdate.inc"
+include "systime.inc"
+include "wic64.inc"
+extern var HOUR:  byte
+extern var MIN:   byte
+extern var SEC:   byte
+extern var SETD:  byte          // 1: the date was given
+extern var SETT:  byte          //    the time
+extern var SCBTIM: word         // CP/M 3's
+extern var DAY:   byte
+extern var MONTH: byte
+extern var YEAR:  word
+extern var WDAY:  byte          // 0 Sunday
+extern var DAYN:  word          // days since 1.1.1978 = 1, as CP/M 3 counts; 0: no date
+extern proc SETTOD(time: word in HL) trusted            // H the hour, L the minute
+extern proc SYSSET() trusted
+extern proc WIDLE() trusted
+extern proc DAYNTO() trusted
+extern proc TODAYN() -> bool in NC trusted              // false: no such date
+extern proc MDAYS(month: byte in C) -> byte in A trusted
+extern proc MOONPH() -> byte in A trusted
+
+var whdr:  byte[6]              // these are wic64.inc's
+var wstat: byte
+var wsize: word[2]
+var wprot: byte = 'R'
+var fsp:   word                 // the stack's place
+
+/// The time from a WiC64. 0: there; 1 it does not know, 2 stopped, 3 no WiC64: wic64.inc jumps to those two.
+asm proc ask_network() -> byte in A trusted {
+        LD    (FSP),SP
+        CALL  NTGET
+        LD    A,1
+        RET   C
+        RET   NZ
+        XOR   A
+        RET
+WSTOP:  LD    A,2
+        JR    NETOUT
+NOWIC:  LD    A,3
+NETOUT: LD    SP,(FSP)
+        RET
+BCONST: LD    HL,(0001h)
+        LD    DE,3
+        JR    BCON1
+BCONIN: LD    HL,(0001h)
+        LD    DE,6
+BCON1:  ADD   HL,DE
+        JP    (HL)
+}
+
+asm proc quotient(a: word in HL, b: word in DE) -> word in HL trusted {
+        CALL  DIV
+        LD    H,B
+        LD    L,C
+        RET
+}
+asm proc remainder(a: word in HL, b: word in DE) -> word in HL trusted {
+        JP    DIV
+}
+asm proc multiply(a: word in DE, n: byte in B) -> word in HL {
+        LD    HL,0
+        INC   B
+        JR    MUL2
+MUL1:   ADD   HL,DE
+MUL2:   DJNZ  MUL1
+        RET
+}
+
+/// CIA1's time of day: 3 the hour (it holds the others), 2, 1, 0 the tenths (let them go).
+asm proc tod(n: byte in A) -> byte in A {
+        ADD   A,8
+        LD    C,A
+        LD    B,0DCh
+        IN    A,(C)
+        RET
+}
+asm proc tod_stands() -> bool in Z {
+        LD    BC,TOD10
+        IN    A,(C)
+        LD    L,A
+        LD    DE,3000h
+TDS1:   IN    A,(C)
+        CP    L
+        RET   NZ
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,TDS1
+        RET
+}
+proc from_bcd(n: byte) -> byte { return (n >> 4) * 10 + (n & 15) }
+
+proc read_time() {
+    if demo { return }
+    var h = tod(3)
+    MIN = from_bcd(tod(2))
+    SEC = from_bcd(tod(1))
+    tod(0)
+    var n = h & 0x1F
+    if n == 0x12 { n = 0 }
+    n = from_bcd(n)
+    if h & 0x80 != 0 { n += 12 }
+    HOUR = n
+}
+proc next_day() { if DAYN != 0 { DAYN += 1 } }
+
+/// Fast: 20 minutes on; a new day is three months later.
+proc ahead() {
+    MIN += 20
+    if MIN >= 60 {
+        MIN -= 60
+        HOUR += 1
+    }
+    if HOUR < 24 { return }
+    HOUR = 0
+    if DAYN != 0 { DAYN += 92 }
+}
+
+// ------------------------------------------------------------- the command line
+
+data usage: byte[] = "TWCLOCK [hh:mm] [d.m.yyyy] [CAL or NOCAL] [ANALOG] [DEMO]\r\n" +
+    "TWCLOCK NET [+h:mm]: the time from a WiC64, + or - hours\r\n" +
+    "A clock in a landscape; the seasons and the hours pass.\r\n" +
+    "Keys: A hands or digits, C the calendar: now and then, always, never\r\n" +
+    "      S the next season, F fast, SPACE the cat, Q ends$"
+data not_ours: byte[] = "TWCLOCK needs CP/M for the C128.$"
+data small:    byte[] = "TWCLOCK: only with a 64K VDC (the 80-column chip's memory).$"
+data no_picture: byte[] = "TWCLOCK: its pictures, TWCLOCK.SCR, are not there.$"
+data picture_name: byte[] = "TWCLOCK SCR"
+
+extern var CMV3: byte           // 1: CP/M 3
+var at:       *byte             // where the command line is read
+var from_net: bool
+var demo:     bool
+var analog:   bool
+var calendar: byte              // 0 now and then, 1 always, 2 never
+
+asm proc number() -> word in HL trusted {
+        LD    HL,(AT)
+        CALL  NUM
+        LD    (AT),HL
+        EX    DE,HL
+        RET
+}
+/// +h:mm
+asm proc correction() -> bool in NC trusted {
+        LD    HL,(AT)
+        CALL  NTCORR
+        LD    (AT),HL
+        RET
+}
+/// Is s next? Then on behind it.
+proc word_is(s: *byte) -> bool {
+    var p = at
+    var q = s
+    while *q != 0 {
+        if *p != *q { return false }
+        p += 1
+        q += 1
+    }
+    at = p
+    return true
+}
+/// false: not understood
+proc read_line() -> bool {
+    if CMV3 != 0 {
+        bdos(105, (&SCBTIM) as word)
+        DAYN = SCBTIM
+    }
+    at = 0x81 as *byte
+    *((0x81 + word(*(0x80 as *byte))) as *byte) = 0
+    loop {
+        while *at == ' ' { at += 1 }
+        var c = *at
+        if c == 0 { return true }
+        if c == '+' || c == '-' {
+            if !correction() { return false }
+        } else if c < '0' {
+            return false
+        } else if c <= '9' {
+            if !time_or_date() { return false }
+        } else if word_is("DEMO") {
+            demo = true
+        } else if word_is("ANALOG") {
+            analog = true
+        } else if word_is("NET") {
+            from_net = true
+        } else if word_is("NOCAL") {
+            calendar = 2
+        } else if word_is("CAL") {
+            calendar = 1
+        } else {
+            return false
+        }
+    }
+}
+proc time_or_date() -> bool {
+    var n = lo(number())
+    var c = *at++
+    if c == ':' {
+        if n >= 24 { return false }
+        HOUR = n
+        n = lo(number())
+        if n >= 60 { return false }
+        MIN = n
+        SETT = 1
+        return true
+    }
+    if c != '.' { return false }
+    DAY = n
+    MONTH = lo(number())
+    if *at++ != '.' { return false }
+    var y = number()
+    if hi(y) == 0 {                             // two digits
+        if y < 78 { y += 2000 } else { y += 1900 }
+    }
+    YEAR = y
+    if !TODAYN() { return false }
+    SETD = 1
+    return true
+}
+/// The time from the network, over all that was given.
+proc network_time() {
+    print("Asking the network for the time ...$")
+    var fault = ask_network()
+    if fault != 0 {
+        WIDLE()
+        if fault == 1 { fail(" it does not know$") }
+        if fault == 2 { fail(" stopped$") }
+        fail(" no answer from a WiC64 on the user port$")
+    }
+    SETT = 1
+    SETD = 1
+    WIDLE()
+}
+
+// ------------------------------------------------------------- the BIOS
+
+include "c128.inc"
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// FFh: no
+asm proc lores_there() -> byte in A trusted {
+        LD    C,11
+        JP    CMCALL
+}
+/// A block to the screen, black too: width / 2, height, two pixels a byte.
+asm proc show_block(p: word in HL, col: byte in E, row: byte in D) trusted {
+        LD    BC,13
+        JP    CMCALL
+}
+
+// ------------------------------------------------------------- pixels, in BASE or in a block of it (TMP)
+
+struct Area {
+    col:  byte
+    row:  byte
+    wide: byte
+    high: byte
+    to:   word
+}
+var area: Area
+var hours_colours: byte         // blit: through MAP16
+
+proc to_base() {
+    area.col = 0
+    area.row = 0
+    area.wide = 160
+    area.high = 100
+    area.to = BASE
+}
+/// The address in BASE for a row and a column.
+asm proc base_at(row: byte in D, col: byte in E) -> word in HL keeps DE {
+        LD    L,D
+        LD    H,0
+        LD    B,H
+        LD    C,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,BC
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    A,E
+        SRL   A
+        LD    C,A
+        ADD   HL,BC
+        LD    BC,9C02h
+        ADD   HL,BC
+        RET
+}
+/// One pixel; outside: nothing.
+asm proc pset(row: byte in D, col: byte in E, colour: byte in A) trusted {
+        LD    C,A
+        LD    A,(AREA)
+        LD    B,A
+        LD    A,E
+        SUB   B
+        LD    E,A
+        LD    A,(AREA+1)
+        LD    B,A
+        LD    A,D
+        SUB   B
+        LD    D,A
+        LD    HL,(AREA+2)       ; L = its width, H = its height
+        CP    H
+        RET   NC
+        LD    A,E
+        CP    L
+        RET   NC
+        LD    A,L
+        SRL   A                 ; D * width / 2
+        CP    80
+        JR    Z,PS80
+        LD    H,0
+        LD    L,A
+        LD    A,D
+        LD    B,H
+        PUSH  DE
+        EX    DE,HL
+        LD    HL,0
+PS1:    OR    A
+        JR    Z,PS2
+        ADD   HL,DE
+        DEC   A
+        JR    PS1
+PS80:   LD    L,D
+        LD    H,0
+        PUSH  DE
+        LD    D,H
+        LD    E,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+PS2:    POP   DE
+        LD    A,E
+        SRL   A
+        PUSH  AF
+        LD    E,A
+        LD    D,0
+        ADD   HL,DE
+        LD    DE,(AREA+4)
+        ADD   HL,DE
+        POP   AF
+        LD    A,(HL)
+        JR    C,PS4
+        AND   0F0h
+        OR    C
+        LD    (HL),A
+        RET
+PS4:    AND   0Fh
+        LD    B,A
+        LD    A,C
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        OR    B
+        LD    (HL),A
+        RET
+}
+/// A sprite (its width in bytes and its height come first; 0: see-through); the column from -28 to 159.
+asm proc blit(sprite: *byte in HL, row: byte in D, col: byte in E) trusted {
+        LD    B,(HL)
+        INC   HL
+        LD    C,(HL)
+        INC   HL
+BLI1:   PUSH  BC
+        PUSH  DE
+BLI2:   LD    A,(HL)
+        AND   0Fh
+        CALL  BLPX
+        INC   E
+        LD    A,(HL)
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        CALL  BLPX
+        INC   E
+        INC   HL
+        DJNZ  BLI2
+        POP   DE
+        POP   BC
+        INC   D
+        DEC   C
+        JR    NZ,BLI1
+        RET
+BLPX:   RET   Z
+        PUSH  HL
+        PUSH  DE
+        PUSH  BC
+        LD    C,A
+        LD    A,(HOURS_COLOURS)
+        OR    A
+        LD    A,C
+        JR    Z,BLX1
+        LD    L,A
+        LD    H,MAP16/256
+        LD    A,(HL)
+BLX1:   LD    C,A
+        LD    A,E               ; off the picture's edge?
+        CP    160
+        LD    A,C
+        CALL  C,PSET
+        POP   BC
+        POP   DE
+        POP   HL
+        RET
+}
+/// A filled box in BASE.
+asm proc box(colour: byte in A, row: byte in D, col: byte in E, high: byte in H, wide: byte in L) {
+        LD    C,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        OR    C
+        LD    C,A
+BOX1:   PUSH  HL
+        PUSH  DE
+        LD    B,L
+        PUSH  BC
+        CALL  BASE_AT
+        POP   BC
+        BIT   0,E
+        JR    Z,BOX2
+        LD    A,C               ; a right pixel first
+        XOR   (HL)
+        AND   0F0h
+        XOR   (HL)
+        LD    (HL),A
+        INC   HL
+        DEC   B
+BOX2:   LD    A,B
+        SRL   B
+        JR    Z,BOX4
+BOX3:   LD    (HL),C
+        INC   HL
+        DJNZ  BOX3
+BOX4:   RRA
+        JR    NC,BOX5
+        LD    A,C               ; a left one last
+        XOR   (HL)
+        AND   0Fh
+        XOR   (HL)
+        LD    (HL),A
+BOX5:   POP   DE
+        POP   HL
+        INC   D
+        DEC   H
+        JR    NZ,BOX1
+        RET
+}
+/// These columns (even) of these rows go to TMP; pset and blit draw there now.
+proc cut(row: byte, col: byte, high: byte, wide: byte) {
+    area.col = col
+    area.row = row
+    area.wide = wide
+    area.high = high
+    area.to = TMP + 2
+    var half = wide >> 1
+    var to = TMP as *byte
+    *to++ = half
+    *to++ = high
+    var from = base_at(row, col) as *byte
+    repeat high {
+        copy(to, from, word(half))
+        to += word(half)
+        from += 80
+    }
+}
+proc show_cut() {
+    show_block(TMP, area.col, area.row)
+    to_base()
+}
+proc show_part(row: byte, col: byte, high: byte, wide: byte) {
+    cut(row, col, high, wide)
+    show_cut()
+}
+/// A sprite one or two pixels from where it was: a block of BASE that covers both, the sprite on it.
+proc move(sprite: *byte, row: byte, col: byte) {
+    var wide = (*sprite << 1) + 4               // two more on each side
+    var left = (col & 0xFE) - 2
+    if left >= 160 {                            // it starts left of the picture
+        left += wide
+        if left == 0 || left >= 160 { return }
+        wide = left
+        left = 0
+    }
+    if 160 - left < wide { wide = 160 - left }
+    cut(row, left, *(sprite + 1), wide)
+    blit(sprite, row, col)
+    show_cut()
+}
+
+// ------------------------------------------------------------- what is drawn (tools/mkclock.py)
+
+struct Star {
+    col:    byte
+    row:    byte
+    colour: byte
+}
+struct Place {
+    col: byte
+    row: byte
+}
+include "clkspr.inc"
+extern var SPSUN:  byte
+extern var SPSUNL: byte
+extern var SPMOO0: byte
+extern var SPMOO1: byte
+extern var SPCLD1: byte
+extern var SPCLD2: byte
+extern var SPBOAT: byte
+extern var SPBRD1: byte
+extern var SPBRD2: byte
+extern var SPCAT1: byte
+extern var SPCAT2: byte
+extern var SPWLK1: byte
+extern var SPWLK2: byte
+extern var SPFONT: byte[205]
+extern var SPTREE: Place[14]
+extern var SPSTAR: Star[44]
+extern var LEAFX:   byte        // (their addresses are the numbers)
+extern var LEAFY:   byte
+extern var CHIMX:   byte
+extern var CHIMY:   byte
+extern var SMOKTOP: byte
+extern var BOATY:   byte
+extern var CATY:    byte
+extern var WALKY:   byte
+
+// ------------------------------------------------------------- the hour
+
+data skies: byte[] = { 0,0,2,2, 0,2,10,8, 2,10,9,13, 3,3,11,13, 3,3,7,15 }
+data night_map: byte[] = { 0,1,2,2,1,4,2,6,8,13,2,10,1,12,1,14 }
+data dusk_map:  byte[] = { 0,1,2,10,4,5,10,11,8,13,10,11,12,13,11,15 }
+data day_map:   byte[] = { 0,1,2,3,4,5,6,7,8,1,10,11,12,13,14,15 }
+data sun_times: word[] = { 370,1120, 300,1250, 400,1090, 460,980 }      // up and down, each season
+data bayer: byte[] = { 0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5 }
+
+var season:        byte         // 0 spring ... 3 winter
+var season_offset: byte
+var unpacked:      byte = 0xFF
+var minute:        word         // of the day
+var sunrise:       word
+var sunset:        word
+var sun_up:        word         // minutes since it came, or until it goes; < 0: it is down
+var light:         byte         // 0 night, 1 dusk, 2 sunset, 3 low sun, 4 day
+
+proc choose_season() {
+    var s = HOUR                                // no date: another one each hour
+    if DAYN != 0 {
+        DAYNTO()
+        var m = MONTH                           // March to May 0, ... December to February 3
+        if m == 12 { m = 0 }
+        s = 3
+        while m >= 3 {
+            m -= 3
+            s += 1
+        }
+    }
+    season = (s + season_offset) & 3
+    if season == unpacked { return }
+    unpacked = season
+    var p = PACKED as *byte
+    repeat season {
+        while *p != 0 {
+            if *p < 0x80 { p += 2 } else { p += word(*p & 0x7F) + 1 }
+        }
+        p += 1
+    }
+    unpack(p, LAND as *byte)
+}
+/// The light, and the colour tables for it.
+proc choose_light() {
+    minute = word(HOUR) * 60 + word(MIN)
+    var times = &sun_times[season << 1]
+    sunrise = *times
+    sunset = *(times + 1)
+    sun_up = minute - sunrise
+    var left = sunset - minute
+    if left + 0x2000 <= sun_up + 0x2000 { sun_up = left }       // (with a sign)
+    var n = sun_up + 60
+    light = 4
+    if hi(n) >= 0x80 {
+        light = 0                               // more than an hour before or after
+    } else if hi(n) == 0 {
+        if lo(n) < 35 { light = 1 } else if lo(n) < 75 { light = 2 } else if lo(n) < 120 { light = 3 }
+    }
+    var from = &day_map[0]
+    if light < 2 { from = &night_map[0] }
+    if light == 2 { from = &dusk_map[0] }
+    copy(&MAP16, from, 16)
+    var p = &LUT[0]                             // both halves of a byte
+    for high in 0..16 {
+        var h = MAP16[high] << 4
+        for low in 0..16 { *p++ = MAP16[low] | h }
+    }
+}
+/// Rows 0-57: four colours from the top down, dithered between.
+proc draw_sky() {
+    var colours = &skies[light << 2]
+    var to = BASE as *byte
+    var band: byte = 0                          // the row in its band of 20
+    for row in 0..LAKE_ROW {
+        var much: byte = 0                      // of the next colour: 16 / 20
+        var n = band << 2
+        while n >= 5 {
+            n -= 5
+            much += 1
+        }
+        var dots = &bayer[(row & 3) << 2]
+        var start = to
+        repeat 2 {                              // four pixels are two bytes
+            var c = *colours
+            if *dots++ < much { c = *(colours + 1) }
+            var d = *colours
+            if *dots++ < much { d = *(colours + 1) }
+            *to++ = c | d << 4
+        }
+        copy(to, start, 78)
+        to += 78
+        band += 1
+        if band == 20 {
+            band = 0
+            colours += 1
+        }
+    }
+}
+proc draw_stars() {
+    if light != 0 { return }
+    var s = &SPSTAR[0]
+    repeat len(SPSTAR) {
+        pset(s.row, s.col, s.colour)
+        s += 1
+    }
+}
+
+var way_row: byte
+var way_col: byte
+/// The sun's or the moon's place when `gone` of `all` minutes are over: up from behind the mountain, down to the right.
+proc way(gone: word, all: word) {
+    var x = lo(quotient(gone << 6, all))        // 0-64
+    way_col = (x >> 2) + x + 64
+    x = x << 1
+    way_row = 44 - hi(multiply(word(128 - x), x) << 1)
+}
+proc draw_sun_or_moon() {
+    if hi(sun_up) < 0x80 {
+        way(minute - sunrise, sunset - sunrise)
+        if light >= 3 { blit(&SPSUN, way_row, way_col) } else { blit(&SPSUNL, way_row, way_col) }
+        return
+    }
+    var gone = minute - sunset                  // from sunset to sunrise
+    if minute < sunset { gone += 1440 }
+    way(gone, sunrise + 1440 - sunset)
+    var phase = MOONPH()
+    if phase == 0 { return }                    // new
+    var p = &SPMOO0
+    repeat phase { p += (&SPMOO1) as word - (&SPMOO0) as word }
+    blit(p, way_row, way_col)
+}
+/// Two, a pixel each two minutes, in the hour's colours.
+proc cloud_col(m: word) -> byte { return lo(remainder(m >> 1, 186)) - 26 }
+proc draw_clouds() {
+    hours_colours = 1
+    blit(&SPCLD1, 26, cloud_col(minute))
+    blit(&SPCLD2, 33, cloud_col(minute + 170))
+    hours_colours = 0
+}
+/// Rows 58-71: the sky upside down, every third row.
+proc draw_lake() {
+    var to = (BASE + LAKE_ROW * 80) as *byte
+    var from = (BASE + (LAKE_ROW - 1) * 80) as *byte
+    repeat 14 {
+        copy(to, from, 80)
+        to += 80
+        from -= 240
+    }
+}
+/// By day, not in winter: across in about three hours.
+proc draw_boat() {
+    if light < 3 || season == 3 { return }
+    blit(&SPBOAT, lo((&BOATY) as word), lo(remainder(minute, 180)) - 20)
+}
+/// The landscape, in the hour's colours; 0 lets what is there be.
+asm proc draw_landscape() trusted {
+        LD    DE,7C00h
+        LD    HL,9C02h
+OVL1:   LD    A,(DE)
+        OR    A
+        JR    Z,OVL4
+        LD    C,A
+        LD    B,LUT/256
+        AND   0Fh
+        JR    Z,OVL2
+        LD    A,C
+        AND   0F0h
+        JR    Z,OVL3
+        LD    A,(BC)
+        LD    (HL),A
+        JR    OVL4
+OVL2:   LD    A,(BC)            ; only the right pixel
+        LD    B,A
+        LD    A,(HL)
+        AND   0Fh
+        OR    B
+        LD    (HL),A
+        JR    OVL4
+OVL3:   LD    A,(BC)            ; only the left
+        LD    B,A
+        LD    A,(HL)
+        AND   0F0h
+        OR    B
+        LD    (HL),A
+OVL4:   INC   HL
+        INC   DE
+        LD    A,H
+        CP    (9C02h+8000)/256
+        JR    NZ,OVL1
+        LD    A,L
+        CP    (9C02h+8000)&255
+        JR    NZ,OVL1
+        RET
+}
+
+/// The picture for HOUR, MIN and the date, in BASE.
+proc compose() {
+    to_base()
+    choose_season()
+    choose_light()
+    draw_sky()
+    draw_stars()
+    draw_sun_or_moon()
+    draw_clouds()
+    draw_lake()
+    draw_boat()
+    draw_landscape()
+    if analog { draw_dial() } else { draw_time() }
+    choose_particles()
+}
+
+// ------------------------------------------------------------- letters, black round them
+
+data weekdays: byte[] = "SUNMONTUEWEDTHUFRISAT"
+data weekday_letters: byte[] = "MTWTFSS"
+data months: byte[] = "JANUARY   FEBRUARY  MARCH     APRIL     MAY       JUNE      " +
+    "JULY      AUGUST    SEPTEMBER OCTOBER   NOVEMBER  DECEMBER  "
+
+var dot_high: byte
+var dot_wide: byte
+var ink:      byte = 15
+var outline:  bool = true
+var pen_row:  byte
+var pen_col:  byte
+
+proc dots(high: byte, wide: byte) {
+    dot_high = high
+    dot_wide = wide
+}
+proc pen(row: byte, col: byte) {
+    pen_row = row
+    pen_col = col
+}
+/// One of a letter's 3 x 5; black: one more on each side.
+proc dot(row: byte, col: byte, black: bool) {
+    if black { box(0, row - 1, col - 1, dot_high + 2, dot_wide + 2) } else { box(ink, row, col, dot_high, dot_wide) }
+}
+proc letter(shape: *byte, black: bool) {
+    var p = shape
+    var row = pen_row
+    repeat 5 {
+        var bits = *p++
+        var col = pen_col
+        repeat 3 {
+            if bits & 4 != 0 { dot(row, col, black) }
+            bits = bits << 1
+            col += dot_wide
+        }
+        row += dot_high
+    }
+}
+/// A digit or a capital at the pen, and the pen on.
+proc chr(c: byte) {
+    if c >= '0' {
+        var n = c - '0'
+        if n >= 10 { n -= 7 }
+        var shape = &SPFONT[n * 5]
+        if outline { letter(shape, true) }
+        letter(shape, false)
+    }
+    var gap = dot_wide
+    if gap > 3 { gap = 3 }
+    pen_col += dot_wide * 3 + gap
+}
+proc two_digits(n: byte) {
+    var tens_: byte = '0'
+    var ones = n
+    while ones >= 10 {
+        ones -= 10
+        tens_ += 1
+    }
+    chr(tens_)
+    chr(ones + '0')
+}
+proc three(s: *byte) {
+    var p = s
+    repeat 3 { chr(*p++) }
+}
+proc month_name() -> *byte { return &months[(MONTH - 1) * 10] }
+
+proc draw_time() {
+    dots(4, 5)
+    pen(5, 5)
+    two_digits(HOUR)
+    pen(5, 48)
+    two_digits(MIN)
+    draw_colon(15)
+    if DAYN == 0 { return }
+    dots(2, 2)                                  // SUN 27 DEC
+    pen(29, 6)
+    three(&weekdays[WDAY * 3])
+    if DAY < 10 {
+        pen(29, 41)
+        chr(DAY + '0')
+    } else {
+        pen(29, 37)
+        two_digits(DAY)
+    }
+    pen(29, 60)
+    three(month_name())
+}
+proc draw_colon(colour: byte) {
+    var was = ink
+    ink = colour
+    dots(4, 3)
+    dot(9, 42, true)
+    dot(17, 42, true)
+    dot(9, 42, false)
+    dot(17, 42, false)
+    ink = was
+}
+
+// ------------------------------------------------------------- the clock's face with hands (the user), the date to its right
+
+// A dot is a bit wider than high: 23 by 20 dots. Half the width of each row from the middle on: the rim, the face in it.
+data rim:  byte[] = { 23,23,23,23,23,22,22,22,21,21,20,19,19,18,17,16,14,13,11,8,5 }
+data face: byte[] = { 21,21,21,21,20,20,20,19,19,18,18,17,16,15,14,12,10,8,4 }
+data marks: Place[] = {                         // the hours, 12 first
+    { 29, 9 }, { 39, 12 }, { 46, 18 }, { 48, 26 }, { 46, 34 }, { 39, 40 }, { 29, 43 }, { 19, 40 }, { 12, 34 }, { 10, 26 },
+    { 12, 18 }, { 19, 12 },
+}
+struct Step {
+    x: word                                     // in 256ths, with a sign
+    y: word
+}
+data steps_to: Step[] = {                       // to each minute
+    {0,65280},{31,65281},{61,65286},{91,65293},{120,65302},{147,65314},{173,65329},{197,65346},{219,65365},{238,65386},
+    {255,65408},{269,65432},{280,65457},{288,65483},{293,65509},{294,0},{293,27},{288,53},{280,79},{269,104},
+    {255,128},{238,150},{219,171},{197,190},{173,207},{147,222},{120,234},{91,243},{61,250},{31,255},
+    {0,256},{65505,255},{65475,250},{65445,243},{65416,234},{65389,222},{65363,207},{65339,190},{65317,171},{65298,150},
+    {65281,128},{65267,104},{65256,79},{65248,53},{65243,27},{65242,0},{65243,65509},{65248,65483},{65256,65457},{65267,65432},
+    {65281,65408},{65298,65386},{65317,65365},{65339,65346},{65363,65329},{65389,65314},{65416,65302},{65445,65293},
+    {65475,65286},{65505,65281},
+}
+
+proc disc_row(row: byte, half: byte, colour: byte) { box(colour, row, DIAL_COL - half, 1, half * 2 + 1) }
+proc disc(widths: *byte, rows: byte, colour: byte) {
+    var p = widths
+    for d in 0..rows {
+        disc_row(DIAL_ROW - d, *p, colour)
+        disc_row(DIAL_ROW + d, *p, colour)
+        p += 1
+    }
+}
+/// From the middle to a minute, so many dots; thick: two dots, in BASE.
+proc hand(to: byte, dots_: byte, colour: byte, thick: bool) {
+    var step = &steps_to[to]
+    var x: word = DIAL_COL * 256 + 128
+    var y: word = DIAL_ROW * 256 + 128
+    repeat dots_ {
+        if thick { box(colour, hi(y), hi(x), 2, 2) } else { pset(hi(y), hi(x), colour) }
+        x += step.x
+        y += step.y
+    }
+}
+proc draw_dial() {
+    disc(&rim[0], len(rim), 15)
+    disc(&face[0], len(face), 0)
+    var third: byte = 0                         // 12, 3, 6, 9 brighter
+    for i in 0..len(marks) {
+        var m = &marks[i]
+        if third == 0 { box(13, m.row, m.col, 2, 2) } else { box(14, m.row, m.col, 1, 1) }
+        third += 1
+        if third == 3 { third = 0 }
+    }
+    var h = HOUR                                // five minutes' room each
+    if h >= 12 { h -= 12 }
+    h = h * 5
+    var m = MIN
+    while m >= 12 {
+        m -= 12
+        h += 1
+    }
+    hand(h, 11, 11, true)
+    hand(MIN, 17, 15, true)
+    if DAYN == 0 { return }
+    dots(2, 2)                                  // SUN, 27, DEC under each other
+    pen(8, 57)
+    three(&weekdays[WDAY * 3])
+    pen(22, 57)
+    if DAY < 10 { chr(DAY + '0') } else { two_digits(DAY) }
+    pen(36, 57)
+    three(month_name())
+}
+/// The second hand: only on the screen.
+proc draw_second_hand() {
+    cut(DIAL_ROW - 21, DIAL_COL - 25, 43, 52)
+    hand(SEC, 18, 9, false)
+    show_cut()
+}
+
+// ------------------------------------------------------------- the month's calendar: over the picture for a while
+
+var panel_on: bool
+
+proc show_panel() { show_part(PAN_ROW, PAN_COL, PAN_HIGH, PAN_WIDE) }
+proc panel() {
+    if DAYN == 0 || panel_on { return }
+    panel_on = true
+    var from = (BASE + PAN_ROW * 80 + PAN_COL / 2) as *byte
+    var to = BEHIND as *byte
+    repeat PAN_HIGH {
+        copy(to, from, PAN_WIDE / 2)
+        to += PAN_WIDE / 2
+        from += 80
+    }
+    box(14, PAN_ROW, PAN_COL, PAN_HIGH, PAN_WIDE)
+    box(0, PAN_ROW + 1, PAN_COL + 1, PAN_HIGH - 2, PAN_WIDE - 2)
+    dots(1, 1)
+    outline = false
+    ink = 13                                    // DECEMBER 2026
+    pen(PAN_ROW + 3, PAN_COL + 4)
+    var name = month_name()
+    while *name != ' ' && pen_col < PAN_COL + 4 + 9 * 4 { chr(*name++) }
+    pen_col = PAN_COL + PAN_WIDE - 20
+    two_digits(lo(quotient(YEAR, 100)))
+    two_digits(lo(remainder(YEAR, 100)))
+    ink = 6
+    pen(PAN_ROW + 11, PAN_COL + 5)
+    for i in 0..7 {
+        chr(weekday_letters[i])
+        pen_col += 5
+    }
+    var col = WDAY + 42 - DAY                   // the first's weekday, Monday 0; nine pixels a day
+    while col >= 7 { col -= 7 }
+    col = col * 9 + PAN_COL + 3
+    var row: byte = PAN_ROW + 18
+    var days = MDAYS(MONTH)
+    var n: byte = 1
+    while n <= days {
+        ink = 14
+        if col >= PAN_COL + 3 + 6 * 9 { ink = 9 }       // Sunday
+        if n == DAY {                                   // today: black on yellow
+            box(13, row - 1, col - 1, 7, 9)
+            ink = 0
+        }
+        pen(row, col)
+        if n < 10 {
+            pen_col += 4
+            chr(n + '0')
+        } else {
+            two_digits(n)
+        }
+        col += 9
+        if col >= PAN_COL + 3 + 7 * 9 {
+            col = PAN_COL + 3
+            row += 6
+        }
+        n += 1
+    }
+    ink = 15
+    outline = true
+    show_panel()
+}
+proc panel_off() {
+    if !panel_on { return }
+    panel_on = false
+    var to = (BASE + PAN_ROW * 80 + PAN_COL / 2) as *byte
+    var from = BEHIND as *byte
+    repeat PAN_HIGH {
+        copy(to, from, PAN_WIDE / 2)
+        from += PAN_WIDE / 2
+        to += 80
+    }
+    show_panel()
+}
+
+// ------------------------------------------------------------- what moves
+
+const FALL  = 0                 // snow, from the top
+const LEAF  = 1                 // leaves and petals, from the tree
+const SMOKE = 2
+const FLY   = 3                 // butterflies; at night fireflies
+const LAMP  = 4                 // the Christmas tree's
+struct Particle {
+    kind:   byte
+    col:    byte
+    row:    byte
+    colour: byte
+    count:  byte
+}
+var particles: Particle[36]
+var parts_end: *Particle
+var parts_for: byte = 0xFF      // the season they are for; + 80h: in the dark
+var seed:      word = 0x5A31
+var one:       byte[3] = { 1, 1, 0 }            // a block of two pixels
+var steps:     byte
+
+data petals: byte[] = { 11, 15, 11, 10 }
+data leaves: byte[] = { 8, 13, 12, 8 }
+data flies:  byte[] = { 15, 13, 11, 7 }
+data lamps:  byte[] = { 9, 13, 5, 7 }
+
+/// Any number.
+asm proc rnd() -> byte in A keeps BC, DE, HL {
+        PUSH  HL
+        LD    HL,(SEED)
+        LD    A,H
+        RRA
+        LD    A,L
+        RRA
+        XOR   H
+        LD    H,A
+        LD    A,L
+        RRA
+        LD    A,H
+        RRA
+        XOR   L
+        LD    L,A
+        XOR   H
+        LD    H,A
+        LD    (SEED),HL
+        POP   HL
+        RET
+}
+/// One of four colours.
+proc pick(p: *Particle, colours: *byte) { p.colour = *(colours + word(rnd() & 3)) }
+
+/// p begins anew.
+proc begin(p: *Particle) {
+    switch p.kind {
+        LEAF {                                  // out of the tree
+            p.col = (rnd() & 0x1F) + lo((&LEAFX) as word)
+            p.row = (rnd() & 0x0F) + lo((&LEAFY) as word)
+            if season == 0 { pick(p, &petals[0]) } else { pick(p, &leaves[0]) }
+        }
+        SMOKE {                                 // out of the chimney
+            p.col = lo((&CHIMX) as word)
+            p.row = lo((&CHIMY) as word)
+            p.colour = 14
+        }
+        FLY {
+            p.col = (rnd() & 0x7F) + 12
+            p.row = 82
+            pick(p, &flies[0])
+        }
+        else {
+            var c = rnd()
+            while c >= 160 { c = rnd() }
+            p.col = c
+            p.row = 0
+            p.colour = 15
+        }
+    }
+}
+proc add(n: byte, kind: byte) {
+    var p = parts_end
+    repeat n {
+        p.kind = kind
+        p.count = rnd() & 0x7F
+        begin(p)
+        if kind == FALL { p.row = rnd() & 0x3F }        // snow: all over at once
+        p += 1
+    }
+    parts_end = p
+}
+/// This season's; those of the same kind stay where they are.
+proc choose_particles() {
+    var what = season
+    if light < 2 { what |= 0x80 }
+    if what == parts_for { return }
+    parts_for = what
+    parts_end = &particles[0]
+    switch season {
+        0 {
+            add(9, LEAF)
+            add(7, FLY)
+        }
+        1 { add(7, FLY) }
+        2 {
+            add(10, LEAF)
+            add(4, SMOKE)
+        }
+        else {
+            add(24, FALL)
+            add(4, SMOKE)
+            if what >= 0x80 && ((MONTH == 12 && DAY >= 6) || (MONTH == 1 && DAY < 7)) { light_the_tree() }
+        }
+    }
+}
+/// From 6 December to 6 January, when it is dark (less snow, so that there is room).
+proc light_the_tree() {
+    parts_end = &particles[8]
+    add(4, SMOKE)
+    var t = &SPTREE[0]
+    repeat len(SPTREE) {
+        var p = parts_end
+        add(1, LAMP)
+        p.col = t.col
+        p.row = t.row
+        t += 1
+    }
+}
+
+/// -1, 0, 0 or 1
+proc third_of(n: byte) -> byte {
+    var a = n & 3
+    if a < 2 { return a }
+    if a == 2 { return 0 }
+    return 0xFF
+}
+/// A pixel left, right or none.
+proc sway(p: *Particle) {
+    var c = third_of(rnd()) + p.col
+    if c < 160 { p.col = c }
+}
+/// Its two pixels on the screen.
+proc put(p: *Particle, v: byte) {
+    one[2] = v
+    show_block((&one[0]) as word, p.col & 0xFE, p.row)
+}
+proc draw(p: *Particle) {
+    var v = *(base_at(p.row, p.col) as *byte)
+    if p.col & 1 == 0 { v = (v & 0xF0) | p.colour } else { v = (v & 0x0F) | p.colour << 4 }
+    put(p, v)
+}
+/// Moves p; false: it is not seen now.
+proc go_on(p: *Particle) -> bool {
+    var n = p.count
+    switch p.kind {
+        FALL {
+            sway(p)
+            p.row += 1
+            if n & 1 != 0 { p.row += 1 }
+            if p.row >= 98 { begin(p) }
+        }
+        LEAF {
+            if n & 1 != 0 { return true }
+            sway(p)
+            p.row += 1
+            if p.row >= 98 { begin(p) }
+        }
+        SMOKE {
+            if n & 3 != 0 { return true }
+            p.row -= 1
+            p.col += rnd() & 1
+            if p.row < lo((&SMOKTOP) as word) { begin(p) }
+        }
+        else {
+            sway(p)
+            var r = third_of(rnd()) + p.row
+            if r >= 74 && r < 97 { p.row = r }
+            if parts_for >= 0x80 {              // fireflies go out
+                p.colour = 13
+                return n & 0x0C == 0
+            }
+        }
+    }
+    return true
+}
+/// Each: gone where it was, moved, drawn.
+proc move_particles() {
+    var p = &particles[0]
+    while p != parts_end {
+        p.count += 1
+        if p.kind == LAMP {                     // another colour now and then
+            if p.count & 7 == 0 {
+                pick(p, &lamps[0])
+                draw(p)
+            }
+        } else {
+            put(p, *(base_at(p.row, p.col) as *byte))
+            if go_on(p) { draw(p) }
+        }
+        p += 1
+    }
+}
+
+const NO_BIRD = 200
+var bird_col: byte = NO_BIRD
+var bird_row: byte
+/// By day now and then one flies over.
+proc move_bird() {
+    if bird_col == NO_BIRD {
+        if light < 2 || season == 3 { return }
+        if rnd() != 0 { return }
+        bird_row = (rnd() & 7) + 30
+        bird_col = 160
+    }
+    bird_col -= 2
+    if bird_col == 244 {
+        bird_col = NO_BIRD
+        return
+    }
+    if steps & 2 == 0 { move(&SPBRD1, bird_row, bird_col) } else { move(&SPBRD2, bird_row, bird_col) }
+}
+
+var cat_on:  bool
+var cat_col: byte
+proc cat_goes() {
+    if cat_on { return }
+    cat_on = true
+    cat_col = 232                               // -24
+}
+/// Along the front, every five minutes or by a key; at night who goes by then, if the picture has one.
+proc move_cat() {
+    if !cat_on { return }
+    cat_col += 2
+    if cat_col == 162 {
+        cat_on = false
+        return
+    }
+    if light >= 2 {
+        if steps & 2 == 0 { move(&SPCAT1, lo((&CATY) as word), cat_col) } else { move(&SPCAT2, lo((&CATY) as word), cat_col) }
+    } else {
+        if steps & 4 == 0 { move(&SPWLK1, lo((&WALKY) as word), cat_col) } else { move(&SPWLK2, lo((&WALKY) as word), cat_col) }
+    }
+}
+
+// ------------------------------------------------------------- the clock goes
+
+var old_hour:   byte
+var old_minute: byte
+var old_second: byte = 0xFF
+var tenth:      byte
+var demo_left:  byte            // steps until it goes on
+var dirty:      bool            // a key changed the picture
+
+/// false: the end
+proc keys() -> bool {
+    var k = bdos(6, 0xFF)
+    if k == 0 { return true }
+    if k == 3 || k == 27 { return false }
+    if k == ' ' {
+        cat_goes()
+        return true
+    }
+    switch k & 0x5F {
+        'Q' { return false }
+        'C' {
+            calendar += 1
+            if calendar == 3 { calendar = 0 }
+        }
+        'A' { analog = !analog }
+        'S' { season_offset += 1 }
+        'F' { demo = !demo }
+        else { return true }
+    }
+    dirty = true
+    return true
+}
+/// Each second: the colon or the hand; the calendar comes and goes.
+proc second() {
+    if analog {
+        draw_second_hand()
+    } else {
+        draw_colon(15 - (SEC & 1))
+        show_part(4, 40, 22, 8)
+    }
+    if calendar == 0 {
+        if SEC == 30 { panel() }
+        if SEC == 45 { panel_off() }
+    }
+    if SEC == 12 {                              // the cat: every five minutes
+        var m = MIN
+        while m >= 5 { m -= 5 }
+        if m == 0 { cat_goes() }
+    }
+}
+/// Ten steps a second until the picture must be made anew; false: the end.
+proc go_until_next() -> bool {
+    loop {
+        if !keys() { return false }
+        var t = tod(0)
+        if t == tenth { continue }
+        tenth = t
+        if dirty {
+            dirty = false
+            return true
+        }
+        if demo {
+            demo_left -= 1
+            if demo_left == 0 {
+                ahead()
+                return true
+            }
+        } else {
+            read_time()
+            if HOUR < old_hour { next_day() }   // past midnight
+            old_hour = HOUR
+            if MIN != old_minute { return true }
+            if SEC != old_second {
+                old_second = SEC
+                second()
+            }
+        }
+        steps += 1
+        move_particles()
+        move_bird()
+        move_cat()
+    }
+}
+proc load_pictures() {
+    var f = 0x5C as *Fcb
+    f.drive = 0
+    copy(&f.name, &picture_name, 11)
+    if !open_data(f) { fail(&no_picture) }
+    var to: word = 0x3300
+    loop {
+        bdos(26, to)
+        if bdos(20, f as word) != 0 { break }
+        to += RECORD
+        if to >= PIC_END { break }
+    }
+    if !is_picture(&PIC) || PIC.frames != 4 { fail(&no_picture) }
+}
+
+proc main() {
+    if *(0x5D as *byte) == '?' { fail(&usage) }
+    if !find_bios() { fail(&not_ours) }
+    if lores_there() == 0xFF { fail(&small) }
+    if tod_stands() { SETTOD(0) }
+    if !read_line() { fail(&usage) }
+    if from_net { network_time() }
+    SYSSET()
+    load_pictures()
+    *((BASE - 2) as *byte) = 80
+    *((BASE - 1) as *byte) = 100
+    print("\x1BV1$")
+    if demo && SETT == 0 { HOUR = 5 }           // DEMO alone begins before dawn
+    read_time()
+    old_hour = HOUR
+    loop {
+        old_minute = MIN
+        compose()
+        show_block(BASE - 2, 0, 0)
+        panel_on = false
+        if calendar == 1 { panel() }
+        if demo { demo_left = 7 }               // fast: so many steps, then 20 minutes on
+        if !go_until_next() { break }
+    }
+    print("\x1BV0$")
+    exit()
+}

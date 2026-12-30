@@ -64,6 +64,7 @@ def run(exe, prog, args="", ini=None, v3=False, built=True, files=(), bank=None)
 
 def number(result):
     text, trace, bank, chain = result
+    text = re.sub(r"build \d+", "build 0", text)          # (each commit has another)
     bank = bytearray(bank)
     for page in (0xCF00, 0x8700):                       # behind the keys' texts there may be anything
         if bank and bank[page] == 0x3A and bank[page + 2] == page >> 8:

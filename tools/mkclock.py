@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """mkclock.py [-p RELEASE] OUT.SCR OUT.inc [PREVIEW.png] - the pictures of TWCLOCK.COM
-(src/test/cpm/twclock.z80, docs/SCREENS.md): one place in spring, summer,
+(src/test/cpm/twclock.hz, docs/SCREENS.md): one place in spring, summer,
 autumn and winter as a .SCR file of four frames, and sprites (asl source). Each
 release has a place of its own, tools/pictures/.
 
@@ -19,7 +19,7 @@ from mkpic import (BAYER, BLACK, BLUE, BROWN, GREY, H, KEY, LBLUE, LCYAN, LRED, 
 from pictures.v0_8 import SPRITES
 
 WINTER = 3
-LARGEST = 0x7C00 - 0x3300               # twclock.z80: FILE to FILEND
+LARGEST = 0x7C00 - 0x3300               # twclock.hz: PIC to PIC_END
 SHORE = 58                              # the water: rows 58-71
 
 

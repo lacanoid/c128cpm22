@@ -1,0 +1,242 @@
+// sound.hz - SOUND.COM: the console's sound slots (src/bios/sound.z80). In HZ/M (docs/LANGUAGE.md).
+//
+//   SOUND               list the slots in use
+//   SOUND file [n]      load a sonido64 sound table (.SN64; type SFX if none given) into the slots from n (2 if none:
+//                       0 and 1 are the bell and the key click)
+//   SOUND PLAY n|name   play a slot (by number or name)
+//   SOUND ?             the options
+//
+// A table: 00 C0, "SFX", 1, n, n rows of 12 bytes (sonido64's KLING rows), n names of 8 bytes (docs/CONSOLE.md
+// "Sounds"). Rows loaded at slot k get their `then` moved by k (FFh if it falls outside). It needs our BIOS: CONMODE
+// 7 / 8 copy to / from bank 0, 9 plays a slot. The slots are in bank 0.
+
+program sound
+stack 64
+limit 4096
+
+uses "shell.hz"
+uses "words.hz"
+include "c128.inc"
+
+const SLOTS = 48
+const ROWS  = 0xDC00            // in bank 0: the slots,
+const NAMES = 0xDE40            //   and their names, 8 letters each
+
+struct Row {
+    voice: byte                 // 0-2; 80h on: any; 3: the slot is empty
+    wave:  byte
+    pitch: word
+    m1:    word
+    time:  byte                 // so many frames
+    m2:    byte[4]
+    then:  byte                 // the next slot, or FFh
+}
+var file:  Fcb
+var row:   Row
+var name:  byte[9]
+var first: byte
+data sfx:  byte[] = "SFX\x01"
+data commands: byte[] = "PLAY\x80?\x81HELP\x81"
+var table: *byte                // the file, behind the program: 48 records at most
+const HEAD = 7                  // the rows start there
+
+data usage: byte[] = "SOUND - the console's sounds (C128 CP/M)\r\n" +
+    "  SOUND               list the slots in use\r\n" +
+    "  SOUND file [n]      load a sound table (sonido64's .SN64,\r\n" +
+    "                      type SFX if none) into slots n... (2)\r\n" +
+    "  SOUND PLAY n|name   play a slot\r\n" +
+    "48 slots: 0 is the bell (^G), 1 the key click (MODE BELL /\r\n" +
+    "MODE CLICK choose others, MODE SOUND VOL=n the volume).\r\n" +
+    "Programs play slot n with ESC S and the character 20h+n.\r\n$"
+
+// ------------------------------------------------------------- the BIOS
+
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 0: the console's settings.
+asm proc settings() -> *byte in HL trusted {
+        LD    C,0
+        JP    CMCALL
+}
+asm proc from_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+asm proc play_slot(n: byte in E) trusted {
+        LD    C,9
+        JP    CMCALL
+}
+
+proc row_of(n: byte) -> word { return ROWS + word(n) * 12 }
+proc name_at(n: byte) -> word { return NAMES + word(n) * 8 }
+
+// ------------------------------------------------------------- SOUND PLAY
+
+/// A slot's number.
+proc slot_number() -> byte {
+    if hi(num) != 0 || lo(num) >= SLOTS { fail("SOUND: the slots are 0-47.\r\n$") }
+    return lo(num)
+}
+proc play() {
+    if !next_word() { fail("SOUND: what? SOUND ? lists the options.\r\n$") }
+    if is_number() {
+        play_slot(slot_number())
+        return
+    }
+    var end = false                             // the word, with spaces behind it
+    for i in 0..8 {
+        if tok[i] == 0 { end = true }
+        if end { tok[i] = ' ' }
+    }
+    for n in 0..SLOTS {
+        from_bank0(name_at(n), &name[0], 8)
+        var same = true
+        for i in 0..8 { if name[i] != tok[i] { same = false } }
+        if same {
+            play_slot(n)
+            return
+        }
+    }
+    fail("SOUND: no slot has that name.\r\n$")
+}
+
+// ------------------------------------------------------------- SOUND file
+
+proc bad_table() { fail("SOUND: not a sound table (SFX, format 1).\r\n$") }
+
+/// The whole file, 48 records at most.
+proc read_table() {
+    copy(&file, 0x5C as *byte, 12)
+    if file.name[8] == ' ' { copy(&file.name[8], &sfx, 3) }
+    if !open_data(&file) { fail("SOUND: no such file.\r\n$") }
+    table = free_memory
+    var p = table
+    repeat 48 {
+        bdos(26, p as word)
+        if bdos(20, (&file) as word) != 0 { break }
+        p += 128
+    }
+}
+/// A letter of a name: PETSCII to ASCII, in upper case.
+proc ascii(c: byte) -> byte {
+    var a = c
+    if a >= 0xC1 && a < 0xDB { a -= 0x80 }
+    if a < ' ' || a > 0x7E { return ' ' }
+    return upper(a)
+}
+proc load() {
+    first = 2
+    if next_word() {
+        if !is_number() { fail("SOUND: what? SOUND ? lists the options.\r\n$") }
+        first = slot_number()
+    }
+    read_table()
+    for i in 0..4 { if *(table + i + 2) != sfx[i] { bad_table() } }
+    var there = *(table + 6)
+    if there == 0 { bad_table() }
+    var n = there
+    if n > SLOTS - first { n = SLOTS - first }
+    var from = table + HEAD
+    var letters = from + word(there) * 12       // the names are behind the rows
+    var slot = first
+    repeat n {
+        copy(&row, from, 12)
+        from += 12
+        if row.then != 0xFF {
+            if row.then < n { row.then += first } else { row.then = 0xFF }
+        }
+        to_bank0((&row) as *byte, row_of(slot), 12)
+        for i in 0..8 { name[i] = ascii(*letters++) }
+        to_bank0(&name[0], name_at(slot), 8)
+        slot += 1
+    }
+    print_number(word(n))
+    print(" sounds into slots $")
+    print_number(word(first))
+    bdos(2, '-')
+    print_number(word(slot - 1))
+    if n != there { print("; the rest did not fit$") }
+    print("\r\n$")
+}
+
+// ------------------------------------------------------------- SOUND
+
+data hertz: word[] = { 0xFFFF, 17000, 1700, 170, 17 }      // the SID's pitch is 17 for 1 Hz
+struct Wave { bits: byte; text: *byte }
+data waves: Wave[] = {
+    { 0x10, "triangle $" },
+    { 0x20, "sawtooth $" },
+    { 0x40, "pulse    $" },
+    { 0x80, "noise    $" },
+}
+proc wave_name() -> *byte {
+    var w = &waves[0]
+    repeat len(waves) {
+        if w.bits == row.wave & 0xF0 { return w.text }
+        w += 1
+    }
+    return "mixed    $"
+}
+
+proc list() {
+    var mode = settings()
+    var bell = *(mode + 8)
+    var click = *(mode + 9)
+    var lines: byte = 0
+    print("Sound slots (SOUND ? for the options):\r\n$")
+    name[8] = '$'
+    for n in 0..SLOTS {
+        from_bank0(row_of(n), (&row) as *byte, 12)
+        if row.voice != 3 {
+            from_bank0(name_at(n), &name[0], 8)
+            if n < 10 { bdos(2, ' ') }
+            print_number(word(n))
+            bdos(2, ' ')
+            print(&name[0])
+            print(" voice $")
+            if row.voice >= 0x80 { bdos(2, '*') } else { print_number(word(row.voice + 1)) }
+            bdos(2, ' ')
+            print(wave_name())
+            print_digits(row.pitch, &hertz[0])
+            print(" Hz, $")
+            print_number(word(row.time))
+            print(" frames$")
+            if row.then != 0xFF {
+                print(", then $")
+                print_number(word(row.then))
+            }
+            if n == bell { print("  (bell)$") }
+            if n == click { print("  (click)$") }
+            print("\r\n$")
+            lines += 1
+            if lines == 22 {
+                lines = 0
+                print("-- a key: more --$")
+                if bdos(1, 0) == 3 { exit() }
+                print("\r\n$")
+            }
+        }
+    }
+}
+
+proc main() {
+    if !find_bios() { fail("SOUND: this needs our C128 CP/M's BIOS (CONMODE 7).\r\n$") }
+    var n = *(0x80 as *byte)
+    tp = 0x81 as *byte
+    *(tp + n) = 0
+    if !next_word() {
+        list()
+    } else {
+        switch find(&commands) {
+            0 { play() }
+            1 { print(&usage) }
+            else { load() }
+        }
+    }
+    exit()
+}

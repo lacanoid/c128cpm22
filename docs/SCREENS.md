@@ -62,7 +62,7 @@ the block's end.
   glyphs: 64 bytes, a bit for each of the 512 (bit 0 of the first byte = glyph 0), and
   8 bytes for each one that is set.
 
-For programs: src/test/cpm/scr.inc unpacks a block.
+For programs: src/test/cpm/scr.hz unpacks a block.
 
 ## How C= P works
 
@@ -98,7 +98,7 @@ which is full); low-res, so it needs the 64K video chip.
 The four landscapes are drawn by `tools/mkclock.py` into TWCLOCK.SCR (user area 4), four
 frames of an ordinary .SCR whose sky and water are see-through: `SCREEN TWCLOCK` there shows them,
 and another picture of that kind works as well. The colours of the day,
-dusk and night are made from the same drawing (src/test/cpm/twclock.z80).
+dusk and night are made from the same drawing (src/test/cpm/twclock.hz).
 `tests/test_twclock.py` checks its dates, weekdays and moon for every day of 1978-2077.
 
 ## A picture for each release

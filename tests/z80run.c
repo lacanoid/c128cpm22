@@ -231,7 +231,10 @@ static void wrun(const u8 *d, size_t n) {
     }
 }
 static u8 cia1[16]; /* its time of day, as set: the file TOD */
-static int tstand; /* -s: it stands until its tenths are written */
+static int tstand; /* -s: it stands until its tenths are written. CLOCKRUNS: each reading of the tenths is one more, and the rest goes on with them */
+static void tcarry(void) { static const u8 top[4] = { 0, 0x60, 0x60, 0 }; int i = 1; if (!getenv("CLOCKRUNS")) return;
+    for (; i < 3; i++) { u8 *p = cia1 + 8 + i; *p += 1; if ((*p & 15) == 10) *p += 6; if (*p != top[i]) return; *p = 0; }
+    u8 h = cia1[11] & 0x1F, pm = cia1[11] & 0x80; h = h == 9 ? 0x10 : h == 0x12 ? 1 : h + 1; if (h == 0x12) pm ^= 0x80; cia1[11] = h | pm; }
 /* -v: the VDC (64K, colour), and keys asked for by CONST; what is shown at the
  * end is its screen: 25 rows, then their attributes. A key FF: "not yet" */
 static int vdc; static u8 vr[256], VM[65536], vsel; static u16 vup(void) { return vr[18] << 8 | vr[19]; }
@@ -268,7 +271,7 @@ static u8 ioin(u16 a) {
     if (kmat && a == 0xDC01) return krows();
     if (vdc && a == 0xD600) return 0x80;
     if (vdc && a == 0xD601) { if (vsel == 31) { v = VM[vup()]; vset(vup() + 1); return v; } return vr[vsel]; }
-    if (a >> 4 == 0xDC0) { if (a == 0xDC08 && !tstand) cia1[8] = (cia1[8] + 1) % 10; return cia1[a & 15]; }
+    if (a >> 4 == 0xDC0) { if (a == 0xDC08 && !tstand) { cia1[8] = (cia1[8] + 1) % 10; if (!cia1[8]) tcarry(); } return cia1[a & 15]; }
     if (!web) die("IN");
     if (a == 0xDD0D) { v = wflag ? 0x10 : 0; wflag = 0; }
     else if (a == 0xDD00) v = wpa2 << 2;
@@ -385,7 +388,9 @@ static void bdos(void) {
     if (r[1] != 6) busy = 1;
     fname(f, n);
     switch (r[1]) {
+    case 1: res = diskkey(); if (res >= 32) out(res); break;
     case 2: out(r[3]); break;
+    case 5: { static FILE *lst; char p[600]; if (!lst) { snprintf(p, sizeof p, "%s/LST", dir); lst = fopen(p, "wb"); } if (lst) fputc(r[3], lst); break; }
     case 6: if (r[3] < 253) out(r[3]); else if (r[3] == 255) { if ((res = diskkey()) == 255) res = 0; } else die("BDOS 6"); break;
     case 9: while (M[f] != '$') out(M[f++]); break;
     case 10: res = nextkey(); for (pos = 0; res != 13; res = nextkey()) { M[f + 2 + pos++] = res; out(res); } M[f + 1] = pos; out(13); res = 0; break;
@@ -500,7 +505,7 @@ static void mstart(void) {
     B0[0x9000] = 0; B0[0x9001] = 0x91; B0[0x9100] = 0x22; B0[0x9101] = 0x54; B0[0x9102] = 0x92; /* KSVEC, the scan, KREP + 4 */
     snprintf(n, sizeof n, "%s/BANK0", dir); if ((h = fopen(n, "rb"))) { fread(B0, 1, sizeof B0, h); fclose(h); }
     static const u8 set[] = { 1, 80, 0x60, 15, 0, 102, 60, 8, 0, 1 }, dev[] = { 8, 9, 0, 0x90 };
-    memcpy(M + 0xF000, set, 10); M[0xF010] = 20; M[0xF011] = 3; memcpy(M + 0xF020, dev, 4);
+    memcpy(M + 0xF000, set, 10); if (getenv("MONO")) M[0xF000] = 0; M[0xF010] = 20; M[0xF011] = 3; memcpy(M + 0xF020, dev, 4);
     memset(M + 0xE836, 0, 64); memcpy(M + 0xE800 + (cpm3 ? 99 : 54), "C128\x11", 5);
     M[0xE806] = 0xC3; ww(0xE807, 0xF300); if (cpm3) { M[0xF300] = 0x21; ww(0xF301, 0xF350); memcpy(B0 + 0xF350, cst, sizeof cst); } else memcpy(M + 0xF300, cst, sizeof cst);
     memcpy(M + 0xF500, "CRT   \x03\0LPT   \0\0RS232 \0\0\0", 25);
@@ -516,6 +521,9 @@ static void mcall(void) { /* CONMODE */
     else if (c == 1) mlog("apply", 0xF000, 10);
     else if (c == 2) { memcpy(M + 0xF020, M + de, 2); mlog("drives", de, 2); }
     else if (c == 3) { unsigned x = r[0] * 65536u + de; for (int i = 0; i < (de & 0xFF ? 1024 : de ? 1024 : 2048); i++) x = x * 31 + M[(u16)(hl + i)]; fprintf(mtr, "font %02X %04X %08X\n", r[0], de, x); }
+    else if (c == 4) { for (int i = 0; i < 2048; i++) M[(u16)(hl + i)] = i * 13 + (i >> 8); fprintf(mtr, "read font %04X\n", de); }
+    else if (c == 5) fprintf(mtr, "built-in font\n");
+    else if (c == 9) fprintf(mtr, "play %02X\n", e);
     else if (c == 6) { if (e == 0xFE) a = mview; else { mview = e; fprintf(mtr, "vic %02X\n", e); } }
     else if (c == 7) { if (de < 0x1000) die("the Z80's ROM is there"); memcpy(B0 + de, M + hl, r[0]); fprintf(mtr, "bank0 %04X %d\n", de, r[0]); }
     else if (c == 8) { if (hl < 0x1000) die("the Z80's ROM is there"); memcpy(M + de, B0 + hl, r[0]); }
@@ -645,12 +653,14 @@ int main(int argc, char **argv) {
     M[0] = 0xC3; ww(1, 0xE803); M[5] = 0xC3; ww(6, 0xDA06);
     M[0x80] = strlen(args); strcpy((char *)M + 0x81, args);
     for (char *c = (char *)M + 0x81; *c; c++) *c = toupper(*c);
-    if (tty) { fcb(0x6C, fcb(0x5C, args)); M[0x7C] = 0; }
+    fcb(0x6C, fcb(0x5C, args)); M[0x7C] = 0; /* as the CCP reads them */
     memcpy(M + 0xE836, "C128\x09", 5); ww(0xF000, 0); M[0xF001] = cols;
     for (int i = 1; i < 5; i++) { M[0xE800 + 3 * i] = 0xC3; ww(0xE801 + 3 * i, 0xF380 + i); } /* WBOOT to CONOUT; a program may put its own there (TERM) */
     if (vdc) { char p[600]; snprintf(p, sizeof p, "%s/VDC", dir); if ((h = fopen(p, "rb"))) { fread(VM, 1, 65536, h); fclose(h); } } /* what is in it before */
     if (vdc) { static const u8 kint[] = { 0xED, 0x73, 0x3E, 0xF1, 0x31, 0x3E, 0xF1, 0xE5, 0x2A, 0xFE, 0xF0, 0x23, 0x22, 0xFE, 0xF0, 0xE1, 0xED, 0x7B, 0x3E, 0xF1, 0xFB, 0xC9 } /* its own stack, as kbd.z80's */;
         banks = iff = 1; memset(B0, 0x76, sizeof B0); B0[0x2606] = 159; /* the disk cache's sectors */
+        if (getenv("V64")) vr[28] = 0x3F; /* a 64K VDC */
+        if (getenv("PRT")) for (int i = 0; i < 3; i++) B0[0x2201 + i] = getenv("PRT")[i] - '0'; /* the printer: device, secondary address, all as it is */
         memcpy(M + 0xF100, kint, sizeof kint); ww(0xF0FE, 0); M[0xFDFD] = 0xC3; ww(0xFDFE, 0xF100); }
     if (mbios) mstart();
     dload(0, "D8"); dload(1, "D9"); dload(2, "D8B");

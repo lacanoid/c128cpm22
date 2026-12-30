@@ -671,27 +671,28 @@ COLS:   DB    "black",0,"dark grey",0,"dark blue",0,"light blue",0
         DB    "dark red",0,"light red",0,"dark purple",0,"light purple",0
         DB    "brown",0,"yellow",0,"light grey",0,"white",0
 LGTS:   DB    "off",0,"on",0,"on, and Ready",0
-TOFF:   DB    "off",0
-TON:    DB    "on",0
+TOFF    EQU   LGTS
+TON     EQU   LGTS+4
 TNONE:  DB    "not here",0
 TTENTH: DB    " s",0
 TASEC:  DB    " a second",0
 SMTHS:  DB    "off",0,"slow",0,"medium",0,"fast",0
 TITLE:  DB    " Control panel ",0
 KEYHLP: DB    " until power off; Settings keeps them ",0
-WPOS:   DW    0
-ITEM:   DB    0
-LNO:    DB    0
-LAT:    DB    0
-SBLK:   DW    0                 ; the BIOS's: SNDVOL, BELSLT, CLKSLT
-KBLK:   DW    0                 ; KDLY, KRAT
-SHAPE:  DB    0
-COLOR:  DB    0
-LIGHTS: DB    0
-SMTH:   DB    0
-TDIG:   DB    0                 ; digits of a time typed
+; not in the file, which is 2K because of that (START sets what must be)
+WPOS:   DS    2
+ITEM:   DS    1
+LNO:    DS    1
+LAT:    DS    1
+SBLK:   DS    2                 ; the BIOS's: SNDVOL, BELSLT, CLKSLT
+KBLK:   DS    2                 ; KDLY, KRAT
+SHAPE:  DS    1
+COLOR:  DS    1
+LIGHTS: DS    1
+SMTH:   DS    1
+TDIG:   DS    1                 ; digits of a time typed
 TBUF:   DS    4
-DAYN:   DW    0
+DAYN:   DS    2
 VBUF:   DS    VLEN+4
         IF    $ > ACCEND
           ERROR "too long for an accessory"

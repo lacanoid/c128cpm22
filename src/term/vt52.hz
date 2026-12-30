@@ -1,279 +1,42 @@
 // vt52.hz - VT52.PRL: the screen codes of the VT52's family (DEC VT52, Heath H19, Amstrad's CP/M Plus, MSX) turned
 // into ours, for programs made for those machines. In HZ/M (docs/LANGUAGE.md); docs/CONSOLE.md "TERM" has the user's side.
 //
-// TERM.COM (term.hz) puts this file below the BDOS for the length of one program. It stands in front of four of the
-// BIOS's entries: CONOUT (what is printed comes to main, character by character), CONIN and CONST (the keys, and answers
-// to the program's questions) and WBOOT (everything goes back as it was). The BDOS prints through the BIOS, so all of it
-// comes by here, on CP/M 2.2 and 3 alike.
-//
-// The other machines have 24 rows, ours 25: the last one stays empty (the H19 has a status line there). The cursor's
-// place is kept here (row, col), as is the part of the screen that is written to (top, left, bottom, right).
+// front.hz has what is not about these machines.
 
 program vt52
 driver
 stack 80
 limit 3072
 
-asm head {
-TRMTOP: JP    0                 ; +0: the BDOS (loader)
-MACHINE: DB   0                 ; +3: the machine (loader)
-BIOSAT: DW    0                 ; +4: the BIOS's jump table (loader)
-        JP    INSTAL            ; +6: the loader's last call
+uses "front.hz"
 
-; the BIOS's own routines
-REALWB: JP    0
-REALCS: JP    0
-REALCI: JP    0
-REALCO: JP    0
-
-; four entries, from WBOOT on: their addresses to REALWB..., ours in their place
-INSTAL: LD    HL,(BIOSAT)
-        LD    DE,4
-        ADD   HL,DE
-        LD    DE,REALWB+1
-        LD    BC,OURS
-        LD    A,4
-INS1:   PUSH  AF
-        CALL  INS2
-        CALL  INS2
-        INC   HL
-        INC   DE
-        POP   AF
-        DEC   A
-        JR    NZ,INS1
-        RET
-INS2:   LD    A,(HL)
-        LD    (DE),A
-        LD    A,(BC)
-        LD    (HL),A
-        INC   HL
-        INC   DE
-        INC   BC
-        RET
-OURS:   DW    LEAVE,KEYST,KEYIN,PRINT
-
-; the warm boot: the entries as they were, plain characters, then the real one
-LEAVE:  LD    SP,LVSTK
-        LD    HL,(BIOSAT)
-        LD    DE,4
-        ADD   HL,DE
-        LD    DE,REALWB+1
-        LD    B,4
-LV1:    LD    A,(DE)
-        LD    (HL),A
-        INC   HL
-        INC   DE
-        LD    A,(DE)
-        LD    (HL),A
-        INC   HL
-        INC   HL
-        INC   DE
-        INC   DE
-        DJNZ  LV1
-        LD    C,1Bh
-        CALL  REALCO
-        LD    C,'G'
-        CALL  REALCO
-        LD    C,'0'
-        CALL  REALCO
-        JP    REALWB
-        DS    48
-LVSTK:
-
-; keys: an answer that waits goes first
-QUEUE:  DB    0,0,0,0
-QCOUNT: DB    0                 ; so many are left, the next one at QUEUE + 4 - QCOUNT
-KEYST:  LD    A,(QCOUNT)
-        OR    A
-        JP    Z,REALCS
-        LD    A,0FFh
-        RET
-KEYIN:  LD    HL,QCOUNT
-        LD    A,(HL)
-        OR    A
-        JR    NZ,KEYQ
-        CALL  REALCI
-        LD    HL,KTAB
-        LD    B,4
-KEY1:   CP    (HL)
-        INC   HL
-        JR    Z,KEY2
-        INC   HL
-        INC   HL
-        DJNZ  KEY1
-        RET
-KEY2:   LD    B,A
+asm {
+CURKEY: LD    C,A               ; ESC and the letter, or the MSX's code
         LD    A,(MACHINE)
+        CP    2
+        JR    Z,CKY1
         CP    1                 ; the Amstrad's: not known, so as they are
         LD    A,B
         RET   Z
-        LD    A,(MACHINE)
-        CP    2
-        LD    A,(HL)
-        INC   HL
-        JR    Z,KEY3
-        LD    HL,QUEUE+3        ; ESC, then the letter
-        LD    (HL),A
-        INC   HL
-        LD    (HL),1
+        LD    A,C
+        LD    (QEND-1),A
+        LD    A,1
+        LD    (QCOUNT),A
         LD    A,1Bh
         RET
-KEY3:   LD    A,(HL)
+CKY1:   LD    A,(HL)
         RET
-KEYQ:   DEC   (HL)
-        LD    E,A
-        LD    D,0
-        OR    A
-        SBC   HL,DE
-        LD    A,(HL)
-        RET
-KTAB:   DB    5,'A',1Eh, 18h,'B',1Fh, 4,'C',1Ch, 13h,'D',1Dh    ; the cursor keys, up, down, right, left: ours, the VT52's, the MSX's
-
-; most characters are plain text, not in the last column: those go on at once, only counted
-PRINT:  LD    A,(COMMAND)
-        LD    HL,FRAMES
-        OR    (HL)
-        LD    HL,INSERT
-        OR    (HL)
-        JR    NZ,PRI1
-        LD    A,C
-        CP    7Fh
-        JR    Z,PRI1
-        CP    20h
-        JR    C,PRI1
-        LD    HL,COL
-        LD    A,(RIGHT)
-        CP    (HL)
-        JR    Z,PRI1
-        INC   (HL)
-        JP    REALCO
-PRI1:   LD    E,C
-        LD    D,0
 }
-extern var MACHINE: byte
-extern var QUEUE:   byte[4]
-extern var QCOUNT:  byte
 
 const H19  = 0
 const PLUS = 1                  // Amstrad CPC, PCW and Spectrum +3 with CP/M Plus
 const MSX  = 2
 const DEC  = 3                  // the VT52 itself
 
-const ESC  = 27
-const LAST = 23
-const EDGE = 79
-
-var row:    byte
-var col:    byte
-var top:    byte
-var left:   byte
-var bottom: byte = LAST
-var right:  byte = EDGE
-var kept_row: byte
-var kept_col: byte
-var attr:   byte                // as ESC G has it: 1 underlined, 4 reverse
-var frames: bool                // the H19's graphics
-var pieces: bool                // ours are on (ESC G 8)
-var insert: bool
-var cut:    bool                // no new line at the right edge
-var line25: bool                // the H19's status line is in use
-var command: byte               // the letter whose bytes are awaited; 1: the letter itself
+// command: the letter whose bytes are awaited; 1: the letter itself
 var need:   byte
 var got:    byte
 var args:   byte[4]
-
-asm proc send(c: byte in C) trusted {
-        JP    REALCO
-}
-proc seq(c: byte) {
-    send(ESC)
-    send(c)
-}
-proc at(r: byte, c: byte) {
-    seq('=')
-    send(r + 32)
-    send(c + 32)
-}
-proc sync() { at(row, col) }
-
-proc set_attr() {
-    seq('G')
-    var a = attr
-    if pieces { a += 8 }
-    if a > 9 { a += 7 }
-    send(a + '0')
-}
-proc lines(on: bool) {
-    if pieces != on {
-        pieces = on
-        set_attr()
-    }
-}
-
-// ------------------------------------------------------------- erasing
-
-/// From column a to b, both too. The cursor is somewhere else afterwards.
-proc blank(r: byte, a: byte, b: byte) {
-    if a > b { return }
-    at(r, a)
-    if b == EDGE {
-        seq('T')
-        return
-    }
-    repeat b - a + 1 { send(' ') }
-}
-proc blank_rows(a: byte, b: byte) {
-    var r = a
-    while r <= b {
-        blank(r, left, right)
-        r += 1
-    }
-}
-/// Rows a to b are wiped by one code of ours if they are the rest of the screen.
-proc rest(a: byte) {
-    if a > bottom { return }
-    if left == 0 && right == EDGE && bottom == LAST && !line25 {
-        at(a, 0)
-        seq('Y')
-    } else {
-        blank_rows(a, bottom)
-    }
-}
-
-// ------------------------------------------------------------- scrolling
-
-proc is_wide() -> bool { return left == 0 && right == EDGE }
-
-/// Rows a to bottom: a goes, an empty one comes at the bottom.
-proc delete_row(a: byte) {
-    if !is_wide() {
-        // our console moves whole rows only
-        blank_rows(a, bottom)
-        return
-    }
-    if a == 0 && bottom == LAST && !line25 {
-        at(LAST + 1, 0)
-        send(10)
-        return
-    }
-    at(a, 0)
-    seq('R')
-    if bottom != LAST || line25 {
-        at(bottom, 0)
-        seq('E')
-    }
-}
-/// An empty row comes at a, the bottom one goes.
-proc insert_row(a: byte) {
-    if !is_wide() {
-        blank_rows(a, bottom)
-        return
-    }
-    at(bottom, 0)
-    seq('R')
-    at(a, 0)
-    seq('E')
-}
 
 // ------------------------------------------------------------- characters
 
@@ -329,14 +92,6 @@ proc text(c: byte) {
         if right == EDGE && left == 0 { return } // our console went there itself
     }
     sync()
-}
-
-proc answer(a: byte, b: byte, c: byte, d: byte, n: byte) {
-    QUEUE[0] = a
-    QUEUE[1] = b
-    QUEUE[2] = c
-    QUEUE[3] = d
-    QCOUNT = n
 }
 
 // ------------------------------------------------------------- codes below 20h
@@ -406,8 +161,8 @@ proc whole() {
     right = EDGE
 }
 proc clear() {
-    if is_wide() && top == 0 && !line25 {
-        send(26)
+    if is_wide() && top == 0 && bottom == LAST && !line25 {
+        wipe()
     } else {
         rest(top)
     }
@@ -455,8 +210,7 @@ proc letter(c: byte) {
             sync()
         }
         'J' {
-            blank(row, col, right)
-            rest(row + 1)
+            erase_on()
             sync()
         }
         'K' {
@@ -555,12 +309,20 @@ proc heath(c: byte) {
         }
         'Z' {
             if MACHINE == DEC {
-                answer(0, ESC, '/', 'K', 3)
+                tell(ESC)
+                tell('/')
+                tell('K')
             } else {
-                answer(0, 0, ESC, 'K', 2)
+                tell(ESC)
+                tell('K')
             }
         }
-        'n' { answer(ESC, 'Y', row + 32, col + 32, 4) }
+        'n' {
+            tell(ESC)
+            tell('Y')
+            tell(row + 32)
+            tell(col + 32)
+        }
         'z' {
             attr = 0
             pieces = false
@@ -643,6 +405,7 @@ proc finish() {
 }
 
 proc main(what: *word) {
+    here()
     var c = lo(what as word)
     if command == 0 {
         if c < 32 { control(c) } else if c != 127 { text(c) }

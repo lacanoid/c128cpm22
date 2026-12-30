@@ -1,0 +1,128 @@
+// scr.hz - .SCR files, pictures of the screen (docs/SCREENS.md; tools/scr.py makes and reads them too), and the VDC as
+// SCREEN and TWCLOCK use it. `uses "scr.hz"`; needs c128.inc.
+//
+// A packed run of bytes: n < 80h: the next byte n times; 80h + n: n bytes as they are; 0: the end.
+
+struct Picture {
+    mark:    byte[4]            // "SCR1"
+    kind:    byte               // 0 text, 1 low-res
+    width:   byte
+    height:  byte
+    flags:   byte               // text: 1 attributes, 2 glyphs; low-res: 1 colour 0 is see-through
+    frames:  byte
+    colours: word               // text: COLOR, BGCOL
+    date:    byte[4]            // days (as CP/M 3), hour, minute; or 0
+    spare:   byte[17]
+}                               // the packed bytes follow
+data scr_mark: byte[] = "SCR1"
+
+proc is_picture(p: *Picture) -> bool {
+    for i in 0..4 { if p.mark[i] != scr_mark[i] { return false } }
+    return p.kind < 2
+}
+/// Packed bytes to `to`; where the next ones are.
+asm proc unpack(from: *byte in HL, to: *byte in DE) -> *byte in HL {
+UNPK:   LD    A,(HL)
+        INC   HL
+        OR    A
+        RET   Z
+        JP    M,UNP2
+        LD    B,A
+        LD    A,(HL)
+        INC   HL
+UNP1:   LD    (DE),A
+        INC   DE
+        DJNZ  UNP1
+        JR    UNPK
+UNP2:   AND   7Fh
+        LD    C,A
+        LD    B,0
+        LDIR
+        JR    UNPK
+}
+
+// ------------------------------------------------------------- the VDC
+
+/// CONMODE 10: the console driver keeps off the VDC (docs/TWIN.md), or not.
+asm proc lock() trusted {
+        LD    DE,2
+        LD    C,10
+        JP    CMCALL
+}
+asm proc unlock() trusted {
+        LD    DE,3
+        LD    C,10
+        JP    CMCALL
+}
+asm proc vdc_register(n: byte in A) -> byte in A {
+        LD    BC,0D600h
+        OUT   (C),A
+VRG1:   IN    A,(C)
+        RLA
+        JR    NC,VRG1
+        INC   C
+        IN    A,(C)
+        RET
+}
+asm {
+VDCAT:  LD    A,18              ; the VDC's update address = HL
+        LD    E,H
+        CALL  VDCAT1
+        LD    A,19
+        LD    E,L
+VDCAT1: LD    BC,0D600h
+        OUT   (C),A
+VDCAT2: IN    A,(C)
+        RLA
+        JR    NC,VDCAT2
+        INC   C
+        OUT   (C),E
+        RET
+}
+/// n bytes from the VDC's memory; and to it.
+asm proc vdc_read(from: word in HL, to: *byte in DE, n: word in BC) trusted {
+        PUSH  BC
+        PUSH  DE
+        CALL  VDCAT
+        POP   HL
+        POP   DE
+        LD    BC,0D600h
+        LD    A,31
+        OUT   (C),A
+VRD1:   IN    A,(C)
+        RLA
+        JR    NC,VRD1
+        INC   C
+        IN    A,(C)
+        DEC   C
+        LD    (HL),A
+        INC   HL
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,VRD1
+        RET
+}
+asm proc vdc_write(from: *byte in DE, to: word in HL, n: word in BC) trusted {
+        PUSH  BC
+        PUSH  DE
+        CALL  VDCAT
+        POP   HL
+        POP   DE
+        LD    BC,0D600h
+        LD    A,31
+        OUT   (C),A
+VWR1:   IN    A,(C)
+        RLA
+        JR    NC,VWR1
+        LD    A,(HL)
+        INC   C
+        OUT   (C),A
+        DEC   C
+        INC   HL
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,VWR1
+        RET
+}

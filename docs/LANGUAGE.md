@@ -253,6 +253,22 @@ same text, the same calls, the same memory in bank 0, the same files. What diffe
 new ones, all of the thinking kind (two steps in the wrong order, a word checked too early). `tests/test_mode.py` keeps the old programs'
 answers to 909 of these, `tests/test_setup.py` has SETUP's.
 
+## HELP, FONT, SOUND, SCREEN and TWCLOCK (2026-12-30)
+
+The user's choice again. Shared: `shell.hz` (names, the system's data files, numbers), `words.hz`, `scr.hz` (.SCR files, the VDC), `scrprt.hz` (printing).
+
+| | By hand, bytes | HZ/M | Cycles, HZ/M to by hand |
+| --- | ---: | ---: | --- |
+| HELP.COM | 628 | 695 | 0.80 |
+| FONT.COM | 2355 | 2456 | about the same |
+| SOUND.COM | 2123 | 2457 | 1.9 (a short program: not to be noticed) |
+| SCREEN.COM | 3722 | 4892 | saving and showing 0.9, printing 0.09 to 0.18 (another way of doing it) |
+| TWCLOCK.COM | 8756 | 9696 | 1.05 |
+
+Old and new were compared on the host as before: 199 command lines for HELP, 103 for FONT, 188 for SOUND, 96 runs of SCREEN, 117 of TWCLOCK with random times, dates
+and keys: the same text, files, screen, printer's bytes. TWCLOCK's inner loops (a pixel, a sprite, a box, the landscape) stayed assembler: 335
+lines of 1304, where all by hand were 2153. It ran right the first time but for two labels.
+
 ## Drivers
 
 `driver` after `program name` makes a program that another one calls at its first byte, as GSX calls its drivers:

@@ -234,19 +234,17 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu sound xdir twdesk vi screen twclock)): src/test/cpm/c128.inc
-$(B)/screen.cp $(B)/twclock.cp: src/test/cpm/scr.inc
-$(B)/screen.cp: src/test/cpm/scrprt.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm reboot reu xdir twdesk vi)): src/test/cpm/c128.inc
 # the clock's pictures and sprites
 PICSRC = tools/mkpic.py tools/scr.py $(wildcard tools/pictures/*.py)
 $(B)/clkspr.inc: tools/mkclock.py $(PICSRC) $(CFG) | $(B)
 	$(PYTHON) tools/mkclock.py -p $(PICTURES) $(B)/twclock.scr $@
 $(B)/twclock.scr: $(B)/clkspr.inc ;
-$(B)/twclock.cp: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/sysopen.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
+$(B)/twclock.com: $(B)/clkspr.inc src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(B)/net.cp: src/test/cpm/clkdate.inc src/test/cpm/systime.inc src/test/cpm/wic64.inc
 $(addprefix $(B)/,$(addsuffix .cp,twdesk xdir)): src/test/cpm/cpm3.inc
 $(B)/reu.cp $(B)/reboot.cp: src/test/cpm/reboot.inc
-$(B)/font.cp $(B)/ckterm.cp: src/test/cpm/chars.inc
+$(B)/font.com $(B)/ckterm.cp: src/test/cpm/chars.inc
 $(B)/ckterm.cp: src/test/cpm/lores.inc $(B)/lrpic.inc
 $(B)/lrpic.inc: $(PICSRC) $(CFG) | $(B)
 	$(PYTHON) tools/mkpic.py -p $(PICTURES) $@
@@ -273,10 +271,16 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/twww.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
+# our small programs, in HZ/M since v0.10
+HZAPPS = help font sound screen twclock
+
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/twdemo.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/twdemo.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80: src/test/cpm/shell.hz
+$(B)/sound.z80: src/test/cpm/words.hz
+$(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
+$(B)/twclock.z80: src/test/cpm/scr.hz
+$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
 $(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz filebox.hz)
 $(B)/ckui.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz)
@@ -284,7 +288,7 @@ $(B)/ckui.com $(B)/twdemo.com: src/test/cpm/twin.z80
 $(B)/twdemo.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
-$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/twdemo.com: $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/twdemo.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
@@ -366,19 +370,19 @@ $(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys src/test/cpm/goread.inc tools/z80flo
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/gsxload.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/gsxload.lst
 
-# TERM.COM and VT52.PRL: programs for other machines' screens (docs/CONSOLE.md "TERM")
-$(B)/vt52.z80: src/term/vt52.hz tools/hzm.py tools/hzmgen.py | $(B)
+# TERM.COM, VT52.PRL and ANSI.PRL: programs for other machines' screens (docs/CONSOLE.md "TERM")
+$(B)/vt52.z80 $(B)/ansi.z80: $(B)/%.z80: src/term/%.hz src/term/front.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/vt52.prl: $(B)/vt52.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/vt52-1.lst -D HZORG=0100h -o $(B)/vt52-1.cp $<
-	$(ASL) -q -L -OLIST $(B)/vt52-2.lst -D HZORG=0200h -o $(B)/vt52-2.cp $<
-	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/vt52-1.cp $(B)/vt52-1.bin
-	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/vt52-2.cp $(B)/vt52-2.bin
-	$(PYTHON) tools/hzm.py --check $< $(B)/vt52-1.bin $(B)/vt52-1.lst
-	$(PYTHON) tools/mkprl.py $@ $(B)/vt52-1.bin $(B)/vt52-2.bin $(B)/vt52-1.lst
+$(B)/vt52.prl $(B)/ansi.prl: $(B)/%.prl: $(B)/%.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*-1.lst -D HZORG=0100h -o $(B)/$*-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/$*-2.lst -D HZORG=0200h -o $(B)/$*-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*-1.cp $(B)/$*-1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/$*-2.cp $(B)/$*-2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/$*-1.bin $(B)/$*-1.lst
+	$(PYTHON) tools/mkprl.py $@ $(B)/$*-1.bin $(B)/$*-2.bin $(B)/$*-1.lst
 $(B)/term.z80: src/term/term.hz src/gsx/prlload.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/term.com: $(B)/term.z80 $(B)/vt52.prl src/test/cpm/c128.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/term.com: $(B)/term.z80 $(B)/vt52.prl $(B)/ansi.prl src/test/cpm/c128.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/term.lst -i src/test/cpm -o $(B)/term.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/term.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/term.lst
@@ -429,8 +433,8 @@ DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) 
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
 GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
-TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl
+TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=$(HELPHLP) \

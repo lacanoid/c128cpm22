@@ -34,6 +34,24 @@ proc fail(s: *byte) {
     print(s)
     exit()
 }
+data tens: word[] = { 10000, 1000, 100, 10, 1 }
+/// n in the units of a table (five of them; the last one's digit is always shown).
+proc print_digits(n: word, units: *word) {
+    var m = n
+    var unit = units
+    var begun = false
+    for i in 0..5 {
+        var digit: byte = '0'
+        while m >= *unit {
+            m -= *unit
+            digit += 1
+        }
+        unit += 1
+        if digit != '0' || i == 4 { begun = true }
+        if begun { bdos(2, word(digit)) }
+    }
+}
+proc print_number(n: word) { print_digits(n, &tens[0]) }
 proc set_user(u: byte) { bdos(32, word(u)) }
 proc upper(c: byte) -> byte {
     if c >= 'a' && c <= 'z' { return c - 32 }
@@ -109,6 +127,24 @@ proc is_type(p: *byte, t: *byte) -> bool {
         b += 1
     }
     return true
+}
+
+// ------------------------------------------------------------- the system's data files
+
+/// Open one of these (fonts, sounds; the drive and the name are set): in this user area, else in user 4, where the system
+/// disk keeps them, else in user 0. The user area it was found in stays the current one: a program's end sets it back.
+proc open_data(f: *Fcb) -> bool {
+    var was = bdos(32, 0xFF)
+    var u = was
+    loop {
+        fill(&f.ex, 0, 24)
+        if bdos(15, f as word) != 0xFF { return true }
+        if u == 0 { break }
+        if u == 4 { u = 0 } else { u = 4 }
+        set_user(u)
+    }
+    set_user(was)
+    return false
 }
 
 // ------------------------------------------------------------- CONFIG.INI

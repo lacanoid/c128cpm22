@@ -83,7 +83,7 @@ hard-disk and REU support.
 - **CKTERM L** (the user, 2026-12-27: "in a loop, unattended, for fun
   displays"): all tests in colour, over and over; Q or ^C ends the program, ESC
   goes to the menu, in any test (KEYQ).
-- **Fonts**: FONT.COM (src/test/cpm/font.z80) loads/saves the VDC font
+- **Fonts**: FONT.COM (src/test/cpm/font.hz) loads/saves the VDC font
   through CONMODE 3/4 (8 bytes a glyph; 1K file = 00-7F + reverse,
   2K = all 256); FONT DEFAULT = CONMODE 5, from a copy of 00-7F
   cold boot keeps at D000 in bank 0 (bios.z80 FONTCPY; 80-FF = its inverse). CONMODE version 4.
@@ -247,7 +247,7 @@ hard-disk and REU support.
   agreed to the download; refs/cpm22bin via tools/fetch-refs.sh, sha256
   pinned, not committed). Its DUMP.ASM is damaged (one record all E5h),
   so it is left out; src/help/sample.asm is the ASM example. HELP.COM
-  (src/test/cpm/help.z80) shows src/help/help.hlp: an introduction,
+  (src/test/cpm/help.hz) shows src/help/help.hlp: an introduction,
   then "@TOPIC" lines. Long topics page after 22 lines (not tested: no
   topic is that long yet).
 - **SamaruX, BBC BASIC, C as build options** (the user, 2026-12-27): SAMARUX (0: not on
@@ -630,7 +630,7 @@ firmware, so +h corrects. Not there: uploading, the WiFi's password.
 first in the row (columns 0-7), then the even drive (9), the odd one (19), the REU (29).
 **Pictures of the screen, TWCLOCK, sounds** (2026-12-27; docs/SCREENS.md): C= P (kbscan.z80,
 request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only), SCREEN.COM (SHOT until 2026-12-30, the user; HELP SCREEN was the codes, now HELP CODES),
-.SCR files (scr.inc, tools/scr.py; sprites too), TWCLOCK.COM (twclock.z80, clkdate.inc,
+.SCR files (scr.hz, tools/scr.py; sprites too), TWCLOCK.COM (twclock.hz, clkdate.inc,
 tools/mkclock.py draws the four seasons; tests/test_twclock.py). **Pictures by release** (the user, 2026-12-29: "a different beach/clock picture
 for each release. keep archive of old ones", "tarock themed, like cards ... or tarot. we could choose one for each
 release", "even a different sprite animation in ckterm"): tools/pictures/vN_N.py, PICTURES in config.mk; v0.9 = IX, the
@@ -723,7 +723,7 @@ goread.inc (shared with GSX.COM), docs/CONFIG.md "OPEN", [RUN] in CONFIG.INI; .A
 **Function keys** (2026-12-29): fkeys.inc, `[KEYS]`, MODE KEY; CONMODE version 17, KSVEC at FDDEV+2; the cache's last page (NLINE 159 / 79) is
 theirs. FDDEV stays 16 bytes after CURDRV on CP/M 3 (K:). VICE: keys faked at KMAT.
 **DUP, SCREEN PRINT / PLOT, CKOPS** (2026-12-29): dup.hz (docs/STORAGE.md "DUP"; tests/test_dup.py; it ends by forget(), or
-the BIOS takes the last disk for the known one: a 1571 hung), scrprt.inc (printed bytes drawn from VICE's raw printer: `-busdevice4
+the BIOS takes the last disk for the known one: a 1571 hung), scrprt.hz (printed bytes drawn from VICE's raw printer: `-busdevice4
 -devicebackend4 1 -pr4drv raw -pr4output text -pr4txtdev 0 -prtxtdev1 FILE`), ckops.hz (test disk). Terminals compared:
 docs/CONSOLE.md (a VT52-family translator first). ZPM3's disk is full: without DUP, TWWW, Snake. INSLIN is 3 times as slow as a
 delete: worth improving. VICE's .d81 always has 10 sectors a track: 720K FAT needs a real 1581 (docs/PLAN.md).
@@ -741,8 +741,11 @@ Keep the driver's TPA part and GSX.SYS within their pages (test_gsxcore checks).
 were compared: `z80run -m` models CONMODE, tests/test_mode.py keeps the old answers (MODE_NEW=1 after a meant change). CONFIG runs at each cold
 boot: look at its cycles. In zsh never leave a `$_` on a command line (it ran a source file as a script once). `make clean` keeps films (KEPT).
 **TWDEMO and TWIN's menus in HZ/M** (the user, 2026-12-30; docs/TWIN.md "Menus, dialogs and windows in HZ/M"): twui.hz, twwin.hz, twacc.hz; twdemo.hz
-is the example (accessories too), CKUI the test (diag disk); tests/test_twui.py, test_twdemo.py. Next to convert, ours only: TWCLOCK, FONT, SOUND, SCREEN,
-HELP. TWDESK still has twaes.inc. In HZ/M `+` binds tighter than `&`. 132 columns: an idea for cpm128 only, never the C128 (the user).
+is the example (accessories too), CKUI the test (diag disk); tests/test_twui.py, test_twdemo.py. TWCLOCK, FONT, SOUND, SCREEN, HELP
+followed (same day; docs/LANGUAGE.md). TWDESK still has twaes.inc. In HZ/M `+` binds tighter than `&`. 132 columns: an idea for cpm128 only, never the C128 (the user).
+**ANSI in TERM** (2026-12-30; src/term/ansi.hz, front.hz shared with vt52.hz): front.hz remembers where our cursor is (`at`, `on_row`): a move not needed is 1.5 ms saved.
+`TERM H19 CKOPS H19` times a terminal (docs/SPEED.md "Terminals"). z80run.c: `CLOCKRUNS=1` a running clock, V64, PRT, MONO. Converted programs are compared with the old .COM on
+the host, output, files, memory; look at how many outputs are distinct.
 **File dialogs** (2026-12-30; docs/TWIN.md): filebox.hz (any program), hiui.hz (twui.hz's dialogs over a GSX picture, straight into the VDC: GSX's text takes
 20 ms a letter). R24 back to fill after a block copy, or the GSX driver's fills are copies. Missing drives are tried first, no Bdos Err. Next for GSXDRAW: accessories, .GEM.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,

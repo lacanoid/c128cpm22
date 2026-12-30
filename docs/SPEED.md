@@ -528,6 +528,61 @@ microseconds, the timer interrupt included):
 - Frames: a run of them in one ESC G 8 ... ESC G 0, not each its own.
 - At 9600 baud a character comes every 1042 microseconds: all but scrolling, inserting and clearing keep up.
 
+## Terminals
+
+What a program made for another terminal costs through TERM (`TERM H19 CKOPS H19`; the user's question; VICE, PAL, CP/M 2.2,
+2026-12-30; microseconds). "Ours" is a program that sends our own codes, without TERM. A dash: that terminal has no such code.
+
+| monochrome | ours | VT52 | H19 | CPC | MSX | VT100, ANSI |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| a character | 354 | 432 | 433 | 437 | 435 | 466 |
+| a line of 62 | 18131 | 23463 | 23411 | 23481 | 23417 | 25262 |
+| cursor to row, column | 1485 | 2819 | 2823 | 2810 | 2820 | 4412 |
+| cursor up | 554 | 1075 | 1114 | 1075 | 1066 | 1633 |
+| line feed, not at the bottom | 516 | 774 | 790 | 774 | 790 | 810 |
+| cursor right and left | 973 | 2101 | 2100 | 2109 | 2101 | 3199 |
+| line feed that scrolls | 4437 | 5668 | 5707 | 5660 | 5658 | 5664 |
+| clear to the line's end | 1433 | 2132 | 2148 | 2144 | 2141 | 2738 |
+| clear to the screen's end | 2073 | 2837 | 2805 | 2799 | 2800 | 3503 |
+| clear the screen | 2599 | 4283 | 3319 | 4288 | 3384 | 5743 |
+| insert a line, row 12 | 10432 | - | 15372 | 15337 | 15341 | 15959 |
+| delete a line, row 12 | 3484 | - | 4333 | 4298 | 4249 | 4979 |
+| insert a character, col. 40 | 2823 | - | 5878 | - | - | 4066 |
+| delete a character, col. 40 | 2387 | - | 3021 | 3037 | - | 3593 |
+| reverse on and off | 3332 | - | 4662 | 4654 | - | 6155 |
+| a colour | 1742 | - | - | 2843 | - | 3734 |
+| a frame character | 3812 | - | 5714 | - | - | 6126 |
+
+| colour | ours | VT52 | H19 | CPC | MSX | VT100, ANSI |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| a character | 607 | 694 | 698 | 709 | 685 | 712 |
+| a line of 62 | 33683 | 39255 | 39097 | 39030 | 39026 | 40971 |
+| cursor to row, column | 1358 | 2678 | 2688 | 2676 | 2675 | 4260 |
+| cursor up | 521 | 1053 | 1070 | 1086 | 1053 | 1620 |
+| line feed, not at the bottom | 494 | 777 | 787 | 787 | 787 | 807 |
+| cursor right and left | 955 | 2076 | 2073 | 2071 | 2071 | 3173 |
+| line feed that scrolls | 7956 | 9197 | 9155 | 9225 | 9209 | 9238 |
+| clear to the line's end | 1925 | 2627 | 2629 | 2631 | 2639 | 3232 |
+| clear to the screen's end | 3184 | 3904 | 3917 | 3891 | 3891 | 4545 |
+| clear the screen | 4471 | 6159 | 5230 | 6153 | 5267 | 7524 |
+| insert a line, row 12 | 18395 | - | 23475 | 23491 | 23503 | 24130 |
+| delete a line, row 12 | 5688 | - | 6543 | 6463 | 6434 | 7187 |
+| insert a character, col. 40 | 4502 | - | 8012 | - | - | 5707 |
+| delete a character, col. 40 | 3406 | - | 4047 | 4090 | - | 4666 |
+| reverse on and off | 3184 | - | 4485 | 4492 | - | 5994 |
+| a colour | 1763 | - | - | 2854 | - | 3757 |
+| a frame character | 3808 | - | 5675 | - | - | 6189 |
+
+- **Text is what counts, and it is 0.08 to 0.11 ms a character more**: 13 to 17% in colour, 22 to 32% in monochrome. A
+  letter goes the short way past the translator: four comparisons and the column counted.
+- **VT52, H19, CPC and MSX are the same speed**: one translator. H19 and MSX clear with one code, where VT52 and CPC need two.
+- **ANSI costs more because its codes are longer**: a cursor position is 8 characters where ours is 4 and the VT52's is 4.
+  So of two versions of a program, or two settings in its installer, take ours (ADM-3A, Kaypro) first, then VT52 or H19, then ANSI.
+- A colour is slow only on ANSI (5 characters), inserting a line everywhere: that is our console's own 18 ms.
+- What the translators send matters most: one byte to our console is 0.4 ms. The first versions put the cursor back
+  after each code, moved or not. Now they know where it is; clearing to the screen's end went from 9.4 to 3.9 ms (VT52,
+  colour), to the line's end from 5.0 to 2.6, deleting a line from 8.8 to 6.5, an ANSI cursor step from 2.3 to 1.6.
+
 ## The BDOS's own time
 
 Measured 2026-12-29 on the host (`python3 tests/bdosprof.py`): Z80 cycles inside the BDOS only, without the BIOS and the drives, on a

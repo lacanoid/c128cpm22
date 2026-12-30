@@ -1,0 +1,157 @@
+// font.hz - FONT.COM: load or save the console's character set. In HZ/M (docs/LANGUAGE.md).
+//
+//   FONT name          load name (type .FNT if none, then .FN1) into the screen; a .FN1 file is a language set: 128
+//                      glyphs for codes 80-FF (font 1, colour mode only; tools/mkfn1.py makes them)
+//   FONT SAVE name     save the font on the screen as name
+//   FONT DEFAULT       the built-in font back
+//   FONT CHARS         all characters on the screen, as tables (chars.inc)
+//   FONT | FONT ?      help
+//
+// A font file is 8 bytes a character, top row first, bit 7 the left pixel: 1K = codes 00-7F (80-FF become their
+// reverse, as the built-in font), 2K = all 256 codes as they are. FONT SAVE writes 2K. Fonts stay until the next cold
+// boot. It needs our BIOS: CONMODE 3 loads glyphs, 4 reads them, 5 puts the built-in ones back (src/bios/vdc.z80).
+
+program font
+stack 64
+limit 4096
+
+uses "shell.hz"
+
+include "c128.inc"
+include "chars.inc"
+
+const ONE = 0x5C                // the CCP's reading of the two words: drive, name, type
+const TWO = 0x6C
+
+var file:   Fcb
+var glyphs: *byte               // behind the program: 17 records
+data fnt: byte[] = "FNT"
+data fn1: byte[] = "FN1"
+
+data usage: byte[] = "FONT - the console's character set (C128 CP/M)\r\n" +
+    "  FONT name         load name (.FNT, or .FN1 if no type)\r\n" +
+    "  FONT LATIN2       a language set for codes 80-FF (colour\r\n" +
+    "                    mode): LATIN1 LATIN2 LATIN9 CP437\r\n" +
+    "                    GREEK CYRILLIC ARABIC APL\r\n" +
+    "  FONT SAVE name    save the current font (2K)\r\n" +
+    "  FONT DEFAULT      the built-in font back\r\n" +
+    "  FONT CHARS        show all characters, as tables\r\n" +
+    "A font file has 8 bytes a character, top row first, bit 7\r\n" +
+    "on the left. 1K: codes 00-7F, and 80-FF become their\r\n" +
+    "reverse video. 2K: all 256 codes as they are.\r\n" +
+    "Fonts last until the next cold boot.\r\n$"
+
+// ------------------------------------------------------------- the BIOS
+
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 0: its version, and whether the screen is in colour mode (*HL).
+asm proc bios_version() -> byte in A trusted {
+        LD    C,0
+        JP    CMCALL
+}
+asm proc colour_mode() -> byte in A trusted {
+        LD    C,0
+        CALL  CMCALL
+        LD    A,(HL)
+        RET
+}
+/// n glyphs (0: 256) from `code` on; `reverse`: the ones 80h further become their reverse.
+asm proc set_glyphs(from: *byte in HL, n: byte in D, code: byte in E, reverse: byte in B) trusted {
+        LD    C,3
+        JP    CMCALL
+}
+asm proc get_glyphs(to: *byte in HL) trusted {
+        LD    DE,0
+        LD    C,4
+        JP    CMCALL
+}
+asm proc built_in() trusted {
+        LD    C,5
+        JP    CMCALL
+}
+asm proc show_tables() trusted {
+        JP    CHRS
+}
+
+// ------------------------------------------------------------- the file
+
+proc is_word(w: *byte) -> bool {
+    var p = (ONE + 1) as *byte
+    var q = w
+    repeat 8 {
+        if *p != *q { return false }
+        p += 1
+        q += 1
+    }
+    return true
+}
+/// The CCP's name to `file`; with .FNT if it has no type: true.
+proc take_name(from: *byte) -> bool {
+    fill(&file, 0, size(file))
+    copy(&file, from, 12)
+    if file.name[8] != ' ' { return false }
+    copy(&file.name[8], &fnt, 3)
+    return true
+}
+
+proc load() {
+    var no_type = take_name(ONE as *byte)
+    if !open_data(&file) {
+        if no_type { copy(&file.name[8], &fn1, 3) }
+        if !no_type || !open_data(&file) { fail("FONT: no such file.\r\n$") }
+    }
+    var language = is_type(&file.name[8], &fn1)
+    if language && colour_mode() == 0 { fail("A language set needs colour mode (MODE CO80).\r\n$") }
+    var n: byte = 0
+    var p = glyphs
+    while n < 17 {
+        bdos(26, p as word)
+        if bdos(20, (&file) as word) != 0 { break }
+        p += 128
+        n += 1
+    }
+    if n != 8 && (language || n != 16) { fail("FONT: a font file is 1K (codes 00-7F) or 2K (00-FF).\r\n$") }
+    if language {
+        set_glyphs(glyphs, 128, 0x80, 0)
+        fail("Language set loaded: codes 80-FF.\r\n$")
+    }
+    if n == 8 { set_glyphs(glyphs, 128, 0, 1) } else { set_glyphs(glyphs, 0, 0, 0) }
+    fail("Font loaded.\r\n$")
+}
+
+proc save() -> bool {
+    get_glyphs(glyphs)
+    take_name(TWO as *byte)
+    bdos(19, (&file) as word)
+    if bdos(22, (&file) as word) == 0xFF { return false }
+    var p = glyphs
+    repeat 16 {
+        bdos(26, p as word)
+        if bdos(21, (&file) as word) != 0 { return false }
+        p += 128
+    }
+    return bdos(16, (&file) as word) != 0xFF
+}
+
+proc main() {
+    if !find_bios() || bios_version() < 9 { fail("FONT: this BIOS cannot load fonts.\r\n$") }
+    glyphs = free_memory
+    var c = *((ONE + 1) as *byte)
+    if c == ' ' || c == '?' { fail(&usage) }
+    if is_word("SAVE    ") {
+        if *((TWO + 1) as *byte) == ' ' { fail("FONT: SAVE which file?\r\n$") }
+        if save() { fail("Font saved (2K).\r\n$") }
+        fail("FONT: cannot write the file (disk or directory full?)\r\n$")
+    }
+    if is_word("DEFAULT ") {
+        built_in()
+        fail("Built-in font back.\r\n$")
+    }
+    if is_word("CHARS   ") {
+        show_tables()
+        fail("\r\n$")
+    }
+    load()
+}

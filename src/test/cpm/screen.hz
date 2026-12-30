@@ -1,0 +1,420 @@
+// screen.hz - SCREEN.COM: pictures of the screen (docs/SCREENS.md). In HZ/M (docs/LANGUAGE.md).
+//
+//   SCREEN               save what C= P took (vdc.z80 SHOT) as SCREENnn.SCR
+//   SCREEN SAVE name     ... as name.SCR
+//   SCREEN name          show a .SCR file; *.SCR all, a key: the next
+//   SCREEN PRINT [name]  what was taken, or a file, to the printer: as text
+//   SCREEN PLOT [name]   ... dot by dot (scrprt.hz)
+//
+// Text in 80 or 40 columns with its attributes and the glyphs it uses, so it looks the same with any font loaded; or
+// low-res, any size, some frames (sprites).
+
+program screen
+stack 64
+limit 0x1A00                    // BUF is at 2000h, names of files below it
+
+uses "shell.hz"
+uses "scr.hz"
+uses "scrprt.hz"
+include "c128.inc"
+
+asm {
+PIC     EQU   6000h
+}
+extern var PIC:  Picture        // the .SCR file, up to the BDOS
+extern var CMV3: byte           // 1: CP/M 3
+const BUF   = 0x2000            // 16K: the VDC's memory
+const FILE  = 0x6000            // = PIC
+const PACKED = FILE + 32
+const MAP   = BUF + 0x1FC0      // saving: which glyphs are used (512 bits), then those
+const NEW   = BUF + 0x1000      // showing: the same, unpacked
+const OLD   = BUF + 0x2080      // ... and the font as it was, 4K
+const ONE   = 0x5C              // the CCP's reading of the two words
+const TWO   = 0x6C
+const NAMES_END = 0x1FE0
+
+struct Taken {                  // what C= P leaves at A000 in the VDC
+    mark:    byte               // 'S'
+    lores:   byte
+    colour:  byte               // 1: colour mode, so there are attributes
+    columns: byte               // (low-res from a file: the width)
+    cursor:  byte
+    colours: word
+}
+var taken: Taken
+var out:   Fcb
+var mode_at: *byte              // the console's settings
+var old_mode: byte[5]
+var cells: word
+
+data scr: byte[] = "SCR"
+data numbered: byte[] = "SCREEN00SCR"
+data small: byte[] = "SCREEN: only with a 64K VDC (the 80-column chip's memory).$"
+data full:  byte[] = "SCREEN: the disk is full.$"
+data gone:  byte[] = "SCREEN: no such file.$"
+data usage: byte[] = "C= P takes a picture of the screen, in any program. Then:\r\n" +
+    "  SCREEN             save it as SCREEN01.SCR, SCREEN02.SCR ...\r\n" +
+    "  SCREEN SAVE name   save it as name.SCR\r\n" +
+    "  SCREEN name        show a .SCR file (SCREEN *: all, a key: the next)\r\n" +
+    "  SCREEN PRINT name  print it as text; without a name: what was taken\r\n" +
+    "  SCREEN PLOT name   print it dot by dot$"
+
+// ------------------------------------------------------------- the BIOS
+
+asm proc find_bios() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 0: its version.
+asm proc ask_mode() -> byte in A trusted {
+        LD    C,0
+        CALL  CMCALL
+        LD    (MODE_AT),HL
+        RET
+}
+asm proc apply_mode() trusted {
+        LD    C,1
+        JP    CMCALL
+}
+asm proc lores_there() -> byte in A trusted {
+        LD    C,11
+        JP    CMCALL
+}
+/// A low-res picture: width / 2, height, two pixels a byte.
+asm proc lores_draw(p: word in HL, x: byte in E, y: byte in D) trusted {
+        LD    BC,13
+        JP    CMCALL
+}
+/// A little while. (The time of day is read: it stands when this loop does.)
+asm proc pause() {
+        LD    DE,3000
+PAU1:   LD    BC,0DC08h
+        IN    A,(C)
+        PUSH  DE
+        POP   DE
+        DEC   DE
+        LD    A,D
+        OR    E
+        JR    NZ,PAU1
+        RET
+}
+proc key_now() -> byte { return bdos(6, 0xFF) }
+proc wait_key() -> byte {
+    var k: byte = 0
+    while k == 0 { k = key_now() }
+    return k
+}
+
+// ------------------------------------------------------------- glyphs
+
+data bits: byte[] = { 1, 2, 4, 8, 16, 32, 64, 128 }
+/// Is glyph n (0-511) in the map?
+proc has(map: word, n: word) -> bool {
+    return *((map + (n >> 3)) as *byte) & bits[lo(n) & 7] != 0
+}
+
+// ------------------------------------------------------------- saving
+
+/// The picture that was taken, to `taken` and BUF; ends the program if there is none.
+proc get_picture() {
+    if vdc_register(28) & 0x10 == 0 { fail(&small) }
+    lock()
+    vdc_read(0xA000, (&taken) as *byte, 7)
+    unlock()
+    if taken.mark != 'S' || (taken.columns != 80 && taken.columns != 40) {
+        print("No picture has been taken.\r\n$")
+        fail(&usage)
+    }
+    lock()
+    vdc_read(0xC000, BUF as *byte, 0x4000)
+    unlock()
+}
+
+/// n bytes, packed; where the next ones go.
+proc pack(from: word, n: word, to: *byte) -> *byte {
+    var p = from as *byte
+    var q = to
+    var left = n
+    var head = to                               // of the bytes that stay as they are
+    var count: byte = 0
+    while left != 0 {
+        var c = *p
+        var r = p + 1
+        var l = left - 1
+        var run: byte = 1
+        while l != 0 && *r == c && run != 127 {
+            r += 1
+            l -= 1
+            run += 1
+        }
+        if run >= 3 {
+            if count != 0 { *head = count | 0x80 }
+            count = 0
+            *q++ = run
+            *q++ = c
+            p = r
+            left = l
+        } else {
+            if count == 0 { head = q++ }
+            *q++ = c
+            p += 1
+            left -= 1
+            count += 1
+            if count == 127 {
+                *head = 0xFF
+                count = 0
+            }
+        }
+    }
+    if count != 0 { *head = count | 0x80 }
+    *q++ = 0
+    return q
+}
+
+/// The cells, their attributes, and the glyphs they use behind a map of them.
+proc pack_text() -> *byte {
+    PIC.width = taken.columns
+    PIC.height = 25
+    PIC.flags = 2 | (taken.colour & 1)
+    PIC.colours = taken.colours
+    cells = 1000
+    if taken.columns == 80 { cells = 2000 }
+    var q = pack(BUF, cells, PACKED as *byte)
+    if taken.colour != 0 { q = pack(BUF + 0x800, cells, q) }
+    fill(MAP as *byte, 0, 64)
+    var p = BUF as *byte
+    var left = cells
+    while left != 0 {
+        var c = *p
+        var m = MAP + word(c >> 3)
+        if taken.colour != 0 && *(p + 0x800) >= 0x80 { m += 32 }        // the second set
+        *(m as *byte) = *(m as *byte) | bits[c & 7]
+        p += 1
+        left -= 1
+    }
+    var to = (MAP + 64) as *byte
+    p = (BUF + 0x2000) as *byte
+    var n: word = 0
+    while n != 512 {
+        if has(MAP, n) {
+            copy(to, p, 8)
+            to += 8
+        }
+        p += 16
+        n += 1
+    }
+    return pack(MAP, to as word - MAP, q)
+}
+
+proc is_there(f: *Fcb) -> bool {
+    bdos(26, 0x80)
+    var r = bdos(17, f as word)
+    fill(&f.ex, 0, 24)
+    return r != 0xFF
+}
+proc default_type(t: *byte) { if *t == ' ' { copy(t, &scr, 3) } }
+
+/// The file's name, to `out`: SAVE's, or the first free SCREENnn.
+proc choose_name() {
+    fill(&out, 0, size(out))
+    if *((TWO + 1) as *byte) != ' ' {
+        copy(&out, TWO as *byte, 12)
+        default_type(&out.name[8])
+        for i in 0..11 { if out.name[i] == '?' { fail("SCREEN: a name without ? and *.$") } }
+        if !is_there(&out) { return }
+    } else {
+        copy(&out.name, &numbered, 11)
+        while out.name[6] <= '9' {
+            out.name[7] += 1
+            if out.name[7] > '9' {
+                out.name[7] = '0'
+                out.name[6] += 1
+            }
+            if out.name[6] <= '9' && !is_there(&out) { return }
+        }
+    }
+    fail("SCREEN: that file is there already.$")
+}
+
+proc save() {
+    get_picture()
+    choose_name()
+    fill((&PIC) as *byte, 0, size(PIC))
+    copy(&PIC.mark, &scr_mark, 4)
+    PIC.frames = 1
+    if CMV3 != 0 { bdos(105, (&PIC.date) as word) }
+    var end: *byte
+    if taken.lores != 0 {
+        PIC.kind = 1
+        PIC.width = 160
+        PIC.height = 100
+        end = pack(BUF, 8000, PACKED as *byte)
+    } else {
+        end = pack_text()
+    }
+    while lo(end as word) & 0x7F != 0 { *end++ = 0x1A }
+    var f = (&out) as word
+    if bdos(22, f) == 0xFF { fail(&full) }
+    var p: word = FILE
+    var good = true
+    while good && p != end as word {
+        bdos(26, p)
+        good = bdos(21, f) == 0
+        p += 128
+    }
+    if bdos(16, f) == 0xFF || !good {
+        bdos(19, f)
+        fail(&full)
+    }
+    taken.mark = 0                              // saved: the picture is used up
+    lock()
+    vdc_write(&taken.mark, 0xA000, 1)
+    unlock()
+    write_name(&out, &line[0])
+    print_text(&line[3])                        // (without the drive)
+    fail(" saved.$")
+}
+
+// ------------------------------------------------------------- showing
+
+proc bad() { fail("SCREEN: that is not a picture.$") }
+
+/// The file in the CCP's first name, to PIC; ends the program if it is no picture.
+proc load_file() {
+    fill((ONE + 12) as *byte, 0, 24)
+    if bdos(15, ONE) == 0xFF { fail(&gone) }
+    var p: word = FILE
+    loop {
+        bdos(26, p)
+        if bdos(20, ONE) != 0 { break }
+        p += 128
+        if hi(p) + 1 >= *(7 as *byte) { fail("SCREEN: the file is too long.$") }
+    }
+    if p == FILE || !is_picture(&PIC) { bad() }
+}
+
+/// All glyphs (map = 0) or those in the map, from their 8 bytes each to the VDC.
+proc put_glyphs(from: *byte, map: word) {
+    var p = from
+    var at: word = 0x2000
+    var n: word = 0
+    while n != 512 {
+        if map == 0 || has(map, n) {
+            vdc_write(p, at, 8)
+            p += 8
+        }
+        at += 16
+        n += 1
+    }
+}
+
+/// A text screen: its mode, its glyphs, its cells. The key that ended it.
+proc show_text() -> byte {
+    if PIC.width != 40 && PIC.width != 80 { bad() }
+    copy(&old_mode[0], mode_at, 5)
+    var m = mode_at
+    *m++ = PIC.flags & 1
+    *m++ = PIC.width
+    *m++ = 0x20                                 // no cursor
+    *m++ = lo(PIC.colours)
+    *m = hi(PIC.colours)
+    cells = 1000
+    if PIC.width == 80 { cells = 2000 }
+    apply_mode()
+    fill(NEW as *byte, 0, 64)                   // no glyphs, should there be none
+    var p = unpack(PACKED as *byte, BUF as *byte)
+    if PIC.flags & 1 != 0 { p = unpack(p, (BUF + 0x800) as *byte) }
+    if PIC.flags & 2 != 0 { unpack(p, NEW as *byte) }
+    lock()
+    var at: word = 0x2000                       // the font is kept
+    var q = OLD as *byte
+    while at != 0x4000 {
+        vdc_read(at, q, 8)
+        q += 8
+        at += 16
+    }
+    put_glyphs((NEW + 64) as *byte, NEW)
+    vdc_write(BUF as *byte, 0, cells)
+    if PIC.flags & 1 != 0 { vdc_write((BUF + 0x800) as *byte, 0x800, cells) }
+    unlock()
+    var k = wait_key()
+    lock()
+    put_glyphs(OLD as *byte, 0)
+    unlock()
+    copy(mode_at, &old_mode[0], 5)
+    apply_mode()
+    print("\x1b(\x1a$")
+    return k
+}
+
+/// Low-res: in the middle, its frames one after the other.
+proc show_lores() -> byte {
+    if lores_there() == 0xFF { fail(&small) }
+    if PIC.width > 160 || PIC.height > 100 { bad() }
+    print("\x1bV1$")
+    *(BUF as *byte) = PIC.width >> 1
+    *((BUF + 1) as *byte) = PIC.height
+    var x = ((160 - PIC.width) >> 1) & 0xFE
+    var y = (100 - PIC.height) >> 1
+    var k: byte = 0
+    while k == 0 {
+        var p = PACKED as *byte
+        repeat PIC.frames {
+            if k == 0 {
+                p = unpack(p, (BUF + 2) as *byte)
+                lores_draw(BUF, x, y)
+                if PIC.frames < 2 { k = wait_key() } else {
+                    pause()
+                    k = key_now()
+                }
+            }
+        }
+    }
+    print("\x1bV0$")
+    return k
+}
+
+proc show_all() {
+    var f = ONE as *Fcb
+    default_type(&f.name[8])
+    bdos(26, 0x80)
+    f.ex[0] = 0
+    var names = free_memory                     // all names first: opening a file ends a search
+    var to = names
+    var r = bdos(17, ONE)
+    while r != 0xFF && to as word < NAMES_END - 12 {
+        copy(to, (0x81 + (word(r & 3) << 5)) as *byte, 11)
+        to += 11
+        r = bdos(18, ONE)
+    }
+    *to = 0xFF
+    if *names == 0xFF { fail(&gone) }
+    while *names != 0xFF {
+        for i in 0..11 { f.name[i] = *names++ & 0x7F }
+        load_file()
+        var k: byte
+        if PIC.kind == 0 { k = show_text() } else { k = show_lores() }
+        if k == 3 || k == 27 || upper(k) == 'Q' { return }
+    }
+}
+
+// ------------------------------------------------------------- start
+
+proc is_first(w: *byte) -> bool {
+    var p = (ONE + 1) as *byte
+    var q = w
+    repeat 11 {
+        if *p != *q { return false }
+        p += 1
+        q += 1
+    }
+    return true
+}
+proc main() {
+    if !find_bios() || ask_mode() < 16 { fail("SCREEN needs a newer CP/M for the C128.$") }
+    if is_first("           ") || is_first("SAVE       ") { save() }
+    if is_first("?          ") { fail(&usage) }
+    if is_first("PRINT      ") { print_picture(false) }
+    if is_first("PLOT       ") { print_picture(true) }
+    show_all()
+    exit()
+}

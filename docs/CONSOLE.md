@@ -101,7 +101,7 @@ do both, but in VICE the widest correct screen is 81 columns.
 `FONT name` loads a character set from a file (type `.FNT` if none
 given); `FONT SAVE name` saves the one on the screen; `FONT DEFAULT`
 puts the built-in one back; `FONT` alone prints help
-(`src/test/cpm/font.z80`, `HELP FONT`).
+(`src/test/cpm/font.hz`, `HELP FONT`).
 
 - A font file has 8 bytes a character, the top row first, bit 7 the
   leftmost pixel (the VDC's own order).
@@ -291,7 +291,7 @@ programs that come ready-made for one machine: Amstrad's and MSX's above all, an
    collide (ESC b and ESC d differ, ESC E moves the cursor or not, ESC x and y mean something else on the Amstrad). A
    table a machine, one program: built, see "TERM" below.
 2. **It has to be a mode**, not more codes: ESC E, Y, L, M, G and others mean something else on ours.
-3. **ANSI second.** NET has that translator already (docs/NETWORK.md), for boards; it could be shared.
+3. **ANSI second**: built too (2026-12-30). NET's terminal has one of its own (docs/NETWORK.md), for boards.
 4. **Televideo is nearly ours.** Only ESC $ and ESC % (frames), ESC . (the cursor) and ESC j, k are missing: a few
    entries in our own table, once the BIOS has room, no translator.
 5. **Missing underneath**: scrolling down, a region that scrolls, clearing from the start, and keeping the cursor's
@@ -311,22 +311,26 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
 ## TERM
 
 `TERM CPC PROGRAM ARGUMENTS` runs a program made for another machine (2026-12-29; src/term). Names: `VT52`; `H19` (Heath, Zenith);
-`CPC` or `PCW` (Amstrad's CP/M Plus, the Spectrum +3's too); `MSX`.
+`CPC` or `PCW` (Amstrad's CP/M Plus, the Spectrum +3's too); `MSX`; `VT100`, `VT102` or `ANSI` (all one; 2026-12-30).
 
-- **How**: TERM puts the translator, VT52.PRL, below the BDOS and lets it stand in front of the BIOS's CONOUT, CONIN, CONST and WBOOT
+- **How**: TERM puts the translator, VT52.PRL or ANSI.PRL, below the BDOS and lets it stand in front of the BIOS's CONOUT, CONIN, CONST and WBOOT
   entries. The BDOS prints through these as well, so everything the program prints comes by there, on both systems. At the warm boot
-  the entries go back. The program has about 2.5K less memory.
+  the entries go back. The program has about 3K less memory, 4K with ANSI.
 - **Where the codes come from**: the pages named above, and terminfo's h19 entry.
 - **All of the table above but**: the cursor is never hidden, character sets and screen modes are not changed (`ESC 2`, `ESC 3`: only the window
   is reset), Amstrad's and MSX's own frame characters (above 7Fh) are printed as the font has them.
+- **ANSI**: all of the last column, and rows that scroll as a region, origin and insert mode, `ESC [ 38;5;n m` (only the first
+  16 of the 256 colours), `ESC [ c` and `ESC [ 6 n` answered. As on a VT100 a character in the last column does not wrap until the next one comes. Not there: double
+  width and height, tabs of one's own, a hidden cursor, bold letters (bright instead). The cursor keys send `ESC [ A` to `D`.
 - **24 rows** are used, as those machines have; the last one is the H19's status line if the program switches it on.
 - **Windows** (Amstrad's `ESC X`): all of it works for windows over the whole width. In a narrower one, what should scroll is
   wiped instead: our console moves whole rows only.
 - **Keys**: up, down, right, left send `ESC A B C D` (VT52, H19) or 1E, 1F, 1C, 1D (MSX); the Amstrad's are not known and stay ours. As ours are ^E ^X ^D ^S,
   these four can't be typed as control characters there.
-- **Speed**: plain text costs about 0.07 ms a character more (0.37 to 0.62 without); for the rest our own codes count most (docs/SPEED.md "Operations").
+- **Speed**: plain text costs about 0.1 ms a character more (0.35 in monochrome, 0.6 in colour without). The VT52's family is all the same, ANSI slower
+  because its codes are longer: the table is in docs/SPEED.md "Terminals".
 - Needs 80 columns. No real program for these machines has been tried yet; tests/test_term.py compares random codes with a model of each screen.
-- Another family (ANSI, Tektronix) would be another .PRL file and a line in term.hz's table.
+- Another family (Tektronix) would be another .PRL file and a line in term.hz's table; what all share is src/term/front.hz.
 
 ## Sounds
 

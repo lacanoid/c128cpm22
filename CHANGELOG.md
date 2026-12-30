@@ -33,8 +33,11 @@ released yet is under "Unreleased". Dates are when the work was done.
   it by pixels where the terminal can say them. It found the two faults above.
 - **Fixed: `SHOT PLOT` of a low-res picture** taken with C= P printed its left and right half over each other. In v0.9:
   save it first, `SHOT SAVE CARD`, then `SHOT PLOT CARD`.
-- **TERM** runs programs made for another machine's screen: `TERM CPC PROGRAM`, or MSX, H19, VT52. Their codes for the cursor,
+- **TERM** runs programs made for another machine's screen: `TERM CPC PROGRAM`, or MSX, H19, VT52, and VT100 or ANSI. Their codes for the cursor,
   erasing, windows, colours and frames become ours, on CP/M 2.2 and CP/M 3 (docs/CONSOLE.md "TERM", HELP TERM).
+- How fast each of these terminals is, against our own codes: docs/SPEED.md "Terminals". Text takes 0.1 ms a character more, and the first
+  measurement made clearing and deleting through TERM two to three times as fast.
+- HELP, FONT, SOUND, SCREEN and TWCLOCK are written in HZ/M now; they do what they did.
 - The BDOS measured: where its time goes, and which two small patches would help (docs/SPEED.md).
 
 ## v0.9 (2026-12-29): a web browser, drawing with GSX, function keys, copies of whole disks

@@ -1,0 +1,155 @@
+// help.hz - HELP.COM: show HELP.HLP (src/help/help.hlp). In HZ/M (docs/LANGUAGE.md).
+//
+//   HELP           the introduction and the list of topics
+//   HELP topic     that topic
+//
+// HELP.HLP is plain text: the introduction, then the topics, each one starting with a line "@NAME". HELP looks for it
+// in the current user area, on the current drive and on A:, then in user 0. Output stops after each screen (a key goes
+// on, ^C ends). CP/M 2.2 had no HELP; this one is ours (MIT, as the rest).
+
+program help
+stack 64
+limit 4096
+
+uses "shell.hz"
+
+const PAGE = 22                 // lines a screen before -- more --
+const COLS = 8                  // topics a line in the list
+const WIDE = 9
+const LONGEST = 127
+
+const TOPIC = 0x5D              // the CCP's reading of the argument, 8 letters
+
+var file:   Fcb
+data file_name: byte[] = "HELP    HLP"
+var piece:  byte[128]
+var next:   *byte               // in the piece
+var left:   byte                // so many characters of it are left
+var length: byte                // of `line`
+var shown:  byte                // lines on this screen
+
+proc try_here() -> bool {
+    for d in 0..2 {
+        fill(&file, 0, size(file))
+        copy(&file.name, &file_name, 11)
+        file.drive = d
+        if bdos(15, (&file) as word) != 0xFF { return true }
+    }
+    return false
+}
+
+/// The next line to `line`, without CR LF, cut at 127; false: there is none.
+proc read_line() -> bool {
+    var to = &line[0]
+    var n: byte = 0
+    loop {
+        if left == 0 {
+            if bdos(20, (&file) as word) != 0 { break }
+            next = &piece[0]
+            left = 128
+        }
+        var c = *next
+        if c == 0x1A { break }                  // (it stays the next one)
+        next += 1
+        left -= 1
+        if c == 10 {
+            length = n
+            return true
+        }
+        if c != 13 && n < LONGEST {
+            *to++ = c
+            n += 1
+        }
+    }
+    length = n
+    return n != 0
+}
+proc is_heading() -> bool { return length != 0 && line[0] == '@' }
+
+proc put(c: byte) { bdos(2, word(c)) }
+proc new_line() {
+    put(13)
+    put(10)
+}
+proc print_n(s: *byte, n: byte) {
+    var p = s
+    repeat n { put(*p++) }
+}
+
+proc show_line() {
+    if length != 0 { print_n(&line[0], length) }
+    new_line()
+    shown += 1
+    if shown < PAGE { return }
+    shown = 0
+    print("-- more --$")
+    var c: byte = 0
+    while c == 0 { c = bdos(6, 0xFF) }
+    if c == 3 { exit() }
+    print("\r          \r$")
+}
+/// All lines up to the next topic; false: there is none.
+proc show_part() -> bool {
+    while read_line() {
+        if is_heading() { return true }
+        show_line()
+    }
+    return false
+}
+
+proc list_topics() {
+    if !show_part() { return }
+    var column: byte = 0
+    loop {
+        print_n(&line[1], length - 1)
+        repeat WIDE + 1 - length { put(' ') }
+        column += 1
+        if column == COLS {
+            column = 0
+            new_line()
+        }
+        loop {
+            if !read_line() {
+                if column != 0 { new_line() }
+                return
+            }
+            if is_heading() { break }
+        }
+    }
+}
+
+proc is_asked(n: byte) -> bool {
+    if !is_heading() || length - 1 != n { return false }
+    var p = &line[1]
+    var q = TOPIC as *byte
+    repeat n {
+        if *p != *q { return false }
+        p += 1
+        q += 1
+    }
+    return true
+}
+
+proc main() {
+    if !try_here() {
+        if bdos(32, 0xFF) != 0 { set_user(0) }  // (the warm boot at the end sets it back)
+        if !try_here() { fail("HELP: no HELP.HLP on this drive or A:\r\n$") }
+    }
+    bdos(26, (&piece[0]) as word)
+    var n: byte = 0
+    var p = TOPIC as *byte
+    while n < 8 && *p++ != ' ' { n += 1 }
+    if n == 0 {
+        list_topics()
+        exit()
+    }
+    while read_line() {
+        if is_asked(n) {
+            show_part()
+            exit()
+        }
+    }
+    print("No help on $")
+    print_n(TOPIC as *byte, n)
+    fail(". HELP alone lists the topics.\r\n$")
+}

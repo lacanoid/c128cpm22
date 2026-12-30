@@ -1,0 +1,338 @@
+// scrprt.hz - SCREEN PRINT and SCREEN PLOT (screen.hz; docs/SCREENS.md): a picture on the printer, as text or dot by dot.
+//
+// The picture is in BUF as C= P left it in the VDC: characters (or low-res, two pixels a byte), attributes at
+// BUF+800h, glyphs of 16 bytes at BUF+2000h; `taken` says what it is.
+//
+// Dots, for a printer of Commodore's (MODE PRT 4: MPS-801, 803): 480 across and 7 a line, so 640 x 200 goes sideways.
+// For an Epson (MODE PRT 4 ASCII): 640 across (ESC * 4) and 8 a line. A row of the screen is two dots high, as the
+// VDC's pixels are. Low-res: three dots by three a pixel (Commodore) or four by four, the grey by how many of them are
+// black: white paper, so a dark colour is black.
+
+const SETTINGS = 0x2201         // bank 0: device, secondary address, 1: all is sent as it is
+const GLYPHS   = 0x9000         // a file's glyphs, unpacked
+const BITMAP   = FILE           // text as dots: 80 bytes a row, 200 rows (a file is unpacked by then)
+
+var options: byte[3]            // the printer's SETTINGS
+var high:    byte = 100         // low-res: rows
+
+data epson_begin: byte[] = { 3, 27, 'A', 8 }            // lines of 8/72 inch
+data epson_line:  byte[] = { 5, 27, '*', 4, 0x80, 2 }   // 640 dots, 80 an inch
+data epson_end:   byte[] = { 2, 27, '2' }               // 1/6 inch again
+
+/// CONMODE 8, 7: from and to bank 0.
+asm proc from_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
+asm proc to_bank0(from: *byte in HL, to: word in DE, n: byte in B) trusted {
+        LD    C,7
+        JP    CMCALL
+}
+proc set_raw(on: byte) {
+    var b = on
+    to_bank0(&b, SETTINGS + 2, 1)
+}
+proc send(c: byte) { bdos(5, word(c)) }
+/// A count, then so many bytes.
+proc send_all(s: *byte) {
+    var p = s + 1
+    repeat *s { send(*p++) }
+}
+/// ^C or ESC ends it, the printer's settings as they were.
+proc stop_asked() {
+    var k = key_now()
+    if k == 3 || k == 27 {
+        set_raw(options[2])
+        exit()
+    }
+}
+
+// ------------------------------------------------------------- as text
+
+/// The character of a cell as a printer has it.
+proc letter(p: *byte) -> byte {
+    var c = *p
+    if taken.colour & 1 != 0 {
+        if *(p + 0x800) >= 0x80 {               // the second set: code page 437's frames
+            if c < 0xB0 || c >= 0xE0 { return ' ' }
+            if c < 0xB3 || c >= 0xDB { return '#' }
+            if c == 0xB3 || c == 0xBA { return '|' }
+            if c == 0xC4 || c == 0xCD { return '-' }
+            return '+'
+        }
+        if c >= 0x80 { return ' ' }             // the user's font: no ASCII
+    }
+    c = c & 0x7F                                // (monochrome: 80-FF are reverse)
+    if c >= ' ' && c != 127 { return c }
+    if c == 1 { return '-' }                    // the line glyphs
+    if c == 2 { return '|' }
+    if c >= 3 && c < 12 { return '+' }
+    return ' '
+}
+proc row_at(r: byte) -> *byte {
+    var n = word(r) * 40
+    if taken.columns == 80 { n = n << 1 }
+    return (BUF + n) as *byte
+}
+/// A row's length without the spaces at its end.
+proc row_length(r: byte) -> byte {
+    var n = taken.columns
+    var p = row_at(r) + n
+    while n != 0 {
+        p -= 1
+        if letter(p) != ' ' { break }
+        n -= 1
+    }
+    return n
+}
+proc print_rows() {
+    var rows: byte = 25                         // without the empty ones at the end
+    while rows != 0 && row_length(rows - 1) == 0 { rows -= 1 }
+    for r in 0..rows {
+        stop_asked()
+        var p = row_at(r)
+        repeat row_length(r) { send(letter(p++)) }
+        send(13)
+        send(10)
+    }
+}
+
+// ------------------------------------------------------------- a file, as get_picture has one
+
+proc unfile() {
+    taken.colours = PIC.colours
+    taken.lores = PIC.kind
+    taken.colour = PIC.flags & 1
+    taken.columns = PIC.width
+    high = PIC.height
+    if PIC.kind == 0 && PIC.width != 80 && PIC.width != 40 { bad() }
+    var p = unpack(PACKED as *byte, BUF as *byte)
+    if PIC.kind != 0 { return }
+    if taken.colour != 0 { p = unpack(p, (BUF + 0x800) as *byte) }
+    if PIC.flags & 2 == 0 { return }
+    unpack(p, GLYPHS as *byte)
+    p = (GLYPHS + 64) as *byte                  // each to its place
+    var to = (BUF + 0x2000) as *byte
+    var n: word = 0
+    while n != 512 {
+        if has(GLYPHS, n) {
+            copy(to, p, 8)
+            p += 8
+        }
+        to += 16
+        n += 1
+    }
+}
+
+// ------------------------------------------------------------- text as a bitmap
+
+/// The left four dots of b, each twice.
+proc twice(b: byte) -> byte {
+    var c = b
+    var r: byte = 0
+    repeat 4 {
+        r = r << 2
+        if c >= 0x80 { r = r | 3 }
+        c = c << 1
+    }
+    return r
+}
+/// Black on white: what is lit is black, but reverse stays reverse. 40 columns: each dot twice.
+proc make_bitmap() {
+    var cell = BUF as *byte
+    var row: word = BITMAP
+    repeat 25 {
+        var at = row
+        repeat taken.columns {
+            var n = word(*cell)
+            var flip: byte = 0
+            if taken.colour & 1 != 0 {
+                var a = *(cell + 0x800)
+                if a >= 0x80 { n += 256 }
+                if a & 0x40 != 0 { flip = 0xFF }
+            }
+            cell += 1
+            var g = ((n << 4) + (BUF + 0x2000)) as *byte
+            var to = at as *byte
+            repeat 8 {
+                var b = *g++ ^ flip
+                if taken.columns == 80 { *to = b } else {
+                    *to = twice(b)
+                    *(to + 1) = twice(b << 4)
+                }
+                to += 80
+            }
+            at += 1
+            if taken.columns != 80 { at += 1 }
+        }
+        row += 640
+    }
+}
+
+// ------------------------------------------------------------- low-res as dots
+
+// how bright the RGBI colours are, in 16ths: 0 black, 16 white
+data greys: byte[] = { 0, 4, 3, 6, 6, 10, 8, 12, 5, 9, 7, 10, 9, 14, 12, 16 }
+data order: byte[] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
+
+struct Dot {                    // a line's dots, from the top
+    pixels: *byte               // the row of pixels; 0: below the picture
+    order_: *byte               // the row of `order`
+}
+var dots: Dot[8]
+var next_row: *byte             // the pixels the next dot is in, `rows_left` with those
+var rows_left: byte
+var in_pixel: byte              // so many dots down in it
+
+proc begin_dots() {
+    next_row = BUF as *byte
+    rows_left = high
+    in_pixel = 0
+}
+/// The next n dots down; `scale` dots are a pixel.
+proc next_dots(n: byte, scale: byte) {
+    var d = &dots[0]
+    repeat n {
+        d.pixels = 0 as *byte
+        if rows_left != 0 {
+            d.pixels = next_row
+            d.order_ = &order[in_pixel << 2]
+            in_pixel += 1
+            if in_pixel == scale {
+                in_pixel = 0
+                next_row += taken.columns >> 1
+                rows_left -= 1
+            }
+        }
+        d += 1
+    }
+}
+/// Is that dot black in pixel x, `across` dots into it?
+proc is_black(d: *Dot, x: byte, across: byte) -> bool {
+    var p = d.pixels
+    if p as word == 0 { return false }
+    var c = *(p + (x >> 1))
+    if x & 1 != 0 { c = c >> 4 }                // (the left one is in the low half)
+    return *(d.order_ + across) >= greys[c & 15]
+}
+/// A whole line of dots, 480 or 640 across.
+proc lores_line(n: byte, scale: byte) {
+    next_dots(n, scale)
+    for x in 0..160 {
+        for across in 0..scale {
+            var c: byte = 0
+            if x < taken.columns {
+                var bit: byte = 1
+                if n == 8 { bit = 0x80 }        // Epson: the top one is bit 7
+                var d = &dots[0]
+                repeat n {
+                    if is_black(d, x, across) { c = c | bit }
+                    if n == 8 { bit = bit >> 1 } else { bit = bit << 1 }
+                    d += 1
+                }
+            }
+            if n == 7 { c = c | 0x80 }
+            send(c)
+        }
+    }
+}
+
+// ------------------------------------------------------------- dot by dot
+
+/// 7 dots a line, the top one bit 0. Text goes sideways: down the paper is along the row, from right to left the rows.
+proc plot_commodore() {
+    send(8)                                     // bit image
+    if taken.lores != 0 {
+        begin_dots()
+        repeat 43 {                             // 300 dots down
+            stop_asked()
+            lores_line(7, 3)
+            send(13)
+        }
+    } else {
+        var x: word = 0
+        while x < 640 {
+            stop_asked()
+            var p = (BITMAP + 199 * 80 + (x >> 3)) as *byte
+            var first = bits[(lo(x) & 7) ^ 7]
+            repeat 200 {
+                var q = p
+                var mask = first
+                var c: byte = 0x80
+                var bit: byte = 1
+                repeat 7 {
+                    if x + 7 <= 640 || q as word < p as word + 1 { if *q & mask != 0 { c = c | bit } }
+                    bit = bit << 1
+                    mask = mask >> 1
+                    if mask == 0 {
+                        mask = 0x80
+                        q += 1
+                    }
+                }
+                send(c)
+                send(c)
+                p -= 80
+            }
+            send(13)
+            x += 7
+        }
+    }
+    send(15)                                    // characters again
+}
+/// 8 dots a line, the top one bit 7; each row twice.
+proc plot_epson() {
+    send_all(&epson_begin)
+    begin_dots()
+    var row: word = BITMAP
+    repeat 50 {
+        stop_asked()
+        send_all(&epson_line)
+        if taken.lores != 0 { lores_line(8, 4) } else {
+            var at = row
+            repeat 80 {
+                var mask: byte = 0x80
+                repeat 8 {
+                    var p = at as *byte
+                    var c: byte = 0
+                    repeat 4 {
+                        c = c << 2
+                        if *p & mask != 0 { c = c | 3 }
+                        p += 80
+                    }
+                    send(c)
+                    mask = mask >> 1
+                }
+                at += 1
+            }
+            row += 320
+        }
+        send(13)
+        send(10)
+    }
+    send_all(&epson_end)
+}
+
+proc print_picture(plot: bool) {
+    if *((TWO + 1) as *byte) == ' ' {
+        get_picture()
+        if taken.lores != 0 { taken.columns = 160 }     // the width in pixels, as in a file
+    } else {
+        copy(ONE as *byte, TWO as *byte, 12)
+        default_type((ONE + 9) as *byte)
+        load_file()
+        unfile()
+    }
+    from_bank0(SETTINGS, &options[0], 3)
+    if options[0] == 0 || options[0] == 0xFF { fail("SCREEN: no printer (MODE PRT 4).$") }
+    if !plot && taken.lores == 0 {
+        print_rows()
+        exit()
+    }
+    if BITMAP + 16000 >= *(6 as *word) { fail("SCREEN: the file is too long.$") }
+    if taken.lores == 0 { make_bitmap() }
+    set_raw(1)                                  // all bytes as they are, for now
+    if options[2] != 0 { plot_epson() } else { plot_commodore() }
+    send(13)
+    set_raw(options[2])
+    exit()
+}

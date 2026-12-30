@@ -1,4 +1,4 @@
-"""TERM.COM and VT52.PRL (src/term): programs for a VT52's, H19's, Amstrad's or MSX's screen on ours. What the
+"""TERM.COM, VT52.PRL and ANSI.PRL (src/term): programs for a VT52's, H19's, Amstrad's, MSX's or VT100's screen on ours. What the
 translator does to random codes is compared with a model of those screens, written from their manuals."""
 import os
 import random
@@ -155,8 +155,8 @@ def some(rnd, m, n):
             s.c = s.l
             out += b"\r"
         elif k < .68:
-            s.c = max(s.l, s.c - 1) if s.c > s.l or m != "CPC" or not s.wrap or s.r == s.t else s.c
-            if not (m == "CPC" and s.c == s.l):
+            if s.c > s.l:                           # (at the left edge the Amstrad's goes a row up: not in the model)
+                s.c -= 1
                 out += b"\x08"
         else:
             op = rnd.choice(ops)
@@ -172,13 +172,176 @@ def some(rnd, m, n):
     return out, s
 
 
-@unittest.skipUnless(all(os.path.exists(os.path.join(BUILD, f)) for f in ("term.com", "vt52.prl", "z80run")), "make build/term.com first")
+class Ansi:
+    """a VT102's 24 rows of 80, from its manual"""
+    FRAMES = dict(zip("`afgjklmnopqrstuvwx", "+#o#}][{\\----_><^~|"))
+
+    def __init__(self):
+        self.s = [[" "] * 80 for _ in range(24)]
+        self.r = self.c = self.t = 0
+        self.b = 23
+        self.full = self.ins = self.org = self.g = False
+        self.wrap = True
+        self.keep = (0, 0, False, False)
+
+    def scroll(self, a, n=1, down=False):
+        for _ in range(n):
+            if down:
+                del self.s[self.b]
+                self.s.insert(a, [" "] * 80)
+            else:
+                del self.s[a]
+                self.s.insert(self.b, [" "] * 80)
+
+    def lf(self):
+        self.full = False
+        if self.r == self.b:
+            self.scroll(self.t)
+        elif self.r < 23:
+            self.r += 1
+
+    def put(self, ch):
+        if self.full:
+            self.lf()
+            self.c = 0
+        if self.ins:
+            self.s[self.r].insert(self.c, " ")
+            self.s[self.r].pop()
+        self.s[self.r][self.c] = self.FRAMES.get(ch, ch) if self.g else ch
+        if self.c == 79:
+            self.full = self.wrap
+        else:
+            self.c += 1
+
+    def go(self, r, c):
+        a, e = (self.t, self.b) if self.org else (0, 23)
+        self.r, self.c = min(a + r, e), min(c, 79)
+
+    def wipe(self, a, e):
+        """cells, counted through the screen"""
+        for i in range(a, e):
+            self.s[i // 80][i % 80] = " "
+
+    def do(self, op, *a):
+        n, here = max(1, a[0] if a else 1), self.r * 80 + self.c
+        if op not in ("7", "?7h", "?7l", "4h", "4l", "(0", "(B"):
+            self.full = False
+        if op == "A":
+            self.r = max(self.t if self.r >= self.t else 0, self.r - n)
+        elif op == "B":
+            self.r = min(self.b if self.r <= self.b else 23, self.r + n)
+        elif op in "EF":
+            self.do("B" if op == "E" else "A", n)
+            self.c = 0
+        elif op == "C":
+            self.c = min(79, self.c + n)
+        elif op == "D":
+            self.c = max(0, self.c - n)
+        elif op == "G":
+            self.c = min(79, n - 1)
+        elif op == "d":
+            self.go(n - 1, self.c)
+        elif op == "H":
+            self.go(n - 1, max(1, a[1]) - 1)
+        elif op == "J":
+            self.wipe(*((here, 1920), (0, here + 1), (0, 1920))[a[0]])
+        elif op == "K":
+            self.wipe(*((here, self.r * 80 + 80), (self.r * 80, here + 1), (self.r * 80, self.r * 80 + 80))[a[0]])
+        elif op in "LM":
+            if self.t <= self.r <= self.b:
+                self.scroll(self.r, min(n, 24), op == "L")
+                self.c = 0
+        elif op in "ST":
+            self.scroll(self.t, min(n, 24), op == "T")
+        elif op in "@P":
+            for _ in range(min(n, 80)):
+                if op == "P":
+                    del self.s[self.r][self.c]
+                    self.s[self.r].append(" ")
+                else:
+                    self.s[self.r].insert(self.c, " ")
+                    self.s[self.r].pop()
+        elif op == "X":
+            self.wipe(here, min(here + n, self.r * 80 + 80))
+        elif op == "r":
+            b = a[1] if 0 < a[1] <= 24 else 24
+            if n < b:
+                self.t, self.b = n - 1, b - 1
+                self.go(0, 0)
+        elif op == "7":
+            self.keep = self.r, self.c, self.g, self.org
+        elif op == "8":
+            self.r, self.c, self.g, self.org = self.keep
+        elif op == "RI":
+            if self.r == self.t:
+                self.scroll(self.t, 1, True)
+            elif self.r:
+                self.r -= 1
+        elif op in ("?7h", "?7l"):
+            self.wrap = op[-1] == "h"
+        elif op in ("4h", "4l"):
+            self.ins = op[-1] == "h"
+        elif op in ("?6h", "?6l"):
+            self.org = op[-1] == "h"
+            self.go(0, 0)
+        elif op in ("(0", "(B"):
+            self.g = op[-1] == "0"
+
+
+def some_ansi(rnd, n):
+    s, out = Ansi(), b""
+    for _ in range(n):
+        k = rnd.random()
+        if k < .5:
+            t = "".join(rnd.choice("ajklmnqxXYZ 0123") for _ in range(rnd.choice((1, 3, 9, 30, 90))))
+            for ch in t:
+                s.put(ch)
+            out += t.encode()
+        elif k < .57:
+            s.lf()
+            out += b"\n"
+        elif k < .61:
+            s.c, s.full = 0, False
+            out += b"\r"
+        elif k < .63:
+            s.c, s.full = max(0, s.c - 1), False
+            out += b"\x08"
+        elif k < .65:
+            s.c, s.full = min(79, (s.c | 7) + 1), False
+            out += b"\t"
+        else:
+            op = rnd.choice(["A", "B", "C", "D", "E", "F", "G", "d", "H", "H", "H", "J", "K", "K", "L", "M", "S", "T", "@", "P", "X", "r", "7", "8",
+                             "RI", "?7h", "?7l", "4h", "4l", "4l", "?6h", "?6l", "(0", "(B"])
+            if op == "J" and rnd.random() < .6:
+                continue
+            a = ()
+            if op in ("H", "r"):
+                a = rnd.randrange(27), rnd.randrange(27 if op == "r" else 84)
+            elif op in ("J", "K"):
+                a = (rnd.randrange(3),)
+            elif len(op) == 1 and op not in "78":
+                a = (rnd.choice((0, 1, 2, 5, 30, 79, 200)) if op not in "LMST" else rnd.choice((0, 1, 2, 5, 30)),)
+            if op == "r" and rnd.random() < .4:
+                a = (0, 0)
+            s.do(op, *a)
+            if op == "RI":
+                code = "M"
+            elif op in ("7", "8", "(0", "(B"):
+                code = op
+            else:
+                code = "[" + (op if len(op) > 1 else ";".join(str(x) if x else "" for x in a) + op)
+            out += b"\x1b" + code.encode()
+    return out, s
+
+
+@unittest.skipUnless(all(os.path.exists(os.path.join(BUILD, f)) for f in ("term.com", "vt52.prl", "ansi.prl", "z80run")), "make build/term.com first")
 class Term(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d)
         shutil.copy(os.path.join(BUILD, "term.com"), self.d + "/TERM.COM")
         shutil.copy(os.path.join(BUILD, "vt52.prl"), self.d + "/VT52.PRL")
+        shutil.copy(os.path.join(BUILD, "ansi.prl"), self.d + "/ANSI.PRL")
 
     def run_(self, machine, data, keys=b"", end=b"\xc9"):
         """a program that prints `data` -> (rows, how it ended, row, column, what our console got)"""
@@ -209,6 +372,30 @@ class Term(unittest.TestCase):
                     self.assertEqual(rows[24], " " * 80)
                     self.assertEqual((r, c), (s.r, s.c))
 
+    def test_ansi_against_the_model(self):
+        for seed in range(int(os.environ.get("TERM_RANDOM", 40))):
+            with self.subTest(seed=seed):
+                data, s = some_ansi(random.Random("ansi%d" % seed), 150)
+                rows, how, r, c, _ = self.run_("VT100", data)
+                self.assertEqual(how, "exit")
+                self.assertEqual(rows[:24], ["".join(x) for x in s.s])
+                self.assertEqual(rows[24], " " * 80)
+                self.assertEqual((r, c), (s.r, s.c))
+
+    def test_ansi_odd_codes(self):
+        """what must not be seen: strings, unknown codes, codes cut off, a control character inside one"""
+        rows = self.run_("ansi", b"a\x1b]0;title\x07b\x1bPxy\x1b\\c\x1b[>4;2md\x1b[?2004he\x1b[12\x18f\x1b#8g\x1b[1;2;3;4;5;6;7;8;9;10;11zh"
+                         b"\x1b[999Ci\x1b[2\r;5Hj\x1b[38;2;9;9;9mk\x1b[!pl")[0]
+        self.assertEqual((rows[0].rstrip(), rows[1]), ("abcdefgh".ljust(79) + "i", "    jkl".ljust(80)))
+
+    def test_ansi_looks(self):
+        for codes, ours in ((b"\x1b[7mA\x1b[mB", b"\x1bG4A\x1bG0B"), (b"\x1b[31mA\x1b[1mB", b"\x1b\x1b\x1b\x28A\x1b\x1b\x1b\x29B"),
+                            (b"\x1b[37;44mA", b"\x1bG4\x1b\x1b\x1b\x22A"), (b"\x1b[4;5mA\x1b[24mB", b"\x1bG3A\x1bG2B"),
+                            (b"\x1b[38;5;9;4mA", b"\x1bG1\x1b\x1b\x1b\x29A"), (b"\x1b[7;30;42mA", b"\x1b\x1b\x1b\x24A"),
+                            (b"\x1b(0lqk\x1b(Bq", b"\x1bG8[-]\x1bG0q"), (b"\x1b)0\x0eq\x0fq", b"\x1bG8-\x1bG0q")):
+            with self.subTest(codes):
+                self.assertIn(ours, self.run_("VT100", codes)[4])
+
     def test_the_program_gets_its_command_line_and_less_memory(self):
         self.run_("vt52", b"x")
         self.assertEqual(self.m[0x80:0x8B], b"\x0a ONE TWO.X")
@@ -230,6 +417,8 @@ class Term(unittest.TestCase):
     def test_keys(self):
         for m, data, keys, want in (("H19", b"", b"\x05a\x04", b"\x1bAa\x1bC"), ("VT52", b"\x1bZ", b"z", b"\x1b/Kz"),
                                     ("MSX", b"", b"\x05\x18\x04\x13", b"\x1e\x1f\x1c\x1d"), ("CPC", b"", b"\x05\x13", b"\x05\x13"),
+                                    ("VT100", b"", b"\x05\x13a", b"\x1b[A\x1b[Da"), ("ANSI", b"\x1b[?1h", b"\x18", b"\x1bOB"),
+                                    ("ANSI", b"\x1b[24;80H\x1b[6n\x1b[5n", b"z", b"\x1b[24;80R\x1b[0nz"[:12]), ("VT100", b"\x1b[c", b"z", b"\x1b[?6cz"),
                                     ("H19", b"\x1bY\x25\x30\x1bn", b"q", b"\x1bY\x25\x30q")):
             with self.subTest(machine=m, keys=keys):
                 self.run_(m, data, keys, read_keys(len(want)))

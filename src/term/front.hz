@@ -1,0 +1,328 @@
+// front.hz - what TERM's translators share (vt52.hz, ansi.hz; `uses "front.hz"`): standing in front of the BIOS's
+// console, keys and answers, and what our own console is told to do. In HZ/M (docs/LANGUAGE.md); docs/CONSOLE.md "TERM".
+//
+// TERM.COM (term.hz) puts a translator below the BDOS for the length of one program. It stands in front of four of the
+// BIOS's entries: CONOUT (what is printed comes to main, character by character), CONIN and CONST (the keys, and answers
+// to the program's questions) and WBOOT (everything goes back as it was). The BDOS prints through the BIOS, so all of it
+// comes by here, on CP/M 2.2 and 3 alike.
+//
+// The other machines have 24 rows, ours 25: the last one stays empty (the H19 has a status line there). The cursor's
+// place is kept here (row, col), as is the part of the screen that is written to (top, left, bottom, right).
+//
+// The translator has the asm routine CURKEY: a cursor key was pressed, A = 'A' to 'D' (up, down, right, left), HL = the
+// MSX's code for it; A = the key the program gets.
+
+asm head {
+TRMTOP: JP    0                 ; +0: the BDOS (loader)
+MACHINE: DB   0                 ; +3: the machine (loader)
+BIOSAT: DW    0                 ; +4: the BIOS's jump table (loader)
+COLOURS: DB   0,0               ; +6: the colour and the background there were (loader)
+        JP    INSTAL            ; +8: the loader's last call
+
+; the BIOS's own routines
+REALWB: JP    0
+REALCS: JP    0
+REALCI: JP    0
+REALCO: JP    0
+
+; four entries, from WBOOT on: their addresses to REALWB..., ours in their place
+INSTAL: LD    HL,(BIOSAT)
+        LD    DE,4
+        ADD   HL,DE
+        LD    DE,REALWB+1
+        LD    BC,OURS
+        LD    A,4
+INS1:   PUSH  AF
+        CALL  INS2
+        CALL  INS2
+        INC   HL
+        INC   DE
+        POP   AF
+        DEC   A
+        JR    NZ,INS1
+        RET
+INS2:   LD    A,(HL)
+        LD    (DE),A
+        LD    A,(BC)
+        LD    (HL),A
+        INC   HL
+        INC   DE
+        INC   BC
+        RET
+OURS:   DW    LEAVE,KEYST,KEYIN,PRINT
+
+; the warm boot: the entries as they were, plain characters, then the real one
+LEAVE:  LD    SP,LVSTK
+        LD    HL,(BIOSAT)
+        LD    DE,4
+        ADD   HL,DE
+        LD    DE,REALWB+1
+        LD    B,4
+LV1:    LD    A,(DE)
+        LD    (HL),A
+        INC   HL
+        INC   DE
+        LD    A,(DE)
+        LD    (HL),A
+        INC   HL
+        INC   HL
+        INC   DE
+        INC   DE
+        DJNZ  LV1
+        LD    C,1Bh
+        CALL  REALCO
+        LD    C,'G'
+        CALL  REALCO
+        LD    C,'0'
+        CALL  REALCO
+        LD    A,(COLOURS)
+        ADD   A,20h
+        CALL  LVCOL
+        LD    A,(COLOURS+1)
+        ADD   A,30h
+        CALL  LVCOL
+        JP    REALWB
+LVCOL:  PUSH  AF                ; ESC ESC ESC A
+        LD    B,3
+LVC1:   PUSH  BC
+        LD    C,1Bh
+        CALL  REALCO
+        POP   BC
+        DJNZ  LVC1
+        POP   AF
+        LD    C,A
+        JP    REALCO
+        DS    48
+LVSTK:
+
+; keys: an answer that waits goes first
+QUEUE:  DB    0,0,0,0,0,0,0,0,0,0,0,0
+QEND:
+QCOUNT: DB    0                 ; so many are left, the next one at QEND - QCOUNT
+KEYST:  LD    A,(QCOUNT)
+        OR    A
+        JP    Z,REALCS
+        LD    A,0FFh
+        RET
+KEYIN:  LD    HL,QCOUNT
+        LD    A,(HL)
+        OR    A
+        JR    NZ,KEYQ
+        CALL  REALCI
+        LD    HL,KTAB
+        LD    B,4
+KEY1:   CP    (HL)
+        INC   HL
+        JR    Z,KEY2
+        INC   HL
+        INC   HL
+        DJNZ  KEY1
+        RET
+KEY2:   LD    B,A               ; (B = our key)
+        LD    A,(HL)
+        INC   HL
+        JP    CURKEY
+KEYQ:   DEC   (HL)
+        LD    E,A
+        LD    D,0
+        OR    A
+        SBC   HL,DE
+        LD    A,(HL)
+        RET
+KTAB:   DB    5,'A',1Eh, 18h,'B',1Fh, 4,'C',1Ch, 13h,'D',1Dh    ; the cursor keys, up, down, right, left: ours, the VT52's, the MSX's
+
+; most characters are plain text, not in the last column: those go on at once, only counted
+PRINT:  LD    A,(COMMAND)
+        LD    HL,FRAMES
+        OR    (HL)
+        LD    HL,INSERT
+        OR    (HL)
+        JR    NZ,PRI1
+        LD    A,C
+        CP    7Fh
+        JR    Z,PRI1
+        CP    20h
+        JR    C,PRI1
+        LD    HL,COL
+        LD    A,(RIGHT)
+        CP    (HL)
+        JR    Z,PRI1
+        INC   (HL)
+        JP    REALCO
+PRI1:   LD    E,C
+        LD    D,0
+}
+extern var MACHINE: byte
+extern var COLOURS: byte[2]     // the program's start: the character's, the background
+extern var QUEUE:   byte[12]
+extern var QCOUNT:  byte
+
+const ESC  = 27
+const LAST = 23
+const EDGE = 79
+
+var row:    byte
+var col:    byte
+var top:    byte
+var left:   byte
+var bottom: byte = LAST
+var right:  byte = EDGE
+var kept_row: byte
+var kept_col: byte
+var attr:   byte                // as ESC G has it: 1 underlined, 4 reverse
+var pieces: bool                // ours are on (ESC G 8)
+var insert: bool
+var cut:    bool                // no new line at the right edge
+var line25: bool                // the H19's status line is in use
+var frames: bool                // letters are frames now
+var command: byte               // <> 0: codes are awaited, not text
+
+// Where our console's cursor is: what is asked of it is a byte's worth of time each (docs/SPEED.md "Terminals"), so it is
+// not sent where it stands. main() begins with here(): it is at row, col then.
+var on_row: byte                // FFh: not known
+var on_col: byte
+
+asm proc give(c: byte in C) trusted {
+        JP    REALCO
+}
+/// A character that may move the cursor.
+proc send(c: byte) {
+    on_row = 0xFF
+    give(c)
+}
+/// ESC and a letter: none of these moves it.
+proc seq(c: byte) {
+    give(ESC)
+    give(c)
+}
+proc here() {
+    on_row = row
+    on_col = col
+}
+proc at(r: byte, c: byte) {
+    if on_row == r && on_col == c { return }
+    on_row = r
+    on_col = c
+    seq('=')
+    give(r + 32)
+    give(c + 32)
+}
+/// Somewhere in row r.
+proc at_row(r: byte) { if on_row != r { at(r, 0) } }
+proc sync() { at(row, col) }
+
+proc set_attr() {
+    seq('G')
+    var a = attr
+    if pieces { a += 8 }
+    if a > 9 { a += 7 }
+    give(a + '0')
+}
+proc lines(on: bool) {
+    if pieces != on {
+        pieces = on
+        set_attr()
+    }
+}
+
+// ------------------------------------------------------------- erasing
+
+/// The whole screen; the cursor to its beginning.
+proc wipe() {
+    give(26)
+    on_row = 0
+    on_col = 0
+}
+
+/// From column a to b, both too. The cursor is somewhere else afterwards.
+proc blank(r: byte, a: byte, b: byte) {
+    if a > b { return }
+    at(r, a)
+    if b == EDGE {
+        seq('T')
+        return
+    }
+    repeat b - a + 1 { send(' ') }
+}
+proc blank_rows(a: byte, b: byte) {
+    var r = a
+    while r <= b {
+        blank(r, left, right)
+        r += 1
+    }
+}
+/// Rows a to b are wiped by one code of ours if they are the rest of the screen.
+proc rest(a: byte) {
+    if a > bottom { return }
+    if left == 0 && right == EDGE && bottom == LAST && !line25 {
+        at(a, 0)
+        seq('Y')
+    } else {
+        blank_rows(a, bottom)
+    }
+}
+
+/// From the cursor to the region's end.
+proc erase_on() {
+    if left == 0 && right == EDGE && bottom == LAST && row <= LAST && !line25 {
+        at(row, col)
+        seq('Y')
+    } else {
+        blank(row, col, right)
+        rest(row + 1)
+    }
+}
+
+// ------------------------------------------------------------- scrolling
+
+proc is_wide() -> bool { return left == 0 && right == EDGE }
+
+/// Rows a to bottom: a goes, an empty one comes at the bottom.
+proc delete_row(a: byte) {
+    if !is_wide() {
+        // our console moves whole rows only
+        blank_rows(a, bottom)
+        return
+    }
+    if a == 0 && bottom == LAST && !line25 {
+        if on_row != LAST { at(LAST, col) }
+        give(10)                                // to our row below, once more, and back
+        give(10)
+        give(11)
+        return
+    }
+    at_row(a)
+    seq('R')
+    if bottom != LAST || line25 {
+        at_row(bottom)
+        seq('E')
+    }
+}
+/// An empty row comes at a, the bottom one goes.
+proc insert_row(a: byte) {
+    if !is_wide() {
+        blank_rows(a, bottom)
+        return
+    }
+    if bottom == LAST && !line25 {              // the last one goes to our empty row: wiped there
+        at_row(a)
+        seq('E')
+        at(LAST + 1, 0)
+        seq('T')
+        return
+    }
+    at_row(bottom)
+    seq('R')
+    at_row(a)
+    seq('E')
+}
+
+// ------------------------------------------------------------- answers
+
+/// One more character for the program to read, after those that wait.
+proc tell(c: byte) {
+    if QCOUNT == len(QUEUE) { return }
+    for i in 0..len(QUEUE) - 1 { QUEUE[i] = QUEUE[i + 1] }
+    QUEUE[len(QUEUE) - 1] = c
+    QCOUNT += 1
+}
