@@ -90,8 +90,8 @@ class CbmRsx(unittest.TestCase):
     def test_dir(self):
         for k in self.each():
             o = self.run_(k, "dir", "*.*").decode().splitlines()
-            self.assertEqual([x[:11] for x in o], ["BIG     BIN", "SMALL      ", "E254       ", "E508    X  ", "E128       ", "SPACE~06   ",
-                                                   "MY-OWN  TXT", "A-B-C      ", "TOO-L~09   ", "LETTER  TXT"])
+            self.assertEqual([x[:11] for x in o], ["BIG     BIN", "SMALL   PRG", "E254    PRG", "E508    X  ", "E128    PRG", "SPACE~06PRG",
+                                                   "MY-OWN  TXT", "A-B-C   PRG", "TOO-L~09PRG", "LETTER  TXT"])
             self.assertEqual(self.run_(k, "dir", "*.TXT").decode().count("\n"), 2)
             self.assertEqual(len(self.run_(k, "dira", "X").decode().splitlines()), 9 + 4)
             o = self.run_(k, "dirx", "BIG.*").decode().split("\n")[:-1]
@@ -286,9 +286,9 @@ class CbmRsx(unittest.TestCase):
             self.assertEqual(new["\xd3MALL"], (0x80, old["SMALL"][1]))
             self.assertEqual(len(new), len(old))
             # seen there only; all by a search for every user area
-            self.assertEqual(sorted(names(self.run_(k, "user", 13, "dir", "????????.???", img="out"))), ["LETTER  TXT", "SMALL"])
+            self.assertEqual(sorted(names(self.run_(k, "user", 13, "dir", "????????.???", img="out"))), ["LETTER  TXT", "SMALL   PRG"])
             o = self.run_(k, "dirall", "X", img="out").decode()
-            self.assertEqual(sorted(l[:11].strip() for l in o.splitlines() if l.endswith("T")), ["LETTER  TXT", "SMALL"])
+            self.assertEqual(sorted(l[:11].strip() for l in o.splitlines() if l.endswith("T")), ["LETTER  TXT", "SMALL   PRG"])
             self.assertEqual(self.run_(k, "user", 13, "type", "SMALL", img="out"), records(old["SMALL"][1])[0])
             # back: as it was, to the byte
             self.assertEqual(self.run_(k, "user", 13, "trash", "LETTER.TXT", "trash", "SMALL", "trash", "SMALL", "save", self.d + "/back", img="out"), b"0000\n0000\n00FF\n")
@@ -306,6 +306,72 @@ class CbmRsx(unittest.TestCase):
             writef(self.d + "/line", d)
             self.assertEqual(self.run_(k, "user", 13, "dir", "????????.???", "del", "????????.???", "save", out, img="line"), b"00FF\n")
             self.assertEqual(readf(out), bytes(d))
+
+    def retype(self, k, to, **types):
+        """t's files with other names and types: SMALL=("GAME", 0x81)"""
+        d = bytearray(readf(self.d + "/t." + k))
+        for n, (new, t) in types.items():
+            i = d.index(n.encode() + b"\xa0") - 3
+            d[i] = t
+            d[i + 3:i + 19] = new.encode().ljust(16, b"\xa0")
+        writef(self.d + "/" + to, d)
+
+    def test_types(self):
+        """no type in the name: the CBM one, SEQ PRG USR; DEL files and splats are not there"""
+        for k in self.each():
+            self.retype(k, "ty", SMALL=("LETTER", 0x81), E254=("CODE", 0x83), E128=("LINE", 0x80))
+            old = self.check(k, "ty")
+            o = [x[:11] for x in self.run_(k, "dir", "*.*", img="ty").decode().splitlines()]
+            self.assertEqual(o[1:4], ["LETTER  SEQ", "CODE    USR", "E508    X  "])
+            self.assertFalse([x for x in o if x.startswith("LINE")])
+            self.assertEqual(self.run_(k, "dir", "*.SEQ", img="ty").decode().count("\n"), 1)
+            want = records(self.files["SMALL"])[0]
+            self.assertEqual(self.run_(k, "type", "LETTER.SEQ", "type", "LETTER", img="ty"), want * 2)      # without it, too
+            self.assertEqual(self.run_(k, "ren", "LETTER.PRG", "X", "ren", "LETTER.TXT", "LETTER.SEQ", "ren", "CODE", "LETTER", img="ty"), b"00FF\n08FF\n08FF\n")
+            writef(self.d + "/one", b"1")
+            one = b"1".ljust(128, b"\x1a")
+            # as PIP saves: a new X.$$$, the old one deleted, renamed. It is what it was
+            o = self.run_(k, "put", "LETTER.$$$", self.d + "/one", 1, "del", "LETTER.SEQ", "ren", "LETTER.$$$", "LETTER.SEQ", "type", "LETTER.SEQ",
+                          "put", "NEW.USR", self.d + "/one", 1, "put", "GAME.PRG", self.d + "/one", 1, "put", "PLAIN", self.d + "/one", 1, "save", self.d + "/out", img="ty")
+            self.assertEqual(o, b"0000\n0000\n" + one)
+            f = self.check(k, "out")
+            self.assertEqual([f.pop(n) for n in ("LETTER", "NEW", "GAME", "PLAIN")], [(0x81, one), (0x83, one), (0x82, one), (0x82, one)])
+            del old["LETTER"]
+            self.assertEqual(f, old)
+            # renamed: another type, a name with its own (the type stays), one without
+            self.run_(k, "ren", "LETTER.SEQ", "LETTER.PRG", "ren", "CODE.USR", "CODE.ASM", "ren", "E508.X", "E508", "save", self.d + "/out", img="ty")
+            f = self.check(k, "out")
+            self.assertEqual((f["LETTER"][0], f["CODE.ASM"][0], f["E508"][0]), (0x82, 0x83, 0x82))
+
+    def test_two_alike(self):
+        """GAME and GAME.PRG on one disk: no file is lost, no name is there twice"""
+        for k in self.each():
+            self.retype(k, "tw", SMALL=("GAME", 0x82), E254=("GAME.PRG", 0x82), E128=("DATA", 0x81))
+            writef(self.d + "/one", b"1")
+            old = self.check(k, "tw")
+            self.assertEqual(self.run_(k, "del", "GAME.PRG", "save", self.d + "/out", img="tw"), b"0000\n")
+            f = self.check(k, "out")
+            self.assertEqual(set(old) - set(f), {"GAME"})
+            # DATA is taken by a SEQ file: a DATA.PRG keeps its whole name
+            self.run_(k, "put", "DATA.PRG", self.d + "/one", 1, "put", "X.$$$", self.d + "/one", 1, "ren", "X.$$$", "DATA.USR", "save", self.d + "/out", img="tw")
+            f = self.check(k, "out")
+            self.assertEqual((f["DATA"], f["DATA.PRG"][0], f["DATA.USR"][0]), (old["DATA"], 0x82, 0x83))
+            # in the trash and back
+            o = self.run_(k, "trash", "DATA.SEQ", "user", 13, "dir", "????????.???", "ren", "DATA.SEQ", "OLD.SEQ", "trash", "OLD.SEQ", "user", 0, "dir", "OLD.*", "save", self.d + "/out", img="tw").decode().splitlines()
+            self.assertEqual([x[:11].strip() for x in o], ["0000", "DATA    SEQ", "0000", "0000", "OLD     SEQ"])
+            self.assertEqual(self.check(k, "out")["OLD"], old["DATA"])
+
+    def test_text_types(self):
+        """[T]: a new X.SEQ is PETSCII, an X.PRG byte for byte"""
+        writef(self.d + "/in", b"Hello\r\n")
+        for k in self.each():
+            o = self.run_(k, "put", "A.SEQ", self.d + "/in", 1, "put", "B.PRG", self.d + "/in", 1, "put", "C", self.d + "/in", 1, "type", "A.SEQ", "type", "B.PRG",
+                          "put", "D.$$$", self.d + "/in", 1, "ren", "D.$$$", "D.PRG", "type", "D.PRG", "save", self.d + "/out", text=1)
+            rec = b"Hello\r\n".ljust(128, b"\x1a")
+            self.assertEqual(o, rec * 2 + b"0000\n" + rec)
+            f = self.check(k, "out")
+            self.assertEqual([f["A"], f["B"], f["C"]], [(0x81, pet("Hello\r")), (0x82, rec), (0x81, pet("Hello\r"))])
+            self.assertEqual(f["D.PRG"], (0x81, pet("Hello\r")))
 
     def test_no_write(self):
         writef(self.d + "/one", b"1")
@@ -375,7 +441,7 @@ class CbmRsx(unittest.TestCase):
             self.assertEqual(int(self.run_(k, "free")), 2 * free - free // 64)
             self.assertEqual(self.run_(k, "ro", "err", "BIG.BIN"), b"02FF\n")
             self.assertEqual(self.run_(k, "cur", "SMALL"), b"BDOS 15\n10 401\n" + records(self.files["SMALL"])[0] + b"BDOS 15\n")
-            self.assertEqual(self.run_(k, "type", "SMALL", "swap", self.d + "/o." + k, "dir", "*.*")[128:], b"OTHER       0 2 1\n")
+            self.assertEqual(self.run_(k, "type", "SMALL", "swap", self.d + "/o." + k, "dir", "*.*")[128:], b"OTHER   PRG 0 2 1\n")
 
 
 if __name__ == "__main__":

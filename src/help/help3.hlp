@@ -21,8 +21,10 @@ CBM MOUNT - a Commodore disk as a CP/M drive
   CBM UNMOUNT           ends it
 
 Then DIR K:, PIP A:=K:*.TXT, PIP K:=X.TXT, ERA, REN, K: and so on. Disks
-can be changed, but not while a program writes. Long names are cut: SPACE
-INVADERS is SPACE~03. TWDESK's trash: files of type DEL on the disk.
+can be changed, but not while a program writes. A name without a type gets
+the Commodore one: LETTER.SEQ, GAME.PRG, .USR; a new X.SEQ is a SEQ file X.
+Long names are cut: SPACE INVADERS is SPACE~03.PRG. DEL files are not shown
+(TWDESK's trash keeps its files so, in user area 13).
 @DIR
 DIR - list the files on a disk
 

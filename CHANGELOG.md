@@ -10,6 +10,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Fixed: a long drawing with GSX could hang CP/M 2.2**, when two of the timer's ticks came right after each other.
 - **Fixed: PAL machines were taken for NTSC ones**, by all versions so far. Their clock ran 20% slow (TWCLOCK, TWDESK, CP/M 3's DATE) and sounds were a
   little low.
+- **K: shows a Commodore file's type** when its name has none: LETTER.SEQ, GAME.PRG, .USR. A new or changed X.SEQ is a SEQ file X again, so that
+  a C64 finds it. `K:LETTER` still works. If two files look alike, deleting takes only the first (both before).
 - **SHOT is called SCREEN now**: `SCREEN`, `SCREEN PRINT`, `SCREEN PLOT` and so on, and it saves as SCREEN01.SCR. In a CONFIG.INI of your own,
   change `SCR=SHOT` to `SCR=SCREEN`. The screen's codes, HELP SCREEN before, are in HELP CODES.
 - **REPORT.COM on the diagnostics disk**: looks at a real C128 (video chip, memory, REU, drives, speeds), asks a few questions and writes

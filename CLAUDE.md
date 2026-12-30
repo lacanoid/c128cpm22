@@ -616,6 +616,7 @@ BAM in memory, everything on the disk at FCLOSE; DROP (functions 13, 37, 98) for
 what was not closed. TWDESK's trash there = type DEL (the user's idea), user area
 13, BDOS call 96 (ours). Tests: tests/test_cbmrsx.py `check` looks at every block; VICE:
 all three drives, VALIDATE changes nothing.
+Since 2026-12-30 (the user) a CBM name without a type gets PRG, SEQ, USR as its CP/M type, both ways (cbmrsx.z80 MKNAME, TAKEN, FREN).
 **NET.COM** (2026-12-27; net.z80, docs/NETWORK.md, tests/test_net.py with a WiC64 in
 z80run.c -n): all in the TPA, CIA2 by the Z80, nothing in the BIOS. VICE: -userportdevice
 23, only one device there. **NET BBS** (the user:

@@ -11,7 +11,8 @@
 ; their type in the high half of byte 21 (a REL file's record length, else
 ; unused; a DEL entry without it is not ours) and bit 7 of the name's first
 ; character changed, so the DOS finds no old file by its name. The blocks stay
-; theirs, for the DOS's VALIDATE too. Names: MKNAME. A CBM file
+; theirs, for the DOS's VALIDATE too. Names: MKNAME; one without a type gets
+; the CBM one, SEQ, PRG or USR, and a new X.SEQ is X, SEQ (TAKEN). A CBM file
 ; is a chain of sectors, 254 bytes each: the place in it (sector, byte,
 ; record) is kept in the FCB (ST), so any number may be open, and a seek
 ; goes along the chain, from the start only when it goes back.
@@ -855,7 +856,8 @@ NX4:    LD    (EPTR),HL
         OR    A
         RET
 ; MKNAME - the file's CP/M name to N11. The type is what follows the last
-; dot, if that is 1 to 3 characters; what CP/M can't have is a "-"; of a
+; dot, if that is 1 to 3 characters, else SEQ, PRG or USR, as the directory
+; says (ARTF is set then); what CP/M can't have is a "-"; of a
 ; name over 8 characters the first 5, "~" and its number in the directory
 MKNAME: LD    HL,(EPTR)
         INC   HL
@@ -885,7 +887,9 @@ MK2:    LD    HL,(EPTR)
         LD    (DE),A
         INC   DE
         INC   C
-MK3:    LD    HL,N11
+MK3:    XOR   A
+        LD    (ARTF),A
+        LD    HL,N11
         LD    B,11
 MK4:    LD    (HL),' '
         INC   HL
@@ -898,14 +902,14 @@ MK5:    DEC   HL
         CP    '.'
         JR    Z,MK6
         DJNZ  MK5
-        JR    MK7
+        JR    MKT
 MK6:    LD    A,C               ; B = up to and with the dot
         SUB   B
-        JR    Z,MK7
+        JR    Z,MKT
         CP    4
-        JR    NC,MK7
+        JR    NC,MKT
         DEC   B
-        JR    Z,MK7
+        JR    Z,MKT
         PUSH  BC
         LD    C,A
         LD    B,0
@@ -914,6 +918,14 @@ MK6:    LD    A,C               ; B = up to and with the dot
         LDIR
         POP   BC
         LD    C,B
+        JR    MK7
+MKT:    PUSH  BC                ; no type: the CBM one
+        CALL  CURT
+        LD    (ARTF),A
+        CALL  TNAM
+        LD    DE,N11+8
+        LDIR
+        POP   BC
 MK7:    LD    A,C               ; C = the name's length
         LD    B,A
         CP    9
@@ -949,6 +961,58 @@ MK12:   LD    (DE),A
         LD    A,L
         ADD   A,'0'+10
         LD    (DE),A
+        RET
+; CURT - A = the type of the entry EPTR, 1 SEQ, 2 PRG, 3 USR; in the trash too
+CURT:   LD    HL,(EPTR)
+        LD    A,(TRF)
+        OR    A
+        LD    A,(HL)
+        JR    Z,CT1
+        LD    DE,21
+        ADD   HL,DE
+        LD    A,(HL)
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+CT1:    AND   7
+        RET
+; TNAM - HL = type A's three letters, BC = 3
+TNAM:   LD    C,A
+        ADD   A,A
+        ADD   A,C
+        LD    C,A
+        LD    B,0
+        LD    HL,TNAMES-3
+        ADD   HL,BC
+        LD    C,3
+        RET
+TNAMES: DB    "SEQPRGUSR"
+; KTYP - A = 1 SEQ, 2 PRG, 3 USR, if that is the type of the name in the FCB
+; at HL, else 0 (Z)
+KTYP:   LD    DE,9
+        ADD   HL,DE
+        LD    A,3
+KT1:    PUSH  AF
+        PUSH  HL
+        EX    DE,HL
+        CALL  TNAM
+        LD    B,C
+KT2:    LD    A,(DE)
+        AND   7Fh
+        CP    (HL)
+        JR    NZ,KT3
+        INC   HL
+        INC   DE
+        DJNZ  KT2
+        POP   HL
+        POP   AF
+        OR    A
+        RET
+KT3:    POP   HL
+        POP   AF
+        DEC   A
+        JR    NZ,KT1
         RET
 ; FLIP - a file in the trash: bit 7 of its name's first character, at HL,
 ; changed (not a space's: A0 is the name's end)
@@ -992,9 +1056,26 @@ BADCH:  DB    "<>,;:=?*[]_%|()/\\!"
 BADCHN  EQU   $-BADCH
 
 ; MATCH - Z if N11 fits the name at HL (? any, attribute bits left out;
-; characters a CBM file can't have as MKNAME makes them)
+; characters a CBM file can't have as MKNAME makes them). A name without a
+; type fits one that got its type from us: K:LETTER is LETTER.SEQ
 MATCH:  LD    DE,N11
-        LD    B,11
+        LD    B,8
+        CALL  MA1
+        RET   NZ
+        LD    A,(ARTF)
+        OR    A
+        LD    B,3
+        JR    Z,MA1
+        PUSH  HL
+MA0:    LD    A,(HL)
+        INC   HL
+        AND   7Fh
+        CP    ' '
+        JR    NZ,MA0A
+        DJNZ  MA0
+MA0A:   POP   HL
+        RET   Z
+        LD    B,3
 MA1:    LD    A,(HL)
         AND   7Fh
         CP    '?'
@@ -2125,7 +2206,12 @@ FMAKE:  CALL  CKRO
         LD    A,(TXT)
         OR    A
         JR    Z,FMK1
+        LD    HL,(FCB)          ; (a PRG or USR is not)
+        CALL  KTYP
+        CP    2
         LD    A,1               ; STXT
+        JR    C,FMK1
+        XOR   A
 FMK1:   OR    SNEW+SMOD
         LD    (STF),A
         LD    A,(GEN)
@@ -2178,6 +2264,10 @@ FCL1:   CALL  STEP              ; to the last sector: how many?
         LD    A,(STF)
         AND   SNEW
         JR    Z,FCL3
+        LD    HL,0
+        LD    (SKIPX),HL
+        LD    HL,(FCB)
+        CALL  TAKEN
         XOR   A
         CALL  FSLOT
         LD    HL,0FFh
@@ -2188,12 +2278,16 @@ FCL1:   CALL  STEP              ; to the last sector: how many?
         CALL  RDSEC
         LD    HL,(EPTR)
         PUSH  HL
+        LD    A,(NTYP)          ; as its name says,
+        OR    A
+        JR    NZ,FCL2
         LD    A,(STF)
         AND   STXT
-        LD    A,82h             ; PRG
+        LD    A,2               ; else PRG
         JR    Z,FCL2
         DEC   A                 ; text: SEQ
-FCL2:   LD    (HL),A
+FCL2:   OR    80h
+        LD    (HL),A
         LD    DE,(STS)
         INC   HL
         LD    (HL),D
@@ -2201,8 +2295,7 @@ FCL2:   LD    (HL),A
         LD    (HL),E
         INC   HL
         PUSH  HL
-        LD    HL,(FCB)
-        CALL  MKCBM
+        CALL  NEWNAM
         POP   DE
         CALL  PUTNAM
         LD    B,9
@@ -2338,6 +2431,63 @@ MC1:    LD    (DE),A
         LD    (HL),0A0h         ; no type: no dot
         OR    A
         RET
+; TAKEN - for a new name, in the FCB at HL: NTYP = the CBM type it says (0:
+; none). BARE = 1 if the name can go without it, as no file but number
+; SKIPX has that one: GAME.PRG is GAME then, as a C64 wants it
+TAKEN:  LD    (NPTR),HL
+        XOR   A
+        LD    (BARE),A
+        CALL  KTYP
+        LD    (NTYP),A
+        RET   Z
+        CALL  NEWNAM
+        RET   C
+        CALL  TRIM
+        CALL  DIRINI
+        XOR   A
+        LD    (AREA),A
+TK1:    CALL  NXENT
+        JR    C,TK3
+        LD    DE,(SKIPX)
+        LD    HL,(IDX)
+        SBC   HL,DE             ; (NC)
+        JR    Z,TK1
+        LD    HL,(EPTR)
+        INC   HL
+        INC   HL
+        INC   HL
+        LD    DE,WNAM
+        LD    B,16
+TK2:    LD    A,(DE)
+        CP    (HL)
+        JR    NZ,TK1
+        INC   HL
+        INC   DE
+        DJNZ  TK2
+        RET
+TK3:    LD    A,1
+        LD    (BARE),A
+        RET
+; NEWNAM - WNAM = that name; carry as MKCBM
+NEWNAM: LD    HL,(NPTR)
+        CALL  MKCBM
+        RET   C
+        LD    A,(BARE)
+        OR    A
+        RET   Z
+; TRIM - WNAM without its dot (there is one) and the type
+TRIM:   LD    HL,WNAM
+        LD    A,'.'
+TR1:    CP    (HL)
+        INC   HL
+        JR    NZ,TR1
+        DEC   HL
+        LD    BC,4*256+0A0h
+TR2:    LD    (HL),C
+        INC   HL
+        DJNZ  TR2
+        OR    A
+        RET
 ; MCPART - B characters from HL to DE, but not the spaces at the end
 MCPART: LD    A,(HL)
         INC   HL
@@ -2373,6 +2523,15 @@ FDEL:   CALL  CKRO
         CALL  LOGIN
         XOR   A
         LD    (NFND),A
+        LD    HL,(FCB)          ; one name is one file, also if two look
+        LD    BC,11             ; the same (GAME and GAME.PRG)
+        INC   HL
+        LD    A,'?'
+        CPIR
+        LD    A,1
+        JR    Z,FDL0
+        XOR   A
+FDL0:   LD    (WILD),A
         CALL  DIRINI
 FDL1:   CALL  NXENT
         JR    C,FDL8
@@ -2393,16 +2552,19 @@ FDL1:   CALL  NXENT
         INC   HL
         LD    E,(HL)
 FDL2:   CALL  FREEB             ; its blocks, along the chain
-        JR    C,FDL1
+        JR    C,FDL3
         CALL  RDX
-        JR    C,FDL1
+        JR    C,FDL3
         LD    HL,(SBUF)
         LD    D,L
         LD    E,H
         LD    A,D
         OR    A
         JR    NZ,FDL2
-        JR    FDL1
+FDL3:   LD    A,(WILD)
+        OR    A
+        JR    NZ,FDL1
+        JR    FDL8
 FDL7:   CALL  SYNC
         JP    FRO
 FDL8:   CALL  SYNC
@@ -2430,14 +2592,48 @@ FREN:   CALL  CKRO
         LD    A,(LOCKF)
         OR    A
         JP    NZ,FRO
+        LD    HL,(IDX)          ; the type follows the name: PIP renames its
+        LD    (SKIPX),HL        ; X.$$$ to X.SEQ
         LD    HL,(FCB)
         LD    DE,16
         ADD   HL,DE
-        CALL  MKCBM
+        PUSH  HL
+        CALL  CURT
+        LD    (OTYP),A
+        LD    A,(TRF)           ; not in the trash, and not a text that we
+        LD    HL,TXT            ; made PETSCII: they stay what they are
+        OR    (HL)
+        LD    (KEEP),A
+        POP   HL
+        CALL  TAKEN
+        LD    A,(NTYP)
+        OR    A
+        JR    Z,FRN2
+        LD    HL,OTYP
+        CP    (HL)
+        JR    Z,FRN2
+        LD    A,(KEEP)
+        OR    A
+        JR    Z,FRN2
+        XOR   A
+        LD    (NTYP),A
+        LD    (BARE),A
+FRN2:   CALL  FFIND             ; (its entry again)
+        CALL  NEWNAM
         LD    HL,0FFh
         RET   C
         LD    HL,(EPTR)
-        INC   HL
+        LD    A,(TRF)
+        LD    C,A
+        LD    A,(NTYP)
+        OR    A
+        JR    Z,FRN3
+        INC   C
+        DEC   C
+        JR    NZ,FRN3
+        OR    80h
+        LD    (HL),A
+FRN3:   INC   HL
         INC   HL
         INC   HL
         PUSH  HL
@@ -2697,6 +2893,14 @@ CNTP:   DS    2
 WDP:    DS    2
 MKF:    DS    1
 NFND:   DS    1
+ARTF:   DS    1                 ; MKNAME: the type is the CBM one, 1-3
+NPTR:   DS    2                 ; TAKEN's
+NTYP:   DS    1
+BARE:   DS    1
+SKIPX:  DS    2
+OTYP:   DS    1                 ; FREN's
+KEEP:   DS    1
+WILD:   DS    1                 ; FDEL's
 STSAV:  DS    16
 TBUF:   DS    128
 SBUF:   DS    256

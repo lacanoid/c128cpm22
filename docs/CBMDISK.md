@@ -18,7 +18,7 @@ Any letter from C: to P: will do, but not M:. Without `[Dn]` it is A:'s drive.
 One disk at a time; it stays until UNMOUNT or a reset. Then:
 
     DIR K:
-    TYPE K:LETTER
+    TYPE K:LETTER.SEQ
     PIP A:=K:*.TXT
     PIP K:=LETTER.TXT
     ERA K:OLD.TXT
@@ -33,7 +33,13 @@ next DIR or open notices.
 
 - **Files:** SEQ, PRG and USR; REL files and partitions are left out. They are
   in every user area.
-- **New files** are PRG, byte for byte, in whole records of 128 bytes. A
+- **A name without a type** gets the file's Commodore type: the SEQ file `LETTER` is
+  `LETTER.SEQ`, the program `GAME` is `GAME.PRG`, a USR file `.USR`. `K:LETTER` finds it
+  as well. It goes the other way too: a new `X.SEQ` is a SEQ file called `X`, and a
+  file that is changed and saved keeps its name and type for the C64. (If there is
+  another file `X` already, the new one is called `X.SEQ` in full.)
+- **DEL files** and files never closed (`*` in the CBM directory) are left out.
+- **New files** with any other type, or none, are PRG, byte for byte, in whole records of 128 bytes. A
   file is on the disk once the program has closed it: if it stops before that,
   nothing is left behind, and the blocks are free again.
 - **Locked** files (`<` in the CBM directory) are CP/M's read-only ones:
@@ -41,15 +47,16 @@ next DIR or open notices.
 - **TWDESK's trash** (the user's idea) works there too. A file in it has the
   type `DEL` in the CBM directory and keeps its blocks, also after the drive's
   VALIDATE. Its first letter is changed (shifted), so that a C64 does not find the
-  old file by its name. Other people's `DEL` lines, for decoration, are left alone.
+  old file by its name. Other people's `DEL` lines, for decoration, are not shown there either.
   For CP/M's programs the trash is user area 13.
 - **Names** are made to fit CP/M. A last dot with one to three characters after
   it starts the type; characters CP/M does not take become `-`; a longer
-  name is cut to five characters, `~` and its number in the directory, so that no
-  two are alike: `SPACE INVADERS` is `SPACE~03`.
+  name is cut to five characters, `~` and its number in the directory: `SPACE INVADERS`
+  is `SPACE~03.PRG`. If two files look alike all the same (`GAME`, a PRG, and `GAME.PRG`), the
+  first one is meant; deleting deletes only that one.
 - **`[T]`** turns PETSCII into ASCII in SEQ files, and the ends of lines into
-  CR LF. PRG files are never changed. New files are SEQ then, turned into PETSCII,
-  and can only be written from start to end: for texts, not programs.
+  CR LF. PRG files are never changed. New files are SEQ then, turned into PETSCII
+  (but not a new `X.PRG` or `X.USR`), and can only be written from start to end: for texts, not programs.
 - **Sizes** in DIR and SHOW come from the disk's block counts, so up to two
   records too many. A file's last record is filled up with 1Ah.
 - **Random access** works: a program may jump about in a file, and have several
