@@ -834,6 +834,9 @@ GSXDRAW - a drawing program
   GSXDRAW NAME   opens the picture NAME.DRW (so does a double click on it
                  in TWDESK)
 
+Pictures to look at and change: HOUSE HARBOUR C128 SYSTEM STAR, and
+STYLES, which shows all fillings, lines, markers and colors.
+
   PICK   the left button, or space. The mouse or the cursor keys move
          the cross; in a menu also TAB, a first letter, or 1-9
   DONE   the right button, or RETURN: finished, or a menu back

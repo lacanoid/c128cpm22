@@ -3,6 +3,7 @@ the file it saved and the picture. The cursor begins in the middle, at 320, 100:
 import os
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -10,6 +11,8 @@ from gsxcalls import Run, glyph
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = os.path.join(HERE, "build")
+sys.path.insert(0, os.path.join(HERE, "tools"))
+import mkdrw    # noqa: E402
 NEEDS = ["z80run", "gsxdraw.com", "gsx.sys", "ddc128.prl"]
 RIGHT, LEFT, UP, DOWN = "\x04", "\x13", "\x05", "\x18"
 ARC, PIE, BAR, CIRCLE, DISC, LINES, MARKERS, POLYGON, TEXT = range(1, 10)
@@ -135,6 +138,15 @@ class GsxDraw(unittest.TestCase):
         self.assertIn("A.DRW", self.draw("CAC " + move(3, 0) + " O\r" + "RF\x15NONE\r\rS\x15A\r"))   # none: ours stays
         for bad in (b"x" * 256, a[:8] + b"\xff\xff" + a[10:], a[:16] + b"\x05" + a[17:], b""):      # not ours, or damaged
             self.draw("RBAD\r\rE\r", files=[("BAD.DRW", bad)])
+
+    def test_examples(self):
+        """the pictures on the disk (tools/mkdrw.py): read, drawn and saved again, all is the same"""
+        for name in mkdrw.PICTURES:
+            with self.subTest(name):
+                data = mkdrw.make(name)
+                self.assertLessEqual(len(data), 2048)               # one block of the disk
+                files = self.draw("RP\r\rS\x15A\r", files=[("P.DRW", data)])
+                self.assertEqual(elements(files["A.DRW"]), elements(data))
 
     def test_leaves(self):
         """an unsaved picture is asked about; it ends"""

@@ -205,6 +205,12 @@ faked mouse) and CP/M 3 (keys); a real mouse has not been tried.
 its length (a word; 0: the end), kind (1 arc, 2 pie, 3 bar, 4 circle, 5 disc, 6 lines, 7 markers, 8 polygon, 9 text), colour 1-7,
 style, number of points, 2 bytes free, the points (x, y, words, 0-32767), a text's letters and a 0.
 
+**Example pictures** (2026-12-30, the user), beside it in user area 2: HOUSE, HARBOUR, C128, SYSTEM (a diagram), STAR (lines only), STYLES (every
+filling, line, marker and colour with its number). tools/mkdrw.py makes them, each a few lines of Python; one block of the disk
+each. Not on ZPM3's disk. What drawing them showed: a cell of 8 x 2 points has two colours, so solid shapes look best with sides at
+multiples of 8; a text has a black ground, and its place should be a multiple of 8 on a solid shape; the last 8 points at the
+right edge share their cells with the program's own white frame.
+
 tests/test_gsxdraw.py types into it on the host and looks at the files and the picture.
 
 ### DR Graph

@@ -17,6 +17,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **GSXDRAW has file dialogs**: Recall and Save show the pictures there are, with other drives and user areas beside them, for mouse and keys. It asks before
   an unsaved picture is lost, and can save it then. A drive that does not answer gives a message now; before, the program could end there and
   the picture was lost. Recalling a name that does not exist keeps the picture you have.
+- **Six example pictures for GSXDRAW** in user area 2: HOUSE, HARBOUR, C128, SYSTEM (a diagram of this CP/M), STAR and STYLES (all fillings, lines,
+  markers, colours). `GSXDRAW HOUSE`, or a double click in TWDESK.
 - **TWDEMO is new**, written again in HZ/M: the desk accessories in its Desk menu, dialogs (all settings, the desktop's
   colour from a list, a new title for a window), and items that can't be chosen are grey. Its menus open with SPACE or D W S O.
 - **Menus, dialogs, alerts and windows for programs in HZ/M** (twui.hz, twwin.hz, twacc.hz; docs/TWIN.md): tables instead of code.
@@ -38,6 +40,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - How fast each of these terminals is, against our own codes: docs/SPEED.md "Terminals". Text takes 0.1 ms a character more, and the first
   measurement made clearing and deleting through TERM two to three times as fast.
 - HELP, FONT, SOUND, SCREEN and TWCLOCK are written in HZ/M now; they do what they did.
+- HZ/M's compiler keeps values on the stack while they wait: every program in it is a little smaller (1.9K in all; docs/LANGUAGE.md).
 - The BDOS measured: where its time goes, and which two small patches would help (docs/SPEED.md).
 
 ## v0.9 (2026-12-29): a web browser, drawing with GSX, function keys, copies of whole disks

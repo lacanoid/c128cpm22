@@ -748,6 +748,12 @@ followed (same day; docs/LANGUAGE.md). TWDESK still has twaes.inc. In HZ/M `+` b
 the host, output, files, memory; look at how many outputs are distinct.
 **File dialogs** (2026-12-30; docs/TWIN.md): filebox.hz (any program), hiui.hz (twui.hz's dialogs over a GSX picture, straight into the VDC: GSX's text takes
 20 ms a letter). R24 back to fill after a block copy, or the GSX driver's fills are copies. Missing drives are tried first, no Bdos Err. Next for GSXDRAW: accessories, .GEM.
+**GSXDRAW's example pictures** (the user, 2026-12-30): tools/mkdrw.py (DRAWINGS in the Makefile), user area 2, not on ZPM3's disk. Test disks are without
+NOTTEST's files (they had become too full: CKWRITE, CKLEND failed). The disks do not depend on the Makefile: after changing its lists, `make -W tools/mkd64.py
+DISK`. Why SCREEN grew in HZ/M: locals at fixed addresses, 3-4 bytes a use (docs/LANGUAGE.md).
+**HZ/M parks locals on the stack** (the user, 2026-12-30; hzmgen.py Plan, Search): all 28 programs smaller, 1.9K. HZM_RANDOM parks at random too: count
+what a random test really covers (the first version hardly parked). Next step there: a local that changes its register half way. REPORT's `raster()` counted lines
+with a loop longer than a line: 311 or 312 by luck (fixed).
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

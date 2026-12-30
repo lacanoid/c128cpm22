@@ -432,9 +432,14 @@ DEMOS = twdemo ckterm ckhires
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
 GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
+# example pictures for GSXDRAW, beside it (not on ZPM3's disk, nor on the test disks, which have to leave room)
+DRAWINGS = HOUSE HARBOUR C128 SYSTEM STAR STYLES
+DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS:%=$(B)/%.DRW)
+$(DRAWINGS:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
+	$(PYTHON) tools/mkdrw.py $@
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
 	--cpmfile HELP.COM=$(B)/help.com --cpmfile HELP.HLP=$(HELPHLP) \
@@ -451,7 +456,9 @@ SYSFILES += --cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
 	$(foreach f,$(SXCMDS),--cpmfile 2:$(call uc,$(f)).X=$(SXDIR)/$(f).x) --cpmfile 2:SAMARUX.MAN=$(SXDIR)/samarux.man \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt
 endif
-SYSFILES += $(FREEFILES) $(CLOCKFILES) $(DEMOFILES)
+# the test disks are without these: the tests write 50K, and ZSDOS's disk is nearly full
+NOTTEST = $(FREEFILES) $(CLOCKFILES) $(DRAWFILES)
+SYSFILES += $(NOTTEST) $(DEMOFILES)
 SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
 # (refs/zsystem/tools, docs/ZSDOS.md)
@@ -582,8 +589,8 @@ $(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/gr
 # cpmtest.d81: the system disk plus test files and a $$$.SUB that the
 # CCP runs at boot; `make shots` boots a copy (cpmtest-run.d81, which
 # VICE writes to) and tests/check_cpmtest.py checks what was written.
-# Without the clock: the tests write 50K, and the disk is nearly full
-TESTSYS = $(subst $(CLOCKFILES),,$(SYSDISK))
+# Without NOTTEST's programs: the tests write 50K
+TESTSYS = $(subst $(NOTTEST),,$(SYSDISK))
 CPMTEST = $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM/S=$(B)/$(f).com) \
 	  --cpmfile TEST.TXT=src/test/cpm/test.txt \
 	  --cpmfile FAR.TXT=src/test/cpm/far.txt@380 \
@@ -682,7 +689,7 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 
 # cpmrun.d81: the same without a boot sector, started by RUN"CPM"
 $(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
-	$(PYTHON) tools/mkd64.py $@ $(subst $(CLOCKFILES),,$(SYSFILES)) --name "CPM22 RUN" $(CPMTEST)
+	$(PYTHON) tools/mkd64.py $@ $(subst $(NOTTEST),,$(SYSFILES)) --name "CPM22 RUN" $(CPMTEST)
 
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
 smoke: $(B)/smoke.d81
@@ -938,7 +945,7 @@ $(B)/cpmrun.png: $(B)/cpmrun.d81 tools/vicetest.sh
 # -autostart stops at BASIC's sign-on when a disk is in the drive)
 $(B)/onefile.d81: $(SYSDEPS) $(B)/cpm22.prg src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
 	tail -c +3 $(B)/cpm22.prg > $(B)/onefile.bin
-	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(subst $(CLOCKFILES),,$(SYSFILES))) --name "CPM22 ONE" $(CPMTEST)
+	$(PYTHON) tools/mkd64.py $@ --prg "CPM=$(B)/onefile.bin,1C01" $(filter-out --prg "CPM=% "BIOS8502=% "CPM22.SYS=%,$(subst $(NOTTEST),,$(SYSFILES))) --name "CPM22 ONE" $(CPMTEST)
 $(B)/onefile.png: $(B)/onefile.d81 tools/vicetest.sh
 	cp $< $(B)/onefile-run.d81
 	VICE_OPTS='-keybuf run"cpm"\n' X128=$(X128) tools/vicetest.sh $(B)/onefile-run.d81 $@ 400000000
@@ -1086,7 +1093,7 @@ $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
 $(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
 	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES)
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE
