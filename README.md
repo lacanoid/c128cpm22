@@ -58,7 +58,7 @@ or starts from BASIC as one program.
 - **Function keys**: any key can type a text, in every program.
 - Low-res graphics a program draws by printing, and **GSX**, Digital Research's graphics
   system: 640 x 200 in 16 colours, for DR Graph and our GSXDRAW ([how](docs/GRAPHICS.md)).
-- **Pictures of the screen**: C= P in any program, then `SHOT` saves, shows or prints them
+- **Pictures of the screen**: C= P in any program, then `SCREEN` saves, shows or prints them
   ([how](docs/SCREENS.md)).
 - Drive lights at the bottom of the screen, sounds and key clicks, a 1351
   mouse.

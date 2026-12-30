@@ -10,6 +10,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Fixed: a long drawing with GSX could hang CP/M 2.2**, when two of the timer's ticks came right after each other.
 - **Fixed: PAL machines were taken for NTSC ones**, by all versions so far. Their clock ran 20% slow (TWCLOCK, TWDESK, CP/M 3's DATE) and sounds were a
   little low.
+- **SHOT is called SCREEN now**: `SCREEN`, `SCREEN PRINT`, `SCREEN PLOT` and so on, and it saves as SCREEN01.SCR. In a CONFIG.INI of your own,
+  change `SCR=SHOT` to `SCR=SCREEN`. The screen's codes, HELP SCREEN before, are in HELP CODES.
 - **REPORT.COM on the diagnostics disk**: looks at a real C128 (video chip, memory, REU, drives, speeds), asks a few questions and writes
   REPORT.TXT, to send to us as an issue on GitHub. After a hang the file says what hung (docs/REPORT.md).
 - **GSX boxes with patterns** (halftones and hatches) are drawn by the 8502 as well now: 9 boxes a second in CKGSX, 5 before. CKGSX's boxes use them,

@@ -3,11 +3,11 @@ CP/M 3 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED
-GET PUT SAVE. Ours: SET SHOW VI DUMP MODE CLS FONT REU REBOOT SOUND SHOT
+GET PUT SAVE. Ours: SET SHOW VI DUMP MODE CLS FONT REU REBOOT SOUND SCREEN
 XDIR CBM DUP NET TWWW MOUNT TWDESK OPEN COMPILE SETUP CONFIG;
 user area 2: TWCLOCK GSXDRAW; 6: demos.
 {BBC}BBC BASIC: BASIC.
-About this system: C128 DISKS KEYS SCREEN.
+About this system: C128 DISKS KEYS CODES.
 Long topics stop after a screen: press a key for more, ^C to stop.
 
 Topics:
@@ -150,7 +150,7 @@ CPM3.SYS is the system: it is loaded when the C128 starts. Don't erase
 or copy it. CCP.COM must be on the disk too.
 CPM3.PRG is all of the system in one program. After REU INSTALL it starts
 without a disk: the RAM disk is A: then, drive 8 is M:.
-See also DISKS, KEYS, SCREEN.
+See also DISKS, KEYS, CODES.
 Sources: https://github.com/lacanoid/c128cpm22
 @DISKS
 Disks

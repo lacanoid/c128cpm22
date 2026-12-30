@@ -1,11 +1,11 @@
 ;=====================================================================
-; shot.z80 - SHOT.COM: pictures of the screen (docs/SCREENS.md)
+; screen.z80 - SCREEN.COM: pictures of the screen (docs/SCREENS.md)
 ;
-;   SHOT               save what C= P took (vdc.z80 SHOT) as SHOTnn.SCR
-;   SHOT SAVE name     ... as name.SCR
-;   SHOT name          show a .SCR file; *.SCR all, a key: the next
-;   SHOT PRINT [name]  what was taken, or a file, to the printer: as text
-;   SHOT PLOT [name]   ... dot by dot (shotprt.inc)
+;   SCREEN               save what C= P took (vdc.z80 SHOT) as SCREENnn.SCR
+;   SCREEN SAVE name     ... as name.SCR
+;   SCREEN name          show a .SCR file; *.SCR all, a key: the next
+;   SCREEN PRINT [name]  what was taken, or a file, to the printer: as text
+;   SCREEN PLOT [name]   ... dot by dot (scrprt.inc)
 ;
 ; Text in 80 or 40 columns with its attributes and the glyphs it uses, so
 ; it looks the same with any font loaded; or low-res, any size, some
@@ -305,7 +305,7 @@ SVFULL: LD    DE,OFCB
         JP    QUIT
 
 ; SVNAME - OFCB = the file's name: FCB2 (SAVE name) or the first free
-; SHOTnn; NZ: DE = why not
+; SCREENnn; NZ: DE = why not
 SVNAME: LD    HL,OFCB+12
         LD    B,24
 SVN1:   LD    (HL),0
@@ -336,7 +336,7 @@ SVN2:   CP    (HL)
         LD    DE,MTHERE
 SVNBAD: OR    1
         RET
-SVN3:   LD    HL,OFCB+6         ; the next number
+SVN3:   LD    HL,OFCB+8         ; the next number
         INC   (HL)
         LD    A,(HL)
         CP    '9'+1
@@ -888,7 +888,7 @@ VR1:    IN    A,(C)
 
         INCLUDE "c128.inc"
         INCLUDE "scr.inc"
-        INCLUDE "shotprt.inc"
+        INCLUDE "scrprt.inc"
 
 TSAVE:  DB    "SAVE       "
 TPRINT: DB    "PRINT      "
@@ -897,23 +897,23 @@ TSCR:   DB    "SCR"
 MCLS:   DB    ESC,"(",1Ah,'$'
 MLRON:  DB    ESC,"V1$"
 MLROFF: DB    ESC,"V0$"
-MNOTUS: DB    "SHOT needs a newer CP/M for the C128.$"
-M16K:   DB    "SHOT: only with a 64K VDC (the 80-column chip's memory).$"
+MNOTUS: DB    "SCREEN needs a newer CP/M for the C128.$"
+M16K:   DB    "SCREEN: only with a 64K VDC (the 80-column chip's memory).$"
 MNONE:  DB    "No picture has been taken.",0Dh,0Ah,'$'
 MHELP:  DB    "C= P takes a picture of the screen, in any program. Then:",0Dh,0Ah
-        DB    "  SHOT             save it as SHOT01.SCR, SHOT02.SCR ...",0Dh,0Ah
-        DB    "  SHOT SAVE name   save it as name.SCR",0Dh,0Ah
-        DB    "  SHOT name        show a .SCR file (SHOT *: all, a key: the next)",0Dh,0Ah
-        DB    "  SHOT PRINT name  print it as text; without a name: what was taken",0Dh,0Ah
-        DB    "  SHOT PLOT name   print it dot by dot$"
+        DB    "  SCREEN             save it as SCREEN01.SCR, SCREEN02.SCR ...",0Dh,0Ah
+        DB    "  SCREEN SAVE name   save it as name.SCR",0Dh,0Ah
+        DB    "  SCREEN name        show a .SCR file (SCREEN *: all, a key: the next)",0Dh,0Ah
+        DB    "  SCREEN PRINT name  print it as text; without a name: what was taken",0Dh,0Ah
+        DB    "  SCREEN PLOT name   print it dot by dot$"
 MSAVED: DB    " saved.$"
-MFULL:  DB    "SHOT: the disk is full.$"
-MTHERE: DB    "SHOT: that file is there already.$"
-MBADN:  DB    "SHOT: a name without ? and *.$"
-MNOF:   DB    "SHOT: no such file.$"
-MBAD:   DB    "SHOT: that is not a picture.$"
-MBIG:   DB    "SHOT: the file is too long.$"
-OFCB:   DB    0,"SHOT00  SCR"
+MFULL:  DB    "SCREEN: the disk is full.$"
+MTHERE: DB    "SCREEN: that file is there already.$"
+MBADN:  DB    "SCREEN: a name without ? and *.$"
+MNOF:   DB    "SCREEN: no such file.$"
+MBAD:   DB    "SCREEN: that is not a picture.$"
+MBIG:   DB    "SCREEN: the file is too long.$"
+OFCB:   DB    0,"SCREEN00SCR"
         DS    24
 HDR:    DS    7
 MODEB:  DS    2
@@ -926,6 +926,6 @@ PKP:    DS    2
         DS    64
 STACK:
         if    $ > NAMES
-          error "SHOT.COM runs into NAMES"
+          error "SCREEN.COM runs into NAMES"
         endif
         END

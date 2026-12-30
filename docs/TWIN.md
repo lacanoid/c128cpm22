@@ -305,7 +305,7 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - **Frames** (the user, 2026-12-27): the window in front has a white frame, desk
   accessories too; while an accessory is open the program's front window is grey
   (UNFOC). **A tick** when dragged files come over something that takes them.
-- **.SCR files** open with SHOT, and it comes back without asking for a key
+- **.SCR files** open with SCREEN, and it comes back without asking for a key
   (docs/SCREENS.md).
 - **Preferences** (the user: only the more obscure options; how files are
   shown is in the View menu): trash or not, sounds, pattern, colour,

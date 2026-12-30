@@ -1149,7 +1149,7 @@ SFXADR: CP   0DCh               ; DC00-DFFF -> SFXTAB (B = 0, kept)
 
 ;---------------------------------------------------------------------
 ; SHOT - C= P (kbd.z80 CONST): the screen as it is to the upper part of a
-; 64K VDC, for SHOT.COM to save (docs/SCREENS.md): A000: 'S', LORES and
+; 64K VDC, for SCREEN.COM to save (docs/SCREENS.md): A000: 'S', LORES and
 ; MODEBLK's first 5 bytes; C000-FFFF: 0000-3FFF (the text, its attributes,
 ; the fonts) or 8000-BFFF (the low-res picture). Dings; "oops": 16K only.
 ; Keeps BC, DE.

@@ -109,7 +109,7 @@ RT1:    LD    A,1
         OR    A
         SBC   HL,DE
         JR    Z,ST0
-        LD    HL,(0065h)        ; a picture (SHOT) ended with a key too
+        LD    HL,(0065h)        ; a picture (SCREEN) ended with a key too
         LD    DE,'C'*256+'S'
         OR    A
         SBC   HL,DE
@@ -3369,7 +3369,7 @@ PKACC:  DB    "ACC",0
 PKCOM:  DB    "COM",0
 PKSET:  DB    "SETUP   ",0
 ; the programs with emblems: 9 + 16 * the emblem, the name
-PKAPP:  DB    009h,"SHOT ",0
+PKAPP:  DB    009h,"SCREEN ",0
         DB    019h,"CKGSX ",0
         DB    029h,"GSXDRAW ",0
         DB    039h,"CKHIRES ",0

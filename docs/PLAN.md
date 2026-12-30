@@ -101,7 +101,7 @@ What helps most people first, and what other work rests on before that work. Det
 
 ## v0.10 (started 2026-12-29)
 
-- Done: boxes with patterns by the 8502 (the user asked, 2026-12-29), the two GSX faults of v0.9, TERM, SHOT PLOT, the first cpm128. Until it is out, the v0.9 disks still crash when a key is pressed in GSX.
+- Done: boxes with patterns by the 8502 (the user asked, 2026-12-29), the two GSX faults of v0.9, TERM, SCREEN PLOT, the first cpm128. Until it is out, the v0.9 disks still crash when a key is pressed in GSX.
 - **REPORT.COM**, item 1 above: "Reports from real machines" below.
 - **TWIN's menus, buttons and dialogs in HZ/M**, item 4, and the first of a better GSXDRAW on them: file dialogs.
 - **The picture**: trump X, the Wheel of Fortune, for CKTERM; a new place for TWCLOCK (docs/SCREENS.md).
@@ -139,7 +139,7 @@ should run as they are, installed for the ADM-31 (not tried).
   should take about a second.
 - **Formulas** as everywhere: `=A1+B2*3`, `$`, SUM, AVERAGE, MIN, MAX, COUNT, IF, ROUND; recalculated in order of need, circles are found.
 - **Screen**: a grid of 8 columns by 18 rows, the formula's line above it, marking with mouse or keys; copying changes the addresses.
-- **Charts**: bars, lines and pies through GSX, in a 640 x 200 picture, printed with SHOT PLOT. DR Graph is the model, and its limits are known.
+- **Charts**: bars, lines and pies through GSX, in a 640 x 200 picture, printed with SCREEN PLOT. DR Graph is the model, and its limits are known.
 - **Steps**: 1 the engine with its tests on the host (against Python); 2 the grid and files; 3 SYLK, CSV and clipboard; 4 charts.
 
 **TWWRITE, a word processor**
@@ -216,7 +216,7 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 - **Next, in this order** (2026-12-29; 1 to 4 for the coming release, the user; after a look at what the Amstrads and the MSX have):
   1. **Function keys**: done (docs/CONSOLE.md "Function keys").
   2. **DUP**, one program for whole disks, named after RT-11's: done (docs/STORAGE.md "DUP").
-  3. **Print screen**: done: SHOT PRINT and SHOT PLOT (docs/SCREENS.md).
+  3. **Print screen**: done: SCREEN PRINT and SCREEN PLOT (docs/SCREENS.md).
   4. **PC disks** (FAT, 720K, on a 1581): on CP/M 3 a drive letter by an RSX, as `K:` is; on 2.2 a program that
      copies files, as CBM does. VICE (its source, src/drive/iec/fdd.c, 2026-12-29): a .d81 always has 10 sectors of
      512 bytes a track, whatever is on it, and a file of 737280 bytes is not taken for a 1581 disk. So a FAT disk with

@@ -32,7 +32,7 @@ What is different from our CP/M 2.2 (cpm22.d81)
   CP/M 3 (about 260).
 
 The same: the drives (A:, B: 1581 or 1571; M: in the REU), the keyboard,
-the screen modes, and our programs MODE CLS FONT REU REBOOT SOUND SHOT XDIR
+the screen modes, and our programs MODE CLS FONT REU REBOOT SOUND SCREEN XDIR
 CBM DUP TERM NET TWWW VI TWDESK OPEN COMPILE SET SHOW SETUP CONFIG HELP DUMP. (TWRUN
 helps TWDESK; DRISET and DRISHOW are Digital Research's SET and SHOW, which
 ours start.) User areas: 2 TWCLOCK, a clock with a picture, and GSXDRAW,

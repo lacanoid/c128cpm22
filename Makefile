@@ -219,7 +219,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
-CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/shot.com $(B)/twclock.com $(B)/twww.com \
+CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/screen.com $(B)/twclock.com $(B)/twww.com \
 	$(B)/alarms.sfx $(B)/game.sfx
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
@@ -234,9 +234,9 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 $(B)/twdemo.cp $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp: src/test/cpm/kdrive.inc
-$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu sound xdir twdemo twdesk vi shot twclock)): src/test/cpm/c128.inc
-$(B)/shot.cp $(B)/twclock.cp: src/test/cpm/scr.inc
-$(B)/shot.cp: src/test/cpm/shotprt.inc
+$(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm font reboot reu sound xdir twdemo twdesk vi screen twclock)): src/test/cpm/c128.inc
+$(B)/screen.cp $(B)/twclock.cp: src/test/cpm/scr.inc
+$(B)/screen.cp: src/test/cpm/scrprt.inc
 # the clock's pictures and sprites
 PICSRC = tools/mkpic.py tools/scr.py $(wildcard tools/pictures/*.py)
 $(B)/clkspr.inc: tools/mkclock.py $(PICSRC) $(CFG) | $(B)
@@ -431,7 +431,7 @@ SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(
 	--cpmfile README.TXT=$(B)/readme.txt \
 	$(foreach f,$(DRIUTIL0),--cpmfile $(f)=$(DRIBIN)/$(f)) \
 	--cpmfile MODE.COM=$(B)/mode.com --cpmfile FONT.COM=$(B)/font.com --cpmfile REU.COM=$(B)/reu.com --cpmfile REBOOT.COM=$(B)/reboot.com --cpmfile CLS.COM=$(B)/cls.com --cpmfile DUMP.COM=$(B)/dump.com --cpmfile XDIR.COM=$(B)/xdir.com --cpmfile VI.COM=$(B)/vi.com \
-	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWWW.COM=$(B)/twww.com --cpmfile SHOT.COM=$(B)/shot.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile OPEN.COM=$(B)/open.com --cpmfile COMPILE.COM=$(B)/compile.com --cpmfile SET.COM=$(B)/set.com --cpmfile SHOW.COM=$(B)/show.com --cpmfile DUP.COM=$(B)/dup.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
+	--cpmfile SOUND.COM=$(B)/sound.com --cpmfile CBM.COM=$(B)/cbm.com --cpmfile NET.COM=$(B)/net.com --cpmfile TWWW.COM=$(B)/twww.com --cpmfile SCREEN.COM=$(B)/screen.com --cpmfile TWDESK.COM=$(B)/twdesk.com --cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile OPEN.COM=$(B)/open.com --cpmfile COMPILE.COM=$(B)/compile.com --cpmfile SET.COM=$(B)/set.com --cpmfile SHOW.COM=$(B)/show.com --cpmfile DUP.COM=$(B)/dup.com --cpmfile SETUP.COM=$(B)/setup.com --cpmfile CONFIG.COM=$(B)/config.com --cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini $(DATAFILES) \
 	$(foreach f,$(ZSTOOLS),--cpmfile $(f)=$(ZSTDIR)/$(f)) \
 	$(foreach f,$(DRIDEV),--cpmfile 1:$(f)=$(DRIBIN)/$(f)) \
 	$(foreach f,$(DEVTOOLS),--cpmfile 1:$(notdir $(f))=$(f)) \
@@ -1016,7 +1016,7 @@ C3FILES = DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # DRI's SET and SHOW, which ours hand over to
 C3SETSHOW = --cpmfile DRISET.COM=$(C3UTIL)/SET.COM --cpmfile DRISHOW.COM=$(C3UTIL)/SHOW.COM
 # our programs, as on the 2.2 disk
-C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWWW SHOT VI TWDESK OPEN COMPILE SET SHOW DUP SETUP HELP DUMP
+C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWWW SCREEN VI TWDESK OPEN COMPILE SET SHOW DUP SETUP HELP DUMP
 C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
 

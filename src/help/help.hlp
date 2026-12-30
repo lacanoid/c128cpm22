@@ -3,7 +3,7 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-SET SHOW MODE CLS FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK
+SET SHOW MODE CLS FONT REU REBOOT SOUND SCREEN XDIR CBM DUP NET TWWW TWDESK
 OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK GSXDRAW; 3: CWORDLE CPMTRIS;
@@ -11,7 +11,7 @@ CAL TWCLOCK GSXDRAW; 3: CWORDLE CPMTRIS;
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
 Programs in user 0 run from any user area. What is where: HELP USERS.
-About this system: C128 DISKS KEYS SCREEN. The settings: SET, SHOW.
+About this system: C128 DISKS KEYS CODES. The settings: SET, SHOW.
 On the ZSDOS disk also: COPY ZXD ZSCONFIG FILEATTR RELOG, and
 ZCPR's own GO GET JUMP LIST DFU.
 Long topics stop after a screen: press a key for more, ^C to stop.
@@ -85,7 +85,7 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP SET SHOW MODE CLS
-     FONT REU REBOOT SOUND SHOT XDIR CBM DUP NET TWWW TWDESK OPEN COMPILE
+     FONT REU REBOOT SOUND SCREEN XDIR CBM DUP NET TWWW TWDESK OPEN COMPILE
      SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT.
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
@@ -353,7 +353,7 @@ Starting it: put the system disk in drive 8 and turn on or reset (it
 boots), or from BASIC: RUN"CPM".
 CPM22.PRG is all of CP/M in one program. After REU INSTALL it starts
 without a disk: the RAM disk is A: then, drive 8 is M:.
-See also DISKS, KEYS, SCREEN.
+See also DISKS, KEYS, CODES.
 Sources: https://github.com/lacanoid/c128cpm22
 @DISKS
 Disks
@@ -378,7 +378,7 @@ The keyboard
   CAPS LOCK     upper-case letters   C=  below
   CTRL : ; = are { } ~    CTRL pound is `    CTRL / is \
   CTRL <- is DEL
-  C= P a picture of the screen (HELP SHOT); with the mouse on C= C
+  C= P a picture of the screen (HELP SCREEN); with the mouse on C= C
   copies, C= V pastes, C= X cuts (HELP MOUSE)
 
 Keys are kept while a program is busy (15 of them). They repeat when
@@ -396,7 +396,7 @@ They type in all programs, also in VI and TWDESK.
 
 CCP line editing: ^H delete, ^X delete the line, ^R retype it,
 ^E new screen line, ^C (first) warm boot, ^P printer on/off.
-@SCREEN
+@CODES
 The screen: 80 or 40 columns (MODE), codes for programs
 
   ^H left  ^L right  ^K up  ^J line feed  ^M return  ^^ home
@@ -518,15 +518,15 @@ BELL n / MODE CLICK n pick other slots (OFF: none).
   Example: SOUND ALARMS     then  SOUND PLAY CHIME
 Built in, for programs too: ASK OOPS READY DING GONG (slots 23-27), as
 in SOUND PLAY GONG. MODE BELL 26 rings DING for ^G.
-@SHOT
-SHOT - pictures of the screen
+@SCREEN
+SCREEN - pictures of the screen
 
-  C= P             takes one, in any program; a sound says it is done
-  SHOT             save it: SHOT01.SCR, SHOT02.SCR ...
-  SHOT SAVE name   save it as name.SCR
-  SHOT PRINT name  print it as text, SHOT PLOT name dot by dot; without a
-                   name what was taken (the printer: MODE PRT)
-  SHOT name        show a .SCR file; SHOT * all, a key: the next, ESC ends
+  C= P               takes one, in any program; a sound says it is done
+  SCREEN             save it: SCREEN01.SCR, SCREEN02.SCR ...
+  SCREEN SAVE name   save it as name.SCR
+  SCREEN PRINT name  print it as text, SCREEN PLOT name dot by dot; without a
+                     name what was taken (the printer: MODE PRT)
+  SCREEN name        show a .SCR file; SCREEN * all, a key: the next, ESC ends
 Text with its colours and glyphs, or low-res. The next C= P replaces the
 picture, so save it first. TWDESK opens .SCR files too. It
 needs a VDC with 64K (a C128D has it).

@@ -1,5 +1,5 @@
 ;=====================================================================
-; shotprt.inc - SHOT PRINT and SHOT PLOT (shot.z80; docs/SCREENS.md):
+; scrprt.inc - SCREEN PRINT and SCREEN PLOT (screen.z80; docs/SCREENS.md):
 ; a picture on the printer, as text or dot by dot
 ;
 ; The picture is in BUF as C= P left it in the VDC: characters (or low-res,
@@ -647,7 +647,7 @@ PRTBAK: LD    HL,PRTOPT+2
 ; how bright the RGBI colours are, in 16ths: 0 black, 16 white
 GREYS:  DB    0,4,3,6,6,10,8,12,5,9,7,10,9,14,12,16
 ORDER:  DB    0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5
-MNOPRT: DB    "SHOT: no printer (MODE PRT 4).$"
+MNOPRT: DB    "SCREEN: no printer (MODE PRT 4).$"
 PLOTF:  DS    1
 PRTOPT: DS    3
 PRTNEW: DS    1

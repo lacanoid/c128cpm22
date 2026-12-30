@@ -628,7 +628,7 @@ firmware, so +h corrects. Not there: uploading, the WiFi's password.
 **LIGHTS=KEY** (2026-12-27): lopt 2; CONIN keeps 0 in KWAIT (FD07) while it waits; `Ready.`
 first in the row (columns 0-7), then the even drive (9), the odd one (19), the REU (29).
 **Pictures of the screen, TWCLOCK, sounds** (2026-12-27; docs/SCREENS.md): C= P (kbscan.z80,
-request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only), SHOT.COM,
+request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only), SCREEN.COM (SHOT until 2026-12-30, the user; HELP SCREEN was the codes, now HELP CODES),
 .SCR files (scr.inc, tools/scr.py; sprites too), TWCLOCK.COM (twclock.z80, clkdate.inc,
 tools/mkclock.py draws the four seasons; tests/test_twclock.py). **Pictures by release** (the user, 2026-12-29: "a different beach/clock picture
 for each release. keep archive of old ones", "tarock themed, like cards ... or tarot. we could choose one for each
@@ -721,8 +721,8 @@ goread.inc (shared with GSX.COM), docs/CONFIG.md "OPEN", [RUN] in CONFIG.INI; .A
 (the CCPs know nothing else). TWDESK's icons for TWIN programs (TW*.COM, SETUP), .ACC, "..": by name (PKIND).
 **Function keys** (2026-12-29): fkeys.inc, `[KEYS]`, MODE KEY; CONMODE version 17, KSVEC at FDDEV+2; the cache's last page (NLINE 159 / 79) is
 theirs. FDDEV stays 16 bytes after CURDRV on CP/M 3 (K:). VICE: keys faked at KMAT.
-**DUP, SHOT PRINT / PLOT, CKOPS** (2026-12-29): dup.hz (docs/STORAGE.md "DUP"; tests/test_dup.py; it ends by forget(), or
-the BIOS takes the last disk for the known one: a 1571 hung), shotprt.inc (printed bytes drawn from VICE's raw printer: `-busdevice4
+**DUP, SCREEN PRINT / PLOT, CKOPS** (2026-12-29): dup.hz (docs/STORAGE.md "DUP"; tests/test_dup.py; it ends by forget(), or
+the BIOS takes the last disk for the known one: a 1571 hung), scrprt.inc (printed bytes drawn from VICE's raw printer: `-busdevice4
 -devicebackend4 1 -pr4drv raw -pr4output text -pr4txtdev 0 -prtxtdev1 FILE`), ckops.hz (test disk). Terminals compared:
 docs/CONSOLE.md (a VT52-family translator first). ZPM3's disk is full: without DUP, TWWW, Snake. INSLIN is 3 times as slow as a
 delete: worth improving. VICE's .d81 always has 10 sectors a track: 720K FAT needs a real 1581 (docs/PLAN.md).

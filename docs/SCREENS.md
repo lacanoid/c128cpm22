@@ -3,19 +3,19 @@
 ## Taking and showing them
 
 **C= P** takes a picture of the 80-column screen in any program; a sound says it is
-done. The BIOS copies it to spare memory of the video chip, so it is kept until SHOT
+done. The BIOS copies it to spare memory of the video chip, so it is kept until SCREEN
 has saved it, the next one, a reset or the end of the power. Then, at the prompt:
 
 | Command | |
 |---|---|
-| `SHOT` | save it as SHOT01.SCR, SHOT02.SCR ... (the first free number) |
-| `SHOT SAVE name` | save it as name.SCR |
-| `SHOT PRINT` | print it as text; `SHOT PRINT name` a .SCR file |
-| `SHOT PLOT` | print it dot by dot, as it looks; `SHOT PLOT name` a file |
-| `SHOT name` | show a .SCR file; `SHOT *` all of them, a key for the next, ESC ends |
+| `SCREEN` | save it as SCREEN01.SCR, SCREEN02.SCR ... (the first free number) |
+| `SCREEN SAVE name` | save it as name.SCR |
+| `SCREEN PRINT` | print it as text; `SCREEN PRINT name` a .SCR file |
+| `SCREEN PLOT` | print it dot by dot, as it looks; `SCREEN PLOT name` a file |
+| `SCREEN name` | show a .SCR file; `SCREEN *` all of them, a key for the next, ESC ends |
 
-TWDESK opens .SCR files too (`SCR=SHOT` in CONFIG.INI's `[OPEN]`; an older
-CONFIG.INI needs that line).
+TWDESK opens .SCR files too (`SCR=SCREEN` in CONFIG.INI's `[OPEN]`; an older
+CONFIG.INI needs that line, or has `SCR=SHOT`: SCREEN was called SHOT until v0.9).
 
 - Text in 80 or 40 columns, monochrome or colour, or low-res. Text keeps the glyphs it
   uses: frames, icons and foreign letters look right with any font.
@@ -56,7 +56,7 @@ the block's end.
 
 - **Low-res**: a block a frame, rows from the top, two pixels a byte, the left one in
   the low half. A sprite is a small see-through picture, its frames one after the
-  other; `SHOT` plays them in the middle of the screen.
+  other; `SCREEN` plays them in the middle of the screen.
 - **Text**: the characters; then the attributes, if any, as the VDC has them (bits 0-3
   the colour, 4 blink, 5 underline, 6 reverse, 7 the second character set); then the
   glyphs: 64 bytes, a bit for each of the 512 (bit 0 of the first byte = glyph 0), and
@@ -69,7 +69,7 @@ For programs: src/test/cpm/scr.inc unpacks a block.
 The keyboard's interrupt sees the key and leaves a request at FF9F. The next CONST does
 the work, when no one else is using the VDC (`SHOT` in src/bios/vdc.z80): the
 chip's own block copy moves 16K, the text or the low-res picture, to C000 in the video
-memory, and seven bytes about the mode go to A000. SHOT.COM reads them there. CONMODE's
+memory, and seven bytes about the mode go to A000. SCREEN.COM reads them there. CONMODE's
 version is 16 since then.
 
 ## TWCLOCK
@@ -96,7 +96,7 @@ which is full); low-res, so it needs the 64K video chip.
   in some minutes; `DEMO` starts so), SPACE the cat, Q ends.
 
 The four landscapes are drawn by `tools/mkclock.py` into TWCLOCK.SCR (user area 4), four
-frames of an ordinary .SCR whose sky and water are see-through: `SHOT TWCLOCK` there shows them,
+frames of an ordinary .SCR whose sky and water are see-through: `SCREEN TWCLOCK` there shows them,
 and another picture of that kind works as well. The colours of the day,
 dusk and night are made from the same drawing (src/test/cpm/twclock.z80).
 `tests/test_twclock.py` checks its dates, weekdays and moon for every day of 1978-2077.

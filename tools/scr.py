@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scr.py - .SCR files (docs/SCREENS.md): SHOT.COM's pictures of the screen,
+"""scr.py - .SCR files (docs/SCREENS.md): SCREEN.COM's pictures of the screen,
 low-res pictures and sprites.
 
   scr.py info FILE.SCR

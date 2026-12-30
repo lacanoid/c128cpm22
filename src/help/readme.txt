@@ -80,9 +80,9 @@ SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,
 CONFIG.COM           does what CONFIG.INI says, at each start
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
                      loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
-SHOT.COM             pictures of the screen: C= P takes one, SHOT
-                     saves it, SHOT name shows it, SHOT PRINT prints
-                     it. HELP SHOT
+SCREEN.COM           pictures of the screen: C= P takes one, SCREEN
+                     saves it, SCREEN name shows it, SCREEN PRINT prints
+                     it. HELP SCREEN
 DUP.COM              copies, formats and checks whole disks. HELP DUP
 TERM.COM             runs programs made for an Amstrad, MSX, H19 or VT52. HELP TERM
 CBM.COM              files between CP/M and Commodore DOS disks:
@@ -160,7 +160,7 @@ Keys and screen
 ---------------
 CAPS LOCK works as caps lock. The screen understands the ADM-3A/ADM-31
 codes of Commodore's CP/M 3 (ESC = row col, ESC T, ESC Y, ESC E,
-ESC R ...): HELP SCREEN and HELP KEYS.
+ESC R ...): HELP CODES and HELP KEYS.
 
 Licences
 --------
