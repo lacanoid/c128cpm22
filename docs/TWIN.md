@@ -44,9 +44,8 @@ G_UP, G_DOWN, G_LEFT, G_RIGHT; G_RIGHT/G_DOWN for disclosure),
 close/full/size boxes at AD-AF (G_CLOSE, G_FULL, G_SIZE), CP437's
 shades, frames and blocks at B0-DF (G_SH1-3, G_TL1 ... G_BR2, G_BLK).
 VBOX and VFRAME draw in the style TWFRM: 0 the BIOS's line glyphs, 1
-CP437 single, 2 double. TWDEMO: the front window double, the others
-single, the close box G_CLOSE, the "Shade" desktop pattern; FILES:
-double, its details box single.
+CP437 single, 2 double, 3 the Atari ST's thin lines at the cells' edges
+(95-9C), which all windows have (twaes.inc, twwin.hz).
 A program's own glyphs go in font 2's 60-7F and font 3's E0-FE, the
 applications' codes (TWAPPG: C glyphs from HL to code E of the second
 set); the other free codes are kept for the system.
@@ -139,8 +138,8 @@ virtual consoles, the loadable extension.
   registers.
 - **TWDEMO.COM** (then twdemo.z80; in HZ/M since 2026-12-30, "Menus, dialogs and
   windows in HZ/M" below; on the system disk in user
-  6; HELP TWDEMO): a menu bar with a clock, four windows (text, the 16
-  colours, MouseText and the line glyphs, the mouse live), pull-down
+  6; HELP TWDEMO): a menu bar with a clock, five windows (text, the 16
+  colours, MouseText and the line glyphs, the mouse live, a soundboard), pull-down
   menus with check marks and lines, alert boxes, a desktop pattern,
   its own sounds (slots 36-47, put back at the end), a tour at the
   start. Windows: to the front, closed by their box, moved by their
@@ -185,7 +184,7 @@ a .REL for RMAC/LINK.
 
 ## Menus, dialogs and windows in HZ/M (2026-12-30)
 
-For new programs, and for ours as they move from assembler (docs/PLAN.md). Four files, each `uses` those before it; TWDEMO is the
+For new programs, and for ours as they move from assembler (docs/PLAN.md). Four files; the program `uses` those it needs, in this order (twacc.hz wants shell.hz before it); TWDEMO is the
 example (src/test/cpm/twdemo.hz) and CKUI.COM on the diagnostics disk the test.
 
 | File | What |

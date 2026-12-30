@@ -2,7 +2,7 @@
 
 The user, 2026-12-28: a GSX driver for our system, with better graphics than
 low-res, and first a list of useful modes. Every mode of ours has to work in VICE.
-**CKHIRES.COM** (the test disk; `src/test/cpm/ckhires.hz`) shows them all; the
+**CKHIRES.COM** (user area 6; `src/test/cpm/ckhires.hz`) shows them all; the
 GSX driver is built (below).
 
 ## What VICE 3.10 shows (2026-12-28)
@@ -125,7 +125,7 @@ cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c, each
 36 pictures of random lines and boxes were the same, point by point, as the Z80's.
 All patterns repeat after 4 rows, so 4 bytes in the mailbox say them. A box gives the 8502 whole pairs of rows only: a row alone at its top or bottom shares its
 cells with a row that is not the box's, so the Z80 draws it, and it looks at the cells' colours first (`careful` in ddcdraw.hz), as for level lines. Before that,
-a line over a filled box left a black line beside it. Free: 18 bytes in the driver's bank 0 part, 41 at 0B00, 16 at 0D00.
+a line over a filled box left a black line beside it. Free: 235 bytes in the driver's bank 0 part, 41 at 0B00, 16 at 0D00.
 
 **The mouse** (2026-12-29): the locator follows a 1351 in port 1. A button that goes down ends it, as a key does: 20h (a space)
 for the left one, 21h for the right one, as GEM's VDI has it. The cursor keys work as before. The mouse is turned on for as long as GSX is open, if it
@@ -153,24 +153,24 @@ menu, lines (2.2) and cell arrays (CP/M 3). Not yet: circles there, DR Draw, a r
   program drew the same picture, byte for byte, in all four pairings (on the host).
 - One difference: points that come back are rounded up, so that a program which sends one back gets the same dot; DRI's
   round down, and it can be the dot before.
-- GSX.SYS takes 1278 bytes of memory (DRI's 1024), GSX.COM is 2.3 KB on the disk and gone once the program runs.
+- GSX.SYS takes 1253 bytes of memory (DRI's 1024), GSX.COM is 2.2 KB on the disk and gone once the program runs.
 
 tests/test_gsxcore.py: the command line, the largest program, a second driver, what is missing. In VICE, on CP/M 2.2 and 3: a
 program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SYS.
 
 ### The driver in bank 0 (the user's idea; built 2026-12-29)
 
-The driver took 10.7 KB of the program's memory; now it takes 2.6. DDC128.PRL holds two programs:
+The driver took 10.7 KB of the program's memory; now it takes 3. DDC128.PRL holds two programs:
 
-- **ddc128.hz**, 2.6 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
-- **ddcdraw.hz**, 9.5 KB in bank 0: everything that draws. 260 bytes are left there.
+- **ddc128.hz**, 3 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
+- **ddcdraw.hz**, 9.5 KB in bank 0: everything that draws. 235 bytes are left there.
 
 **Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
 10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
 cache"). The warm boot gives it back. The disk is slower meanwhile: 120 sectors are kept instead of 159, on CP/M 3 40 instead of 79.
 
 **The file**: a loader (DRI's too) takes only as much of a .PRL as its header says. The other half is behind that: a record
-"DDC0" with the number of groups, then groups of 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
+"DDC0" with the number of groups, then 1 KB for the 8502 (ddcfast.s), then the groups, each 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
 looks for DDC128.PRL in the current user area, in user 0, and on A: in user 0. If it is not there, or the BIOS is an
 older one, nothing is drawn.
 
@@ -183,7 +183,7 @@ The numbers in the tables above were measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
-`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 14.6 KB in HZ/M (8.4 before it had dialogs). A small drawing program that works as DR Draw does ("first
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 14.4 KB in HZ/M (8.4 before it had dialogs). A small drawing program that works as DR Draw does ("first
 version like dr draw", the user), written from DR Draw's manual (docs/REFERENCES.md):
 
 - **PICK** is the space bar or the left button, **DONE** RETURN or the right one. In a menu also TAB, the first letter or 1-9.
@@ -205,7 +205,8 @@ faked mouse) and CP/M 3 (keys); a real mouse has not been tried.
 its length (a word; 0: the end), kind (1 arc, 2 pie, 3 bar, 4 circle, 5 disc, 6 lines, 7 markers, 8 polygon, 9 text), colour 1-7,
 style, number of points, 2 bytes free, the points (x, y, words, 0-32767), a text's letters and a 0.
 
-**Example pictures** (2026-12-30, the user), beside it in user area 2: HOUSE, HARBOUR, C128, SYSTEM (a diagram), STAR (lines only), STYLES (every
+**Example pictures** (2026-12-30, the user), beside it in user area 2: HOUSE, HARBOUR, SPACE, CITY, BALLOONS, C128,
+SYSTEM (a diagram), BUSINESS (bars and a pie), HAT (a surface), STAR (lines only), STYLES (every
 filling, line, marker and colour with its number). tools/mkdrw.py makes them, each a few lines of Python; one block of the disk
 each. Not on ZPM3's disk. What drawing them showed: a cell of 8 x 2 points has two colours, so solid shapes look best with sides at
 multiples of 8; a text has a black ground, and its place should be a multiple of 8 on a solid shape; the last 8 points at the
@@ -235,7 +236,7 @@ to text with ESC V 0 while the driver is in memory lent by the disk cache: only 
 
 1. DR Draw with it.
 2. The mouse is there. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
-   ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the cursor keys.
+   ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the mouse and the cursor keys.
 3. **GSXDRAW** much better, in the release after this one: file dialogs (done), desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not

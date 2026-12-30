@@ -58,6 +58,8 @@ One command a line, `#` a comment. The exit code is 1 when something was not as 
 | `wait [S]` | until the program waits for a key and nothing goes on; at most S seconds (300) |
 | `run S` | S seconds of the C128's time |
 | `until TEXT` | until it is on the screen |
+| `echo TEXT` | say so on standard output |
+| `quit` | end here |
 | `expect TEXT`, `without TEXT` | is it on the screen? |
 | `move C R`, `click`, `dclick`, `rclick` | the mouse to a column and row, and its button |
 | `drag C R C2 R2`, `down`, `up` | |

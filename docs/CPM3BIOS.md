@@ -47,7 +47,8 @@ and loads the directory names and our terminal description
 environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
-full, so it lacks TWWW, DUP, TERM, TWCLOCK, GSX, ED and some samples.
+full, so it lacks TWWW, DUP, TERM, TWCLOCK, TWDEMO, CKHIRES, GSX with GSXDRAW and its
+pictures, ED, SETDEF, PUZZLE.ACC and five BASIC samples.
 
 - ZPM3's data buffer must not be in common memory: its read then jumps to
   the copy without setting the byte count (BA28 in the BDOS; the write at
@@ -73,9 +74,9 @@ fills the TPA and ends: the prompt must come back.
 VICE's trace exec does not fire for the Z80: traps (JR $) patched into
 cpm3.prg do.
 
-Room left: 4 bytes of common memory (the resident BIOS may end at FB00 at
+Room left: 2 bytes of common memory (the resident BIOS may end at FB00 at
 most: the data buffer follows it, and FC00 is ours), and in bank 0 what is
-left of the BIOS's last page (about 25 bytes: 2026-12-29); the next page down is the sector
+left of the BIOS's last page (about 150 bytes: 2026-12-30); the next page down is the sector
 cache's.
 To make room (2026-12-26, smooth scrolling) the keyboard's and sounds'
 variables and KINT's stack lie over VDCINIT and the font builder, which run
@@ -142,7 +143,7 @@ Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 | --- | --- |
 | Bank 1, 0100-F0FF | the TPA |
 | Common, F100-F6FF | the resident BDOS and the SCB |
-| Common, F700-FAFB | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
+| Common, F700-FAFD | the resident BIOS (BIOS3_ORG in config.mk), with the settings programs change (MODEBLK, KBDBLK, FDDEV); GENCPM puts the data buffer after it, to FBF5 |
 | Common, FC00-FFFF | our common area, as in 2.2 (RCR 0Ah: E000 up is common) |
 | Bank 0, 8800-DFFF | the banked BDOS and the banked BIOS (from 8800 now: no page left) |
 | Bank 0, 0400-07FF | BIOS8502's low part (only the 8502 can: the Z80 sees its ROM below 1000) |

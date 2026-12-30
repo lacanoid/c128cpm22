@@ -5,7 +5,7 @@
 //     hi_find()                    once, first; false: not our BIOS
 //     hi_begin() ... hi_end()      around dialogs: the mouse's pointer is on the screen in between
 //
-// It draws straight into the VDC's memory, where our GSX driver has its picture (docs/VDCMODES.md, mode 12: bitmap at
+// It draws straight into the VDC's memory, where our GSX driver has its picture (docs/VDCMODES.md, mode 4: bitmap at
 // 4000h, colours for cells of 8 x 2 points at 8000h). GSX takes 20 ms for a letter, this 0.3. What a dialog covers is copied to
 // C000h, spare memory of the VDC, so it comes back to the point; the driver need not know. (Pictures of the screen, C= P, are
 // kept there too: one that SCREEN has not saved yet is gone then.)

@@ -39,8 +39,8 @@ at the UK Mirror Service.
   (`graph`), GSS-KERNEL and GSS-PLOT, ACCESS 10 (a Tektronix terminal). DR Draw is not in it.
 - [GSXTEST and the Epson drivers' source](https://seasip.info/Cpm/software/gsx80.html) (75K and 126K).
 - [DR Graph](https://winworldpc.com/product/dr-graph) and
-  [DR Draw](https://winworldpc.com/product/dr-draw) on WinWorld, CP/M-80 versions among them. Not tried,
-  and nothing says they may be passed on.
+  [DR Draw](https://winworldpc.com/product/dr-draw) on WinWorld, CP/M-80 versions among them. DR Graph works
+  with our driver (GRAPHICS.md); DR Draw was not tried. Nothing says they may be passed on.
 
 ### CP/M
 
@@ -98,3 +98,9 @@ Compared in docs/CONSOLE.md "Other terminals, compared".
 - MSX: https://konamiman.github.io/MSX2-Technical-Handbook/md/Appendices8and10.html
 - Televideo: https://vt100.net/shuford/terminal/televideo_codes_news.txt
 - VT100 and VT102: https://vt100.net/docs/vt100-ug/chapter3.html, https://vt100.net/docs/vt102-ug/appendixc.html
+
+## GEM
+
+What we could use of it: docs/GEM.md.
+
+- The desktop's source (GPL): https://www.seasip.info/Gem/desktops.html

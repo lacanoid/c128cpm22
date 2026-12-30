@@ -8,7 +8,8 @@ var cpm3: bool
 include "cpm3.inc"
 extern proc C3CHN(command: *byte in HL) trusted
 /// The line p (its length, the text, a 0) into the CCP's buffer, and to the CCP, which does it at once: as
-/// CONFIG does for SHELL= (config.hz go_on). Comes back if the CCP is not below the BDOS (XSUB).
+/// CONFIG does for SHELL= (config.hz go_on). Comes back if the CCP is not below the BDOS (XSUB), or the line too
+/// long for its buffer: DRI's has 127 characters, ZCPR's 80, and soon behind them the word COM it looks for programs with.
 asm proc to_ccp(p: *byte in HL) trusted {
         PUSH  HL
         LD    HL,(0006h)
@@ -21,7 +22,13 @@ asm proc to_ccp(p: *byte in HL) trusted {
         PUSH  HL                ; where the CCP starts: with the buffer's command
         LD    DE,6
         ADD   HL,DE
-        LD    A,(HL)
+        LD    A,(BC)
+        DEC   A
+        CP    (HL)
+        JR    C,TOC0
+        POP   HL
+        RET
+TOC0:   LD    A,(HL)
         INC   HL
         PUSH  HL
         CP    127
@@ -36,7 +43,10 @@ asm proc to_ccp(p: *byte in HL) trusted {
 TOC1:   POP   DE
         LD    H,B
         LD    L,C
-        LD    BC,122
+        LD    C,(HL)            ; the length, the text, the 0
+        LD    B,0
+        INC   BC
+        INC   BC
         LDIR
         LD    DE,0080h
         LD    C,26

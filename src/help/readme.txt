@@ -84,7 +84,8 @@ SCREEN.COM           pictures of the screen: C= P takes one, SCREEN
                      saves it, SCREEN name shows it, SCREEN PRINT prints
                      it. HELP SCREEN
 DUP.COM              copies, formats and checks whole disks. HELP DUP
-TERM.COM             runs programs made for an Amstrad, MSX, H19 or VT52. HELP TERM
+TERM.COM             runs programs made for an Amstrad, MSX, H19, VT52
+                     or VT100. HELP TERM
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a
@@ -125,6 +126,7 @@ COPYING.TXT, GPL3.TXT
 TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
 GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
                      are the graphics system it uses)
+*.DRW                pictures for it: GSXDRAW HOUSE
 
 User 3:
 CWORDLE.COM, .LST, .TXT

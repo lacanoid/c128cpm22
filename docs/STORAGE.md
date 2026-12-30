@@ -259,8 +259,8 @@ a running $$$.SUB left out), then does BOOT ON. User area 0 goes first, then 14
 (CONFIG.INI: a 512K M: used to be full before it), then 1. If M: gets full in
 these it stops, deletes the half file and leaves BOOT as it was; files of the
 others that do not fit are left out. Before it copies anything it adds up
-what A:'s files need in M:'s blocks (all of the system disk: about 690K in 2K
-blocks, 840K in 4K ones). If that is more than M: holds and the REU has room for a
+what A:'s files need in M:'s blocks (all of the system disk: about 740K in 2K
+blocks, 890K in 4K ones). If that is more than M: holds and the REU has room for a
 larger one (1024K, or what is free), it offers to make it, as `REU SIZE`
 does; that restarts the C128, and `REU INSTALL` then has to be typed again. N copies
 what fits. src/test/cpm/reu.z80.

@@ -87,7 +87,7 @@ routines. fast8502.asm's command table (`iotbl`):
   and command channels.
 - BIOS8502 sets CR to 3Eh on exit and turns CIA1's timer B interrupt
   back on before it returns to the Z80.
-- Our BIOS8502 (src/boot/bios8502.s) has its own command set, 0-12
+- Our BIOS8502 (src/boot/bios8502.s) has its own command set, 0-14
   (docs/DESIGN.md). Its mailbox is at FD08,
   because our IM 2 table uses FD00.
 

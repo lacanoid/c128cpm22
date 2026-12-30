@@ -53,7 +53,7 @@ class Handover(unittest.TestCase):
         d = cls.dir = cls.tmp.name
         for n in "bdosrun", "z80run":
             subprocess.run([CC, "-O1", "-w", "-o", f"{d}/{n}", os.path.join(ROOT, f"tests/{n}.c")], check=True)
-        for n in "MODE", "FONT", "REU", "XDIR", "STAT", "TWCLOCK", "PIP", "SOUND":
+        for n in "MODE", "FONT", "REU", "XDIR", "STAT", "TWCLOCK", "PIP", "SOUND", "SCREEN":
             write(d + "/p.z80", PROBE.replace("TAG", f'"{n}"'))
             subprocess.run([ASL, "-q", "-o", d + "/p.p", d + "/p.z80"], check=True)
             subprocess.run([P2BIN, "-q", "-l", "$00", "-r", "$0100-$", d + "/p.p", f"{d}/{n}.com"], check=True)
@@ -128,6 +128,13 @@ class Handover(unittest.TestCase):
             self.skipTest("make zsys")
         out, names = self.ccp("COMPILE HELLO\rHELLO\r", f";1:HELLO.ASM={self.dir}/good.asm", user=1, build=z)
         self.assertIn("It runs", out)
+        # ZCPR's buffer is shorter: what lay behind it was overwritten, and then no program was found any more
+        have = self.probes("MODE", "STAT", "REU", "SCREEN")
+        out = self.ccp("SHOW TERM\rSTAT\rSET CO80\rSHOW MEM\rSHOW PICTURE X\rSTAT\r", have, build=z)[0]
+        for w in "{MODE", "{MODE CO80", "{REU", "{SCREEN X", "A>STAT":
+            self.assertIn(w, out)
+        self.assertEqual(out.count("{STAT"), 2, out)
+        self.assertNotIn("?", out)
 
     def test_bds_c(self):
         bds = os.path.join(ROOT, "refs/bdsc/bdsc160")
@@ -161,8 +168,8 @@ class Handover(unittest.TestCase):
             self.assertNotIn("$$$", out)
 
     def test_show(self):
-        have = self.probes("MODE", "FONT", "STAT", "REU", "XDIR", "PIP")
-        for line, wants in (("SHOW TERM", "{MODE}"), ("SHOW SCREEN", "{MODE}"), ("SHOW KEYS", "{MODE KEY}"), ("SHOW FONT", "{FONT CHARS}"),
+        have = self.probes("MODE", "FONT", "STAT", "REU", "XDIR", "PIP", "SCREEN")
+        for line, wants in (("SHOW TERM", "{MODE}"), ("SHOW SCREEN", "{MODE}"), ("SHOW KEYS", "{MODE KEY}"), ("SHOW FONT", "{FONT CHARS}"), ("SHOW PICTURE", "{SCREEN"), ("SHOW PICTURE X", "{SCREEN X}"),
                             ("SHOW", "{STAT "), ("SHOW B:", "{STAT B:}"), ("SHOW B:[DRIVE]", "{STAT B:DSK:}"), ("SHOW [USERS]", "{STAT USR:}"),
                             ("SHOW B: [SPACE]", "{STAT B: }"), ("SHOW *.COM", "{XDIR *.COM}"), ("SHOW CONFIG", "{PIP CON:=A:CONFIG.INI[G14]}"),
                             ("SHOW PATH", "Only with"), ("SHOW ?", "SHOW TERM"), ("SHOW NONSENSE", "SHOW TERM")):

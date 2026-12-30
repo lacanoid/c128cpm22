@@ -125,8 +125,9 @@ BDOS function 2 (docs/SPEED.md).
 ## Programs on zsdos.d81
 
 The disk has everything the DRI disk has, in the same user areas (0:
-PIP, STAT, ED, SUBMIT, XSUB, HELP, MODE, FONT, DUMP, the CK programs;
-1: ASM, LOAD, DDT, MAC, RMAC, LINK, XREF, ZSID) and these, in user 0,
+PIP, STAT, ED, SUBMIT, XSUB, HELP, MODE, FONT, DUMP and the other everyday
+programs; 1: ASM, LOAD, DDT, MAC, RMAC, LINK, XREF, ZSID; 6: the demos), but fewer
+example pictures for GSXDRAW, and these, in user 0,
 from the ZSDOS distribution (RomWBW's ZSDOS disk; GPL as ZSDOS):
 
 | Program | What |

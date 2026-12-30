@@ -7,8 +7,10 @@ or starts from BASIC as one program.
 
 | | |
 | :---: | :---: |
-| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: the Hermit, a tarot card"></a> |
+| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: the Wheel of Fortune, a tarot card"></a> |
 | **TWDESK**, a desktop with icons, windows and a mouse | **Low-res graphics**, 160 x 100 in 16 colours |
+| <a href="docs/pictures/gsxdraw.png"><img src="docs/pictures/gsxdraw.png" width="400" alt="A harbour at night with a lighthouse and a ship"></a> | <a href="docs/pictures/gsxdialog.png"><img src="docs/pictures/gsxdialog.png" width="400" alt="A dialog with a list of pictures, drives and user areas"></a> |
+| **GSXDRAW**, a drawing program, 640 x 200 | ... with file dialogs |
 | <a href="docs/pictures/twin.png"><img src="docs/pictures/twin.png" width="400" alt="Overlapping windows in colour"></a> | <a href="docs/pictures/mandel.png"><img src="docs/pictures/mandel.png" width="400" alt="The Mandelbrot set"></a> |
 | **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
 | <a href="docs/pictures/cmenu.png"><img src="docs/pictures/cmenu.png" width="400" alt="The C menu"></a> | <a href="docs/pictures/vi.png"><img src="docs/pictures/vi.png" width="400" alt="vi with a C program"></a> |
@@ -17,7 +19,7 @@ or starts from BASIC as one program.
 | **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
 | <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
 | **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
-| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A windmill by a canal in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on a winter night, with the moon"></a> |
+| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A fair by a river in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place at night, the big wheel's windows lit"></a> |
 | **TWCLOCK**, through the seasons ... | ... and through the night, with the real moon |
 
 **BBSs of today**, called with NET and a WiC64:
@@ -85,7 +87,7 @@ or starts from BASIC as one program.
   on another computer ([how](docs/WWW.md)).
 - **GSXDRAW** draws with the mouse: lines, circles, polygons, text, to move, copy and colour.
 - **DUP** copies, formats, checks and compares whole disks, with one drive, too.
-- **TERM** runs programs made for an Amstrad's, MSX's, Heath's or VT52's screen.
+- **TERM** runs programs made for an Amstrad's, MSX's, Heath's, VT52's or VT100's screen.
 - **OPEN** starts the right program for a file, **COMPILE** makes a program from its source,
   **SET** and **SHOW** have one word for each setting ([how](docs/CONFIG.md)).
 - **SETUP** changes the settings for each start; **HELP** explains it all.
@@ -151,7 +153,8 @@ Background:
 
 23. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
 24. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
-25. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
+25. [GEM.md](docs/GEM.md): what TWDESK could learn from GEM's desktop
+26. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
 
 The scripts of the films about it, with what is said and what is typed, are in
 [films/](films/).

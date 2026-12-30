@@ -18,7 +18,7 @@ const G_RIGHT = 0xAC
 extern var TWNC: byte           // columns: 80 or 40
 extern var TWAT: byte           // the attribute drawn with
 extern var TWCH: byte           // VBAR's character
-extern var TWFRM: byte          // VBOX's frame: 0 lines, 1, 2 the Atari ST's
+extern var TWFRM: byte          // VBOX's frame: 0 lines, 1 CP437 single, 2 double, 3 the Atari ST's
 extern var EVBUT: byte          // the mouse's buttons as TWEVNT saw them last
 
 extern var TWTIME: byte

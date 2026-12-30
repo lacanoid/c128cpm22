@@ -4,7 +4,8 @@
 
 **C= P** takes a picture of the 80-column screen in any program; a sound says it is
 done. The BIOS copies it to spare memory of the video chip, so it is kept until SCREEN
-has saved it, the next one, a reset or the end of the power. Then, at the prompt:
+has saved it, the next one, a reset or the end of the power, or a
+program that needs that memory itself (GSXDRAW's dialogs, CKHIRES). Then, at the prompt:
 
 | Command | |
 |---|---|
@@ -17,7 +18,8 @@ has saved it, the next one, a reset or the end of the power. Then, at the prompt
 TWDESK opens .SCR files too (`SCR=SCREEN` in CONFIG.INI's `[OPEN]`; an older
 CONFIG.INI needs that line, or has `SCR=SHOT`: SCREEN was called SHOT until v0.9).
 
-- Text in 80 or 40 columns, monochrome or colour, or low-res. Text keeps the glyphs it
+- Text in 80 or 40 columns, monochrome or colour, or low-res; not the hi-res pictures of GSX programs (GSXDRAW, CKGSX: only
+  their colours come out, in coarse stripes). Text keeps the glyphs it
   uses: frames, icons and foreign letters look right with any font.
 - It needs the 64K video chip (a C128D has it) and a program that lets the BIOS look at
   the keyboard: one that asks for a key, or whether there is one. In a long

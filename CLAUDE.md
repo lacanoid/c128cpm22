@@ -754,6 +754,15 @@ DISK`. Why SCREEN grew in HZ/M: locals at fixed addresses, 3-4 bytes a use (docs
 **HZ/M parks locals on the stack** (the user, 2026-12-30; hzmgen.py Plan, Search): all 28 programs smaller, 1.9K. HZM_RANDOM parks at random too: count
 what a random test really covers (the first version hardly parked). Next step there: a local that changes its register half way. REPORT's `raster()` counted lines
 with a loop longer than a line: 311 or 312 by luck (fixed).
+**GEM's desktop read** (the user, 2026-12-30: "study, if what we could use"): docs/GEM.md (its 16 kinds of program icons, what a program's record holds; first
+candidate: a document's icon gets its program's emblem). The source is in disks/gem (GPL 2, not committed). The user chose GSXDRAW's eleven pictures in a
+picker page; ZSDOS's disk has room for six only (8K free). C= P in GSX programs gives only the colours. README's pictures of the clock, low-res and
+GSXDRAW are cpm128's (640 x 400, padded to 656 x 432). A `make -j4` runs hzm.py with 8 processes each: set HZM_JOBS=2.
+**A small GEM, the VDI for GSX** (the user, 2026-12-31: "study, if we could implement gem", "we can perhaps replace gsx with vdi", "perhaps there is some harmonization
+to be had here?", "twin text mode can be nicely mapped to bitmap mode"): studied, docs/GEM.md; next release: the driver gets quick text at whole cells, clipping, the
+pointer, block copies; twui.hz and twwin.hz over hiui.hz. Downloads for it (SDCC, GEM's AES) want an OK.
+**ZCPR's line buffer is 80 bytes, the word COM behind it**: handover.hz copied 122, so SET, SHOW, SHELL= broke ZSDOS's disk (v0.9; fixed 2026-12-31).
+Try new commands on all four systems in cpm128: it takes seconds.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

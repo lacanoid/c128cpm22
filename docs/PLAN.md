@@ -94,7 +94,8 @@ What helps most people first, and what other work rests on before that work. Det
    (docs/SPEED.md "Terminals"); next Tektronix.
 3. **Our programs on Unix**: a first version is built (cpm128, [UNIX.md](UNIX.md)); it found two faults on its first day.
 4. **TWIN's menus, buttons and dialogs shared, in HZ/M**: GSXDRAW's file dialogs need them.
-5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats.
+5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats. A small GEM of our own could carry it (docs/GEM.md, studied
+   2026-12-31).
 6. **Files that describe programs** (.PIF; the user: "could be important").
 7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches are worth a try.
 8. **The proxy's second way in**, for WWW64: when its agent has answered; then further up.
@@ -279,7 +280,8 @@ hold some of this now; a .PIF would come with its program instead.
   emblems that are not on the screen, so 15 different ones at a time.
 - **To solve**: TWDESK never reads files to draw icons, as that is slow on a 1541 or 1571. One file for a disk's icons,
   written by TWDESK when it finds a new .PIF, would do.
-- GEM's desktop on the PC had a set of icons for kinds of programs to choose from; its list is still to be found.
+- GEM's desktop on the PC had a set of icons for kinds of programs to choose from: sixteen, each with a second one for
+  documents (docs/GEM.md, also what its record of a program holds and what else TWDESK could take over).
 - **The name** (the user, 2026-12-29: "maybe just .ini or maybe .app for extension?"). Proposal: the text inside as in our .INI files,
   so the same code reads it, and the type **.APP**: it says what it is, and TWDESK can show an .APP as the program with its icon.
   Plain .INI would mix them with settings. OPEN now takes an .APP for a program file; none of ours is one, so that meaning

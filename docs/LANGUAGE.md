@@ -12,7 +12,7 @@ Zocky's suggestion, 2026-12-28, built the same day. The name (the user's) is
 writes instructions, `tools/z80flow.py` checks what asl made. `make build/twww.com`
 shows the steps; the made `.z80` has each line of the source as a comment.
 
-HZ/M is for our programs in the TPA (TWWW, later parts of TWDESK). The BIOS stays in
+HZ/M is for our programs in the TPA (TWWW was the first; TWDESK is still in assembler) and for drivers that programs load ("Drivers", below). The BIOS stays in
 assembler: room is counted in bytes there. A compiler in Python (`tools/hzm.py`,
 standard library only, as our other tools) turns a `.hz` file into source for `asl`.
 
@@ -148,7 +148,7 @@ still stay in memory: fetching it is faster than a push and a pop. `--check` fol
 ```
 extern proc VCELL(ch: byte in A, row: byte in D, col: byte in E) keeps BC, DE, HL
 extern proc VPOS(row: byte in D, col: byte in E) -> word in HL    keeps BC, DE
-extern proc FETCH() -> bool in NC                                 keeps nothing
+extern proc FETCH() -> bool in NC                                 // keeps nothing: no "keeps"
 ```
 
 What is not in `keeps` counts as lost. In the assembler sources such promises are

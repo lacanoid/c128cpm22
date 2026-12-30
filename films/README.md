@@ -30,7 +30,7 @@ It needs a Mac, VICE and ffmpeg, and for the voices George and Alice
 to v0.8 have the Mac's own voices Isha (Enhanced) and Jamie (Premium), from System Settings. First the disks, as in [docs/TOOLCHAIN.md](../docs/TOOLCHAIN.md):
 
 ```
-make system cpm3 bdsc cpmimg
+make system cpm3 cpmimg
 python3 films/narrate.py
 python3 films/record.py CA PA PB PC
 python3 films/screens.py

@@ -63,8 +63,8 @@ them.
 ### MODE VIC: the disk cache on the VIC screen
 
 `MODE VIC n` turns the VIC (the 40-column output) on in hires bitmap
-mode over 8K of bank 0, where BIOS8502's sector cache is (160
-sectors, 3000-CFFF; on CP/M 3 80 sectors from 3800): every bit of the cached sectors is a pixel, and
+mode over 8K of bank 0, where BIOS8502's sector cache is (159
+sectors, 3000-CEFF; on CP/M 3 79 sectors from 3800): every bit of the cached sectors is a pixel, and
 the picture changes as sectors are read and written. The
 Z80 sets the VIC itself (CIA2 port A bits 0-1, D011, D016, D018,
 D020).
@@ -615,7 +615,7 @@ attributes alone, 8000 bytes at 8000h. The code is in bank 0
 (src/bios/lores.z80). A VDC with 64K must be told so (R28 bit 4), which
 moves what is in its memory: cold boot does it before it makes the fonts
 (vdc.z80 VDC64). While the picture is on the cursor, the mouse pointer and
-the drive lights keep off it. CKTERM shows it; CKLORES (the test disk) checks
+the drive lights keep off it. CKTERM shows it; CKLORES (the diagnostics disk) checks
 it against a copy in memory.
 
 Not used: 80 x 50 over the text's own bytes (seen in VICE too), where the

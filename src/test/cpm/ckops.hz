@@ -1,5 +1,5 @@
 // ckops.hz - CKOPS.COM: how long the console's common operations take (the user, 2026-12-29: before
-// terminal emulations). In HZ/M (docs/LANGUAGE.md); on the test disk. docs/SPEED.md "Operations".
+// terminal emulations). In HZ/M (docs/LANGUAGE.md); on the diagnostics disk. docs/SPEED.md "Operations".
 //
 // Each is done n times through the BIOS's CONOUT, timed by CIA2's timers A and B chained (as CKSPEED),
 // and shown as microseconds each: whole ones, on a PAL C128 (985 cycles a ms). CONOUT's own share for

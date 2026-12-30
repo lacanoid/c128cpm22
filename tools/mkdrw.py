@@ -65,6 +65,12 @@ class Drawing:
         return d + b"\x1a" * (-len(d) % 128)
 
 
+def around(x, y, rx, ry, a=0, b=360, n=18):
+    """points of an ellipse, or of an arc from a to b degrees"""
+    return [(x + rx * math.cos(math.radians(a + (b - a) * k / n)), y + ry * math.sin(math.radians(a + (b - a) * k / n)))
+            for k in range(n + 1)]
+
+
 # ------------------------------------------------------------- the pictures
 
 def house(d):
@@ -245,7 +251,121 @@ def styles(d):
         d.text(MAGENTA, x, 8, "Aa", size=size)
 
 
-PICTURES = {"HOUSE": house, "C128": c128, "SYSTEM": system, "STAR": star, "HARBOUR": harbour, "STYLES": styles}
+def space(d):
+    """a rocket over the moon"""
+    for style, first in ((1, 1), (2, 2), (5, 4)):
+        d.markers(WHITE, style, *[(x * 61 % 616 + 12, 150 + x * 83 % 200) for x in range(first, 46, 3)])
+    d.disc(BLUE, 528, 288, 56)
+    d.polygon(GREEN, (496, 320), (520, 328), (536, 312), (528, 288), (512, 280), (504, 296))
+    d.polygon(GREEN, (536, 276), (560, 284), (568, 264), (552, 248), (540, 256))
+    d.bar(WHITE, 0, 0, 640, 72, fill=5)
+    d.polygon(WHITE, (0, 72), (0, 96), (80, 112), (176, 84), (272, 104), (384, 80), (496, 108), (640, 84), (640, 72), fill=5)
+    for x, y, r in ((96, 40, 36), (448, 48, 44), (560, 40, 22), (232, 24, 20)):
+        d.disc(BLUE, x, y, r, fill=4)
+        d.circle(WHITE, x, y, r)
+    d.polygon(RED, (248, 152), (224, 112), (224, 176), (248, 208))
+    d.polygon(RED, (312, 152), (336, 112), (336, 176), (312, 208))
+    d.polygon(WHITE, (248, 144), (248, 264), (264, 312), (280, 336), (296, 312), (312, 264), (312, 144))
+    d.polygon(RED, (262, 308), (280, 340), (298, 308))
+    d.disc(CYAN, 280, 248, 18)
+    d.circle(BLUE, 280, 248, 18)
+    d.bar(RED, 272, 160, 288, 208)
+    d.bar(BLUE, 256, 136, 304, 144)
+    d.polygon(YELLOW, (256, 136), (304, 136), (292, 96), (280, 68), (268, 96))
+    d.polygon(RED, (268, 136), (292, 136), (280, 100))
+
+
+def city(d):
+    """a skyline in the evening"""
+    d.bar(MAGENTA, 0, 72, 640, 356, fill=5)
+    d.disc(YELLOW, 340, 200, 80)
+    for y in (140, 160, 184):
+        d.bar(MAGENTA, 240, y, 440, y + 4)
+    for x, w, h in ((0, 72, 150), (80, 56, 220), (144, 80, 120), (232, 48, 170), (376, 64, 110), (448, 48, 130), (504, 72, 250),
+                    (584, 56, 160)):
+        d.bar(BLUE, x, 72, x + w, 72 + h)
+        lit = [(x + 12 + k * 16, 92 + j * 24) for k in range((w - 8) // 16) for j in range((h - 24) // 24) if (k * 5 + j * 7 + x // 8) % 3]
+        d.markers(YELLOW, 1, *lit[:36])
+    d.lines(BLUE, (108, 292), (108, 336))
+    d.lines(BLUE, (540, 322), (540, 352))
+    d.polygon(BLUE, (232, 242), (280, 242), (256, 284))
+    d.bar(BLUE, 0, 0, 640, 72, fill=4)
+    for i in range(12):
+        x = 270 + i * 37 % 90
+        d.lines(YELLOW, (x, 64 - i * 5), (x + 48, 64 - i * 5))
+    d.polygon(WHITE, (96, 20), (184, 20), (200, 40), (80, 40))
+    d.polygon(RED, (144, 44), (144, 108), (192, 48))
+    d.polygon(YELLOW, (136, 44), (136, 96), (96, 48))
+
+
+def business(d):
+    """what such programs were bought for; the numbers are from docs/SPEED.md"""
+    d.text(YELLOW, 24, 312, "Reading 200K from a 1581", size=2)
+    d.lines(WHITE, (56, 296), (56, 64), (360, 64))
+    for i in range(1, 6):
+        d.lines(BLUE, (64, 64 + i * 40), (360, 64 + i * 40), style=3)
+        d.text(WHITE, 16, 56 + i * 40, str(i * 10).rjust(3))
+    for i, (n, v, c) in enumerate((("CP/M 3", 58, RED), ("v0.4", 42.2, YELLOW), ("v0.5", 28.8, GREEN))):
+        x = 80 + i * 96
+        d.bar(c, x, 68, x + 64, 64 + round(v * 4 / 4) * 4)
+        d.text(WHITE, x + 32 - 4 * len(n), 40, n)
+    d.text(CYAN, 88, 12, "seconds: less is better")
+    x, y, r = 496, 184, 88
+    for c, a, b, dx, dy in ((CYAN, 90, 250, 0, 0), (MAGENTA, 250, 340, 0, 0), (YELLOW, 340, 410, 0, 0), (RED, 50, 90, 8, 16)):
+        d.polygon(c, (x + dx, y + dy), *around(x + dx, y + dy, r, r, a, b, 12))
+    d.text(WHITE, 424, 288, "A pie, of course")
+    for i, (c, s) in enumerate(((CYAN, "pastry"), (MAGENTA, "plums"), (YELLOW, "butter"), (RED, "eaten"))):
+        X, Y = 416 + i % 2 * 104, 52 - i // 2 * 28
+        d.bar(c, X, Y, X + 16, Y + 16)
+        d.text(WHITE, X + 24, Y, s)
+
+
+def hat(d):
+    """a surface in lines, as every plotter once drew it"""
+    def at(x, y):
+        r = math.hypot(x, y) + 1e-6
+        return 300 + x * 24 + y * 9, 132 + y * 9 + 165 * math.sin(r) / r
+    shades = (BLUE, CYAN, GREEN, YELLOW, WHITE, YELLOW, GREEN, CYAN, BLUE)
+    for i in range(9):
+        y = 8 - 2 * i
+        d.lines(shades[i], *[at(-9.5 + k * 19 / 35, y) for k in range(36)])
+    for i in range(6):
+        x = -9.5 + i * 19 / 5
+        d.lines(BLUE if i in (0, 5) else CYAN if i in (1, 4) else GREEN, *[at(x, -8 + k * 16 / 17) for k in range(18)])
+    d.text(YELLOW, 16, 324, "z = sin(r) / r")
+
+
+def balloons(d):
+    """a morning in the hills"""
+    d.bar(CYAN, 0, 72, 640, 360, fill=2)
+    d.disc(YELLOW, 72, 300, 30)
+    for x, y in ((160, 328), (560, 328)):
+        for dx, r in ((0, 14), (22, 18), (46, 13)):
+            d.disc(WHITE, x + dx, y, r)
+    d.polygon(BLUE, (0, 72), (0, 144), (88, 184), (184, 128), (296, 192), (424, 136), (528, 176), (640, 128), (640, 72))
+    d.polygon(GREEN, (0, 0), (0, 96), (160, 120), (336, 80), (496, 112), (640, 80), (640, 0))
+    d.polygon(YELLOW, (256, 0), (384, 0), (344, 56), (352, 96), (336, 80), (328, 56))
+
+    def balloon(x, y, r, a, b):
+        d.disc(a, x, y, r)
+        d.polygon(a, (x - r * .82, y - r * .55), (x + r * .82, y - r * .55), (x + r * .24, y - r * 1.4), (x - r * .24, y - r * 1.4))
+        d.polygon(b, *around(x, y, r * .45, r * .98))
+        w = max(8, round(r * .5 / 8) * 8)
+        X, Y = round((x - w / 2) / 8) * 8, round((y - r * 2) / 4) * 4
+        for s in (-1, 1):
+            d.lines(WHITE, (x + s * r * .24, y - r * 1.4), (X + w / 2 + s * w / 2 - (s > 0), Y + 12))
+        d.bar(RED, X, Y, X + w, Y + 12)
+
+    balloon(248, 264, 56, RED, YELLOW)
+    balloon(480, 264, 40, MAGENTA, WHITE)
+    balloon(376, 192, 24, BLUE, CYAN)
+    for x, h in ((40, 40), (64, 52), (96, 36), (560, 44), (592, 56), (616, 40)):
+        d.polygon(GREEN, (x - 14, 92), (x + 14, 92), (x, 100 + h * 1.5))
+
+
+# the user chose them, 2026-12-30
+PICTURES = {"HOUSE": house, "C128": c128, "SYSTEM": system, "STAR": star, "HARBOUR": harbour, "STYLES": styles, "SPACE": space,
+            "CITY": city, "BUSINESS": business, "HAT": hat, "BALLOONS": balloons}
 
 
 def make(name):

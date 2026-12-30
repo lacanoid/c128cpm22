@@ -3,8 +3,8 @@ CP/M 2.2 for the Commodore 128
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
 Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
-SET SHOW MODE CLS FONT REU REBOOT SOUND SCREEN XDIR CBM DUP NET TWWW TWDESK
-OPEN COMPILE SETUP CONFIG;
+SET SHOW MODE CLS FONT REU REBOOT SOUND SCREEN XDIR CBM DUP TERM NET TWWW
+TWDESK OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK GSXDRAW; 3: CWORDLE CPMTRIS;
 6: TWDEMO CKTERM CKHIRES CKGSX.
@@ -85,14 +85,15 @@ area of the system disk holds: HELP USERS.
 USERS - what is in each user area of the system disk
 
   0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP SET SHOW MODE CLS
-     FONT REU REBOOT SOUND SCREEN XDIR CBM DUP NET TWWW TWDESK OPEN COMPILE
-     SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT.
+     FONT REU REBOOT SOUND SCREEN XDIR CBM DUP TERM NET TWWW TWDESK OPEN
+     COMPILE SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT.
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
   1  assemblers: ASM LOAD DDT (8080), MAC with Z80.LIB, RMAC LINK
      XREF, ZSID (Z80), and SAMPLE.ASM to try them on.
   2  applications: TE, a text editor (TE.TXT), KCALC, a calculator
      (KCALC.TXT), CAL, a calendar (CAL.TXT), TWCLOCK, a clock with a
-     picture, GSXDRAW, to draw: HELP TE, KCALC, CAL, TWCLOCK, GSXDRAW.
+     picture, GSXDRAW, to draw, with pictures (*.DRW): HELP TE, KCALC,
+     CAL, TWCLOCK, GSXDRAW.
 {SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
   3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
@@ -476,7 +477,7 @@ REU - the RAM expansion and the RAM disk M:
                      file of the same name is replaced), then BOOT ON.
                      User areas 0, 14 (the settings) and 1 go first; files
                      of the others that don't fit are left out: this
-                     disk needs about 850K. If M: is too small and the
+                     disk needs about 890K. If M: is too small and the
                      REU has room, it offers to make M: 1024K first
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
@@ -521,7 +522,8 @@ in SOUND PLAY GONG. MODE BELL 26 rings DING for ^G.
 @SCREEN
 SCREEN - pictures of the screen
 
-  C= P               takes one, in any program; a sound says it is done
+  C= P               takes one, in any program but those that draw with
+                     GSX; a sound says it is done
   SCREEN             save it: SCREEN01.SCR, SCREEN02.SCR ...
   SCREEN SAVE name   save it as name.SCR
   SCREEN PRINT name  print it as text, SCREEN PLOT name dot by dot; without a
@@ -655,7 +657,7 @@ then A:. Programs are .COM or .APP.
   CWORDLE=CO40         the screen: CO80 CO40 BW80 BW40
   TE=USER 2 CO80       the user area, too
 The screen's mode stays when the program has ended.
-See also CONFIG, USERS, TWDESK.
+See also CONFIG, TWDESK.
 @COMPILE
 COMPILE - make a program from its source
 
@@ -834,8 +836,9 @@ GSXDRAW - a drawing program
   GSXDRAW NAME   opens the picture NAME.DRW (so does a double click on it
                  in TWDESK)
 
-Pictures to look at and change: HOUSE HARBOUR C128 SYSTEM STAR, and
-STYLES, which shows all fillings, lines, markers and colors.
+Pictures to look at and change (DIR *.DRW): HOUSE HARBOUR C128 SYSTEM
+STAR SPACE CITY BALLOONS BUSINESS HAT (the last five are not on ZSDOS's
+disk), and STYLES, which shows all fillings, lines, markers and colors.
 
   PICK   the left button, or space. The mouse or the cursor keys move
          the cross; in a menu also TAB, a first letter, or 1-9

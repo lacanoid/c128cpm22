@@ -498,7 +498,7 @@ login (the directory's first), not the first of the latest track.
 
 ## Operations
 
-How long the console's common operations take (CKOPS.COM on the test disk; VICE, PAL, through CONOUT, 2026-12-29;
+How long the console's common operations take (CKOPS.COM on the diagnostics disk; VICE, PAL, through CONOUT, 2026-12-29;
 microseconds, the timer interrupt included):
 
 | | 2.2 mono | 2.2 colour | CP/M 3 mono | CP/M 3 colour |

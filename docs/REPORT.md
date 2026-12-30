@@ -9,8 +9,8 @@ machine, writes what it finds to a file, and the file comes to us.
 2. Type `REPORT` and answer the questions with Y, N, or R and a remark. It takes a few minutes.
 3. Send REPORT.TXT: [Issues](https://github.com/lacanoid/c128cpm22/issues/new?template=report.yml) on GitHub, "Report from a real C128".
 
-The file is plain text. To get it off the disk: `build/cpmimg diag.d81 get REPORT.TXT` from an image; `CBM PUT REPORT.TXT` (it asks for the
-rest) to an ordinary Commodore disk; or `TYPE REPORT.TXT` and photos of the screen.
+The file is plain text. To get it off the disk: `build/cpmimg diag.d81 get REPORT.TXT` from an image; `CBM PUT REPORT.TXT [T D9]`
+to an ordinary Commodore disk in drive 9; or `TYPE REPORT.TXT` and photos of the screen.
 
 **If it hangs**, that is just what we want to know. The file ends with the check that hung; start it again without that check, by its number:
 `REPORT 9`. The report before is kept as REPORT.OLD.

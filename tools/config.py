@@ -33,7 +33,7 @@ OPTIONS = [
         ("4 MB", {"REUNEW": "4096"})],
      "The RAM disk that CP/M makes at boot in a REU over 512K that has none; "
      "less if less is free. Commodore's CP/M 3 can read 512K only. The whole "
-     "system disk needs about 850K (REU INSTALL). An M: that exists stays as "
+     "system disk needs about 890K (REU INSTALL). An M: that exists stays as "
      "it is: REU SIZE n changes it."),
     ("Drive lights", [
         ("yes", {"LIGHTS": "1"}),

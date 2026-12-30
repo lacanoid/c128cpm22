@@ -3,42 +3,55 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased (v0.10)
+## v0.10 (2026-12-31): programs for other screens, file dialogs, the same disks on a Mac or Linux
 
-- **Fixed: a key pressed in a GSX program could crash CP/M 2.2** (GSXDRAW, CKGSX, DR Graph). The driver's last kilobyte was copied over the
+### Fixed
+
+- **A key pressed in a GSX program could crash CP/M 2.2** (GSXDRAW, CKGSX, DR Graph). The driver's last kilobyte was copied over the
   function keys' code. In v0.9: leave out the lines under `[KEYS]` in CONFIG.INI.
-- **Fixed: a long drawing with GSX could hang CP/M 2.2**, when two of the timer's ticks came right after each other.
-- **Fixed: PAL machines were taken for NTSC ones**, by all versions so far. Their clock ran 20% slow (TWCLOCK, TWDESK, CP/M 3's DATE) and sounds were a
+- **A long drawing with GSX could hang CP/M 2.2**, when two of the timer's ticks came right after each other.
+- **SET and SHOW did not work on ZSDOS's disk**, and after them no program was found until the next ^C or reset; `SHELL=` in
+  CONFIG.INI had the same fault there. In v0.9.
+- **PAL machines were taken for NTSC ones**, by all versions so far. Their clock ran 20% slow (TWCLOCK, TWDESK, CP/M 3's DATE) and sounds were a
   little low.
-- **K: shows a Commodore file's type** when its name has none: LETTER.SEQ, GAME.PRG, .USR. A new or changed X.SEQ is a SEQ file X again, so that
-  a C64 finds it. `K:LETTER` still works. If two files look alike, deleting takes only the first (both before).
-- **New pictures**, after trump X: CKTERM's low-res page has the Wheel of Fortune, which turns, with three riders; TWCLOCK stands at a fair by a river,
-  with a big wheel whose windows are lit at night. The earlier ones stay: `make PICTURES=v0.9`.
+- **A level line, or a box, over a filled box left a black line next to it** in GSX programs. (A cell of 8 x 2 points has two
+  colours; with a third one something still has to give way.)
+- **`SHOT PLOT` of a low-res picture** taken with C= P printed its left and right half over each other. In v0.9:
+  save it first, `SHOT SAVE CARD`, then `SHOT PLOT CARD`.
+
+### Programs
+
 - **GSXDRAW has file dialogs**: Recall and Save show the pictures there are, with other drives and user areas beside them, for mouse and keys. It asks before
   an unsaved picture is lost, and can save it then. A drive that does not answer gives a message now; before, the program could end there and
   the picture was lost. Recalling a name that does not exist keeps the picture you have.
-- **Six example pictures for GSXDRAW** in user area 2: HOUSE, HARBOUR, C128, SYSTEM (a diagram of this CP/M), STAR and STYLES (all fillings, lines,
-  markers, colours). `GSXDRAW HOUSE`, or a double click in TWDESK.
-- **TWDEMO is new**, written again in HZ/M: the desk accessories in its Desk menu, dialogs (all settings, the desktop's
-  colour from a list, a new title for a window), and items that can't be chosen are grey. Its menus open with SPACE or D W S O.
-- **Menus, dialogs, alerts and windows for programs in HZ/M** (twui.hz, twwin.hz, twacc.hz; docs/TWIN.md): tables instead of code.
-- **SHOT is called SCREEN now**: `SCREEN`, `SCREEN PRINT`, `SCREEN PLOT` and so on, and it saves as SCREEN01.SCR. In a CONFIG.INI of your own,
-  change `SCR=SHOT` to `SCR=SCREEN`. The screen's codes, HELP SCREEN before, are in HELP CODES.
-- **REPORT.COM on the diagnostics disk**: looks at a real C128 (video chip, memory, REU, drives, speeds), asks a few questions and writes
-  REPORT.TXT, to send to us as an issue on GitHub. After a hang the file says what hung (docs/REPORT.md).
-- **GSX boxes with patterns** (halftones and hatches) are drawn by the 8502 as well now: 9 boxes a second in CKGSX, 5 before. CKGSX's boxes use them,
-  in whole cells, so that no colour spills over an edge.
-- **Fixed: a level line, or a box, over a filled box left a black line next to it** in GSX programs. (A cell of 8 x 2 points has two
-  colours; with a third one something still has to give way.)
-- **cpm128** boots our disks on a Mac or another Unix, in a terminal with mouse and colours (in iTerm2 with the C128's own fonts and
-  graphics), or by a script that types, clicks, takes pictures and checks (`make unix`, docs/UNIX.md). The Mac's own mouse pointer is the only one there, and GSX follows
-  it by pixels where the terminal can say them. It found the two faults above.
-- **Fixed: `SHOT PLOT` of a low-res picture** taken with C= P printed its left and right half over each other. In v0.9:
-  save it first, `SHOT SAVE CARD`, then `SHOT PLOT CARD`.
+- **Eleven example pictures for GSXDRAW** in user area 2: HOUSE, HARBOUR, SPACE, CITY, BALLOONS, C128, SYSTEM (a diagram of this CP/M),
+  BUSINESS (bars and a pie), HAT (a surface), STAR and STYLES (all fillings, lines, markers, colours); six of them on ZSDOS's disk, which is full. `GSXDRAW HOUSE`, or a double click in TWDESK.
 - **TERM** runs programs made for another machine's screen: `TERM CPC PROGRAM`, or MSX, H19, VT52, and VT100 or ANSI. Their codes for the cursor,
   erasing, windows, colours and frames become ours, on CP/M 2.2 and CP/M 3 (docs/CONSOLE.md "TERM", HELP TERM).
 - How fast each of these terminals is, against our own codes: docs/SPEED.md "Terminals". Text takes 0.1 ms a character more, and the first
   measurement made clearing and deleting through TERM two to three times as fast.
+- **TWDEMO is new**, written again in HZ/M: the desk accessories in its Desk menu, dialogs (all settings, the desktop's
+  colour from a list, a new title for a window), and items that can't be chosen are grey. Its menus open with SPACE or D W S O.
+- **SHOT is called SCREEN now**: `SCREEN`, `SCREEN PRINT`, `SCREEN PLOT` and so on, and it saves as SCREEN01.SCR. In a CONFIG.INI of your own,
+  change `SCR=SHOT` to `SCR=SCREEN`. The screen's codes, HELP SCREEN before, are in HELP CODES.
+- **K: shows a Commodore file's type** when its name has none: LETTER.SEQ, GAME.PRG, .USR. A new or changed X.SEQ is a SEQ file X again, so that
+  a C64 finds it. `K:LETTER` still works. If two files look alike, deleting takes only the first (both before).
+- **GSX boxes with patterns** (halftones and hatches) are drawn by the 8502 as well now: 9 boxes a second in CKGSX, 5 before. CKGSX's boxes use them,
+  in whole cells, so that no colour spills over an edge.
+- **New pictures**, after trump X: CKTERM's low-res page has the Wheel of Fortune, which turns, with three riders; TWCLOCK stands at a fair by a river,
+  with a big wheel whose windows are lit at night. The earlier ones stay: `make PICTURES=v0.9`.
+
+### A real C128
+
+- **REPORT.COM on the diagnostics disk**: looks at a real C128 (video chip, memory, REU, drives, speeds), asks a few questions and writes
+  REPORT.TXT, to send to us as an issue on GitHub. After a hang the file says what hung (docs/REPORT.md).
+
+### Building and programming
+
+- **cpm128** boots our disks on a Mac or another Unix, in a terminal with mouse and colours (in iTerm2 with the C128's own fonts and
+  graphics), or by a script that types, clicks, takes pictures and checks (`make unix`, docs/UNIX.md). The Mac's own mouse pointer is the only one there, and GSX follows
+  it by pixels where the terminal can say them. It found the two faults above.
+- **Menus, dialogs, alerts and windows for programs in HZ/M** (twui.hz, twwin.hz, twacc.hz; docs/TWIN.md): tables instead of code.
 - HELP, FONT, SOUND, SCREEN and TWCLOCK are written in HZ/M now; they do what they did.
 - HZ/M's compiler keeps values on the stack while they wait: every program in it is a little smaller (1.9K in all; docs/LANGUAGE.md).
 - The BDOS measured: where its time goes, and which two small patches would help (docs/SPEED.md).

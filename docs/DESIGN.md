@@ -169,6 +169,7 @@ today's are in "Room".
   (to 1BFF) and 481 (to FB7F), cold-boot part 165, BIOS8502 274 (CP/M 3: 247), its
   low part 45, the drive lights' pages 4. CP/M 3: docs/CPM3BIOS.md "Room left".
   On 2026-12-29, after lending the cache (below) and the function keys: resident BIOS 64, BIOS8502's low part 45.
+  On 2026-12-30 (build 118): resident BIOS 32, bank 0 part 237 and 481, cold-boot part 168, BIOS8502 263 (CP/M 3: 236).
 - **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
 
   (measured before pictures of the screen, sounds and the printer were added)
@@ -373,9 +374,9 @@ together by src/bios/bios.z80):
 
 Flow: the loader loads `CPM22.SYS` and starts the Z80 at COLD
 (INIT_ORG). COLD runs B85INIT (B85CALL to the common area, RET at FFEE,
-page 0/1 to bank 1), copies the bank 0 parts and the CCP+BDOS copy, runs
-VDCINIT, KBINIT and REUINIT, prints the sign-on, checks that CCP and BDOS were
-loaded, puts `A:CONFIG BOOT` in the CCP's command buffer (docs/CONFIG.md) and
+page 0/1 to bank 1), copies the bank 0 parts, runs VDCINIT and
+KBINIT, prints the sign-on, checks that CCP and BDOS were loaded, copies them to
+bank 0, puts `A:CONFIG BOOT` in the CCP's command buffer (docs/CONFIG.md), runs REUINIT and
 jumps to GOCPM in the resident part, which writes page zero and enters the
 CCP. Moving this code out of the resident BIOS saved about 1.7 KB
 (2026-12-19).

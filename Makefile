@@ -434,6 +434,10 @@ DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) 
 GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
 # example pictures for GSXDRAW, beside it (not on ZPM3's disk, nor on the test disks, which have to leave room)
 DRAWINGS = HOUSE HARBOUR C128 SYSTEM STAR STYLES
+# (ZSDOS's disk has no room for more)
+ifneq ($(ZSYS),1)
+DRAWINGS += SPACE CITY BALLOONS BUSINESS HAT
+endif
 DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl

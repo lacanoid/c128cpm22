@@ -51,7 +51,7 @@ data show_table: byte[] =
     "DEVICE|DEVICES\x00STAT DEV:\x00DEVICE\x00" +
     "TIME|DATE|CLOCK\x00TWCLOCK\x00DATE\x00" +
     "PATH\x00-\x00SETDEF\x00" +
-    "PICTURE\x00SHOT *\x00\x00"
+    "PICTURE\x00SCREEN *\x00\x00"
 
 data set_usage: byte[] =
     "SET SCREEN CO80, CO40, MONO ...   the screen        SET FONT LATIN1     the letters\r\n" +
