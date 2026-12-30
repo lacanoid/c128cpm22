@@ -1,0 +1,297 @@
+// filebox.hz - a dialog that asks for a file: its name, or one from a list; other drives and user areas (docs/TWIN.md
+// "The file dialog"). `uses` it after twui.hz (on TWIN's screen or hiui.hz's), shell.hz and c128.inc.
+//
+//     file_start()                             once; not in the middle of a file
+//     if file_box("Open a picture", "Open", "DRW") { ... }
+//     file_end()                               before the program ends
+//
+// True: `file` is the file's FCB, ready to be opened, and we are in its user area (file_leave() goes back to our own). The name is kept in file_text
+// for the next time; a program that knows the name already calls file_from(fcb).
+//
+// A drive is tried before the BDOS reads from it: "Bdos Err On B:" could not be seen over a picture, and the key after it
+// would end the program. On CP/M 3 the BDOS gives errors back while the program runs (function 45).
+
+const FILE_MOST = 128           // names in the list
+
+var file:       Fcb
+var file_text:  byte[17]
+var file_drive: byte            // 0 = A:
+var file_user:  byte
+var file_home:  byte            // the user area we were started in
+var file_type:  *byte
+
+var file_names:  byte[2048]     // 16 bytes each, as twui.hz's lists have them: "NAME.TYP"
+var file_drives: byte[256]      // "A:"
+var file_users:  byte[256]      // "0"
+var file_list:   List
+var file_dlist:  List
+var file_ulist:  List
+var file_button: byte[11]
+
+data file_parts: Part[] = {
+    { UI_TEXT,    2, 3, 5, "Name:", 0, "", 0 },
+    { UI_EDIT,    2, 9, 17, "", 0, &file_text[0], 16 },
+    { UI_LIST,    4, 3, 17, "", 'L', (&file_list) as *byte, 8 },
+    { UI_TEXT,    3, 23, 6, "Drive", 0, "", 0 },
+    { UI_LIST,    4, 23, 7, "-", 'D', (&file_dlist) as *byte, 8 },
+    { UI_TEXT,    3, 33, 6, "User", 0, "", 0 },
+    { UI_LIST,    4, 33, 7, "-", 'U', (&file_ulist) as *byte, 8 },
+    { UI_BUTTON, 13, 9, 10, &file_button[0], 'O', "", 0 },
+    { UI_BUTTON, 13, 24, 10, "Cancel", 'C', "", 0 },
+}
+var file_dialog: Dialog
+
+// ------------------------------------------------------------- drives
+
+include "kdrive.inc"
+extern proc KPROBE() trusted
+
+/// The BIOS's SELDSK: the drive's header, 0 none. `how` 1: only asking; 0: it looks at the disk.
+asm proc file_select(n: byte in C, how: byte in E) -> word in HL trusted {
+        LD    B,0
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,FSL1
+        LD    (FSLPB+2),BC
+        LD    A,E
+        LD    (FSLPB+4),A
+        LD    DE,FSLPB
+        LD    C,50
+        JP    5
+FSL1:   LD    HL,(CMCALL+1)     ; the BIOS's entry 17 (0001h may be XSUB's)
+        LD    A,L
+        SUB   24
+        LD    L,A
+        JP    (HL)
+FSLPB:  DB    9,0,0,0,1,0,0,0
+}
+var drvs: byte[16]
+
+/// CP/M 2.2: the first sector of its directory, through the BIOS. True: it could be read.
+asm proc file_try(header: word in HL) -> bool in Z trusted {
+        LD    DE,10             ; its DPB
+        ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,13             ; the system tracks
+        ADD   HL,DE
+        LD    C,(HL)
+        INC   HL
+        LD    B,(HL)
+        LD    E,21              ; SETTRK
+        CALL  FTR1
+        LD    BC,0
+        LD    E,18              ; SETSEC
+        CALL  FTR1
+        LD    BC,80h
+        LD    E,15              ; SETDMA
+        CALL  FTR1
+        LD    E,12              ; READ
+        CALL  FTR1
+        OR    A
+        RET
+FTR1:   LD    HL,(CMCALL+1)
+        LD    A,L
+        SUB   E
+        LD    L,A
+        JP    (HL)
+}
+/// CP/M 3: looks for the FCB's file. True: no error of the drive's
+asm proc file_look(f: *Fcb in DE) -> bool in Z trusted {
+        LD    C,17
+        CALL  5
+        INC   A
+        JR    Z,FLK1            ; FFh: H says why, 0 there is none
+        XOR   A
+        RET
+FLK1:   LD    A,H
+        OR    A
+        RET
+}
+/// Can drive n be read?
+proc file_ready(n: byte) -> bool {
+    if CMV3 != 0 {
+        config.drive = n + 1                        // (a free FCB)
+        fill(&config.name[0], '?', 11)
+        config.ex[0] = 0
+        bdos(26, 0x80)
+        return file_look(&config)
+    }
+    if file_select(n, 1) == 0 { return true }       // (not the BIOS's)
+    var here = bdos(25, 0)
+    var ok = false
+    var header = file_select(n, 0)
+    if header != 0 { ok = file_try(header) }
+    file_select(here, 1)                            // the BDOS thinks that it is there
+    bdos(26, 0x80)
+    return ok
+}
+
+/// n as a number at p, and a 0
+proc file_number(p: *byte, n: byte) {
+    if n >= 10 {
+        *p++ = '1'
+        n -= 10
+    }
+    *p++ = n + '0'
+    *p = 0
+}
+proc file_start() {
+    file_home = bdos(32, 0xFF)
+    file_user = file_home
+    file_drive = bdos(25, 0)
+    if CMV3 != 0 { bdos(45, 0xFF) }
+    for i in 0..16 {
+        file_number(&file_users[0] + (word(i) << 4), i)
+        if file_select(i, 1) != 0 { drvs[i] = 1 }
+    }
+    file_select(file_drive, 1)
+    KPROBE()
+    drvs[file_drive] = 1
+    file_dlist.count = 0
+    for i in 0..16 {
+        if drvs[i] != 0 {
+            var p = &file_drives[0] + (word(file_dlist.count) << 4)
+            *p = i + 'A'
+            *(p + 1) = ':'
+            file_dlist.count++
+        }
+    }
+    file_dlist.items = &file_drives[0]
+    file_ulist.items = &file_users[0]
+    file_ulist.count = 16
+    file_list.items = &file_names[0]
+}
+proc file_leave() { set_user(file_home) }
+proc file_end() {
+    file_leave()
+    if CMV3 != 0 { bdos(45, 0) }
+}
+/// Drive n is the chosen one in the list.
+proc file_at_drive(n: byte) {
+    file_drive = n
+    for i in 0..file_dlist.count { if file_drives[word(i) << 4] == n + 'A' { file_dlist.chosen = i } }
+}
+
+// ------------------------------------------------------------- names
+
+/// The name in an FCB or a directory entry as "NAME.TYP"
+proc file_write(f: *Fcb, to: *byte) {
+    for i in 0..11 {
+        var c = f.name[i] & 0x7F
+        if i == 8 && f.name[8] & 0x7F != ' ' { *to++ = '.' }
+        if c != ' ' { *to++ = c }
+    }
+    *to = 0
+}
+/// The program has this file already: the dialog begins with its name and place.
+proc file_from(f: *Fcb) {
+    file_write(f, &file_text[0])
+    if f.drive != 0 { file_drive = f.drive - 1 }
+}
+/// Is a before b?
+proc file_before(a: *byte, b: *byte) -> bool {
+    while *a == *b && *a != 0 {
+        a++
+        b++
+    }
+    return *a < *b
+}
+/// The list's names, sorted
+proc file_read() {
+    file_list.count = 1                             // say so first: a drive may take seconds
+    file_list.top = 0
+    file_list.chosen = UI_NONE
+    copy(&file_names[0], "Reading ...", 12)
+    ui_show()
+    file_list.count = 0
+    if !file_ready(file_drive) {
+        ui_alert("This drive does not answer,\0or its disk cannot be read.\0", "OK\0")
+        ui_show()
+        return
+    }
+    set_user(file_user)
+    fill(&file, 0, size(file))
+    file.drive = file_drive + 1
+    fill(&file.name[0], '?', 8)
+    copy(&file.name[8], file_type, 3)
+    bdos(26, 0x80)
+    var r = bdos(17, (&file) as word)
+    while r < 4 && file_list.count < FILE_MOST {
+        file_write((0x80 + (word(r) << 5)) as *Fcb, &line[0])
+        var at = &file_names[0] + (word(file_list.count) << 4)
+        while at as word != (&file_names[0]) as word && file_before(&line[0], at - 16) {
+            copy(at, at - 16, 16)
+            at -= 16
+        }
+        copy(at, &line[0], 16)
+        file_list.count++
+        r = bdos(18, (&file) as word)
+    }
+    file_leave()
+    ui_show()
+}
+/// The name as it was typed, into `file`. False: it is none.
+proc file_take() -> bool {
+    fill(&file, 0, size(file))
+    parse_name(&file_text[0], (&file) as *byte)
+    if file.name[0] == ' ' { return false }
+    for i in 0..11 { if file.name[i] == '?' { return false } }
+    if file.name[8] == ' ' { copy(&file.name[8], file_type, 3) }
+    if file.drive != 0 {
+        file_at_drive(file.drive - 1)
+        if file_drive >= 16 || drvs[file_drive] == 0 { return false }
+    }
+    file.drive = file_drive + 1
+    return true
+}
+
+// ------------------------------------------------------------- the dialog
+
+/// `button`: at most 8 letters; `type`: 3, which the name gets if it has none
+proc file_box(title: *byte, button: *byte, type: *byte) -> bool {
+    file_dialog.title = title
+    file_dialog.parts = &file_parts[0]
+    file_dialog.count = len(file_parts)
+    file_dialog.rows = 15
+    file_dialog.cols = 43
+    copy(&file_button[0], button, 9)
+    file_type = type
+    file_at_drive(file_drive)
+    file_ulist.chosen = file_user
+    file_ulist.top = 0
+    if file_user > 7 { file_ulist.top = 8 }
+    file_list.count = 0
+    ui_open(&file_dialog, 0)
+    file_read()
+    var ok = false
+    loop {
+        switch ui_ask() {
+            'L' {
+                copy(&file_text[0], &file_names[0] + (word(file_list.chosen) << 4), 16)
+                ui_show()
+            }
+            'D' {
+                file_drive = file_drives[word(file_dlist.chosen) << 4] - 'A'
+                file_read()
+            }
+            'U' {
+                file_user = file_ulist.chosen
+                file_read()
+            }
+            'O' {
+                if file_take() {
+                    ok = file_ready(file_drive)
+                    if ok { break }
+                    ui_alert("This drive does not answer,\0or its disk cannot be read.\0", "OK\0")
+                } else { ui_alert("A name has up to 8 letters, and\0a dot and a type of up to 3.\0", "OK\0") }
+                ui_show()
+            }
+            else { break }
+        }
+    }
+    ui_close()
+    if ok { set_user(file_user) }
+    return ok
+}

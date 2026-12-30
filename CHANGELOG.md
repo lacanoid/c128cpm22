@@ -12,6 +12,9 @@ released yet is under "Unreleased". Dates are when the work was done.
   little low.
 - **K: shows a Commodore file's type** when its name has none: LETTER.SEQ, GAME.PRG, .USR. A new or changed X.SEQ is a SEQ file X again, so that
   a C64 finds it. `K:LETTER` still works. If two files look alike, deleting takes only the first (both before).
+- **GSXDRAW has file dialogs**: Recall and Save show the pictures there are, with other drives and user areas beside them, for mouse and keys. It asks before
+  an unsaved picture is lost, and can save it then. A drive that does not answer gives a message now; before, the program could end there and
+  the picture was lost. Recalling a name that does not exist keeps the picture you have.
 - **TWDEMO is new**, written again in HZ/M: the desk accessories in its Desk menu, dialogs (all settings, the desktop's
   colour from a list, a new title for a window), and items that can't be chosen are grey. Its menus open with SPACE or D W S O.
 - **Menus, dialogs, alerts and windows for programs in HZ/M** (twui.hz, twwin.hz, twacc.hz; docs/TWIN.md): tables instead of code.

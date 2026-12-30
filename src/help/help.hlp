@@ -838,7 +838,9 @@ GSXDRAW - a drawing program
   DONE   the right button, or RETURN: finished, or a menu back
 
 Main Menu: Create a new picture, Recall one from the disk, Edit, Save,
-Directory (the pictures there are), Exit (6).
+Exit (5). Recall and Save ask with a dialog: type a name, or click one in
+the list (twice: open it); other drives and user areas are beside it. By
+keys: TAB goes on, the cursor keys choose, RETURN is OK, ESC Cancel.
 Edit Menu: Add an element, Change it, Select another, Move, Copy (5),
 Undelete the last one deleted, Delete.
 The element in the dashed frame is the current one: Change, Move, Copy

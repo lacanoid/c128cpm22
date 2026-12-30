@@ -218,8 +218,26 @@ come over an open dialog.
 - What is under menus and dialogs is kept in the VDC's spare memory: 1968 cells for all that is open.
 - Tables cost little: TWDEMO's Settings dialog is 110 bytes of parts and 20 lines. twui.hz itself is about 5K.
 
-**For GSX programs too**: twui.hz draws with seven calls (VBAR, VTEXT, VCELL, VBOX, VSAVE, VREST, TWSND) and gets its events from `wait_event`. A
-file that has these names but draws with GSX is what GSXDRAW needs for file dialogs. Not written yet.
+### Dialogs on the hi-res screen
+
+A GSX program can have the same dialogs and alerts (no menus): it says `uses "hiui.hz"` in place of twin.hzi. That file has the calls twui.hz draws with
+(VTEXT, VCELL, VBOX, VSAVE, VREST, `wait_event`), for the GSX driver's picture: the same 80 x 25 cells, letters and colours. Around the dialogs
+the program calls `hi_begin` and `hi_end`: an arrow is the mouse's pointer in between.
+
+- It writes into the VDC itself, not through GSX, whose text takes 20 ms a letter: a dialog would need several seconds. So it is for our driver only.
+- What a dialog covers goes to C000 in the VDC's memory and comes back to the point, 1365 cells in all. A picture of the screen
+  (C= P) that was not saved yet is gone then.
+- **The VDC's R24 must be left at "fill"** (bit 7 = 0): the driver sets it only once. Left at "copy", its fills became copies (found 2026-12-30).
+
+### The file dialog
+
+`uses "filebox.hz"`: `file_box("Save the picture", "Save", "DRW")` gives true and the FCB `file`, ready to be opened, in its user area. A name can be typed
+(with a drive too) or chosen from the list, which is sorted, 128 names at most; drives and user areas have lists of their own. For
+TWIN's screen as well as the hi-res one, though only GSXDRAW uses it so far.
+
+A drive is tried before the BDOS reads it: "Bdos Err On B:" can't be seen over a picture, and the key after it would end the program. On CP/M 2.2 it
+reads the directory's first sector through the BIOS, on CP/M 3 the BDOS gives errors back (function 45). Not covered on 2.2: a disk
+that is write-protected, or taken out before a save.
 
 TWDEMO: 15.5K, 9K in assembler, with three dialogs, a list, the accessories and check boxes more.
 

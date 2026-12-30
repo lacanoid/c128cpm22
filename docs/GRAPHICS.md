@@ -183,11 +183,13 @@ The numbers in the tables above were measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
-`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 8.4 KB in HZ/M. A small drawing program that works as DR Draw does ("first
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 14.6 KB in HZ/M (8.4 before it had dialogs). A small drawing program that works as DR Draw does ("first
 version like dr draw", the user), written from DR Draw's manual (docs/REFERENCES.md):
 
 - **PICK** is the space bar or the left button, **DONE** RETURN or the right one. In a menu also TAB, the first letter or 1-9.
-- **Main Menu**: Create, Recall, Edit, Save, Directory, Exit. **Edit Menu**: Add, Change, Select, Move, Copy, Undelete, Delete.
+- **Main Menu**: Create, Recall, Edit, Save, Exit. Recall and Save have a file dialog, warnings are alerts (2026-12-30; docs/TWIN.md "The file
+  dialog"): DR Draw had a prompt for the name, and Directory in this menu.
+- **Edit Menu**: Add, Change, Select, Move, Copy, Undelete, Delete.
 - **Add**: Arc, Bar, Circle, Lines, Markers, Polygon, Text; arcs and circles open or filled; a rubber band shows the next line.
 - **Change**: Color, Style (lines, fillings, markers, the text's size), Scale, Front, Back, Grid, Redraw.
 - One element is the **current** one, with a dashed frame, its extent; most functions work on that one. A grid of 20 x 10 points,
@@ -228,7 +230,7 @@ to text with ESC V 0 while the driver is in memory lent by the disk cache: only 
 1. DR Draw with it.
 2. The mouse is there. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
    ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the cursor keys.
-3. **GSXDRAW** much better, in the release after this one: file dialogs, desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
+3. **GSXDRAW** much better, in the release after this one: file dialogs (done), desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
 name GSX. We read them to know the interface; no code of theirs goes into ours.

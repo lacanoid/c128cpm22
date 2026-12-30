@@ -277,6 +277,7 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 $(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/twdemo.z80: $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80: src/test/cpm/shell.hz
+$(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz filebox.hz)
 $(B)/ckui.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz)
 $(B)/ckui.com $(B)/twdemo.com: src/test/cpm/twin.z80
@@ -311,10 +312,11 @@ $(B)/report.com: $(B)/report.z80 $(B)/askdrive.inc $(B)/buildno.inc src/test/cpm
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/report.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/report.lst
 
+$(B)/gsxdraw0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc)
 # CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
 GSXPROGS = ckgsx gsxdraw
 $(GSXPROGS:%=$(B)/%0.com): $(B)/%0.com: $(B)/%.z80 tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/$*.lst -o $(B)/$*.cp $<
+	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
 $(GSXPROGS:%=$(B)/%.com): $(B)/%.com: $(B)/%0.com $(B)/gsx.com $(B)/z80run

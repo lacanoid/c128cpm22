@@ -14,10 +14,13 @@
 // GSX measures from 0 to 32767 both ways, from the bottom left corner: 1024 are 20 points across, 1638 are 10 up.
 
 program gsxdraw
-stack 120
-limit 12288
+stack 200
+limit 18432
 
 uses "shell.hz"
+uses "hiui.hz"
+uses "twui.hz"
+uses "filebox.hz"
 
 const ESC  = 27
 const PICK = 0x20
@@ -719,11 +722,6 @@ proc message(s: *byte) {
     ints[0] = 1
     gsx(28, 1, 1)
 }
-/// A question: PICK is yes.
-proc sure(s: *byte) -> bool {
-    prompt(s)
-    return point(NOTHING) == PICK
-}
 /// What is typed, behind a prompt: at most `most` characters, a 0 after them. False: nothing.
 proc ask(s: *byte, to: *byte, most: byte) -> bool {
     prompt(s)
@@ -1166,32 +1164,33 @@ proc edit() {
 
 // ------------------------------------------------------------- files
 
-data say_name:    byte[] = "Name of the picture file:"
-data say_no_file: byte[] = "There is no such file. PICK"
-data say_not_ours: byte[] = "This is not a picture of GSXDRAW, or it is too big. PICK"
-data say_there:   byte[] = "It is there already. PICK: replace it, DONE: leave it"
-data say_unsaved: byte[] = "The picture is not saved. PICK: go on without, DONE: back"
-data say_no_disk: byte[] = "The disk is full, or cannot be written. PICK"
-data say_nothing: byte[] = "There is no picture: CREATE or RECALL one. PICK"
-data say_saved:   byte[] = "Saved. PICK"
 data its_type:    byte[] = "DRW"
+data ok_only:     byte[] = "OK\0"
 
-var file: Fcb
-var name: byte[24]
-
-proc file_name(s: *byte) {
-    fill(&file, 0, size(file))
-    parse_name(s, (&file) as *byte)
-    copy(&file.name[8], &its_type, 3)
+/// An alert over the picture
+proc alert(lines: *byte, buttons: *byte) -> byte {
+    hi_begin()
+    var answer = ui_alert(lines, buttons)
+    hi_end()
+    return answer
 }
-proc ask_name() -> bool {
-    if !ask(&say_name, &name, 20) { return false }
-    file_name(&name)
-    return true
+/// The file dialog; true: `file` is ready, in its user area.
+proc ask_file(title: *byte, button: *byte) -> bool {
+    clear_line(1)
+    clear_line(2)
+    hi_begin()
+    var ok = file_box(title, button, &its_type)
+    hi_end()
+    return ok
 }
+/// The picture may be forgotten: it is saved, or not wanted.
 proc may_go() -> bool {
     if !changed { return true }
-    return sure(&say_unsaved)
+    switch alert("This picture is not saved.\0", "Save\0Forget it\0Cancel\0") {
+        1 { return save() }
+        2 { return true }
+    }
+    return false
 }
 /// Reads `file`; what is wrong: 0 nothing, 1 there is none, 2 it is not ours
 proc read_file() -> byte {
@@ -1231,33 +1230,45 @@ proc read_file() -> byte {
     return 0
 }
 proc recall() -> bool {
+    var wrong = read_file()
+    file_leave()
+    if wrong == 1 {                                 // the picture we have stays
+        alert("There is no such file.\0", &ok_only)
+        return false
+    }
     changed = false
     gone.bytes = 0
     current = 0 as *Element
-    var wrong = read_file()
     there_is = wrong == 0
     if wrong == 0 {
         if first.bytes != 0 { current = first }
         return true
     }
-    if wrong == 1 { message(&say_no_file) } else { message(&say_not_ours) }
+    alert("This is not a picture of GSXDRAW,\0or it is too big.\0", &ok_only)
     return false
 }
-proc save() {
+/// False: it is not saved, by choice or as it did not work.
+proc save() -> bool {
     if !there_is {
-        message(&say_nothing)
-        return
+        alert("There is no picture yet:\0Create or Recall one.\0", &ok_only)
+        return false
     }
-    if !ask_name() { return }
-    if bdos(17, (&file) as word) != 0xFF {
-        if !sure(&say_there) { return }
-        bdos(19, (&file) as word)
+    if !ask_file("Save the picture", "Save") { return false }
+    var ok = bdos(17, (&file) as word) == 0xFF
+    if !ok {
+        ok = alert("There is a file with this name.\0", "Replace\0Cancel\0") == 1
+        if ok { bdos(19, (&file) as word) }
     }
+    if !ok {
+        file_leave()
+        return false
+    }
+    prompt("Saving ...")
     file.ex[0] = 0
     file.cr = 0
     picture.bytes = last as word + 2 - first as word
     var from = picture as word
-    var ok = bdos(22, (&file) as word) != 0xFF
+    ok = bdos(22, (&file) as word) != 0xFF
     var end = last as word + 2
     while ok && from < end {
         bdos(26, from)
@@ -1266,40 +1277,12 @@ proc save() {
     }
     bdos(26, 0x80)
     if ok { ok = bdos(16, (&file) as word) != 0xFF }
-    if !ok {
-        message(&say_no_disk)
-        return
-    }
-    changed = false
-    message(&say_saved)
-}
-data every: byte[] = "????????DRW"
-/// The picture files, five in a row.
-proc directory() {
-    gsx(3, 0, 0)
-    set(22, 7)
-    letters(1)
-    fill(&file, 0, size(file))
-    copy(&file.name, &every, 11)
-    bdos(26, 0x80)
-    var row: word = 26000
-    var column: byte = 0
-    var k = bdos(17, (&file) as word)
-    while k != 0xFF {
-        var f = (0x80 + (word(k & 3) << 5)) as *Fcb
-        fill(&line, 0, 12)
-        for i in 0..8 { line[i] = f.name[i] & 0x7F }
-        text(1230 + word(column) * 6150, row, &line[0])
-        column += 1
-        if column == 5 {
-            column = 0
-            if row > 2000 { row -= 1638 }
-        }
-        k = bdos(18, (&file) as word)
-    }
+    file_leave()
+    if ok { changed = false } else { alert("The picture is not saved: the disk\0is full, or cannot be written.\0", &ok_only) }
+    return ok
 }
 
-data main_menu: byte[] = "Create  Recall  Edit  Save  Directory  Exit"
+data main_menu: byte[] = "Create  Recall  Edit  Save  Exit"
 data no_gsx: byte[] = "GSXDRAW needs DDC128.PRL, and a video chip (VDC) with 64K\r\n$"
 data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
 
@@ -1309,7 +1292,8 @@ proc main() {
     var named = false
     if *tail != 0 {
         *(tail + 1 + *tail) = 0
-        file_name(tail + 1)
+        parse_name(tail + 1, (&file) as *byte)
+        copy(&file.name[8], &its_type, 3)
         named = file.name[0] != ' '
     }
     block[0] = (&control[0]) as word
@@ -1324,7 +1308,14 @@ proc main() {
     gsx(1, 0, 10)
     if ints_out[0] == 0 { fail(&no_gsx) }
     var k: byte = 0
-    if named && recall() {
+    if !hi_find() { fail(&no_gsx) }
+    file_start()
+    if named {
+        if file.drive == 0 { file.drive = bdos(25, 0) + 1 }
+        file_from(&file)
+        named = recall()
+    }
+    if named {
         edit()
         k = 3
     }
@@ -1343,25 +1334,24 @@ proc main() {
                 }
             }
             1 {
-                if may_go() && ask_name() && recall() {
-                    edit()
-                    k = 3
+                if may_go() && ask_file("Recall a picture", "Open") {
+                    if recall() {
+                        edit()
+                        k = 3
+                    } else { redraw() }
                 }
             }
             2 {
                 if there_is {
                     edit()
                     k = 3
-                } else { message(&say_nothing) }
+                } else { alert("There is no picture yet:\0Create or Recall one.\0", &ok_only) }
             }
             3 { save() }
-            4 {
-                unframe()
-                directory()
-            }
-            5 { if may_go() { break } }
+            4 { if may_go() { break } }
             else { k = 0 }
         }
     }
+    file_end()
     gsx(2, 0, 0)
 }

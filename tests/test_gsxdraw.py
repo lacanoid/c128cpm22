@@ -72,7 +72,7 @@ class GsxDraw(unittest.TestCase):
 
     def saved(self, keys, **kw):
         """what it saves after these keys in the Edit Menu of a new picture"""
-        return elements(self.draw("C" + keys + "\rSA\r ", **kw)["A.DRW"])
+        return elements(self.draw("C" + keys + "\rSA\r", **kw)["A.DRW"])
 
     M = (16384, 16380)
 
@@ -125,21 +125,46 @@ class GsxDraw(unittest.TestCase):
         self.assertEqual(sorted(x[1] for x in e), [1, 7])
 
     def test_recall(self):
-        a = self.draw("CAC " + move(3, 0) + " O\rSCIRC\r ")["CIRC.DRW"]
-        b = self.draw("\rSB\r ", files=[("CIRC.DRW", a)], args=["CIRC"])
+        a = self.draw("CAC " + move(3, 0) + " O\rSCIRC\r")["CIRC.DRW"]
+        b = self.draw("\rS\x15B\r", files=[("CIRC.DRW", a)], args=["CIRC"])
         self.assertEqual(b["B.DRW"], a)
         first = [self.picture.at(x, 100) for x in range(640)]
-        self.draw("RCIRC\r\rSC\r ", files=[("CIRC.DRW", a)])
+        self.draw("RCIRC\r\rS\x15C\r", files=[("CIRC.DRW", a)])
         self.assertEqual(self.files["C.DRW"], a)
         self.assertEqual([self.picture.at(x, 100) for x in range(640)], first)
+        self.assertIn("A.DRW", self.draw("CAC " + move(3, 0) + " O\r" + "RF\x15NONE\r\rS\x15A\r"))   # none: ours stays
         for bad in (b"x" * 256, a[:8] + b"\xff\xff" + a[10:], a[:16] + b"\x05" + a[17:], b""):      # not ours, or damaged
-            self.draw("RBAD\r E ", files=[("BAD.DRW", bad)])
-        # (the directory: only in VICE, this BDOS finds no ?s)
+            self.draw("RBAD\r\rE\r", files=[("BAD.DRW", bad)])
 
     def test_leaves(self):
         """an unsaved picture is asked about; it ends"""
-        self.draw("CAB " + move(1, 1) + " \r6 " + "\xff" * 9)
+        self.draw("CAB " + move(1, 1) + " \r5F" + "\xff" * 9)
         self.assertIn("exit ", self.how)
+
+    def test_dialogs(self):
+        """what they cover comes back; an unsaved picture can be saved on the way out"""
+        bar = "CAB " + move(2, 1) + " \r"
+        self.draw(bar + "S\x1b")
+        before = self.picture.vdc[0x4000:0xBF40]
+        self.draw(bar + "S")
+        self.assertNotEqual(self.picture.vdc[0x4000:0xBF40], before)
+        self.draw(bar + "SS\x1bS\x1b")
+        self.assertEqual(self.picture.vdc[0x4000:0xBF40], before)
+        self.draw(bar + "SA?\r\r\x1b")                          # an alert over the dialog
+        self.assertEqual(self.picture.vdc[0x4000:0xBF40], before)
+        self.assertIn("ONE.DRW", self.draw(bar + "5SONE\r" + "\xff" * 9))
+        self.assertIn("exit ", self.how)
+        two = self.draw(bar + "SA\rS\x15A.DRW\r\t\rSB\r")          # Replace? Cancel
+        self.assertEqual(sorted(two), ["A.DRW"])
+
+    def test_choose(self):
+        """a name from the list: down into it, down, RETURN"""
+        a, b = (self.draw("CAB " + move(n, 1) + " \rSX\r")["X.DRW"] for n in (1, 3))
+        files = [("AA.DRW", a), ("BB.DRW", b), ("CC.TXT", b)]
+        d = self.draw("R" + "\x18\x18\r" + "\rS\x15NEW\r", files=files)
+        self.assertEqual(d["NEW.DRW"], b)
+        d = self.draw("R" + "\tA\r" + "\rS\x15NEW\r", files=files)
+        self.assertEqual(d["NEW.DRW"], a)
 
     def test_mouse(self):
         """clicks in the menus and on the drawing surface"""

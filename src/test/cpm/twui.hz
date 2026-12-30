@@ -336,7 +336,7 @@ const UI_BUTTON = 1             // text in the middle of width; key
 const UI_CHECK  = 2             // value: 0 or 1
 const UI_RADIO  = 3             // value: `most` when it is this one
 const UI_EDIT   = 4             // value: the text, at most `most` characters and a 0; no label of its own
-const UI_LIST   = 5             // value: a List; `most` rows
+const UI_LIST   = 5             // value: a List; `most` rows; text "": a click on the chosen item is RETURN
 
 struct Part {
     kind:  byte
@@ -495,8 +495,9 @@ proc ui_choose(n: byte) {
     ui_draw_part(n)
     TWEND()
 }
-/// The next part that takes keys, forwards (1) or back (FFh)
-proc ui_next(by: byte) {
+/// The next part that takes keys, forwards (1) or back (FFh). A list where nothing is chosen yet gets its first item: what
+/// ui_ask gives back.
+proc ui_next(by: byte) -> byte {
     var n = ui_focus
     repeat ui_dialog.count {
         n += by
@@ -505,6 +506,10 @@ proc ui_next(by: byte) {
         if ui_dialog.parts[n].kind != UI_TEXT { break }
     }
     ui_choose(n)
+    var p = &ui_dialog.parts[n]
+    if p.kind != UI_LIST { return 0 }
+    if ui_its_list(p).chosen != UI_NONE { return 0 }
+    return ui_pick(0)
 }
 /// The dialog on the screen, part `focus` chosen (or the first one behind it that takes keys).
 /// What is under it is kept if it has room: at most 1968 cells, with all that is open.
@@ -646,7 +651,10 @@ proc ui_list_click() -> byte {
     var l = ui_its_list(p)
     var row = event.row - ui_top - p.row
     if event.col - ui_left - p.col < p.width - 1 {
-        if l.top + row == l.chosen { return ui_default() }      // the chosen one again: as RETURN
+        if l.top + row == l.chosen {                            // the chosen one again: as RETURN
+            if *p.text != 0 { return 0 }
+            return ui_default()
+        }
         return ui_pick(l.top + row)
     }
     if l.count <= p.most { return 0 }
@@ -712,11 +720,11 @@ proc ui_ask() -> byte {
                 TWSND(S_CLICK)
                 return ui_default()
             }
-            if k == K_TAB { ui_next(1) } else if kind == UI_LIST && k != K_LEFT && k != K_RIGHT {
+            if k == K_TAB { key = ui_next(1) } else if kind == UI_LIST && k != K_LEFT && k != K_RIGHT {
                 key = ui_list_key(ui_upper(k))
-            } else if k == K_DOWN { ui_next(1) } else if k == K_UP { ui_next(0xFF) } else if kind == UI_EDIT {
+            } else if k == K_DOWN { key = ui_next(1) } else if k == K_UP { key = ui_next(0xFF) } else if kind == UI_EDIT {
                 ui_edit_key(k)
-            } else if k == K_RIGHT { ui_next(1) } else if k == K_LEFT { ui_next(0xFF) } else if k == ' ' {
+            } else if k == K_RIGHT { key = ui_next(1) } else if k == K_LEFT { key = ui_next(0xFF) } else if k == ' ' {
                 key = ui_use()
             } else { key = ui_letter(ui_upper(k)) }
         }

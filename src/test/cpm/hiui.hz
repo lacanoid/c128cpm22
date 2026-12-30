@@ -1,0 +1,447 @@
+// hiui.hz - TWIN's drawing and event calls for a program on the hi-res screen (docs/TWIN.md "Dialogs on the hi-res
+// screen"): `uses "hiui.hz"` in place of twin.hzi, then `uses "twui.hz"`, and that file's dialogs and alerts come over a
+// GSX picture, in the text screen's 80 x 25 cells and TWIN's colours.
+//
+//     hi_find()                    once, first; false: not our BIOS
+//     hi_begin() ... hi_end()      around dialogs: the mouse's pointer is on the screen in between
+//
+// It draws straight into the VDC's memory, where our GSX driver has its picture (docs/VDCMODES.md, mode 12: bitmap at
+// 4000h, colours for cells of 8 x 2 points at 8000h). GSX takes 20 ms for a letter, this 0.3. What a dialog covers is copied to
+// C000h, spare memory of the VDC, so it comes back to the point; the driver need not know. (Pictures of the screen, C= P, are
+// kept there too: one that SCREEN has not saved yet is gone then.)
+// No menus: twui.hz's ui_bar and ui_menu are not for this.
+
+const EVKEY  = 1                // as twin.hzi has them
+const EVDOWN = 2
+const EVUP   = 3
+const EVMOVE = 4
+const EVTIME = 5
+const S_TICK  = 38
+const S_CLOSE = 37
+const S_CLICK = 39
+const S_ALERT = 40
+
+struct Event {
+    row: byte
+    col: byte
+    key: byte
+    button: byte
+}
+var event: Event
+var TWNC:  byte = 80
+var TWAT:  byte
+var TWFRM: byte
+
+const HI_BITMAP = 0x4000        // in the VDC
+const HI_ATTRS  = 0x8000
+const HI_SPARE  = 0xC000
+
+include "c128.inc"
+extern var CMV3: byte
+
+asm proc hi_find() -> bool in Z trusted {
+        JP    CMFIND
+}
+/// CONMODE 8: n bytes from bank 0
+asm proc hi_bank0(from: word in HL, to: *byte in DE, n: byte in B) trusted {
+        LD    C,8
+        JP    CMCALL
+}
+/// CONMODE 10: FFh the buttons, FFh back: there is no mouse
+asm proc hi_buttons() -> byte in A trusted {
+        LD    E,0FFh
+        LD    C,10
+        JP    CMCALL
+}
+/// Where bank 0 has the buttons; 7 bytes before them the place: 0-319 across, a word, and 0-199 down
+asm proc hi_mouse_place() -> word in HL trusted {
+        LD    E,5
+        LD    C,10
+        JP    CMCALL
+}
+
+// ------------------------------------------------------------- the VDC
+
+/// n bytes of this value, by the VDC itself
+asm proc hi_fill(at: word in HL, value: byte in E, n: byte in D) keeps HL trusted {
+        CALL  HIADR
+        LD    A,31
+        CALL  HISEL
+        OUT   (C),E
+        DEC   D
+        RET   Z
+        LD    A,24              ; its bit 7 = 0: fill
+        CALL  HISEL
+        IN    A,(C)
+        AND   7Fh
+        OUT   (C),A
+        LD    A,30
+        CALL  HISEL
+        OUT   (C),D
+        RET
+HISEL:  LD    BC,0D600h         ; register A; BC = its data
+        OUT   (C),A
+HIS1:   IN    A,(C)
+        RLA
+        JR    NC,HIS1
+        INC   C
+        RET
+HIADR:  LD    A,18              ; its memory's address: HL
+        CALL  HISEL
+        OUT   (C),H
+        LD    A,19
+        CALL  HISEL
+        OUT   (C),L
+        RET
+}
+/// n bytes from one place to another, by the VDC itself
+asm proc hi_copy(from: word in DE, to: word in HL, n: byte in A) keeps DE, HL trusted {
+        PUSH  AF
+        CALL  HIADR
+        LD    A,24              ; bit 7 = 1: copy
+        CALL  HISEL
+        IN    A,(C)
+        OR    80h
+        OUT   (C),A
+        LD    A,32
+        CALL  HISEL
+        OUT   (C),D
+        LD    A,33
+        CALL  HISEL
+        OUT   (C),E
+        LD    A,30
+        CALL  HISEL
+        POP   AF
+        OUT   (C),A
+        RET
+}
+/// R24 as the GSX driver left it and wants it: fills, no copies
+asm proc hi_fills_again() trusted {
+        LD    A,24
+        CALL  HISEL
+        IN    A,(C)
+        AND   7Fh
+        OUT   (C),A
+        RET
+}
+asm proc hi_read(at: word in HL) -> byte in A keeps DE, HL trusted {
+        CALL  HIADR
+        LD    A,31
+        CALL  HISEL
+        IN    A,(C)
+        RET
+}
+
+// the letters, 00-7F: 8 planes of 128 bytes, the first with the top row of each
+var hi_font: byte[1024] align 256
+
+asm proc hi_get_font() trusted {
+        LD    HL,2000h          ; the text's: 16 bytes for a character, 8 used
+        LD    DE,HI_FONT
+HGF1:   PUSH  DE
+        CALL  HIADR
+        LD    A,31
+        LD    BC,0D600h
+        OUT   (C),A
+        LD    B,8
+HGF2:   PUSH  BC
+        LD    BC,0D600h
+HGF3:   IN    A,(C)
+        RLA
+        JR    NC,HGF3
+        INC   C
+        IN    A,(C)
+        LD    (DE),A
+        LD    A,E               ; + 128
+        ADD   A,80h
+        LD    E,A
+        JR    NC,HGF4
+        INC   D
+HGF4:   POP   BC
+        DJNZ  HGF2
+        LD    BC,16
+        ADD   HL,BC
+        POP   DE
+        INC   E
+        BIT   7,E
+        JR    Z,HGF1
+        RET
+}
+/// The text s (letters 01-7F, a 0 behind it) in the bitmap, its first letter's top row at `at`
+asm proc hi_letters(s: *byte in DE, at: word in HL) trusted {
+        LD    C,0               ; the row
+HLT1:   PUSH  BC
+        PUSH  DE
+        PUSH  HL
+        LD    B,C
+        CALL  HLT5
+        POP   HL
+        LD    DE,80
+        ADD   HL,DE
+        POP   DE
+        POP   BC
+        INC   C
+        BIT   3,C
+        JR    Z,HLT1
+        RET
+HLT5:   PUSH  BC
+        CALL  HIADR
+        POP   BC
+        LD    A,B
+        LD    L,0
+        SRL   A
+        RR    L
+        ADD   A,HI_FONT >> 8
+        LD    H,A
+        LD    A,L
+        LD    (HLT7+1),A
+        LD    BC,0D600h
+        LD    A,31
+        OUT   (C),A
+HLT6:   LD    A,(DE)
+        OR    A
+        RET   Z
+        INC   DE
+HLT7:   OR    0                 ; patched: 80h for the odd rows
+        LD    L,A
+HLT8:   IN    A,(C)
+        RLA
+        JR    NC,HLT8
+        INC   C
+        LD    A,(HL)
+        OUT   (C),A
+        DEC   C
+        JR    HLT6
+}
+
+// ------------------------------------------------------------- what twui.hz calls
+
+// glyphs of the second set that it uses, at our letters 0C-0F: boxed arrows, a shade, solid
+data hi_glyphs: byte[] = {
+    0xFF, 0x81, 0x99, 0xBD, 0x99, 0x99, 0x81, 0xFF,
+    0xFF, 0x81, 0x99, 0x99, 0xBD, 0x99, 0x81, 0xFF,
+    0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+}
+var hi_one: byte[2]
+
+proc hi_bitmap_at(row: byte, col: byte) -> word { return HI_BITMAP + word(row) * 640 + word(col) }
+proc hi_attrs_at(row: byte, col: byte) -> word { return HI_ATTRS + word(row) * 320 + word(col) }
+
+proc VTEXT(s: *byte, row: byte, col: byte) {
+    var n: byte = 0
+    var p = s
+    while *p++ != 0 { n++ }
+    if n == 0 { return }
+    var a = TWAT & 15                               // the letters' colour on black, or black on it
+    if TWAT & 0x40 != 0 { a = TWAT << 4 }
+    var at = hi_attrs_at(row, col)
+    repeat 4 {
+        hi_fill(at, a, n)
+        at += 80
+    }
+    hi_letters(s, hi_bitmap_at(row, col))
+}
+proc VCELL(c: byte, row: byte, col: byte) {
+    switch c {
+        0xA3 { c = 0x0C }
+        0xA4 { c = 0x0D }
+        0xB1 { c = 0x0E }
+        0xDB { c = 0x0F }
+        0    { c = ' ' }
+    }
+    hi_one[0] = c & 0x7F
+    VTEXT(&hi_one[0], row, col)
+}
+var hi_row:    byte[81]
+var hi_middle: byte
+proc hi_box_row(row: byte, col: byte, cols: byte, left: byte, right: byte) {
+    fill(&hi_row[0], hi_middle, 80)
+    hi_row[0] = left
+    hi_row[cols - 1] = right
+    hi_row[cols] = 0
+    VTEXT(&hi_row[0], row, col)
+}
+/// A frame of the line glyphs (01-0B), blanks in it
+proc VBOX(row: byte, col: byte, rows: byte, cols: byte) {
+    hi_middle = 1
+    hi_box_row(row, col, cols, 6, 8)
+    hi_middle = ' '
+    repeat rows - 2 {
+        row++
+        hi_box_row(row, col, cols, 2, 2)
+    }
+    hi_middle = 1
+    hi_box_row(row + 1, col, cols, 7, 9)
+}
+
+struct Kept {
+    row: byte
+    col: byte
+    rows: byte
+    cols: byte
+    at: word
+}
+var hi_kept:   Kept[4]
+var hi_n_kept: byte
+var hi_free:   word = HI_SPARE
+
+/// The rectangle's points and colours to the spare memory, or back
+proc hi_move(k: *Kept, back: bool) {
+    var at = k.at
+    var from = hi_bitmap_at(k.row, k.col)
+    var lines = k.rows << 3
+    repeat 2 {
+        repeat lines {
+            if back { hi_copy(at, from, k.cols) } else { hi_copy(from, at, k.cols) }
+            from += 80
+            at += word(k.cols)
+        }
+        from = hi_attrs_at(k.row, k.col)
+        lines = k.rows << 2
+    }
+    hi_fills_again()
+    if !back { hi_free = at }
+}
+/// True: there is no room, 1365 cells in all
+proc VSAVE(row: byte, col: byte, rows: byte, cols: byte) -> bool {
+    var k = &hi_kept[hi_n_kept]
+    var cells: word = 0
+    repeat rows { cells += word(cols) }
+    k.row = row
+    k.col = col
+    k.rows = rows
+    k.cols = cols
+    k.at = hi_free
+    hi_n_kept++
+    if cells * 12 > 0 - hi_free {
+        k.rows = 0                                  // (VREST does nothing then)
+        return true
+    }
+    hi_move(k, false)
+    return false
+}
+proc VREST() {
+    hi_n_kept--
+    var k = &hi_kept[hi_n_kept]
+    hi_free = k.at
+    if k.rows != 0 { hi_move(k, true) }
+}
+proc item_state(key: byte) -> byte { return 0 }     // (menus: not here)
+proc TWSND(slot: byte) { }                          // (TWIN's sounds are not loaded)
+proc TWDLY(tenths: byte) -> bool { return false }
+
+// ------------------------------------------------------------- the pointer
+
+// an arrow, its points turned round (XOR): twice leaves no trace. It is off while something is drawn
+data hi_arrow: byte[] = { 0x80, 0xE0, 0xF8, 0xFE, 0xF0, 0xD8, 0x8C, 0x06 }
+
+var hi_mouse:   word            // where bank 0 has its place; 0: no mouse
+struct Spot {
+    x: word                     // 0-319
+    y: byte
+}
+var hi_spot:    Spot
+var hi_new:     Spot
+var hi_held:    byte            // the buttons, the last time
+var hi_lock:    byte
+var hi_shown:   bool
+
+proc hi_turn(at: word, bits: byte) {
+    if bits != 0 { hi_fill(at, hi_read(at) ^ bits, 1) }
+}
+proc hi_pointer() {
+    var x = hi_spot.x << 1
+    var at = HI_BITMAP + word(hi_spot.y) * 80 + (x >> 3)
+    var rows = 200 - hi_spot.y
+    if rows > 8 { rows = 8 }
+    var edge = x >= 632
+    var p = &hi_arrow[0]
+    repeat rows {
+        var bits = word(*p++) << 8
+        repeat lo(x) & 7 { bits = bits >> 1 }
+        hi_turn(at, hi(bits))
+        if !edge { hi_turn(at + 1, lo(bits)) }
+        at += 80
+    }
+    hi_shown = !hi_shown
+}
+proc TWBEG() {
+    if hi_lock == 0 && hi_shown { hi_pointer() }
+    hi_lock++
+}
+proc TWEND() {
+    hi_lock--
+    if hi_lock == 0 && hi_mouse != 0 { hi_pointer() }
+}
+proc hi_begin() {
+    if hi_font['A' + 128 * 2] == 0 {                // the first time (an A's third row is not empty)
+        hi_get_font()
+        var g = &hi_glyphs[0]
+        for i in 0x0C..0x10 {
+            var to = &hi_font[0] + word(i)
+            repeat 8 {
+                *to = *g++
+                to += 128
+            }
+        }
+    }
+    hi_held = hi_buttons()
+    hi_mouse = 0
+    if hi_held != 0xFF {
+        hi_mouse = hi_mouse_place() - 7
+        hi_bank0(hi_mouse, (&hi_spot) as *byte, 3)
+        TWBEG()
+        TWEND()
+    }
+}
+proc hi_end() {
+    if hi_shown { hi_pointer() }
+    hi_mouse = 0
+}
+
+// ------------------------------------------------------------- events
+
+/// The next one's kind, as twin.hzi's. The right button is ESC.
+proc wait_event() -> byte {
+    loop {
+        var k = hi_key()
+        if k != 0 {
+            if k == 3 { k = 27 }
+            event.key = k
+            return EVKEY
+        }
+        if hi_mouse != 0 {
+            var now = hi_buttons()
+            hi_bank0(hi_mouse, (&hi_new) as *byte, 3)
+            if hi_new.x != hi_spot.x || hi_new.y != hi_spot.y {
+                TWBEG()
+                hi_spot.x = hi_new.x
+                hi_spot.y = hi_new.y
+                TWEND()
+            }
+            var row = hi_spot.y >> 3
+            var col = lo(hi_spot.x >> 2)
+            var moved = row != event.row || col != event.col
+            event.row = row
+            event.col = col
+            var other = now ^ hi_held
+            hi_held = now
+            if other & 1 != 0 {
+                event.button = 1
+                if now & 1 != 0 { return EVDOWN }
+                return EVUP
+            }
+            if other & now & 2 != 0 {
+                event.key = 27
+                return EVKEY
+            }
+            if moved { return EVMOVE }
+        }
+    }
+}
+asm proc hi_key() -> byte in A trusted {
+        LD    C,6
+        LD    E,0FFh
+        JP    5
+}

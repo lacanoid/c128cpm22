@@ -743,6 +743,8 @@ boot: look at its cycles. In zsh never leave a `$_` on a command line (it ran a 
 **TWDEMO and TWIN's menus in HZ/M** (the user, 2026-12-30; docs/TWIN.md "Menus, dialogs and windows in HZ/M"): twui.hz, twwin.hz, twacc.hz; twdemo.hz
 is the example (accessories too), CKUI the test (diag disk); tests/test_twui.py, test_twdemo.py. Next to convert, ours only: TWCLOCK, FONT, SOUND, SCREEN,
 HELP. TWDESK still has twaes.inc. In HZ/M `+` binds tighter than `&`. 132 columns: an idea for cpm128 only, never the C128 (the user).
+**File dialogs** (2026-12-30; docs/TWIN.md): filebox.hz (any program), hiui.hz (twui.hz's dialogs over a GSX picture, straight into the VDC: GSX's text takes
+20 ms a letter). R24 back to fill after a block copy, or the GSX driver's fills are copies. Missing drives are tried first, no Bdos Err. Next for GSXDRAW: accessories, .GEM.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a
