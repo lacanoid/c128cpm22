@@ -19,6 +19,7 @@ from mkpic import (BAYER, BLACK, BLUE, BROWN, GREY, H, KEY, LBLUE, LCYAN, LRED, 
 from pictures.v0_8 import SPRITES
 
 WINTER = 3
+LARGEST = 0x7C00 - 0x3300               # twclock.z80: FILE to FILEND
 SHORE = 58                              # the water: rows 58-71
 
 
@@ -123,6 +124,8 @@ def main():
     p, args = pictures.choose(sys.argv[1:])
     pics = [p.clock(s) for s in range(4)]
     data = scr.lowres(pics, True, "clock")
+    if len(data) > LARGEST:                     # (its last rows would be left out)
+        raise SystemExit(f"{args[0]}: {len(data)} bytes, TWCLOCK takes {LARGEST}: less dither, larger areas")
     with open(args[0], "wb") as f:
         f.write(data)
     out = "; made by tools/mkclock.py: bytes, rows, pixels (0 see-through)\n"

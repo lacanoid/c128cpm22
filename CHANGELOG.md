@@ -12,6 +12,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   little low.
 - **K: shows a Commodore file's type** when its name has none: LETTER.SEQ, GAME.PRG, .USR. A new or changed X.SEQ is a SEQ file X again, so that
   a C64 finds it. `K:LETTER` still works. If two files look alike, deleting takes only the first (both before).
+- **New pictures**, after trump X: CKTERM's low-res page has the Wheel of Fortune, which turns, with three riders; TWCLOCK stands at a fair by a river,
+  with a big wheel whose windows are lit at night. The earlier ones stay: `make PICTURES=v0.9`.
 - **GSXDRAW has file dialogs**: Recall and Save show the pictures there are, with other drives and user areas beside them, for mouse and keys. It asks before
   an unsaved picture is lost, and can save it then. A drive that does not answer gives a message now; before, the program could end there and
   the picture was lost. Recalling a name that does not exist keeps the picture you have.

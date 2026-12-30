@@ -3,9 +3,10 @@
 source): a 160 x 100 picture, packed, and sprites for CONMODE 13. Each release
 has a picture of its own, tools/pictures/ (docs/SCREENS.md "A picture for each release").
 
-A byte is two pixels, the left one its low half (docs/CONSOLE.md
-"Low-res"). The packed picture (LRPICT): n < 80h: the next byte n times;
-80h + n: n bytes as they are; 0: the end. No run crosses a row's end."""
+A byte is two pixels, the left one its low half (docs/CONSOLE.md "Low-res"). LRPICT is
+the picture, then what turns in it (turning()), packed together: n < 80h: n bytes as
+they are; 80h + n, d: n + 3 bytes again from d + 1 back; C0h + n, d (2 bytes): n + 4
+from d back; 0: the end. Dither patterns repeat, so this takes half of what runs did."""
 import os
 import sys
 
@@ -32,39 +33,79 @@ def places(p):
            "; flags, the shape now, the place for what is under it, its two shapes\nLROBJS:")
     for name, (x, y, end) in b["sprites"].items():
         how, step, other = b["moves"][name]
-        flags = sum({"bob": 1, "alone": 4, "stay": 8}[h] for h in how) + (2 if other else 0)
+        flags = sum({"bob": 1, "alone": 4, "stay": 8, "orbit": 16}[h] for h in how) + (2 if other else 0)
         first = "LRCAT1" if name == "LRCAT2" else name
         out += (f" DB    {x},{y},{end},{step - 1},{flags}\n        DW    {name},{'LRSV' if 'alone' in how else 'LRSV+130'},"
                 f"{first},{other or name}\n       ")
     bob = [b["sprites"][n][1] for n in b["sprites"] if "bob" in b["moves"][n][0]]
-    assert len(bob) == 1 and len(b["stars"]) == 8 and len(b["twinkle"]) == 4
+    assert len(bob) <= 1 and len(b["stars"]) == 8 and len(b["twinkle"]) == 4
     out = out.rstrip() + f"\nLRNOBJ  EQU   {len(b['sprites'])}\nLRLEFT  EQU   {b['left']}\n"
-    out += "LRBOB:  DB    " + ",".join(str(bob[0] + n) for n in (0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0, 0)) + "\n"
+    out += "LRBOB:  DB    " + ",".join(str((bob or [0])[0] + n) for n in (0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0, 0)) + "\n"
     out += "LRSTRS: DB    " + ",".join(f"{32 + y},{32 + x}" for y, x in b["stars"]) + "\n"
+    way = b.get("way", [])                      # places on a round way, for "orbit"
+    assert len(way) < 256 and all(x > b["left"] and x % 2 == 0 for x, _ in way)
+    assert all(abs(x - way[i - 1][0]) <= 2 and abs(y - way[i - 1][1]) <= 1 for i, (x, y) in enumerate(way))
+    out += f"LRNWAY  EQU   {len(way)}\nLRWAY:\n" + db(bytes(n for xy in way for n in xy))
     return out + 'LRTWNK: DB    "%s"\n' % "".join(chr(48 + c) for c in b["twinkle"])
+
+
+def turning(p):
+    """what turns in the picture (turns() and bands() of a release's file): the bands' places,
+    (asl source), and all phases one after the other, each band with its size (bytes)"""
+    bands = p.bands() if hasattr(p, "turns") else []
+    phases = list(p.turns()) if bands else []
+    raw = b""
+    for blocks in phases:
+        for (_, _, w, h), rows in zip(bands, blocks):
+            assert (len(rows[0]), len(rows)) == (w, h) and w % 2 == 0
+            raw += bytes([w // 2, h]) + b"".join(bytes_of(rows))
+    out = f"LRNPHA  EQU   {len(phases)}\nLRNBND  EQU   {len(bands)}\nLRTSIZ  EQU   {len(raw)}\n"
+    out += f"LRTPH   EQU   {len(raw) // max(1, len(phases))}\n"
+    return out + "LRBNDS:\n" + db(bytes(n for x, y, _, _ in bands for n in (x, y))), raw
 
 
 def bytes_of(rows):
     return [bytes(r[i] | r[i + 1] << 4 for i in range(0, len(r), 2)) for r in rows]
 
 
-def pack(row):
-    out, lit, i = bytearray(), bytearray(), 0
-    while i < len(row):
-        n = 1
-        while i + n < len(row) and row[i + n] == row[i]:
-            n += 1
-        if n >= 3:
-            if lit:
-                out += bytes([0x80 + len(lit)]) + lit
-                lit = bytearray()
-            out += bytes([n, row[i]])
+def pack(data):
+    """as small as these pieces can make it: the cheapest way from each byte to the end, last first"""
+    n = len(data)
+    seen, found = {}, []
+    for i in range(n):                          # the longest copy from near (a byte for how far) and from anywhere
+        near = far = (0, 0)
+        places = seen.setdefault(data[i:i + 3], []) if i + 3 <= n else []
+        for j in reversed(places):
+            m = 3
+            while m < 67 and i + m < n and data[j + m] == data[i + m]:
+                m += 1
+            if i - j <= 256 and m > near[0]:
+                near = m, i - j
+            if m > far[0]:
+                far = m, i - j
+            if far[0] == 67:
+                break
+        places.append(i)
+        found.append((near, far))
+    cost, how = [0] * (n + 1), [None] * n
+    for i in range(n - 1, -1, -1):
+        (near, d), (far, e) = found[i]
+        ways = [(1 + m + cost[i + m], m, 0) for m in range(1, min(127, n - i) + 1)]
+        ways += [(2 + cost[i + m], m, d) for m in range(3, min(near, 66) + 1)]
+        ways += [(3 + cost[i + m], m, e) for m in range(4, far + 1) if e > 256]
+        best = min(ways)
+        cost[i], how[i] = best[0], best[1:]
+    out, i = bytearray(), 0
+    while i < n:
+        m, d = how[i]
+        if not d:
+            out += bytes([m]) + data[i:i + m]
+        elif d <= 256:
+            out += bytes([0x80 + m - 3, d - 1])
         else:
-            lit += row[i:i + n]
-        i += n
-    if lit:
-        out += bytes([0x80 + len(lit)]) + lit
-    return bytes(out)
+            out += bytes([0xC0 + m - 4, d & 255, d >> 8])
+        i += m
+    return bytes(out) + b"\0"
 
 
 def unpack(data):
@@ -72,11 +113,15 @@ def unpack(data):
     while data[i]:
         n = data[i]
         if n < 0x80:
-            out += bytes([data[i + 1]]) * n
-            i += 2
+            out += data[i + 1:i + 1 + n]
+            i += 1 + n
+            continue
+        if n < 0xC0:
+            n, d, i = n - 0x80 + 3, data[i + 1] + 1, i + 2
         else:
-            out += data[i + 1:i + 1 + n - 0x80]
-            i += 1 + n - 0x80
+            n, d, i = n - 0xC0 + 4, data[i + 1] | data[i + 2] << 8, i + 3
+        for _ in range(n):
+            out.append(out[-d])
     return bytes(out)
 
 
@@ -95,10 +140,11 @@ def db(data):
 def main():
     p, args = pictures.choose(sys.argv[1:])
     pic = p.beach()
-    raw = bytes_of(pic)
-    packed = b"".join(pack(r) for r in raw) + b"\0"
-    assert unpack(packed) == b"".join(raw)
-    out = "; made by tools/mkpic.py\n" + places(p) + "LRPICT:\n" + db(packed)
+    wheel, turns = turning(p)
+    raw = b"".join(bytes_of(pic)) + turns
+    packed = pack(raw)
+    assert unpack(packed) == raw
+    out = "; made by tools/mkpic.py\n" + places(p) + "LRPICT:\n" + db(packed) + wheel
     for name in p.SPRITES:
         s = bytes_of(sprite(p.SPRITES, name))
         out += f"{name}:\n" + db(bytes([len(s[0]), len(s)]) + b"".join(s))
@@ -108,13 +154,14 @@ def main():
         import scr
         for k, name in enumerate(p.BEACH["sprites"]):
             x, y, end = p.BEACH["sprites"][name]
-            x = (x + 30 + k * 24) % end if end else x
+            if "orbit" not in p.BEACH["moves"][name][0]:
+                x = (x + 30 + k * 24) % end if end else x
             for j, r in enumerate(sprite(p.SPRITES, name)):
                 for i, c in enumerate(r):
                     if c:
                         pic[y + j][x + i] = c
         scr.write_png(args[1], pic, 5, 6)
-    print(f"{args[0]}: picture {len(packed)} bytes")
+    print(f"{args[0]}: {len(raw)} bytes packed to {len(packed)}")
 
 
 if __name__ == "__main__":

@@ -634,7 +634,7 @@ request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only
 tools/mkclock.py draws the four seasons; tests/test_twclock.py). **Pictures by release** (the user, 2026-12-29: "a different beach/clock picture
 for each release. keep archive of old ones", "tarock themed, like cards ... or tarot. we could choose one for each
 release", "even a different sprite animation in ckterm"): tools/pictures/vN_N.py, PICTURES in config.mk; v0.9 = IX, the
-Hermit; docs/SCREENS.md. MODE MOUSE ON finds the
+Hermit; v0.10 = X, the Wheel of Fortune (2026-12-30: turns; a fair for TWCLOCK); docs/SCREENS.md. ZPM3's disk has 0K free since. MODE MOUSE ON finds the
 key buffer by the first bytes of CONST (setmode.hz set_copying): C= P's code there broke pasting in
 build 83 (fixed; tests/test_paste.py). CONMODE version 16. New
 bell; slots 23-27 ASK OOPS READY DING GONG, 28-35 their further notes; SNDHSH before a

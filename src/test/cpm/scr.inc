@@ -2,7 +2,7 @@
 ; scr.inc - .SCR files: packing (docs/SCREENS.md; INCLUDE it)
 ;
 ; A packed run of bytes: n < 80h: the next byte n times; 80h + n: n bytes
-; as they are; 0: the end. As tools/mkpic.py and tools/scr.py.
+; as they are; 0: the end. As tools/scr.py (tools/mkpic.py packs another way).
 ;=====================================================================
 
 SC_KND  EQU   4                 ; the header (32 bytes, after "SCR1"):

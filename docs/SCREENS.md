@@ -74,8 +74,8 @@ version is 16 since then.
 
 ## TWCLOCK
 
-A clock to leave running, in a shop window say: a windmill, a cottage and
-a tree by a canal (each release has another place, below), the time in large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
+A clock to leave running, in a shop window say: a fair with a big wheel and a carousel,
+by a river (each release has another place, below), the time in large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
 which is full); low-res, so it needs the 64K video chip.
 
     TWCLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [ANALOG] [DEMO]
@@ -88,7 +88,7 @@ which is full); low-res, so it needs the 64K video chip.
   behind.
 - The **season** goes by the month. The sky follows the hour, with sunrise and sunset by
   the season; the **moon** has its real phase. Snow, petals, leaves, smoke,
-  butterflies or fireflies, a boat, a bird, a cat now and then (at night the Hermit); from 6 December to 6
+  butterflies or fireflies, a boat, a bird, a cat now and then (at night Fortune with a hoop); from 6 December to 6
   January there are lights on the tree.
 - **ANALOG** (or the key A) shows a face with an hour, a minute and a second hand, the date
   beside it.
@@ -110,6 +110,7 @@ the tarot. The old ones stay:
 |---|---|---|---|
 | v0.6 - v0.8 | (none yet) | a beach at sunset, with a boat, a UFO and two cats | a house by a lake below the mountains (since v0.8) |
 | v0.9 | IX, the Hermit | the old man with his lantern in the mountains, with an owl, a wolf and mist | a windmill by a canal; at night the Hermit walks by |
+| v0.10 | X, the Wheel of Fortune | blindfolded Fortune at her wheel, which turns, with a sphinx, a snake and a jackal riding on it | a fair by a river, with a big wheel; at night Fortune rolls a hoop by |
 
 Each release is a file in `tools/pictures/`: `beach()`, CKTERM's picture; `SPRITES` and
 `BEACH`, what moves over it, where and how, and the stars; `clock(season)`, TWCLOCK's
@@ -124,4 +125,9 @@ VDC's 16 colours; a sprite at most 24 pixels wide and 10 rows high, and one pict
 at most one that bobs and one that is `alone`. In TWCLOCK's, black is see-through (sky
 above row 58, water from 58 to 71, nothing from 78 down), light red is a window (dark by
 day, lit at night), and the time is at the top left, the calendar at the top right.
+What turns in CKTERM's picture (v0.10's wheel) is drawn beforehand in all its places: `bands()` says which parts
+of the picture change, `turns()` gives them for each place. Sprites that "orbit" follow `BEACH["way"]`, at most 2
+columns and 1 row a step. Picture and wheel are packed together by copies of what came before (`pack` in
+tools/mkpic.py): 6.5K, where runs alone took 11.8K. TWCLOCK.SCR may have 18688 bytes; mkclock.py stops above that.
+
 `tools/pictures/ideas.py` has a harbour with a lighthouse, drawn for the Moon (XVIII).

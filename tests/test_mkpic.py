@@ -1,6 +1,7 @@
 """CKTERM's low-res picture (tools/mkpic.py), and files that go on on a
 1581's directory track (tools/mkd64.py)."""
 import os
+import random
 import sys
 import unittest
 
@@ -17,8 +18,26 @@ class Pic(unittest.TestCase):
             with self.subTest(r):
                 rows = mkpic.bytes_of(pictures.get(r).beach())
                 self.assertEqual([len(b) for b in rows], [80] * 100)
-                packed = b"".join(mkpic.pack(b) for b in rows) + b"\0"
-                self.assertEqual(mkpic.unpack(packed), b"".join(rows))
+                raw = b"".join(rows) + mkpic.turning(pictures.get(r))[1]
+                self.assertEqual(mkpic.unpack(mkpic.pack(raw)), raw)
+
+    def test_packing(self):
+        rnd = random.Random(1)
+        for data in (b"", b"a", b"ab", bytes(300), b"abc" * 100, bytes(range(256)) * 3,
+                     bytes(rnd.randrange(3) for _ in range(900)), rnd.randbytes(400)):
+            self.assertEqual(mkpic.unpack(mkpic.pack(data)), data)
+
+    def test_the_wheel(self):
+        """v0.10's: its places differ, begin with the picture's, and stay out of the riders' way"""
+        p = pictures.get("v0.10")
+        turns = list(p.turns())
+        self.assertEqual(p.SPOKES * p.PHASES * 4, p.STEPS)      # as fast as the riders
+        self.assertEqual(len({str(t) for t in turns}), p.PHASES)
+        pic = p.beach()
+        for (x, y, w, h), rows in zip(p.bands(), turns[0]):
+            self.assertEqual([r[x:x + w] for r in pic[y:y + h]], rows)
+        for x, y in p.BEACH["way"]:
+            self.assertTrue(4 < x <= 160 - 18 and 3 <= y <= 90 - 12, (x, y))
 
     def test_sprites_fit_ckterm(self):
         for r in pictures.releases():

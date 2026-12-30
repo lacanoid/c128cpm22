@@ -88,7 +88,7 @@ JOYSTICK  = 0
 
 # The pictures of CKTERM's low-res page and of TWCLOCK: a release's, a file in
 # tools/pictures/ (docs/SCREENS.md). `make PICTURES=v0.8` has the old ones
-PICTURES  = v0.9
+PICTURES  = v0.10
 
 # Smooth scrolling (bank0.z80 SMTH0, docs/CONSOLE.md "Smooth scrolling"):
 # 1 = there, off until MODE SMOOTH ON; 0 = left out

@@ -28,7 +28,7 @@ CTRLC   EQU   3
 
 LUT     EQU   3100h             ; a landscape byte in the hour's colours
 MAP16   EQU   3200h             ; the same, a colour
-FILE    EQU   3800h             ; TWCLOCK.SCR
+FILE    EQU   3300h             ; TWCLOCK.SCR: 18688 bytes at most (mkclock.py)
 FILEND  EQU   7C00h
 LAND    EQU   7C00h             ; the season's frame, unpacked
 BASE    EQU   9C02h             ; the picture without what moves (2 bytes

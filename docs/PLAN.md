@@ -104,7 +104,7 @@ What helps most people first, and what other work rests on before that work. Det
 - Done: boxes with patterns by the 8502 (the user asked, 2026-12-29), the two GSX faults of v0.9, TERM, SCREEN PLOT, the first cpm128. Until it is out, the v0.9 disks still crash when a key is pressed in GSX.
 - **REPORT.COM**, item 1 above: "Reports from real machines" below.
 - **TWIN's menus, buttons and dialogs in HZ/M**, item 4: done (2026-12-30, docs/TWIN.md), TWDEMO uses them. **File dialogs in GSXDRAW**, on the same: done (same day).
-- **The picture**: trump X, the Wheel of Fortune, for CKTERM; a new place for TWCLOCK (docs/SCREENS.md).
+- **The picture**: trump X, the Wheel of Fortune, for CKTERM; a fair by a river for TWCLOCK: done (2026-12-30, docs/SCREENS.md).
 - If there is time: .APP files, the two BDOS patches, ANSI in TERM.
 
 ## A spreadsheet and a word processor for TWIN (the user's idea, 2026-12-29)

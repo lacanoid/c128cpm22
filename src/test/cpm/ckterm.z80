@@ -906,12 +906,14 @@ SCREND: DB    ESC,"G0"          ; all attributes off
 
         INCLUDE "lores.inc"
         INCLUDE "lrpic.inc"
-; after the file: low-res's picture, what is under the boat, a sprite with
-; its surroundings, and the stack
+; after the file: low-res's picture, what turns in it in all its places
+; (unpacked together), what is under the boat, a sprite with its
+; surroundings, and the stack
 LRPICH: EQU   $
 LRPIC:  EQU   LRPICH+2
-LRSV:   EQU   LRPIC+8000
+LRTBUF: EQU   LRPIC+8000
+LRSV:   EQU   LRTBUF+LRTSIZ
 LRCMP:  EQU   LRSV+260
-STACK:  EQU   LRCMP+2+13*11+128
+STACK:  EQU   LRCMP+2+13*12+128
 
         END
