@@ -77,10 +77,10 @@ class Hzm(unittest.TestCase):
             list(ex.map(lambda s: self.random(s, HZM_RANDOM=str(s)), range(1000, 1040)))
 
     def test_same_again(self):
-        """the same source gives the same program"""
+        """the same source gives the same program, however many processes make it"""
         text, out = hzmrandom.make(1001)[0], set()
-        for i in "123":
-            self.assertIsNone(self.compile(text, "same", PYTHONHASHSEED=i, HZM_RANDOM="1"))
+        for i in "124":
+            self.assertIsNone(self.compile(text, "same", PYTHONHASHSEED=i, HZM_JOBS=i))
             with open(os.path.join(self.dir, "same.com"), "rb") as f:
                 out.add(f.read())
         self.assertEqual(len(out), 1)
@@ -173,6 +173,42 @@ proc main() {
 }
 """))
         self.assertEqual(self.run_com(), "abcey")
+
+    def test_parked(self):
+        """locals on the stack while others have their registers; a loop is left, and the proc, from there"""
+        text = "program t\nstack 60\n" + PUTC + """var aa: byte[60]
+proc find(p: *byte, rows: byte, c: byte) -> word {
+    var at = p
+    var n: word = 1000
+    repeat rows {
+        var q = at
+        var left: byte = 10
+        while left != 0 {
+            if *q == c { return n + word(left) }
+            if *q == '.' { break }
+            q += 1
+            left -= 1
+        }
+        n += 256
+        at += 10
+    }
+    return n
+}
+proc main() {
+    fill(&aa[0], '.', 60)
+    aa[20] = 'a'
+    aa[21] = 'b'
+    aa[22] = 'c'
+    if find(&aa[0], 6, 'c') == 1000 + 512 + 8 { putc('1') }
+    if find(&aa[0], 6, 'z') == 1000 + 1536 { putc('2') }
+}
+"""
+        for seed in range(12):
+            self.assertIsNone(self.compile(text, "parked", **({"HZM_RANDOM": str(seed)} if seed else {})))
+            self.assertIn("12", self.run_com("parked").split("exit")[0], seed)
+            self.assertEqual(self.check("parked").returncode, 0)
+        with open(os.path.join(self.dir, "parked.z80")) as f:
+            self.assertIn("PUSH", f.read())
 
     def test_twww(self):
         """the tests in twww.hz"""

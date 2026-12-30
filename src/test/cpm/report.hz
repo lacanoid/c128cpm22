@@ -411,34 +411,35 @@ proc ask(s: *byte) -> bool {
 
 // ------------------------------------------------------------- the machine
 
-/// The highest raster line the VIC comes to, in about half a second
+/// The highest raster line the VIC comes to; 0 if it never passes 255. Past 255 the loop
+/// is shorter than a line and nothing interrupts it: none is missed
 asm proc raster() -> word in HL trusted {
-        LD    HL,0
-        LD    DE,12000
+        LD    DE,30000
 RAS1:   LD    BC,0D011h
+        DEC   DE
+        LD    A,D
+        OR    E
+        LD    HL,0
+        RET   Z
         IN    A,(C)
+        RLA
+        JR    NC,RAS1
+        DI
+        IN    A,(C)             ; still, with no interrupt in between?
         RLA
         JR    NC,RAS3
         INC   C
-        IN    B,(C)
-        LD    A,B
-        LD    B,0D0h
-        PUSH  AF
-        DEC   C                 ; still past 255?
-        IN    A,(C)
-        RLA
-        JR    NC,RAS2
-        POP   AF
+RAS2:   IN    A,(C)
         CP    L
-        JR    C,RAS3
+        JR    C,RAS3            ; a new frame
         LD    L,A
+        JR    RAS2
+RAS3:   EI
+        LD    A,L
+        DEC   A
+        CP    127               ; it began just then: again
+        JR    NC,RAS1
         LD    H,1
-        JR    RAS3
-RAS2:   POP   AF
-RAS3:   DEC   DE
-        LD    A,D
-        OR    E
-        JR    NZ,RAS1
         RET
 }
 /// What the MMU says it is (D50B), which wants the I/O area mapped

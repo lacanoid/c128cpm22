@@ -8,13 +8,19 @@ all are tried and the shortest is kept.
 Which local lives in which register is found the same way: the proc is made
 over and over with one local moved to another place, as long as it gets better.
 A way that would overwrite a register still needed is no way (Illegal).
+
+A local in a register can also be parked: PUSHed for a stretch of steps that do
+not use it, so that others have its register there, and POPped after it (Plan).
 """
 import functools
 import itertools
 import json
 import os
+import pickle
 import random
 import re
+import select
+import traceback
 
 PAIR = {"B": "BC", "C": "BC", "D": "DE", "E": "DE", "H": "HL", "L": "HL"}
 SPEED = 1 / 40          # what a cycle counts against a byte, outside loops
@@ -144,11 +150,20 @@ class Asm:
         self.targets, self.clobbers, self.emit, self.retreg, self.ret = targets, set(clobbers), emit, None, "void"
 
 
-class Gen:
-    count = itertools.count(1)
+class Plan:
+    """which locals are parked on the stack where. inside[i]: the pairs on the stack
+    at step i, the last one pushed last; gone[i]: the locals that are there and not in
+    their registers; push[i], pop[i]: how many go there before step i, come back after
+    it; leave[i]: how many come back when step i jumps"""
 
-    def __init__(self, p, loc, flow):
-        self.p, self.loc, self.f = p, loc, flow
+    def __init__(self, parks=(), inside={}, gone={}, push={}, pop={}, leave={}):
+        self.parks, self.inside, self.gone, self.push, self.pop, self.leave = parks, inside, gone, push, pop, leave
+
+
+class Gen:
+    def __init__(self, p, loc, flow, plan=Plan()):
+        self.p, self.loc, self.f, self.plan = p, loc, flow, plan
+        self.on, self.off = (), 0
         self.out, self.tok, self.clob, self.z = [], {}, set(), None
         self.sum, self.limit, self.ways = 0, 1e9, {}
         self.i, self.seq, self.kills = -1, 0, 0
@@ -399,11 +414,11 @@ class Gen:
         m = self.place(e)
         op, a = e.op, e.a
         if m:
-            self.ld8(m, d, busy)
+            self.ld8(m, d, busy, t)
         elif op in ("lo", "hi"):
             m = self.place(a[0])
             if m:
-                self.ld8(m if op == "lo" else X("+", m.t, m, X("k", "word", "", 1)), d, busy)
+                self.ld8(m if op == "lo" else X("+", m.t, m, X("k", "word", "", 1)), d, busy, t)
             else:
                 def half(p):
                     self.ev16(a[0], p, busy)
@@ -528,7 +543,8 @@ class Gen:
                 one, two = two, []
         self.best(one, two)
 
-    def ld8(self, m, d, busy):
+    def ld8(self, m, d, busy, t):
+        """the byte at m, whose value is t, into d"""
         at = self.val(m)
         tok = self.tok
         if tok.get("HL") == at:
@@ -548,7 +564,7 @@ class Gen:
             def direct():
                 self.chk("A", busy)
                 self.em("LD A,(%s)" % sym(*at))
-                self.setr("A", self.fresh() if d != "A" else self.tok.get((at, 1)) or self.fresh())
+                self.setr("A", t)
                 if d != "A":
                     self.em("LD %s,A" % d)
             alts.append(direct)
@@ -1002,8 +1018,42 @@ class Gen:
             c = Asm([("HL", a[0])] + ([] if v.op == "k" else [("A", v)]), "BCDEHLF", emit)
         self.docall(c, live)
 
+    # --- locals parked on the stack
+    def park(self, q, level):
+        t = self.tok
+        self.em("PUSH " + q)
+        t["v", "S", level] = tuple(t.get(r) for r in (("A",) if q == "AF" else (q, q[0], q[1])))
+
+    def unpark(self, q, level):
+        t = self.tok
+        self.em("POP " + q)
+        rs = ("A",) if q == "AF" else (q, q[0], q[1])
+        old = t.pop(("v", "S", level), (None,) * 3)
+        for r, x in zip(rs, old):
+            t.pop(r, None)
+            if x is not None:
+                t[r] = x
+        self.clob.update(q)
+        if q == "AF":
+            t.pop("CF", None)
+            self.z = None
+
     # --- decisions
     def jump(self, cc, label):
+        if self.off:                                    # out of where something is parked: it comes back on that way only
+            n, self.off = self.off, 0
+            tok, z, x = dict(self.tok), self.z, self.f.label()
+            if cc:
+                self.add(("j", INV[cc], x, self.line, self.w), 2 + 11 * self.w)
+                if cc in ("C", "NC"):
+                    self.tok["CF"], tok["CF"] = cc == "C", cc != "C"
+            for level in range(len(self.on) - 1, len(self.on) - 1 - n, -1):
+                self.unpark(self.on[level], level)
+            self.jump("", label)
+            if cc:
+                self.out.append(("l", x))
+                self.tok, self.z, self.dead = tok, z, False
+            return
         t = dict(self.tok)
         if cc in ("C", "NC"):
             t["CF"] = cc == "C"
@@ -1158,24 +1208,46 @@ class Gen:
 
     def make(self, steps, live, depth):
         self.entry(live[0] if live else set())
-        cache = self.f.cache
+        plan = self.plan
         for i, (s, at) in enumerate(steps):
+            on = plan.inside.get(i, ())
+            k = plan.push.get(i, 0)
+            if k and not self.dead:
+                self.line, self.w = at, SPEED * 6 ** min(depth[i - 1] if i else 0, depth[i], 3)
+                for level in range(len(on) - k, len(on)):
+                    self.park(on[level], level)
+            self.on, self.off = on, plan.leave.get(i, 0)
+            self.step(i, s, at, live[i], live[i + 1], depth[i])
+            k = plan.pop.get(i, 0)
+            if k and not self.dead:
+                self.line, self.w = at, SPEED * 6 ** min(depth[i + 1] if i + 1 < len(depth) else 0, depth[i], 3)
+                for level in range(len(on) - 1, len(on) - 1 - k, -1):
+                    self.unpark(on[level], level)
+        return self.out
+
+    def step(self, i, s, at, before, after, depth):
+            cache = self.f.cache
             if s[0] == "lab":
                 self.label(s)
-                continue
+                return
             if self.dead:
-                continue
+                return
+            gone = self.plan.gone.get(i)
+            if gone:
+                before, after = before - gone, after - gone
             self.i, self.seq, self.kills, self.ways = i, 0, 0, {}
-            vs = variables(s[1:], set()) | live[i] | live[i + 1]
-            if s[0] in ("set", "djnz"):
-                vs.add(s[1])
-            key = (i, frozenset((v.id, self.loc.get(v)) for v in vs), frozenset(self.tok.items()), self.z)
+            vs = self.f.named.get(i)
+            if vs is None:
+                vs = self.f.named[i] = frozenset(variables(s[1:], {s[1]} if s[0] in ("set", "djnz") else set()))
+            vs = vs | before | after
+            key = (i, frozenset((v.id, self.loc.get(v)) for v in vs), frozenset(self.tok.items()), self.z,
+                   (self.on, self.off) if self.on and s[0] in ("ret", "br", "jmp", "djnz") else 0)
             if key not in cache:
                 out, clob, total, limit, snaps = self.out, self.clob, self.sum, self.limit, self.snaps
                 self.out, self.clob, self.sum, self.limit, self.snaps = [], set(), 0, 1e9, {}
-                self.line, self.w = at, SPEED * 6 ** min(depth[i], 3)
+                self.line, self.w = at, SPEED * 6 ** min(depth, 3)
                 try:
-                    self.one(s, live[i + 1])
+                    self.one(s, after)
                     cache[key] = (self.out, self.clob, self.sum, self.snaps, dict(self.tok), self.z, self.dead)
                 except Illegal:
                     cache[key] = None
@@ -1191,7 +1263,6 @@ class Gen:
             for l, t in c[3].items():
                 self.snaps.setdefault(l, []).extend(t)
             self.tok, self.z, self.dead = dict(c[4]), c[5], c[6]
-        return self.out
 
     def one(self, s, after):
         k = s[0]
@@ -1317,6 +1388,12 @@ class Gen:
                         self.em("CCF")
             else:
                 (self.ev8 if len(r) == 1 else self.ev16)(e, r, set())
+        keep = "AF" if not r or r in INV or r == "A" else PAIR.get(r, r)
+        for q in reversed(self.on):                     # what is parked is dropped
+            if q == keep or q == "AF":
+                q = min((x for x in ("HL", "DE", "BC") if x != keep), key=lambda x: not self.clob >= set(x))
+            self.em("POP " + q)
+            self.clob.update(q)
         self.out.append(("r", "", self.line, self.w))
         self.dead = True
 
@@ -1399,7 +1476,7 @@ def one(o):
     return [x for x in out if x[0] != "l" or x[1] in used]
 
 
-def merge(o):
+def merge(o, name):
     """two ways that end in the same instructions share them"""
     while True:
         done = False
@@ -1417,7 +1494,7 @@ def merge(o):
                     best = (s, a, b, n)
         if best:
             s, a, b, n = best
-            l = "HZM%d" % next(Gen.count)
+            l = name()
             t = o[b - n + 1]
             o = o[:a - n + 1] + [("j", "", l) + o[a][-2:]] + o[a + 1:b - n + 1] + [("l", l)] + o[b - n + 1:]
             o = tidy(o)
@@ -1427,6 +1504,303 @@ def merge(o):
 
 
 # --- which local where --------------------------------------------------------
+class Search:
+    """the places for the locals of one proc: loc says which register (or None: memory),
+    parks where a local is on the stack: (v, first step, last step). Sets of steps are
+    numbers, a bit a step; bit n is the proc's start"""
+
+    def __init__(self, f, p, steps, flow, depth, vs, weight):
+        self.f, self.p, self.steps, self.flow, self.depth, self.vs = f, p, steps, flow, depth, vs
+        self.n = n = len(steps)
+        self.seen, self.grown = {}, {}
+        self.sets, self.uses = {v: 0 for v in weight}, {v: 0 for v in weight}
+        self.before, self.after = {v: 0 for v in weight}, {v: 0 for v in weight}
+        self.at, self.target, self.sources = {}, {}, {}
+        for i, (s, _) in enumerate(steps):
+            if s[0] == "lab":
+                self.at[s[1]] = i
+        for i, (s, _) in enumerate(steps):
+            if s[0] in ("set", "djnz"):
+                self.sets[s[1]] |= 1 << i
+            for v in variables(s[1:], {s[1]} if s[0] in ("set", "djnz") else set()):
+                self.uses[v] |= 1 << i
+            if s[0] in ("jmp", "br", "djnz"):
+                t = self.target[i] = self.at[s[1] if s[0] == "jmp" else s[2]]
+                self.sources.setdefault(t, []).append(i)
+            for v in flow[i]:
+                if v in self.before:
+                    self.before[v] |= 1 << i
+            for v in flow[i + 1]:
+                if v in self.after:
+                    self.after[v] |= 1 << i
+        self.clash = {v: {} for v in weight}            # where one is set while the other is in use
+        for v in weight:
+            for w in weight:
+                if v is not w:
+                    m = self.sets[v] & self.after[w] | self.sets[w] & self.after[v]
+                    if v in flow[0] and w in flow[0]:
+                        m |= 1 << n
+                    if m:
+                        self.clash[v][w] = m
+
+    # --- parking
+    def grow(self, v, lo, hi, over):
+        """the smallest stretch around steps lo to hi where v can be parked: nothing jumps
+        into it; if over, nothing out of it either (else v comes back on that way)"""
+        k = (v, lo, hi, over)
+        if k in self.grown:
+            return self.grown[k]
+        busy = self.uses[v]
+        while True:
+            a, b = lo, hi
+            for i in range(lo, hi + 1):
+                for s in self.sources.get(i, ()):
+                    a, b = min(a, s), max(b, s)
+                t = self.target.get(i)
+                if t is not None and (over or self.steps[i][0][0] == "djnz"):
+                    a, b = min(a, t), max(b, t)
+            if busy >> a & (2 << b - a) - 1 or not self.before[v] >> a & 1:
+                r = None
+                break
+            if (a, b) == (lo, hi):
+                r = (v, lo, hi)
+                break
+            lo, hi = a, b
+        self.grown[k] = r
+        return r
+
+    def over(self, w, v):
+        """w parked wherever v is in use too, or None"""
+        o = self.before[w] & self.after[w] & ~self.uses[w] & (self.before[v] | self.after[v] | self.uses[v])
+        if self.clash[v][w] & ~o:
+            return None
+        out, lo = [], None
+        for i in range(self.n + 1):
+            if o >> i & 1:
+                lo, hi = i if lo is None else lo, i
+            if lo is not None and (i == self.n or self.uses[w] >> i & 1):
+                g = self.grow(w, lo, hi, True) or self.grow(w, lo, hi, False)
+                if not g:
+                    return None
+                out.append(g)
+                lo = None
+        return out
+
+    def gaps(self, v):
+        """the longest stretches where v waits"""
+        o = self.before[v] & self.after[v] & ~self.uses[v]
+        out, todo, lo = [], [], None
+        for i in range(self.n + 1):
+            if o >> i & 1:
+                lo = i if lo is None else lo
+            elif lo is not None:
+                todo.append((lo, i - 1))
+                lo = None
+        while todo:
+            lo, hi = todo.pop()
+            for i in range(lo, hi + 1):
+                t = self.target.get(i)
+                if any(not lo <= s <= hi for s in self.sources.get(i, ())) or self.steps[i][0][0] == "djnz" and not lo <= t <= hi:
+                    todo += [(a, b) for a, b in ((lo, i - 1), (i + 1, hi)) if a <= b]
+                    break
+            else:
+                if any(self.steps[i][0][0] not in ("lab", "jmp") for i in range(lo, hi + 1)):
+                    out.append((v, lo, hi))
+        return sorted(out, key=lambda g: g[1])
+
+    def plan(self, loc, parks):
+        """a Plan, or None if it cannot be"""
+        todo = {}
+        for g in parks:
+            r = loc.get(g[0])
+            if r:
+                todo.setdefault((g[1], -g[2], PAIR.get(r, "AF" if r == "A" else r)), g)
+        held = dict.fromkeys(self.sets, 0)
+        used, open_, inside, gone, push, pop, leave = [], [], {}, {}, {}, {}, {}
+        for (lo, hi, q), g in sorted(todo.items(), key=lambda x: x[0]):
+            hi = -hi
+            m = (2 << hi - lo) - 1 << lo
+            mine = []
+            for v in self.vs:
+                r = loc.get(v)
+                if not r or not set(r) <= set(q) or held[v] >> lo & 1:
+                    continue
+                if self.before[v] >> lo & 1 and not self.uses[v] & m:
+                    mine.append(v)
+                elif self.sets[v] & m and (v in self.flow[hi + 1] or any(
+                        v in self.flow[t] for i, t in self.target.items() if lo <= i <= hi and not lo <= t <= hi)):
+                    return None                         # its new value would be lost
+            if not mine:
+                continue
+            while open_ and open_[-1] < lo:
+                open_.pop()
+            if open_ and open_[-1] < hi:
+                return None                             # neither in the other nor apart
+            open_.append(hi)
+            for v in mine:
+                held[v] |= m
+            used.append(g)
+            for i in range(lo, hi + 1):
+                inside[i] = inside.get(i, ()) + (q,)
+                gone[i] = gone.get(i, frozenset()) | set(mine)
+                t = self.target.get(i)
+                if t is not None and not lo <= t <= hi:
+                    leave[i] = leave.get(i, 0) + 1
+            push[lo] = push.get(lo, 0) + 1
+            pop[hi] = pop.get(hi, 0) + 1
+        there = [v for v in self.vs if loc.get(v)]
+        for i, v in enumerate(there):
+            for w in there[:i]:
+                if set(loc[v]) & set(loc[w]) and self.clash[v].get(w, 0) & ~held[v] & ~held[w]:
+                    return None
+        return Plan(tuple(sorted(used, key=lambda g: (g[0].id, g[1], g[2]))), inside, gone, push, pop, leave)
+
+    # --- trying
+    def trial(self, loc, parks=(), most=1e9):
+        """(cost, code, clobbered, loc, the sum before tidying, parks) or None"""
+        plan = self.plan(loc, parks)
+        if not plan:
+            return None
+        key = (tuple(sorted((v.id, r) for v, r in loc.items() if r)), tuple((g[0].id, g[1], g[2]) for g in plan.parks))
+        if key in self.seen:
+            return self.seen[key]
+        g = Gen(self.p, loc, self.f, plan)
+        g.limit = most
+        try:
+            o = tidy(g.make(self.steps, self.flow, self.depth))
+            r = (g.cost(o), o, g.clob, loc, g.sum, plan.parks)
+        except Illegal:
+            r = None
+        self.seen[key] = r
+        return r
+
+    def fits(self, v, r, loc, parks=()):
+        """the locals in v's way in r"""
+        bad = [w for w in self.clash[v] if loc.get(w) and set(loc[w]) & set(r)]
+        if bad and parks:
+            plan = self.plan(loc, parks)
+            if plan:
+                off = lambda w: sum(1 << i for i, x in plan.gone.items() if w in x)
+                bad = [w for w in bad if self.clash[v][w] & ~off(w)]
+        return sorted(bad, key=lambda w: w.id)
+
+    def moves(self, v, r, now, stack):
+        """ways to have v in r: (loc, parks)"""
+        loc, parks = now[3], now[5]
+        old = loc.get(v)
+        new = dict(loc)
+        new[v] = r
+        if not r:
+            return [(new, parks)]
+        bad = self.fits(v, r, loc, parks)
+        if not bad:
+            return [(new, parks)] + ([(new, parks + tuple(self.gaps(v)))] if stack and not old else [])
+        out = dict(new)
+        for w in bad:
+            out[w] = None
+        tries = [(out, parks)]
+        if len(bad) == 1 and old and len(old) == len(r) == len(loc[bad[0]]):
+            s = dict(out)
+            s[bad[0]] = old
+            if not self.fits(bad[0], old, {k: x for k, x in s.items() if k is not v}):
+                tries.append((s, parks))
+        if stack:                                       # v waits on the stack, or those in its way do
+            if self.gaps(v):
+                tries.append((new, tuple(g for g in parks if g[0] is not v) + tuple(self.gaps(v))))
+            theirs = [g for w in bad for g in self.gaps(w)]
+            if theirs:
+                tries.append((new, tuple(g for g in parks if g[0] not in bad) + tuple(theirs)))
+        if stack and len(bad) < 4:
+            theirs = [self.over(w, v) for w in bad]
+            mine = [self.over(v, w) for w in bad]
+            for a, b in ((theirs, mine), (mine, theirs)):
+                x = [i if i is not None else j for i, j in zip(a, b)]
+                if None not in x:
+                    tries.append((new, parks + tuple(g for y in x for g in y)))
+        return tries
+
+    def climb(self, loc, parks=(), stack=False):
+        now = self.trial(loc, parks)
+        if now is None:
+            return None
+
+        def attempt(loc, parks):
+            nonlocal now, better
+            x = self.trial(loc, parks, now[4] * 1.03 + 4)
+            if x and x[0] < now[0] - 1e-9:
+                now, better = x, True
+        for _ in range(5):
+            better = False
+            for v in self.vs:
+                for r in (list("ABCDEHL") if is8(v.t) else ["HL", "DE", "BC"]) + [None]:
+                    if r != now[3].get(v):
+                        for t in self.moves(v, r, now, stack):
+                            attempt(*t)
+                if stack and now[3].get(v):
+                    for g in self.gaps(v):
+                        if g not in now[5]:
+                            attempt(now[3], now[5] + (g,))
+            for g in now[5]:
+                attempt(now[3], tuple(x for x in now[5] if x != g))
+            if not better:
+                break
+        return now
+
+    def good(self):
+        """the best found"""
+        starts = [self.climb({})]
+        home = {q[3]: q[3].reg for q in self.p.params if q[3] in self.sets and not q[3].mem}
+        if home:
+            starts.append(self.climb(home))
+        first = {}
+        for v in self.vs:                # each in the first register that is free
+            for r in (list("CBEDLHA") if is8(v.t) else ["BC", "DE", "HL"]):
+                if not self.fits(v, r, first):
+                    first[v] = r
+                    break
+        starts.append(self.climb(first))
+        starts = [s for s in starts if s]
+        starts += [self.climb(s[3], s[5], True) for s in {id(s): s for s in starts}.values()]
+        rnd = random.Random(self.p.name)
+        for _ in range(2 if starts and len(self.vs) > 2 else 0):
+            loc = {}                     # and from anywhere: often another one is better
+            for v in rnd.sample(self.vs, len(self.vs)):
+                r = rnd.choice(list("ABCDEHL") if is8(v.t) else ["HL", "DE", "BC"])
+                if rnd.random() < .7 and not self.fits(v, r, loc):
+                    loc[v] = r
+            starts.append(self.climb(loc, (), True))
+        starts = [s for s in starts if s]
+        return min(starts, key=lambda x: x[0]) if starts else None
+
+    def any(self, seed):
+        """for tests: any places, not the best"""
+        rnd = random.Random("%s %s" % (seed, self.p.name))
+        for tries in range(60):
+            loc, parks = {}, ()
+            for v in self.vs:
+                x = rnd.choice(list("ABCDEHL") if is8(v.t) else ["HL", "DE", "BC"])
+                if rnd.random() < .8 - tries * .013:
+                    bad = self.fits(v, x, loc)
+                    if bad:
+                        ways = [rnd.choice([self.over(w, v), self.over(v, w)]) for w in bad]
+                        if None in ways or not self.plan({**loc, v: x}, parks + tuple(g for y in ways for g in y)):
+                            continue
+                        parks += tuple(g for y in ways for g in y)
+                    loc[v] = x
+            for _ in range(rnd.randrange(16)):          # and some stretches for no reason
+                v = rnd.choice(self.vs) if self.vs else None
+                at = [i for i in range(self.n) if loc.get(v) and (self.before[v] & ~self.uses[v]) >> i & 1]
+                if at:
+                    i = rnd.choice(at)
+                    g = self.grow(v, i, min(self.n - 1, i + rnd.randrange(12)), rnd.random() < .4)
+                    if g and self.plan(loc, parks + (g,)):
+                        parks += (g,)
+            r = self.trial(loc, parks)
+            if r:
+                return r
+        return self.trial({})
+
+
 class Maker:
     def __init__(self, u):
         self.u = u
@@ -1444,7 +1818,7 @@ class Maker:
 
     def label(self):
         self.n += 1
-        return "HZX%d" % self.n
+        return "HZX%d_%d" % (self.tag, self.n)
 
     def liveness(self, steps):
         at = {s[0][1]: i for i, s in enumerate(steps) if s[0][0] == "lab"}
@@ -1483,9 +1857,55 @@ class Maker:
                     live[i], after[i], change = l, o, True
         return live, after
 
+    def all(self, ps):
+        """every proc, after those it calls; several at the same time, each in a process of
+        its own (HZM_JOBS=1: one after the other). The result is the same"""
+        for p in ps:
+            self.conventions(p)
+            for v in p.locals:
+                v.label = "HZ%d" % v.id
+        for i, p in enumerate(ps):
+            p.tag = i + 1
+        jobs = int(os.environ.get("HZM_JOBS") or min(8, os.cpu_count() or 1))
+        if jobs < 2 or not hasattr(os, "fork"):
+            for p in ps:
+                self.proc(p)
+            return
+        left, busy = list(ps), {}
+        while left or busy:
+            wait = set(left) | {p for p, _, _ in busy.values()}
+            for p in [p for p in left if not wait & (p.callees - {p})][:jobs - len(busy)]:
+                left.remove(p)
+                r, w = os.pipe()
+                pid = os.fork()
+                if not pid:
+                    try:
+                        self.proc(p)
+                        out = p.code, p.clobbers, {v.id: x for v, x in p.loc.items()}, [v.id for v in p.frame], ""
+                    except BaseException as e:
+                        out = None, None, None, None, str(e) if isinstance(e, SystemExit) else traceback.format_exc()
+                    with os.fdopen(w, "wb") as f:
+                        pickle.dump(out, f)
+                    os._exit(0)
+                os.close(w)
+                busy[r] = p, pid, []
+            for r in select.select(list(busy), [], [])[0]:
+                p, pid, got = busy[r]
+                b = os.read(r, 1 << 20)
+                got.append(b)
+                if b:
+                    continue
+                os.close(r)
+                os.waitpid(pid, 0)
+                del busy[r]
+                p.code, p.clobbers, loc, frame, bad = pickle.loads(b"".join(got))
+                if bad:
+                    raise SystemExit(bad)
+                vs = {v.id: v for v in p.locals}
+                p.loc, p.frame = {vs[i]: x for i, x in loc.items()}, [vs[i] for i in frame]
+
     def proc(self, p):
-        self.conventions(p)
-        self.cache = {}
+        self.cache, self.named, self.n, self.tag = {}, {}, 0, p.tag
         steps = p.steps
         self.held = list(p.locals) + [q[3] for q in p.params]
         live, after = self.liveness(steps)
@@ -1501,18 +1921,6 @@ class Maker:
         for i, (s, _) in enumerate(steps):
             for v in variables(s[1:], {s[1]} if s[0] in ("set", "djnz") else set()):
                 weight[v] = weight.get(v, 0) + 6 ** depth[i]
-        apart = {v: set() for v in weight}
-        for i, (s, _) in enumerate(steps):
-            d = {s[1]} if s[0] in ("set", "djnz") else set()
-            for v in d:
-                for w in after[i]:
-                    if w is not v:
-                        apart[v].add(w)
-                        apart.setdefault(w, set()).add(v)
-        for v in live[0]:
-            for w in live[0]:
-                if w is not v:
-                    apart.setdefault(v, set()).add(w)
         for v in sorted(weight, key=lambda v: v.id):
             if not v.mem:
                 vs.append(v)
@@ -1520,91 +1928,11 @@ class Maker:
         for v in p.locals:
             v.label = "HZ%d" % v.id
         vs.sort(key=lambda v: (-weight[v], v.id))       # (the same each time: sets have no order)
-        seen = {}
-
-        def trial(loc, most=1e9):
-            key = tuple(sorted((v.id, r) for v, r in loc.items() if r))
-            if key in seen:
-                return seen[key]
-            g = Gen(p, loc, self)
-            g.limit = most
-            try:
-                o = tidy(g.make(steps, flow, depth))
-                r = (g.cost(o), o, g.clob, loc, g.sum)
-            except Illegal:
-                r = None
-            seen[key] = r
-            return r
-
-        def fits(v, r, loc):
-            return [w for w in apart[v] if loc.get(w) and set(loc[w]) & set(r)]
-
-        def climb(loc):
-            now = trial(loc)
-            if now is None:
-                return None
-            for _ in range(5):
-                better = False
-                for v in vs:
-                    for r in (list("ABCDEHL") if is8(v.t) else ["HL", "DE", "BC"]) + [None]:
-                        if r == now[3].get(v):
-                            continue
-                        new = dict(now[3])
-                        old = new.get(v)
-                        new[v] = r
-                        tries = [new]
-                        if r:
-                            bad = fits(v, r, now[3])
-                            if bad:
-                                new = dict(new)
-                                for w in bad:
-                                    new[w] = None
-                                tries = [new]
-                                if len(bad) == 1 and old and len(old) == len(r) == len(now[3][bad[0]]):
-                                    s = dict(new)
-                                    s[bad[0]] = old
-                                    if not fits(bad[0], old, {k: x for k, x in s.items() if k is not v}):
-                                        tries.append(s)
-                        for t in tries:
-                            x = trial(t, now[4] * 1.03 + 4)
-                            if x and x[0] < now[0] - 1e-9:
-                                now, better = x, True
-                if not better:
-                    break
-            return now
-        seed = os.environ.get("HZM_RANDOM")
-        if seed:                         # for tests: any places, not the best
-            rnd = random.Random("%s %s" % (seed, p.name))
-            for tries in range(40):
-                loc = {}
-                for v in vs:
-                    x = rnd.choice(list("ABCDEHL") if is8(v.t) else ["HL", "DE", "BC"])
-                    if rnd.random() < .8 - tries * .02 and not fits(v, x, loc):
-                        loc[v] = x
-                r = trial(loc)
-                if r:
-                    break
-            else:
-                r = trial({})
-            p.code, p.clobbers, p.loc = merge(r[1]), set(r[2]) | {"F"}, r[3]
-            p.frame = [v for v in p.locals if not p.loc.get(v)]
-            return
-        starts = [climb({})]
-        home = {q[3]: q[3].reg for q in p.params if q[3] in weight and not q[3].mem}
-        if home:
-            starts.append(climb(home))
-        good = {}
-        for v in vs:                     # each in the first register that is free
-            for r in (list("CBEDLHA") if is8(v.t) else ["BC", "DE", "HL"]):
-                if not fits(v, r, good):
-                    good[v] = r
-                    break
-        starts.append(climb(good))
-        starts = [s for s in starts if s]
-        if not starts:
+        search = Search(self, p, steps, flow, depth, vs, weight)
+        r = search.any(os.environ["HZM_RANDOM"]) if os.environ.get("HZM_RANDOM") else search.good()
+        if not r:
             raise SystemExit("hzm: no way to make " + p.name)
-        r = min(starts, key=lambda x: x[0])
-        p.code, p.clobbers, p.loc = merge(r[1]), set(r[2]) | {"F"}, r[3]
+        p.code, p.clobbers, p.loc, p.parks = merge(r[1], self.label), set(r[2]) | {"F"}, r[3], r[5]
         p.frame = [v for v in p.locals if v in weight and not p.loc.get(v)] + [v for v in p.locals if v.mem and v not in weight]
 
     def conventions(self, p):
@@ -1732,9 +2060,7 @@ def program(u, files):
         return texts[at[0]][at[1] - 1].strip()
     order = reached(u)
     mk = Maker(u)
-    for p in order:
-        if p.kind == "own":
-            mk.proc(p)
+    mk.all([p for p in order if p.kind == "own"])
     base = {}
     size = u.checker.size
     for p in reversed(order):

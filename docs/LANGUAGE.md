@@ -136,6 +136,13 @@ nothing needs those, else in memory at a fixed address. Routines that are never 
 at the same time share these addresses. So nothing may call itself, directly or in a
 circle: an error.
 
+**On the stack** (since 2026-12-30). A local in a register that waits while others need its register is
+pushed for that stretch and popped after it, as one does by hand: `PUSH BC` at the top of an outer loop, `POP BC` at its end.
+The compiler tries each stretch where a local is not used: nothing may jump into it, and stretches lie in each other
+or apart. A `break`, `continue` or `return` from inside takes off the stack what is there. A push and a pop are 2
+bytes; to put the same in memory and fetch it is 6 to 8. In inner loops a value that is only read may
+still stay in memory: fetching it is faster than a push and a pop. `--check` follows the stack on every path, as before.
+
 **Assembler routines** are declared once, in a file next to them (`twin.hzi`):
 
 ```
@@ -166,8 +173,9 @@ VWR1:   IN    A,(C)
 - `--check` says the program's size and the deepest stack it can need; more than
   `stack` or `limit` in the source is an error.
 - Which local lives where is found by trying: each proc is made again and again with
-  one local moved, as long as bytes and cycles (loops count more) get fewer. TWWW
-  takes 10 seconds.
+  one local moved or parked on the stack, as long as bytes and cycles (loops count more) get fewer; from several
+  starts, as one alone often ends too early. Up to eight procs are made at a time, each in a process
+  of its own (`HZM_JOBS=1`: one by one, with the same result). TWDEMO, the longest, takes 11 seconds.
 - What it must do well, as these are most of what we write by hand: a tail call as
   `JP`, `RET cc`, `DJNZ`, `INC (HL)`, comparing with 0, walking through a struct with
   `INC HL`, `JR` where it reaches.
@@ -268,6 +276,32 @@ The user's choice again. Shared: `shell.hz` (names, the system's data files, num
 Old and new were compared on the host as before: 199 command lines for HELP, 103 for FONT, 188 for SOUND, 96 runs of SCREEN, 117 of TWCLOCK with random times, dates
 and keys: the same text, files, screen, printer's bytes. TWCLOCK's inner loops (a pixel, a sprite, a box, the landscape) stayed assembler: 335
 lines of 1304, where all by hand were 2153. It ran right the first time but for two labels.
+
+**Why SCREEN grew by 1170 bytes** (the user asked): about 1000 of them are code, the rest messages and tables. Nearly all routines grew, none much more
+than the others: making the bitmap, the grey dots and the printers' lines 264, saving 216, showing 117, reading the command 99, packing 97.
+SCREEN has many loops with four to eight values alive at once (from, to, count, the run's head ...), more than the Z80's three register
+pairs. By hand they went on the stack or into a register freed for a moment, a byte an instruction (124 PUSH and POP; 70 now); the compiler keeps
+what does not fit at a fixed address, and reading or writing it takes 3 or 4 bytes: 243 such instructions, 749 bytes. The table of
+command words is six names of 11 letters, compared by one routine. Printing also does more than before: it takes a line of points at once,
+which made it 5 to 11 times as fast. Not made smaller: the file takes 6K on the disk either way unless 800 bytes went, and
+there is room in memory.
+
+**After that the compiler learned to use the stack** (the user's wish, the same day; "Registers" above). All 28 programs became smaller,
+none slower to speak of: 1880 bytes of 152347 in all.
+
+| | Before | With the stack | |
+| --- | ---: | ---: | --- |
+| SCREEN | 4892 | 4753 | saves in 0.99 of the time |
+| GSXDRAW | 14665 | 14440 | |
+| DDC128's bank 0 part | 7922 | 7709 | 0.993 to 0.998 of the time |
+| TWDEMO | 15663 | 15456 | |
+| CKHIRES | 5392 | 5290 | |
+| MODE | 10876 | 10834 | |
+| TWCLOCK | 9696 | 9616 | 0.998 of the time |
+
+It is less than the 749 bytes SCREEN has in such instructions let one hope. Many of them are in inner loops, where the
+compiler prefers the faster way; and some routines (`pack`) have seven values that take turns, so that no order on the stack suits all.
+A local still has one register for the whole proc: one that could change it half way would be the next step.
 
 ## Drivers
 
