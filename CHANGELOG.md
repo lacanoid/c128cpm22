@@ -7,6 +7,22 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
+- **GSXDRAW opens `.GEM` pictures**, the drawings of GEM Draw and Ventura's clip art: lines, areas, curves, circles, text. A double click in TWDESK does it too. It is read by
+  a translator that is loaded only then (docs/FTL.md).
+- **... and `.WMF` pictures**, 16-bit Windows' clip art: pale colours become halftones. Both are checked with files of our own making only, not yet with one
+  from GEM or Windows.
+- **`.APP` files describe programs**: NAME.APP beside NAME.COM, a text, says what types of files it opens, its emblem in TWDESK, whether it asks for
+  arguments, the screen's mode, the font for the characters 80-FF, the terminal it was made for, its user area. `OPEN NAME.APP`, or a double click,
+  installs it; OPEN and TWDESK then set all that up and put the usual back afterwards (docs/CONFIG.md, HELP OPEN).
+- `OPEN 2:NAME` takes the program in user area 2.
+- **Desk accessories in GSXDRAW**: a Desk menu opens the calculator, notepad, calendar, puzzle and the others in a window over the picture, which is the same
+  afterwards. The same .ACC files as on the text screen.
+- **Tektronix graphics**: `TERM TEK PROGRAM` is a Tektronix 4010 in green on 640 x 200 points: lines, points, line types, text, and cross hairs moved by the
+  cursor keys or the mouse. `TERM TEK PIP CON:=FILE` shows a drawing from a file (docs/CONSOLE.md "Tektronix").
+- CWORDLE is on the CP/M 3 disk now, to make room on the CP/M 2.2 disk; KCALC is no longer on ZSDOS's.
+- **640 x 400 points in two colours for GSX programs**, a first try: a second driver, DDC400.PRL, on the diagnostics disk; `CKGSX 400` there shows it. The
+  picture is interlaced; VICE does not show it right, and it was not seen on a real C128 yet (docs/GRAPHICS.md).
+- **TWDESK says "Loading ..."** in the middle of the screen when a program starts, and again as soon as its picture is back.
 - **TWDESK**: its menu Options is called Special now and has **Restart** (it asks first); Settings in the Desk menu is called Setup, as the program is.
   When it starts a program the mouse pointer goes away until the mouse moves.
   DEL goes up a folder now; SHIFT D puts files in the trash.
@@ -19,7 +35,7 @@ released yet is under "Unreleased". Dates are when the work was done.
   **Its picture is back at once** after a program (64K video chip): after 3 s from a 1581 instead of 9, on the desktop disk after half a second; then
   it reads the rest.
 - **BLOKI**, falling blocks as they first were on a Soviet PDP-11, in user area 3: blocks of `[]`, the Russian texts in Cyrillic letters, the old keys (7 left,
-  9 right, 8 turn, 5 or SPACE drop) and the cursor keys. E changes to English, `BLOKI E` starts so.
+  9 right, 8 turn, 5 or SPACE drop) and the cursor keys. The question at the end wants Д or Н, in English Y or N. E changes to English, `BLOKI E` starts so.
 - **GSX in two colours**: View > Monochrome in GSXDRAW, workstation 2 for other programs; lines, areas and letters are drawn 14 to 27% faster.
 - **Some hundred colours in GSX programs**: cells of two colours mixed with a halftone (function 130 of our driver). CKGSX in user area 6 shows a sunset with it.
 - **A desktop disk**, `make desktop`: it starts in TWDESK in colour with the mouse on, programs and pictures in named folders, and TWDESK is its
@@ -39,8 +55,15 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **ZSDOS's disk** has all eleven pictures for GSXDRAW now; CWORDLE and its word list made room for them.
 - **ZPM3's disk is without BBC BASIC and its samples**, to have some room again.
 
+### System
+
+- **CP/M 2.2's BDOS is faster**, by short cuts in DRI's own (`BDOSFAST` in config.mk): text printed a character at a time by 16%, opening a file
+  in a full directory by 24 ms, a login by 50 ms (docs/SPEED.md "The BDOS's own time").
+
 ### Fixed
 
+- **`FONT CP437` and other fonts, and `SOUND` with a file, said "no such file"** when typed in user area 0, the usual one. In v0.10.
+- **On CP/M 3 and ZPM3 the commands waiting behind OPEN, SET, SHOW or COMPILE** (`COMPILE X.ASM!X`) could get lost.
 - **A short message of a program started from TWDESK** on CP/M 3 was gone before it could be read.
 - **An unneeded warm boot at start** on CP/M 2.2, with `SET=NET` in CONFIG.INI and no NET.COM on the disk. In v0.10.
 - **In GSX programs, text, dashed lines and XOR over a box in the same colour** did not show, or lost their background; a line over a cell array's

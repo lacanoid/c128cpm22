@@ -103,4 +103,6 @@ Compared in docs/CONSOLE.md "Other terminals, compared".
 
 What we could use of it: docs/GEM.md.
 
+- The .GEM file: https://www.seasip.info/Gem/ff_gem.html, https://www.fileformat.info/format/gemvector/egff.htm; the calls in it:
+  https://www.seasip.info/Gem/vdi.html and, for curves and what is newer, https://www.seasip.info/Gem/vdi5.html
 - The desktop's source (GPL): https://www.seasip.info/Gem/desktops.html

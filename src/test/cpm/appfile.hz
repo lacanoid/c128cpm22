@@ -1,0 +1,439 @@
+// appfile.hz - NAME.APP, a text beside NAME.COM that says what the program is and needs (the user, 2026-12-31: "make them sensible,
+// take GEM ideas"; "which font", "and terminal settings"). docs/CONFIG.md ".APP files". For open.hz, behind shell.hz and handover.hz.
+//
+//   [APP]
+//   NAME=TE, a text editor      what is shown
+//   ICON=TEXT                   its emblem in TWDESK: a word of `icons`, or a number
+//   OPENS=TXT DOC               types of files it opens
+//   ASKS=NO                     TWDESK does not ask for arguments
+//   SCREEN=CO80                 CO80 CO40 BW80 BW40
+//   FONT=CP437                  the characters 80-FF
+//   TERM=ANSI                   made for another terminal: TERM runs it
+//   USER=2                      the user area it runs in
+//
+// OPEN NAME does what the last four say, and puts the usual back when the program has ended. OPEN NAME.APP installs it: its types go
+// into CONFIG.INI, its emblem into DESKTOP.INI.
+
+var text:   *byte               // the file, a 0 at its end; behind it there is room for a font
+const TEXT_MOST = 16            // records
+var again:  bool                // OPEN *NAME: all is set up already
+var first:  byte[140]           // a command for the CCP: its length, the text
+var behind: byte[24]            // and the one after it
+
+asm proc set_glyphs(from: *byte in HL, n: byte in D, code: byte in E, reverse: byte in B) trusted {
+        LD    C,3
+        JP    CMCALL
+}
+asm proc built_in() trusted {
+        LD    C,5
+        JP    CMCALL
+}
+
+/// The file `config` is open: its text to `to`, so many records at most. The end, where the 0 is.
+proc load_text(to: *byte, most: byte) -> *byte {
+    var p = to
+    var n: byte = 0
+    while n < most {
+        bdos(26, p as word)
+        if bdos(20, (&config) as word) != 0 { break }
+        p += 128
+        n += 1
+    }
+    *p = 0
+    p = to
+    while *p != 0 && *p != 0x1A { p += 1 }
+    *p = 0
+    return p
+}
+/// Is s at p, whatever the case? What comes after it; else 0
+proc begins(p: *byte, s: *byte) -> *byte {
+    var a = p
+    var b = s
+    while *b != 0 {
+        if upper(*a) != *b { return 0 as *byte }
+        a += 1
+        b += 1
+    }
+    return a
+}
+proc next_text_line(p: *byte) -> *byte {
+    var q = p
+    while *q != 0 && *q != 10 { q += 1 }
+    if *q != 0 { q += 1 }
+    return q
+}
+/// The value of KEY=... in the .APP; 0: it is not there
+proc value_of(k: *byte) -> *byte {
+    var p = text
+    while *p != 0 {
+        var q = begins(p, k)
+        if q as word != 0 {
+            while *q == ' ' { q += 1 }
+            if *q == '=' {
+                q += 1
+                while *q == ' ' { q += 1 }
+                return q
+            }
+        }
+        p = next_text_line(p)
+    }
+    return 0 as *byte
+}
+/// It in capitals to `value`, up to the line's end; false: it is not there
+proc take_value(k: *byte) -> bool {
+    var p = value_of(k)
+    if p as word == 0 { return false }
+    var i: byte = 0
+    while *p >= ' ' && i < 120 {
+        value[i] = upper(*p)
+        p += 1
+        i += 1
+    }
+    value[i] = 0
+    return true
+}
+/// NAME.APP beside the program `file`, in user area u
+proc read_app(u: byte) -> bool {
+    text = free_memory
+    fill(&config, 0, size(config))
+    copy(&config, &file, 9)
+    copy(&config.name[8], "APP", 3)
+    set_user(u)
+    var there = bdos(15, (&config) as word) != 0xFF
+    if there { load_text(text, TEXT_MOST) }
+    set_user(home)
+    return there
+}
+
+// ------------------------------------------------------------- fonts
+
+/// NAME (.FN1, the characters 80-FF, then .FNT), looked for as the system's files are, on its drive or this one and A:.
+proc find_font(name: *byte) -> bool {
+    parse_name(name, (&config) as *byte)
+    var typed = config.name[8] != ' '
+    if !typed { copy(&config.name[8], "FN1", 3) }
+    if open_data(&config) { return true }
+    config.drive = 1
+    if open_data(&config) { return true }
+    if typed { return false }
+    copy(&config.name[8], "FNT", 3)
+    return open_data(&config)
+}
+proc load_font(name: *byte) -> bool {
+    if !find_font(name) { return false }
+    var p = text + TEXT_MOST * RECORD + 1
+    var to = p
+    var n: byte = 0
+    while n < 17 {
+        bdos(26, to as word)
+        if bdos(20, (&config) as word) != 0 { break }
+        to += 128
+        n += 1
+    }
+    set_user(home)
+    if n == 16 { set_glyphs(p, 0, 0, 0) } else if n != 8 { return false } else if config.name[10] & 0x7F == '1' {
+        if *mode_block() == 0 { return false }          // (they are in colour mode only)
+        set_glyphs(p, 128, 0x80, 0)
+    } else { set_glyphs(p, 128, 0, 1) }
+    return true
+}
+/// The screen's row the cursor is in (ESC ?: the BIOS types row + 20h, column + 20h, RETURN).
+proc cursor_row() -> byte {
+    bdos(6, 27)
+    bdos(6, '?')
+    var row: byte
+    repeat 2 {
+        loop {
+            row = bdos(6, 0xFF)
+            if row != 0 { break }
+        }
+        behind[0] = row
+        row = behind[1]
+        behind[1] = behind[0]
+    }
+    while bdos(6, 0xFF) == 0 { }
+    return row - ' '
+}
+/// OPEN *=18F: the screen's colours (1) and columns (8: 80), the usual font
+proc put_back(how: *byte) {
+    var p = how
+    text = free_memory
+    if !find_bios() { return }
+    if *p >= '0' && *p <= '1' {
+        var columns: byte = 80
+        if *(p + 1) == '4' { columns = 40 }
+        if cursor_row() > 3 {                           // it printed something: another mode clears that
+            print("\r\nPress a key $")
+            while bdos(6, 0xFF) == 0 { }
+        }
+        screen(*p - '0', columns)
+        p += 2
+    }
+    if *p == 'F' {
+        built_in()
+        set_key("FONT", 4)
+        if look_up("DISPLAY") { load_font(&value[0]) }
+    }
+}
+
+// ------------------------------------------------------------- before the program
+
+/// "2:" or "B2:", in front of the program's name
+proc add_place(to: *byte, u: byte) -> *byte {
+    var p = to
+    if file.drive != 1 { *p++ = file.drive + '@' }
+    if u >= 10 { *p++ = '1' }
+    if u != 0 || p as word != to as word {
+        var ones = u
+        if ones >= 10 { ones -= 10 }
+        *p++ = ones + '0'
+        *p++ = ':'
+    }
+    for i in 0..8 { if file.name[i] != ' ' { *p++ = file.name[i] } }
+    *p = 0
+    return p
+}
+/// What the .APP of `file`, found in user area `from`, wants; the user area it runs in. If something is to be put back, or TERM is
+/// needed, the program is started by the CCP, as OPEN *NAME (then there is no return).
+proc prepare(from: byte, user: byte) -> byte {
+    var u = user
+    if !read_app(from) { return u }
+    if take_value("USER") { u = small_number(&value[0], u) }
+    if again || !find_bios() { return u }
+    var back = add(&behind[1], "")
+    var m = mode_block()
+    var colour = *m
+    var columns = *(m + 1)
+    if take_value("SCREEN") {
+        apply(&value[0], u)
+        m = mode_block()
+        if *m != colour || *(m + 1) != columns {
+            back = command(&behind[1], "OPEN")
+            back = add(back, " *=18")
+            *(back - 2) = colour + '0'
+            if columns == 40 { *(back - 1) = '4' }
+        }
+    }
+    if take_value("FONT") {
+        if load_font(&value[0]) {
+            if behind[1] == 0 {
+                back = command(&behind[1], "OPEN")
+                back = add(back, " *=")
+            }
+            add(back, "F")
+        } else { print("(no such font, or not in this mode)\r\n$") }
+    }
+    var p = &first[1]
+    var term = take_value("TERM")
+    if term {
+        p = command(p, "TERM")
+        *p++ = ' '
+        var q = &value[0]
+        while *q > ' ' { *p++ = *q++ }
+        *p++ = ' '
+    }
+    if behind[1] == 0 && !term { return u }
+    p = command(p, "OPEN")
+    p = add(p, " *")
+    p = add_place(p, from)
+    args[90] = 0
+    p = add(p, &args[0])
+    if cpm3 {
+        if behind[1] != 0 {
+            *p++ = '!'
+            if zccp() { *(p - 1) = ';' }
+            add(p, &behind[1])
+        }
+        chain(&first[1])
+    }
+    if behind[1] != 0 {
+        behind[0] = length(&behind[1])
+        submit(&behind[0])
+    }
+    if !term { return u }                               // (goes on here: no need for the CCP)
+    first[0] = length(&first[1])
+    submit(&first[0])
+    exit()
+    return u
+}
+
+// ------------------------------------------------------------- OPEN NAME.APP
+
+struct Icon {
+    name:   byte[7]
+    number: byte                // of TWDESK's emblem (PKAPP), from 1; 0: none
+}
+data icons: Icon[] = {
+    { "TEXT", 15 }, { "DRAW", 3 }, { "PAINT", 1 }, { "GRAPH", 6 }, { "CALC", 8 }, { "DATE", 9 }, { "TIME", 14 }, { "GAME", 11 },
+    { "WORDS", 10 }, { "SOUND", 12 }, { "NET", 13 }, { "FONT", 5 }, { "BASIC", 7 },
+}
+proc icon_number() -> byte {
+    if !take_value("ICON") { return 0 }
+    if value[0] >= '0' && value[0] <= '9' { return small_number(&value[0], 0) }
+    for i in 0..len(icons) { if begins(&value[0], &icons[i].name[0]) as word != 0 { return icons[i].number } }
+    return 0
+}
+
+var out_at: byte
+var written: Fcb
+var spoilt: bool
+proc write_byte(c: byte) {
+    buffer[out_at] = c
+    out_at += 1
+    if out_at == RECORD {
+        bdos(26, (&buffer[0]) as word)
+        if bdos(21, (&written) as word) != 0 { spoilt = true }
+        out_at = 0
+    }
+}
+proc write_text(s: *byte, end: *byte) {
+    var p = s
+    while p as word != end as word { write_byte(*p++) }
+}
+proc write_line(s: *byte) {
+    write_text(s, s + length(s))
+    write_byte(13)
+    write_byte(10)
+}
+/// The .INI file `name` gets the line `new`, in the section; one there that begins with `k` goes. All else stays.
+var ini_section: *byte
+proc put_line(name: *byte, k: *byte, new: *byte) {
+    var u: byte = 14
+    loop {
+        fill(&config, 0, size(config))
+        config.drive = 1
+        copy(&config.name, name, 11)
+        set_user(u)
+        if bdos(15, (&config) as word) != 0xFF { break }
+        if u == 0 {
+            u = 14
+            break
+        }
+        u = 0
+    }
+    set_user(u)
+    var from = text + TEXT_MOST * RECORD + 1
+    var end = load_text(from, 250)
+    var at = 0 as *byte                                 // where the new line goes
+    var on = 0 as *byte                                 // and where the old text goes on
+    var p = from
+    var inside = false
+    while *p != 0 {
+        if *p == '[' {
+            inside = begins(p, ini_section) as word != 0
+            if inside && at as word == 0 {
+                at = next_text_line(p)
+                on = at
+            }
+        } else if inside && begins(p, k) as word != 0 {
+            at = p
+            on = next_text_line(p)
+        }
+        p = next_text_line(p)
+    }
+    fill(&written, 0, size(written))
+    written.drive = 1
+    copy(&written.name, name, 11)
+    copy(&written.name[8], "$$$", 3)
+    bdos(19, (&written) as word)
+    fill(&written.ex, 0, 24)
+    out_at = 0
+    spoilt = bdos(22, (&written) as word) == 0xFF
+    if !spoilt {
+        if at as word == 0 {
+            write_text(from, end)
+            write_byte(13)
+            write_byte(10)
+            write_line(ini_section)
+            write_line(new)
+        } else {
+            write_text(from, at)
+            write_line(new)
+            write_text(on, end)
+        }
+        repeat 128 { if out_at != 0 { write_byte(0x1A) } }
+        if bdos(16, (&written) as word) == 0xFF { spoilt = true }
+    }
+    if spoilt {
+        bdos(19, (&written) as word)
+        fail("A: is full, or cannot be written\r\n$")
+    }
+    // the old one goes, the new one gets its name
+    fill(&config.ex, 0, 24)
+    bdos(19, (&config) as word)
+    fill(&written.ex, 0, 24)
+    copy(&written.ex[4], &config, 12)
+    bdos(23, (&written) as word)
+    set_user(home)
+}
+data desktop_name: byte[] = "DESKTOP INI"
+var types: byte[64]
+
+/// `file` is the program, in user area u; its .APP is read.
+proc install(u: byte) {
+    var p = value_of("NAME")
+    if p as word != 0 {
+        while *p >= ' ' { bdos(2, word(*p++)) }
+        print("\r\n$")
+    }
+    // TWDESK: APP=NAME,emblem,1 (1: it wants no arguments)
+    var n = icon_number()
+    p = add(&first[0], "APP=")
+    for i in 0..8 { if file.name[i] != ' ' { *p++ = file.name[i] } }
+    *p++ = ','
+    *p = 0
+    add(&behind[0], &first[0])
+    if n >= 10 {
+        *p++ = '1'
+        n -= 10
+    }
+    *p++ = n + '0'
+    if take_value("ASKS") { if value[0] == 'N' { p = add(p, ",1") } }
+    *p = 0
+    ini_section = "[ICONS]"
+    put_line(&desktop_name[0], &behind[0], &first[0])
+    // its types: TXT=2:TE
+    if take_value("OPENS") {
+        copy(&types[0], &value[0], 63)
+        types[63] = 0
+        var t = &types[0]
+        loop {
+            while *t == ' ' || *t == ',' || *t == '.' { t += 1 }
+            if *t == 0 || *t == ';' { break }
+            fill(&key, 0, size(key))
+            var i: byte = 0
+            while *t > ' ' && *t != ',' {
+                if i < 3 {
+                    key[i] = *t
+                    i += 1
+                }
+                t += 1
+            }
+            p = add(&behind[0], &key[0])
+            p = add(p, "=")
+            add_place(add(&first[0], &behind[0]), u)
+            var ours = &first[0] + length(&behind[0])
+            print_text(&key[0])
+            var yes = true
+            if look_up("OPEN") {
+                p = begins(&value[0], ours)
+                if p as word != 0 && *p <= ' ' {
+                    yes = false
+                    print(": as it is\r\n$")
+                } else {
+                    print(" is opened by $")
+                    p = &value[0]
+                    while *p > ' ' { bdos(2, word(*p++)) }
+                    print(". This one instead (Y/N)? $")
+                    yes = upper(bdos(1, 0)) == 'Y'
+                    print("\r\n$")
+                }
+            } else { print(": opened by it from now on\r\n$") }
+            if yes {
+                ini_section = "[OPEN]"
+                put_line(&config_name[0], &behind[0], &first[0])
+            }
+        }
+    }
+    fail("Installed. TWDESK knows it from its next start.\r\n$")
+}

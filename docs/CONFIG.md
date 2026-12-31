@@ -85,17 +85,61 @@ A command as the Mac's (the user, 2026-12-29; `src/test/cpm/open.hz`):
 | `OPEN LETTER.TXT` | the file with its program, from `[OPEN]` |
 | `OPEN CWORDLE` | a program from any user area, which is the current one while it runs; then you are back where you were |
 | `OPEN TE LETTER.TXT` | with something after the name the user area stays, as the file is there |
+| `OPEN 2:TE` | the one in user area 2, as CONFIG.INI can say it |
 | `OPEN B:`, `OPEN .` | TWDESK with that drive, or the current one |
+| `OPEN TE.APP` | installs a program by its description (below) |
 
 - It looks in the current user area, 0, then the others from the lowest (not in the trash), on the
   drive given, else on the current one and then A:. One pass through the directory finds all of them.
-- Programs are `.COM`, or `.APP`; `.COM` wins if there are both. The CCPs start only `.COM`: a program named
-  `.APP` needs OPEN each time (TWDESK does not know the type).
+- Programs are `.COM`. `NAME.APP` beside one describes it.
 - `[RUN]` can set the screen mode and the user area. The mode stays after the program: OPEN is gone by then.
 - It loads the program itself, from a few bytes below the BDOS (`goread.inc`), so programs may be as long as
   with the CCP, less 200 bytes. On CP/M 3 the CCP starts those with an RSX, and Z-System's.
 - SETDEF is not needed for this. On CP/M 3 `PATH=` does what is left of it.
 - tests/test_open.py runs it on a real BDOS on the host.
+
+## .APP files
+
+`NAME.APP` beside `NAME.COM` is a text that says what the program is and what it needs (the user, 2026-12-31: "make them
+sensible, take GEM ideas", "which font", "and terminal settings"; `src/test/cpm/appfile.hz`). Every line but `[APP]` can be left out:
+
+```
+[APP]
+NAME=TE, a text editor
+ICON=TEXT
+OPENS=TXT DOC
+ASKS=NO
+SCREEN=CO80
+FONT=CP437
+TERM=ANSI
+USER=2
+```
+
+| Line | Means | Who does it |
+| --- | --- | --- |
+| `NAME=` | what the program is | shown when it is installed |
+| `ICON=` | its emblem in TWDESK: TEXT DRAW PAINT GRAPH CALC DATE TIME GAME WORDS SOUND NET FONT BASIC, or 1-15 | TWDESK |
+| `OPENS=` | types of files it opens | CONFIG.INI's `[OPEN]`, when it is installed |
+| `ASKS=NO` | TWDESK does not ask for arguments | TWDESK |
+| `SCREEN=` | CO80 CO40 BW80 BW40 | OPEN, each time |
+| `FONT=` | the characters 80-FF: a .FN1 file, looked for as FONT does (.FNT: all of them); colour mode only | OPEN |
+| `TERM=` | the terminal it was made for: TERM runs it | OPEN |
+| `USER=` | the user area it runs in | OPEN |
+
+- **OPEN NAME** (and TWDESK, for an installed one) does the last four, starts the program, and **puts the usual back when it has
+  ended**: the screen's mode, and the font from CONFIG.INI's `FONT=`, or the built-in one. If the program left text on a screen that is
+  about to be cleared, it waits for a key first. Typing only the program's name does none of this: the CCP knows no .APP.
+- **OPEN NAME.APP installs it**, a double click in TWDESK too (`APP=OPEN` in `[OPEN]`): a line for each type in CONFIG.INI (it asks if
+  another program has the type), and `APP=NAME,emblem,1` in DESKTOP.INI's `[ICONS]` (1: no arguments). TWDESK reads that at its
+  start only, so it need not open a file for each icon; 16 programs at most.
+- `[RUN]` in CONFIG.INI is done as well, first; the .APP's `SCREEN=` and `USER=` count then.
+- How it comes back: OPEN has the CCP do two commands, `OPEN *NAME ...` (the `*`: all is set up already) and `OPEN *=18F`,
+  the old mode and font in short. On CP/M 2.2 they are records of `$$$.SUB`, on CP/M 3 a chained line; the commands that wait there already are
+  put behind them (handover.hz `add_waiting`), as a chained line with a `!` takes their place. The desktop disk's shell does the second
+  one itself (deskccp.inc).
+- From GEM: name, icon, types, graphics or text, "takes parameters" are what its desktop keeps of a program (docs/GEM.md). Not
+  there: a picture of one's own (font 2's places for emblems are full), the memory it wants.
+- TE.APP and KCALC.APP are in user area 2 as examples.
 
 ## COMPILE
 

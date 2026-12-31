@@ -1,0 +1,11 @@
+// shape.hz for DDC128: 640 x 200 points. (tall/shape.hz is DDC400's: the same sources make both)
+const TALL   = 0
+const WIDTH  = 640
+const HEIGHT = 200
+const PAGES  = 96               // of the VDC's memory: the bitmap, then the colours
+const SHARED = 0x80             // the other row of these cells is not ours
+const MARK   = 5                // a marker's rows
+const REACH   = 4                // the cross: so many rows up and down
+const NAME1  = '1'
+const NAME2  = '2'
+const NAME3  = '8'

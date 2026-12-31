@@ -135,12 +135,14 @@ proc is_type(p: *byte, t: *byte) -> bool {
 /// disk keeps them, else in user 0. The user area it was found in stays the current one: a program's end sets it back.
 proc open_data(f: *Fcb) -> bool {
     var was = bdos(32, 0xFF)
-    var u = was
+    var u: byte
+    var tries: byte = 0
     loop {
         fill(&f.ex, 0, 24)
         if bdos(15, f as word) != 0xFF { return true }
-        if u == 0 { break }
-        if u == 4 { u = 0 } else { u = 4 }
+        if tries == 2 { break }
+        if tries == 0 { u = 4 } else { u = 0 }          // (from user area 0 too)
+        tries += 1
         set_user(u)
     }
     set_user(was)

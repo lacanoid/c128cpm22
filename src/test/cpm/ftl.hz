@@ -1,0 +1,118 @@
+// ftl.hz - reading files of other programs: a file translator (NAME.FTD, a translator for drawings; docs/FTL.md) is loaded, called,
+// and forgotten. The user, 2026-12-31: "file translator libraries ... they should probably be loadable, so that they don't hang around if
+// not used". `uses` it after shell.hz and filebox.hz.
+//
+//     ftl_floor = ...                          free memory: from here
+//     ftl_top = ...                            to here
+//     switch ftl_run(&file, "FTD", take_it) { ... }
+//
+// The translator is named after the file's type: GEM.FTD reads .GEM. It is looked for as the system's data files are: the
+// file's own user area, user area 4, 0.
+
+uses "ftlcall.hz"
+
+const FTL_DONE    = 0
+const FTL_NOT     = 1           // not a file of this kind
+const FTL_SHORT   = 2           // it ends too soon: what there was has been given
+const FTL_NONE    = 3           // there is no translator
+const FTL_NO_ROOM = 4
+const FTL_NO_FILE = 5
+const FTL_ROOM    = 4096        // what a translator gets to work with
+
+var ftl_job:   Job
+var ftl_from:  *Fcb
+var ftl_code:  word
+
+/// Its first byte with DE = the job; it has a stack of its own.
+asm proc ftl_enter() trusted {
+        LD    DE,FTL_JOB
+        LD    HL,(FTL_CODE)
+        JP    (HL)
+}
+proc ftl_read() {
+    bdos(26, ftl_job.record as word)
+    if bdos(20, ftl_from as word) != 0 { ftl_job.ended = 1 }
+}
+proc ftl_byte() -> byte {
+    if at_byte == RECORD {
+        if bdos(20, (&config) as word) != 0 { ftl_job.ended = 1 }
+        at_byte = 0
+    }
+    at_byte += 1
+    return buffer[at_byte - 1]
+}
+/// The translator, a .PRL file, as high as it can below `top`; its first page's address, 0: it is not there (or broken), 1: no room
+proc ftl_load(kind: *byte, floor: word, top: word) -> word {
+    fill(&config, 0, size(config))
+    fill(&config.name[0], ' ', 8)
+    copy(&config.name[0], &ftl_from.name[8], 3)
+    copy(&config.name[8], kind, 3)
+    for i in 0..3 { config.name[i] = config.name[i] & 0x7F }
+    if !open_data(&config) {
+        config.drive = 1
+        if !open_data(&config) { return 0 }
+    }
+    bdos(26, (&buffer[0]) as word)
+    ftl_job.ended = 0
+    at_byte = RECORD
+    ftl_byte()                                  // the head: 256 bytes, the length at 1, at 4 what comes behind it, cleared
+    var n = word(ftl_byte())
+    n = n | word(ftl_byte()) << 8
+    ftl_byte()
+    var more = word(ftl_byte())
+    more = more | word(ftl_byte()) << 8
+    bdos(20, (&config) as word)
+    at_byte = RECORD
+    if n + more + 256 >= top - floor { return 1 }
+    var base = top - n - more & 0xFF00
+    var to = base as *byte
+    var left = n
+    while left != 0 {
+        *to++ = ftl_byte()
+        left -= 1
+    }
+    while more != 0 {
+        *to++ = 0
+        more -= 1
+    }
+    var pages = hi(base) - 1
+    var bits: byte = 0                          // a bit for each byte: 1 if the page is to be added
+    to = base as *byte
+    while left != n {
+        if lo(left) & 7 == 0 { bits = ftl_byte() }
+        if bits & 0x80 != 0 { *to = *to + pages }
+        bits = bits << 1
+        to++
+        left += 1
+    }
+    if ftl_job.ended != 0 { return 0 }
+    return base
+}
+/// Reads the file f, in this user area, with the translator for its type, of this kind ("FTD": drawings). The translator goes
+/// to the top of the free memory; ftl_limit is then the end of what is left to the program. `take` gets the pieces (ftl_job.item).
+var ftl_floor: word
+var ftl_top:   word
+var ftl_limit: word
+proc ftl_run(f: *Fcb, kind: *byte, take: proc()) -> byte {
+    var user = bdos(32, 0xFF)
+    ftl_from = f
+    var base = ftl_load(kind, ftl_floor, ftl_top - FTL_ROOM)
+    set_user(user)
+    if base == 0 { return FTL_NONE }
+    if base == 1 { return FTL_NO_ROOM }
+    if bdos(15, f as word) == 0xFF { return FTL_NO_FILE }
+    f.cr = 0
+    ftl_code = base
+    ftl_limit = base - FTL_ROOM
+    fill(&ftl_job, 0, size(ftl_job))
+    ftl_job.version = 1
+    ftl_job.what = 1
+    ftl_job.read = ftl_read
+    ftl_job.record = &buffer[0]
+    ftl_job.take = take
+    ftl_job.room = ftl_limit
+    var go: proc() = ftl_enter
+    go()                                        // (called so, as it calls us back: the compiler must know)
+    bdos(26, 0x80)
+    return ftl_job.result
+}

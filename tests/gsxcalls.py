@@ -59,7 +59,7 @@ class Run:
             text = bytearray(0x4000)                                # the text's memory: only its font matters
             for i in range(33, 127):
                 text[0x2000 + i * 16:0x2008 + i * 16] = glyph(i)
-            for n, b in (("T.COM", com), ("KEYS", keys), ("VDC", bytes(text)), ("DDC128.PRL", whole)):
+            for n, b in (("T.COM", com), ("KEYS", keys), ("VDC", bytes(text)), (os.path.basename(prl).upper(), whole)):
                 with open(os.path.join(d, n), "wb") as f:
                     f.write(b)
             dump = os.path.join(d, "DUMP")
@@ -83,6 +83,11 @@ class Run:
         row = 199 - y
         a = self.vdc[0x8000 + (row >> 1) * 80 + (x >> 3)]
         return a & 15 if self.vdc[0x4000 + row * 80 + (x >> 3)] << (x & 7) & 0x80 else a >> 4
+
+    def tall(self):
+        """DDC400's picture: 400 rows, the even ones first, then the odd ones; a point is 1 or 0"""
+        v = self.vdc
+        return ["".join(eight(v[0x4000 + (r & 1) * 16000 + (r >> 1) * 80 + c], 1) for c in range(80)) for r in range(400)]
 
     def rows(self):
         v = self.vdc

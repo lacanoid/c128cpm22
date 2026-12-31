@@ -62,6 +62,11 @@ OPTIONS = [
         ("yes", {"JOYSTICK": "1"})],
      "A joystick in port 2 types the cursor keys, its button RETURN. Not yet "
      "tried with a real one."),
+    ("Faster BDOS", [
+        ("yes", {"BDOSFAST": "1"}),
+        ("no", {"BDOSFAST": "0"})],
+     "CP/M 2.2 only: DRI's BDOS with short cuts for printing a character and for "
+     "the directory. No: exactly as DRI made it."),
     ("Smooth scrolling", [
         ("yes", {"SMOOTH": "1"}),
         ("no", {"SMOOTH": "0"})],

@@ -142,7 +142,8 @@ TE - a text editor with menus (user area 2, by Miguel Garcia)
   USER 2, then TE [NAME.TYP]    ESC shows the menu; TE.TXT tells more
 Cursor keys move; lines up to 76 characters, 512 lines at most.
 @KCALC
-KCALC - a scientific calculator (user area 2, by Kevin Boone)
+KCALC - a scientific calculator (user area 2, by Kevin Boone; it is not
+on ZSDOS's disk)
 
   KCALC SIN(PI/4)    one sum;  KCALC alone asks for them: help, list,
                      keys, quit. KCALC.TXT tells more
@@ -580,10 +581,14 @@ TERM - programs made for another machine's screen
   TERM H19 PROGRAM ...    Heath and Zenith terminals
   TERM VT52 PROGRAM ...   DEC's VT52
   TERM VT100 PROGRAM ...  DEC's VT100, VT102; ANSI is the same
+  TERM TEK PROGRAM ...    Tektronix 4010: drawings, in green
 The program's screen codes become ours: cursor, erasing, colours, frames.
 The cursor keys send what the program expects (not for CPC). After the
 program all is as before. Needs 80 columns. Games that use the machine's
 own graphics can't run.
+TEK needs a VDC with 64K. A file with a drawing: TERM TEK PIP CON:=FILE.
+The drawing stays until a key is pressed. If the program asks for a
+place: cursor keys or the mouse, then a key or a button.
 @CBM
 CBM - files between CP/M and Commodore DOS disks
 
@@ -674,16 +679,27 @@ The other side must obey RTS. In CONFIG.INI: PRT=, BAUD=, PARITY=.
 OPEN - open a file with its program, or start any program
 
   OPEN LETTER.TXT      with the program for .TXT: CONFIG.INI, [OPEN]
-  OPEN CWORDLE         a program from any user area; that one is current
+  OPEN BLOKI           a program from any user area; that one is current
                        while it runs, then you are back in yours
   OPEN TE LETTER.TXT   with a name after it: your user area stays
   OPEN B:   OPEN .     TWDESK with that drive, or the current one
 Looked for in your user area, 0, then the others; on the current drive,
-then A:. Programs are .COM or .APP.
+then A:. OPEN 2:TE takes the one in user area 2.
 [RUN] in CONFIG.INI sets things up before a program starts:
-  CWORDLE=CO40         the screen: CO80 CO40 BW80 BW40
+  GAME=CO40            the screen: CO80 CO40 BW80 BW40
   TE=USER 2 CO80       the user area, too
 The screen's mode stays when the program has ended.
+NAME.APP beside NAME.COM says the same and more, and OPEN puts the usual
+back at the end. A text; leave out what you do not need:
+  [APP]
+  NAME=TE, an editor   ICON=TEXT (DRAW PAINT GRAPH CALC DATE TIME GAME WORDS
+  OPENS=TXT DOC              SOUND NET FONT BASIC): in TWDESK
+  ASKS=NO              TWDESK does not ask for arguments
+  SCREEN=CO80          FONT=CP437 (the characters 80-FF)
+  TERM=ANSI            made for that terminal (HELP TERM)
+  USER=2               the user area it runs in
+OPEN TE.APP installs it: its types go into CONFIG.INI, its emblem into
+DESKTOP.INI. A double click on it in TWDESK does that too.
 See also CONFIG, TWDESK.
 @COMPILE
 COMPILE - make a program from its source
@@ -748,7 +764,7 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
   [CLOCK]      SET=NET: the clock from the internet (HELP NET); SET=NET +1
   [OPEN]       TXT=VI: OPEN and TWDESK open .TXT files with VI
   [COMPILE]    PAS=PC *!LINK *: how COMPILE makes a program (HELP COMPILE)
-  [RUN]        CWORDLE=CO40: what OPEN sets up first (HELP OPEN)
+  [RUN]        GAME=CO40: what OPEN sets up first (HELP OPEN)
 Each on a line of its own. An old CONFIG.SYS works after
 REN CONFIG.INI=CONFIG.SYS.
 A line with an error is reported, the others are used. CONFIG
@@ -786,7 +802,8 @@ window. A click chooses an icon, another click opens it: a drive or
 folder shows its files, a program runs and comes back; a file opens with
 the program for its type (CONFIG.INI, [OPEN]), or in the viewer. Up to 4
 windows. A program is asked for its arguments first (RETURN: none), but not
-a window program. After it, a key or a click brings the desktop back.
+a window program. NAME.APP describes one (HELP OPEN). After it, a key
+or a click brings the desktop back.
 Drag a file to a drive, a folder or another window to copy it (it asks
 first, then shows how far it is), or to the trash. Drop it on a program
 to open it with that program, or on the desktop to have it at hand there
@@ -863,14 +880,15 @@ GSXDRAW - a drawing program
 
   GSXDRAW        in user 2, or OPEN GSXDRAW
   GSXDRAW NAME   opens the picture NAME.DRW (so does a double click on it
-                 in TWDESK)
+                 in TWDESK); GSXDRAW NAME.GEM one from GEM Draw,
+                 NAME.WMF one from Windows
 
 Pictures to look at and change (DIR *.DRW): HOUSE HARBOUR C128 SYSTEM
 STAR SPACE CITY BALLOONS BUSINESS HAT (the last five are not on ZSDOS's
 disk), and STYLES, which shows all fillings, lines, markers and colors.
 
 The menus are at the top: click a title, or press its first letter
-(File Edit Add Color Style View). RETURN or the right button opens the
+(Desk File Edit Add Color Style View). RETURN or the right button opens the
 last one again.
 
   PICK   the left button, or space. The mouse or the cursor keys move
@@ -878,10 +896,12 @@ last one again.
          dashed frame; again: the one behind it. TAB: the next one
   DONE   the right button, or RETURN: finished
 
+Desk: the desk accessories (calculator, notepad ...), in a window over the
+picture; ^W and the cursor keys move it, ESC closes it.
 File: New, Open, Save, Exit; by keys ^N ^O ^W ^Q. Open and Save have a
 dialog: type a name, or click one in the list (twice: open it); other
 drives and user areas are beside it. TAB goes on, RETURN is OK, ESC
-Cancel.
+Cancel. Open lists .GEM and .WMF too; they are saved as .DRW.
 Add: what to draw. Then PICK its points; DONE ends lines, polygons and
 markers.
 Edit (Move, Copy, Scale, Front, Back, Delete), Color and Style are for the
@@ -893,6 +913,8 @@ CKGSX - pictures drawn with GSX
 
   CKGSX   boxes, as many a second as go; lines, bars and charts, over
           and over. A key: the next picture. ESC or Q ends
+  CKGSX 400  the same with 640 x 400 points, in two colours. A real C128
+          shows it interlaced: it flickers. VICE does not show it right
 
   M: draw. The mouse or the cursor keys move the cross, the left button
   or space draws a line to it from the last point, the right button

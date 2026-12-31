@@ -793,6 +793,13 @@ Rows sharing a cell (large letters, see-through fills) were wrong in colour: `ca
 leaves holes at its edge.
 **BLOKI** (the user: "make our own tetris game ... like original tetris from russian PDP 11"; bloki.hz; that name because "Tetris" is a trademark). FTM only on the CP/M 3
 disks now, CWORDLE not on ZSDOS's.
+**File translators, 640 x 400, .APP** (the user, 2026-12-31; docs/FTL.md, docs/GRAPHICS.md, docs/CONFIG.md): `.GEM` and `.WMF` by GEM.FTD, WMF.FTD (src/ftl; shapes.hz is shared; 8192
+bytes at most, or 2K more of disk). DDC400.PRL = the driver with TALL=1 (interlaced; VICE shows it wrong; diag disk, `CKGSX 400`). HZ/M drops `if CONST {}` at once: names in it need not exist.
+`.APP`: appfile.hz (OPEN), APPT in twdesk.z80 (60 bytes left there), deskccp.inc's AFTER. `*x as *byte` is `*(x as *byte)` in HZ/M: put parentheses. A chained line with `!` replaces the waiting ones on
+CP/M 3 (add_waiting). shell.hz's open_data never tried user 4 from user 0 (FONT CP437 at A> failed in v0.10): try programs from user area 0 AND another. CWORDLE is on CP/M 3's disk only.
+**Faster BDOS, accessories over a picture, Tektronix** (2026-12-31): tools/bdospatch.py (BDOSFAST; the BDOS's inside addresses move: BDKEY, BDKEYI in bios.z80; its entry must stay a JP). hiacc.hz
+(docs/TWIN.md): .ACC files over GSXDRAW, C000 borrowed meanwhile. src/term/tek.hz: TERM TEK, its own drawing into low-res's bitmap. twwin.hz over a picture and GSX's calls 122, 123: left out
+(docs/PLAN.md). In a Tektronix place a new high x needs low y before it.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

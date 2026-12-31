@@ -2,8 +2,10 @@
 2.2 and 3 with keys and the mouse. build/cpm22.d81 and build/cpm3/cpm3.d81, or the images in images/."""
 import base64
 import fcntl
+import glob
 import os
 import pty
+import random
 import re
 import select
 import shutil
@@ -13,6 +15,7 @@ import tempfile
 import termios
 import time
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(HERE)
@@ -103,8 +106,7 @@ rom
 
     def test_desktop_disk(self):
         """the desktop disk (make desktop; ZPM3 is not in the repository): it starts in TWDESK, its shell"""
-        imgs = [os.path.join(TOP, "build", "zpm3", n) for n in ("desktop.d81", "desktop-new.d81")]
-        imgs = sorted((i for i in imgs if os.path.exists(i)), key=os.path.getmtime)
+        imgs = sorted(glob.glob(os.path.join(TOP, "build", "zpm3", "desktop*.d81")), key=os.path.getmtime)
         if not imgs:
             self.skipTest("make desktop")
         img = imgs[-1]                          # (the new one while the other is in use)
@@ -161,6 +163,79 @@ type \\r
 expect A>
 """, img)
 
+    def test_loading(self):
+        """a box while a program is loaded; it is in the kept picture, so it is there at once when the program is done, and goes"""
+        img = image("cpm22.d81", "cpm22.d81")
+        begin = "wait 60\ntype MODE CO80\\r\ntype TWDESK\\r\nuntil TWDESK\nwait\ndclick 3 3\nuntil files,\nwait\n"
+        rows = self.script(begin + "text\n", img).split("\n")
+        row = next(i for i, r in enumerate(rows) if "CLS.COM" in r)     # (rows[0] is the menu bar)
+        steps = "".join("run 0.1\necho T%d\ntext\n" % i for i in range(60))
+        out = self.script(begin + "dclick %d %d\nwait\nsend \\r\n" % (rows[row].index("CLS.COM") + 3, row - 2)
+                          + steps + "wait\necho END\ntext\n", img)
+        seen = ["Loading ..." in part for part in re.split(r"^(?:T\d+|END)$", out, flags=re.M)[1:]]
+        changes = [a for a, b in zip(seen, [None] + seen) if a != b]
+        self.assertEqual(changes, [True, False, True, False], seen)
+
+    def test_system_files(self):
+        """fonts and sounds are found in user area 4, from 0 and from another one"""
+        for img in image("cpm22.d81", "cpm22.d81"), image("cpm3/cpm3.d81", "cpm3.d81"):
+            self.script("wait 60\ntype MODE CO80\\r\ntype FONT CP437\\r\nwait\nexpect Language set loaded\ntype CLS\\r\nwait\n"
+                        "type USER 2\\r\ntype OPEN FONT LATIN2\\r\nwait\nexpect Language set loaded\n", img)
+
+    def app_disk(self, img):
+        """a copy of the disk with MODE as a program of its own, which wants 40 columns and a font"""
+        put, out = os.path.join(TOP, "build", "cpmimg"), os.path.join(self.dir, "app.d81")
+        shutil.copy(img, out)
+        shutil.copy(os.path.join(TOP, "build", "mode.com"), os.path.join(self.dir, "probe.com"))
+        with open(os.path.join(self.dir, "probe.app"), "w", newline="") as f:
+            f.write("[APP]\r\nNAME=A probe\r\nICON=GAME\r\nOPENS=PRB TXT\r\nSCREEN=CO40\r\nFONT=CP437\r\n\x1a")
+        subprocess.run([put, out, "era", "2:*.DRW"], check=True, capture_output=True)      # (room)
+        subprocess.run([put, out, "put", "-u", "2", "probe.com", "probe.app"], cwd=self.dir, check=True, capture_output=True)
+        return out
+
+    def described(self, img):
+        """NAME.APP: installed, started by OPEN and by TWDESK, all as before afterwards (docs/CONFIG.md)"""
+        img = self.app_disk(img)
+        begin = "wait 60\ntype MODE CO80\\r\n"
+        self.script(begin + "type OPEN PROBE.APP\\r\nwait\nexpect A probe\nexpect PRB: opened by it\nexpect TXT is opened by VI\n"
+                    "send n\nwait\nexpect Installed\n"
+                    "type OPEN PROBE ?!SHOW MEM\\r\nwait\nexpect Press a key\nsend x\nwait\n"
+                    "type CLS\\r\nwait\ntype MODE\\r\nwait\nexpect 80 columns, colour\n".replace(
+                        "!SHOW MEM", "" if "3" not in os.path.basename(self.src) else "!DIR *.INI"), img, "-w")
+        desk = begin + "type TWDESK A:\\r\nuntil Applic\nwait\n"
+
+        def at(t, name):
+            row = next(i for i, r in enumerate(t) if name in r)
+            return "%d %d" % (t[row].index(name) + 2, row)
+        t = self.script(desk + "text\n", img).split("\n")
+        col, row = at(t, "Applic").split()
+        desk += "dclick %s %d\nuntil A2:\nwait\n" % (col, int(row) - 2)
+        t = self.script(desk + "text\n", img).split("\n")
+        col, row = at(t, "PROBE.COM").split()
+        self.script(desk + "dclick %s %d\nwait\nexpect Arguments for PROBE.COM\nsend ?\\r\nwait\nexpect Press a key\n"
+                    "without Desk  File\nsend x\nuntil Desk  File\nwait\nexpect A2:\nexpect PROBE.COM\n" % (col, int(row) - 2), img)
+        # Special > Save desktop keeps what it knows
+        menu = desk + "click 23 0\nwait\n"
+        t = self.script(menu + "text\n", img).split("\n")
+        self.script(menu + "click %s\nwait\n" % at(t, "Save desktop"), img, "-w")
+        subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "get", "14:DESKTOP.INI", "14:CONFIG.INI"], cwd=self.dir, check=True,
+                       capture_output=True)
+        text = read(os.path.join(self.dir, "desktop.ini")).decode("latin-1")
+        self.assertIn("[WINDOWS]", text)
+        self.assertIn("\nAPP=PROBE,11,0\r\n", text)
+        text = read(os.path.join(self.dir, "config.ini")).decode("latin-1")
+        self.assertIn("\nPRB=2:PROBE\r\n", text)
+        self.assertIn("\nTXT=VI\r\n", text)
+        self.assertEqual(text.count("[OPEN]"), 1)
+
+    def test_app_22(self):
+        self.src = image("cpm22.d81", "cpm22.d81")
+        self.described(self.src)
+
+    def test_app_3(self):
+        self.src = image("cpm3/cpm3.d81", "cpm3.d81")
+        self.described(self.src)
+
     def test_twdesk_22(self):
         self.desk(image("cpm22.d81", "cpm22.d81"))
 
@@ -211,6 +286,65 @@ expect BLOKI
 without []
 """, image("cpm22.d81", "cpm22.d81"))
 
+    def test_bloki_cursor_keys(self):
+        """the C128's own cursor keys move the piece: 6 times left, then dropped, it lies at the wall"""
+        for key in "LEFT", "RIGHT":
+            r = self.script("wait 60\ntype MODE CO80\\r\ntype USER 3\\r\ntype BLOKI E\\r\nsend 0\nuntil LEVEL:\n" +
+                            "key %s\nrun 0.2\n" % key * 7 + "key DOWN\nrun 0.2\nsend 5\nrun 0.5\ntext\n",
+                            image("cpm22.d81", "cpm22.d81"))
+            rows = [x[x.index("<!") + 2:x.index("!>")] for x in r.split("\n") if "<!" in x and "!>" in x and "[]" in x]
+            # (a bent piece touches the wall with its upper row only)
+            at = [i // 2 for x in rows[-2:] for i in range(0, 20, 2) if x[i:i + 2] == "[]"]
+            self.assertTrue(at and (0 in at if key == "LEFT" else 9 in at), (key, rows))
+
+    def accessories(self, img):
+        """GSXDRAW's Desk menu: the picture is the same to the dot after accessories were over it (Control changes all it has
+        but the mouse); Notepad moves by keys and keeps its page"""
+        self.script("""wait 60
+type MODE CO80\\r
+type USER 2\\r
+send GSXDRAW HARBOUR\\r
+run 60
+png DIR/a.png
+send D
+run 3
+send \\x18\\x18\\x18\\x18\\x18\\r
+run 8
+png DIR/b.png
+send \\x18\\x04\\x18\\x04\\x18\\x04\\x18\\x04\\x18\\x04\\x18\\x04\\x18\\x04
+run 6
+send \\x1b
+run 5
+send D
+run 3
+send \\x18\\x18\\r
+run 12
+send Written over a picture
+run 3
+send \\x17\\x04\\x04\\x04\\r
+run 8
+send \\x1b
+run 20
+png DIR/c.png
+rom
+send \\x11
+until >
+wait
+type USER 14\\r
+type TYPE NOTEPAD.TXT\\r
+expect Written over a picture
+rom
+""".replace("DIR", self.dir), img)
+        a, b, c = (read(os.path.join(self.dir, x + ".png")) for x in "abc")
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, c)
+
+    def test_accessories_22(self):
+        self.accessories(image("cpm22.d81", "cpm22.d81"))
+
+    def test_accessories_3(self):
+        self.accessories(image("cpm3/cpm3.d81", "cpm3.d81"))
+
     def test_gsx_keys(self):
         """keys and many of the timer's ticks while GSX has the disk cache's memory (v0.9 lost its way in both)"""
         img = os.path.join(TOP, "build", "cpm22.d81")
@@ -231,6 +365,121 @@ rom
 type DIR\\r
 expect CKGSX
 """, img)
+
+    def tek(self, data, script, tail=b"\xc9"):
+        """a program that prints `data` under TERM TEK; the script begins when it is running"""
+        code = bytes.fromhex("2A0100 110900 19 221901 210202 ED5B0002 7AB3 280C E5D54E CD0000 D1E1 231B 18F0") + tail
+        com = os.path.join(self.dir, "p.com")
+        with open(com, "wb") as f:
+            f.write(code.ljust(0x100, b"\0") + len(data).to_bytes(2, "little") + data)
+        img = os.path.join(self.dir, "t.d81")
+        shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
+        subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "put", com + "=P.COM"], check=True, capture_output=True)
+        return self.script("wait 60\ntype MODE CO80\\r\ntype MODE MOUSE ON\\r\nsend TERM TEK P\\r\nrun 15\n" + script, img)
+
+    def test_tek_drawing(self):
+        """lines, points and steps against a model of the tube at 640 x 200"""
+        r = random.Random(5)
+        want = [bytearray(640) for _ in range(200)]
+
+        def ours(x, y):
+            return x * 5 >> 3, 199 - (199 if y >= 776 else (y >> 2) + (y >> 7))
+
+        def place(x, y):
+            return bytes([0x20 | y >> 5, 0x60 | y & 31, 0x20 | x >> 5, 0x40 | x & 31])
+
+        def line(a, b):
+            (x, y), (u, v) = sorted((ours(*a), ours(*b)), key=lambda t: t[0])
+            if x == u and ours(*a) != (x, y):
+                y, v = v, y
+            wide, rows, step = u - x, abs(v - y), 1 if v >= y else -1
+            major, minor = max(wide, rows), min(wide, rows)
+            e = major >> 1
+            for _ in range(major + 1):
+                want[y][x] = 1
+                e -= minor
+                turn = e < 0
+                if turn:
+                    e += major
+                if wide >= rows:
+                    x, y = x + 1, y + step * turn
+                else:
+                    x, y = x + turn, y + step
+        data = b"\x1b\x0c"
+        for i in range(60):
+            at = [(r.randrange(1024), r.randrange(780)) for _ in range(r.randrange(2, 5))]
+            if i % 7 == 0:
+                at[1] = (at[0][0], at[1][1])                    # upright
+            if i % 7 == 1:
+                at[1] = (at[1][0], at[0][1])                    # level: high y is left out
+                data += b"\x1d" + place(*at[0]) + place(*at[1])[1:]
+                line(*at[:2])
+                at = at[1:]
+                data += b"".join(place(*q) for q in at[1:])
+            else:
+                data += b"\x1d" + b"".join(place(*q) for q in at)
+            for a, b in zip(at, at[1:]):
+                line(a, b)
+        for i in range(40):
+            q = r.randrange(1024), r.randrange(780)
+            data += b"\x1c" + place(*q)
+            x, y = ours(*q)
+            want[y][x] = 1
+        data += b"\x1d" + place(500, 300) + b"\x1eP"
+        x, y = 500, 300
+        for i in range(200):
+            c = r.choice("ABDEFHIJ")
+            x += (c in "AEI") - (c in "BFJ")
+            y += (c in "DEF") - (c in "HIJ")
+            data += c.encode()
+            u, v = ours(x, y)
+            want[v][u] = 1
+        name = os.path.join(self.dir, "t.png")
+        self.tek(data, "png " + name + "\nsend x\nuntil A>\nwait\nrom\n")
+        png = read(name)
+        i, idat = 8, b""
+        while i < len(png):
+            n = int.from_bytes(png[i:i + 4], "big")
+            if png[i + 4:i + 8] == b"IDAT":
+                idat += png[i + 8:i + 8 + n]
+            i += n + 12
+        rows = zlib.decompress(idat)
+        size = len(rows) // 400
+        self.assertEqual(size, 1 + 320)                     # two points a byte
+        for y in range(200):
+            row = rows[y * 2 * size:][:size]
+            self.assertEqual(row[0], 0)
+            got = bytes(int(row[1 + (x >> 1)] >> (4 - 4 * (x & 1)) & 15 != 0) for x in range(640))
+            self.assertEqual([x for x in range(640) if got[x] != want[y][x]], [], "row %d" % y)
+
+    def test_tek_answers(self):
+        """the cross hairs by cursor keys and by the mouse: what the program is told; and ENQ"""
+        n = 12                                          # so many by the BIOS's CONIN, to 0300h
+        tail = bytes([6, n]) + bytes.fromhex("110003 C5D5 2A0100 110600 19 11")
+        tail += (0x121 + len(tail) + 4).to_bytes(2, "little") + bytes.fromhex("D5E9 D1C1 12 13 10")
+        tail += bytes([(5 - len(tail) - 1) & 255, 0xC9])
+        self.assertEqual(len(bytes.fromhex("2A0100 110900 19 221901 210202 ED5B0002 7AB3 280C E5D54E CD0000 D1E1 231B 18F0")), 0x21)
+        data = b"\x1b\x0c\x1d" + bytes([0x24, 0x63, 0x29, 0x45]) + b"\x1b\x1a\x1b\x05"
+
+        def told(moves):
+            out = self.tek(data, moves + "run 2\ndump 300 10 1\nsend x\nrun 3\nsend x\nuntil A>\nwait\nrom\n", tail)
+            line = [l for l in out.split("\n") if l.startswith("0300 ")][-1]
+            b = bytes.fromhex(line[5:])[:n]
+            self.assertEqual((b[5], b[11]), (13, 13))
+
+            def number(k):
+                return (b[k] & 31) << 5 | b[k + 1] & 31
+            # ENQ: a drawing was going on until the cross hairs; the place is the drawing's
+            self.assertEqual((b[6], number(7), number(9)), (0x34, 0x125, 0x83))
+            return chr(b[0]), number(1), number(3)
+        c, x, y = told("send \\x04\\x04\\x05z\n")            # 16 to the right, 4 up of 320, 100
+        self.assertEqual(c, "z")
+        self.assertLess(abs(x - 336 * 8 / 5), 3)
+        self.assertLess(abs(y - 103 * 3.9), 5)
+        c, x, y = told("click 20 5\n")
+        self.assertEqual(c, "l")
+        self.assertLess(abs(x - 164 * 8 / 5), 16)
+        self.assertLess(abs(y - (199 - 44) * 3.9), 20)
 
     def live(self, show, *keys):
         """cpm128 in a terminal of our own; what it sent there after the last keys"""

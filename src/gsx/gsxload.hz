@@ -32,7 +32,7 @@ var table:   Entry[5]
 // ------------------------------------------------------------- ASSIGN.SYS
 
 data assign_name: byte[] = "ASSIGN  SYS"
-data usual: byte[] = "DDC128  "
+data usual: byte[] = "DDC128  DDC400  "
 
 /// The next character; 1Ah from the end on.
 proc text_byte() -> byte {
@@ -47,10 +47,11 @@ proc read_table() {
     var e = &table[0]
     name_it(&assign_name[0], 8, &assign_name[8])
     if !find() {
-        for i in 1..3 {                         // 1 in colour, 2 with two colours: the driver looks at the number
+        for i in 1..4 {                         // 1 in colour, 2 with two colours: the driver looks at the number; 3 640 x 400
             e.device = word(i)
             e.drive = 0
             copy(&e.name, &usual, 8)
+            if i == 3 { copy(&e.name, &usual[8], 8) }
             e += 1
         }
         return

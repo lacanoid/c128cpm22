@@ -16,6 +16,8 @@
 ; Assembled twice: with MONO = 1 for two colours (the VDC's own, no colours for cells): the points of colour 0 are off, all others
 ; on. That one's bytes, where they differ, are patches in the driver's file (tools/mkprl.py); ddc128.hz puts them in for workstation 2.
 ; So what ddcdraw.hz calls must be at the same places in both.
+; With TALL = 1 too it is DDC400's, 640 x 400 points, interlaced: `row` has 9 bits, the ninth is bit 7 of `col`; the bitmap is two halves
+; of 16000 bytes, the rows 0, 2, 4 ... and 1, 3, 5 ...
         .setcpu "6502"
 P       = $FD09
 VR      = $D600
@@ -122,6 +124,7 @@ d1:     stx     s1+1
 d2:     stx     s2+1
         lsr
         bcs     d3              ; mostly across: s1 is the long way
+        .if !TALL
         lda     min
         ora     min+1
         bne     d4
@@ -156,6 +159,7 @@ d5:     ldx     maj
         sta     row
         jsr     f0
         beq     cpout
+        .endif
 d4:     lda     s1+1
         stx     s1+1
         sta     s2+1
@@ -214,6 +218,9 @@ cpo1:  lda     z,x
         bpl     cpo1
         rts
 
+        .if TALL
+        .res    44              ; (the next page)
+        .endif
         .assert >right = >left && >right = >up && >right = >down, error, "the steps are in two pages"
 right:  lsr     cur
         bcc     ret
@@ -241,6 +248,51 @@ l1:     dec     at
 l2:     dec     ca
         dec     col
         rts
+        .if TALL
+up:     jsr     flush
+        lda     row
+        dec     row
+        lsr
+        bcs     up1
+        tax
+        bne     up2
+        jsr     ninth           ; (row 256 to 255: X = 0 for row 0 of 256)
+up2:    lda     #<(16000-80)
+        ldx     #>(16000-80)
+        bne     step
+up1:    lda     #<(-16000)
+        ldx     #>(-16000)
+        bne     step
+down:   jsr     flush
+next:   lda     row             ; (C = 1 when it comes back: the second of two rows)
+        inc     row
+        lsr
+        bcs     dn1
+        lda     #<16000
+        ldx     #>16000
+        jsr     step
+        sec
+        rts
+dn1:    lda     row
+        bne     dn2
+        jsr     ninth
+dn2:    lda     #<(80-16000)
+        ldx     #>(80-16000)
+        jsr     step
+        clc
+        rts
+step:   clc
+        adc     at
+        sta     at
+        txa
+        adc     at+1
+        sta     at+1
+        rts
+ninth:  lda     col
+        eor     #$80
+        sta     col
+less80: rts                     ; (not called)
+        .else
 up:     jsr     flush
         ldx     #at-z
         jsr     less80
@@ -272,8 +324,47 @@ more80: clc
         inc     z+1,x
         clc
 ret2:   rts
+        .endif
 
 ; at, ca from row, col: row / 2 * 80, and twice that
+        .if TALL
+addr:   lda     col
+        asl
+        lda     row
+        ror
+        php                     ; C: an odd row
+        sta     ca
+        lda     #0
+        sta     ca+1
+        lda     ca
+        asl                     ; * 5 (199 * 5 = 995)
+        rol     ca+1
+        asl
+        rol     ca+1
+        adc     ca
+        bcc     a1
+        inc     ca+1
+a1:     ldx     #4              ; * 16
+a3:     asl
+        rol     ca+1
+        dex
+        bne     a3
+        sta     at
+        lda     col
+        and     #$7F
+        clc
+        adc     at
+        sta     at
+        lda     ca+1
+        adc     #$40
+        sta     at+1
+        plp
+        bcc     a2
+        lda     #<16000
+        ldx     #>16000
+        jsr     step
+a2:     rts
+        .else
 addr:   lda     #0
         sta     ca+1
         lda     row
@@ -316,6 +407,7 @@ a2:     clc
         sta     ca+1
         rts
 
+        .endif
 tomode: jmp     modes
 ; the VDC's address = that at z + Y, register 31 chosen. A changed
 pnt:    lda     #18
@@ -440,10 +532,44 @@ t2:     bit     VR
         bpl     t2
         lda     #$F0
         sta     VD
+        .if TALL
+        lda     #9              ; low-res is on: the screen gets 50 rows of cells of 8 lines, two halves one behind the other
+        jsr     vdcr
+        and     #31
+        cmp     #1
+        bne     t3
+        lda     #7
+        sta     VD
+        lda     #6
+        jsr     vdcr
+        lda     #50
+        sta     VD
+        lda     #4              ; (it counted cells of 2 lines, 4 for 1 of text; this is 2 for 1)
+        jsr     vdcr
+        lsr
+        sta     VD
+        lda     #7
+        jsr     vdcr
+        lsr
+        sta     VD
+        lda     #8
+        jsr     vdcr
+        lda     #3
+        sta     VD
+t3:     lda     #$A5
+        sta     P
+        rts
+vdcr:   sta     VR
+t4:     bit     VR
+        bpl     t4
+        lda     VD
+        rts
+        .else
         lda     #$A5
         sta     P
         rts
         .res    108, $EA
+        .endif
         .else
 fpap:   lda     old
         and     #$0F
@@ -572,7 +698,12 @@ mret:   rts
 
 ; the points `on` of cell col, n rows from row on: a cell's colours are looked at once for its two rows. With a pattern
 ; the points it leaves out get the paper; a box, or an upright line, has none
-edge:   lda     row
+edge:
+        .if TALL
+        lda     col             ; (its bit 7)
+        pha
+        .endif
+        lda     row
         pha
         lda     n
         pha
@@ -644,6 +775,10 @@ e6:     pla
         sta     n
         pla
         sta     row
+        .if TALL
+        pla
+        sta     col
+        .endif
         rts
 patrow: lda     row             ; the pattern in this row
         and     #3

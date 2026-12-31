@@ -1,8 +1,8 @@
 // term.hz - TERM.COM: runs a program made for another machine's screen (docs/CONSOLE.md "TERM"), in HZ/M.
 //
-//   TERM VT52|H19|CPC|MSX|VT100|ANSI PROGRAM ARGUMENTS
+//   TERM VT52|H19|CPC|MSX|VT100|ANSI|TEK PROGRAM ARGUMENTS
 //
-// The translator, VT52.PRL or ANSI.PRL (vt52.hz, ansi.hz), goes below the BDOS and stands in front of the BIOS's console; it takes itself
+// The translator, VT52.PRL, ANSI.PRL or TEK.PRL (vt52.hz, ansi.hz, tek.hz), goes below the BDOS and stands in front of the BIOS's console; it takes itself
 // away at the warm boot. Another family is another .PRL file, a line in the table `machines` and one in `translators`.
 
 program term
@@ -15,7 +15,7 @@ uses "../gsx/prlload.hz"
 
 struct Machine {
     name:   byte[6]
-    number: byte                // VT52.PRL's; 80h on: ANSI.PRL
+    number: byte                // VT52.PRL's; 80h: ANSI.PRL; 81h: TEK.PRL
 }
 data machines: Machine[] = {
     { "VT52", 3 },
@@ -26,6 +26,9 @@ data machines: Machine[] = {
     { "VT100", 0x80 },
     { "VT102", 0x80 },
     { "ANSI",  0x80 },
+    { "TEK",   0x81 },
+    { "4010",  0x81 },
+    { "4014",  0x81 },
 }
 
 extern proc CMFIND() -> bool in Z trusted
@@ -48,10 +51,10 @@ extern proc TABLE() -> word in HL trusted
 extern proc HOOK() trusted
 extern proc CONSET() -> *byte in HL trusted
 
-data help: byte[] = "TERM VT52|H19|CPC|PCW|MSX|VT100|ANSI PROGRAM ...\r\n" +
+data help: byte[] = "TERM VT52|H19|CPC|PCW|MSX|VT100|ANSI|TEK PROGRAM ...\r\n" +
     "runs a program made for that machine's screen\r\n$"
 data not_ours: byte[] = "TERM needs the C128's new BIOS\r\n$"
-data translators: byte[] = "VT52    PRLANSI    PRL"
+data translators: byte[] = "VT52    PRLANSI    PRLTEK     PRL"
 data com: byte[] = "COM"
 
 proc same(p: *byte, name: *byte) -> bool {
@@ -110,6 +113,7 @@ proc main() {
     ceiling = *(6 as *word)
     var which = &translators[0]
     if number >= 0x80 { which = &translators[11] }
+    if number == 0x81 { which = &translators[22] }
     name_it(which, 8, which + 8)
     var t = load_prl(free_memory as word)
     if length + 0x100 + STUBS > ceiling { full() }

@@ -198,21 +198,13 @@ proc go() {
         *p++ = '!'
         if zccp() { *(p - 1) = ';' }
         add(p, &again[1])
-        C3CHN(&first[1])
+        chain(&first[1])
     }
     first[0] = length(&first[1])
     again[0] = length(&again[1])
     if !submit(&again[0]) { fail(&no_disk[0]) }
     if !submit(&first[0]) { fail(&no_disk[0]) }
     exit()
-}
-/// ZPM3, whose CCP has another separator: by its start program, as CONFIG does.
-proc zccp() -> bool {
-    parse_name("A:STARTZPM.COM", (&other) as *byte)
-    set_user(0)
-    var r = bdos(15, (&other) as word)
-    set_user(home)
-    return r != 0xFF
 }
 
 proc main() {

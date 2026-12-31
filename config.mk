@@ -86,6 +86,10 @@ MOUSE     = 1
 # been tried with a real one
 JOYSTICK  = 0
 
+# DRI's BDOS with two short cuts (tools/bdospatch.py, docs/SPEED.md "The BDOS's
+# own time"): 1 = yes, 0 = as DRI made it
+BDOSFAST  = 1
+
 # The pictures of CKTERM's low-res page and of TWCLOCK: a release's, a file in
 # tools/pictures/ (docs/SCREENS.md). `make PICTURES=v0.8` has the old ones
 PICTURES  = v0.10

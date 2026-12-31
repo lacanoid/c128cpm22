@@ -1,0 +1,370 @@
+// shapes.hz - what the translators for drawings have in common (gem.hz, wmf.hz; docs/FTL.md): reading the file byte by byte, where a
+// picture goes on the drawing's surface, and lines, areas, curves, circles and letters as elements (drawing.hz).
+//
+// The program has before it:  const ARROWS (1: `ends` and a proc `arrow`), const MOST_LIST (points in `list`), and drawing.hz, ftlcall.hz
+
+const RIGHT = 32767             // the surface
+const TOP   = 30000             // below GSXDRAW's menu bar
+const RECORD = 128
+
+var job:   *Job
+var at_byte: byte
+var list:  *word                // points on the way to an element
+var n_list: word
+var out:    Element             // the element that is being made
+
+proc next_byte() -> byte {
+    if at_byte == RECORD {
+        if job.ended != 0 { return 0xFF }
+        job.read()
+        if job.ended != 0 { return 0xFF }
+        at_byte = 0
+    }
+    var p = job.record + at_byte
+    at_byte += 1
+    return *p
+}
+proc next_word() -> word {
+    var low = next_byte()
+    return word(low) | word(next_byte()) << 8
+}
+
+// ------------------------------------------------------------- where things go
+
+var wide:   word                // the picture's extent, in the file's units
+var tall:   word
+var to_x:   word                // and its place on our surface
+var to_y:   word
+var to_wide: word
+var to_tall: word
+
+proc apart(p: word, q: word) -> word {
+    if p > q { return p - q }
+    return q - p
+}
+proc under(v: word, most: word) -> word {
+    if v > most { return most }
+    return v
+}
+/// A length across, and one upwards
+proc across(v: word) -> word { return portion(under(v, wide), to_wide, wide) }
+proc up(v: word) -> word { return portion(under(v, tall), to_tall, tall) }
+
+/// A place `d` from `edge`, which may be on its other side
+var edge: word
+proc place(d: word, to: word, of: word) -> word {
+    var far = d
+    if d >= 0x8000 { far = 0 - d }
+    if of < 0x8000 { far = under(far, of << 1) }
+    far = portion(far, to, of)
+    if d >= 0x8000 {
+        if far > edge { return 0 }
+        return edge - far
+    }
+    if far > RIGHT { return RIGHT }
+    return under(far + edge, RIGHT)
+}
+/// As large as it can be, in the middle; its shape is w to h, both below 20000
+proc fit_in(w: word, h: word) {
+    if portion(h, 32000, 29800) <= w {
+        to_wide = 32000
+        to_tall = portion(32000, h, w)
+    } else {
+        to_tall = 29800
+        to_wide = portion(29800, w, h)
+    }
+    if to_wide < 50 { to_wide = 50 }
+    to_x = (RIGHT - to_wide) >> 1
+    to_y = (TOP - to_tall) >> 1
+}
+
+// ------------------------------------------------------------- elements
+
+var line_style:  byte           // 1-5
+var line_width:  word           // on the surface, 0: thin
+var line_colour: byte
+
+proc give() {
+    if job.stop != 0 { return }
+    out.bytes = HEAD + (word(out.n) << 2)
+    if out.kind == LETTERING {
+        var p = (&out.at[2]) as *byte
+        while *p++ != 0 { }
+        out.bytes = p as word - (&out) as word
+    }
+    job.item = (&out) as *byte
+    job.take()
+}
+/// One more point on the list
+proc put(x: word, y: word) {
+    if n_list >= MOST_LIST {
+        job.left = 1
+        return
+    }
+    var p = list + n_list + n_list
+    *p = x
+    *(p + 1) = y
+    n_list += 1
+}
+/// The list as the points of `out`, at most `most`: those nearer to the last one than `near` (and then some more) are left out.
+proc thin(near: word) {
+    var far = near
+    loop {
+        var n: byte = 0
+        var p = list
+        var to = &out.at[0]
+        var left = n_list
+        while left != 0 {
+            var takes = n == 0 || left == 1
+            if !takes { takes = apart(*p, *(to - 2)) + (apart(*(p + 1), *(to - 1)) >> 1) > far }
+            if takes {
+                if n == MOST { break }
+                *to++ = *p
+                *to++ = *(p + 1)
+                n += 1
+            }
+            p += 2
+            left -= 1
+        }
+        out.n = n
+        if left == 0 { return }
+        far += 40
+    }
+}
+
+// ------------------------------------------------------------- lines
+
+proc less(v: word, by: word) -> word {
+    if v < by { return 0 }
+    return v - by
+}
+proc more(v: word, by: word) -> word { return under(v + by, RIGHT) }
+
+var pen_x: word                 // half a thick line's width
+var pen_y: word
+var ax: word                    // a piece of one: from here
+var ay: word
+var bx: word                    // to here
+var by: word
+
+proc corner(i: byte, x: word, y: word) {
+    out.at[i] = x
+    out.at[i + 1] = y
+}
+/// A piece of a thick line, as what a square pen covers
+proc thick() {
+    if bx < ax {
+        var t = ax
+        ax = bx
+        bx = t
+        t = ay
+        ay = by
+        by = t
+    }
+    out.colour = line_colour
+    out.style = 1
+    var px = pen_x
+    var py = pen_y
+    if ax == bx || ay == by {
+        out.kind = BAR
+        out.n = 2
+        corner(0, less(ax, px), less(under(ay, by), py))
+        corner(2, more(bx, px), more(ay + by - under(ay, by), py))
+    } else {
+        px = (px >> 1) + (px >> 2)              // (at a slope a square is wider)
+        py = (py >> 1) + (py >> 2)
+        out.kind = POLYGON
+        out.n = 6
+        var a0 = less(ay, py)
+        var a1 = more(ay, py)
+        var b0 = less(by, py)
+        var b1 = more(by, py)
+        if by < ay {
+            a0 = a1
+            a1 = less(ay, py)
+            b0 = b1
+            b1 = less(by, py)
+        }
+        corner(0, less(ax, px), a0)
+        corner(2, more(ax, px), a0)
+        corner(4, more(bx, px), b0)
+        corner(6, more(bx, px), b1)
+        corner(8, less(bx, px), b1)
+        corner(10, less(ax, px), a1)
+    }
+    give()
+}
+
+/// The list is a line.
+proc draw_list() {
+    if n_list < 2 {
+        n_list = 0
+        return
+    }
+    var n = n_list
+    var p = list
+    if ARROWS != 0 {
+        if ends[0] == 1 { arrow(p, p + 2) }
+        if ends[1] == 1 { arrow(p + n + n - 2, p + n + n - 4) }
+    }
+    if line_width >= 150 {
+        pen_x = line_width >> 1
+        pen_y = pen_x + (pen_x >> 1) + (pen_x >> 3)
+        while n > 1 {
+            ax = *p
+            ay = *(p + 1)
+            p += 2
+            bx = *p
+            by = *(p + 1)
+            thick()
+            n -= 1
+        }
+    } else {
+        // in pieces of as many points as an element has, without those that are in the same place
+        out.kind = LINES
+        out.colour = line_colour
+        out.style = line_style
+        out.n = 0
+        while n != 0 {
+            var i = out.n << 1
+            if out.n == 0 || n == 1 || apart(*p, out.at[i - 2]) + (apart(*(p + 1), out.at[i - 1]) >> 1) > 30 {
+                corner(i, *p, *(p + 1))
+                out.n += 1
+                if out.n == MOST && n > 1 {
+                    give()
+                    corner(0, *p, *(p + 1))
+                    out.n = 1
+                }
+            }
+            p += 2
+            n -= 1
+        }
+        if out.n >= 2 { give() }
+    }
+    n_list = 0
+}
+
+// ------------------------------------------------------------- circles and what is made of them
+
+data quarter: byte[] = {        // the sine, 256 steps to a turn, 255 is 1
+    0, 6, 13, 19, 25, 31, 37, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98,
+    103, 109, 115, 120, 126, 131, 136, 142, 147, 152, 157, 162, 167, 171, 176, 180, 185,
+    189, 193, 197, 201, 205, 208, 212, 215, 219, 222, 225, 228, 231, 233, 236, 238, 240,
+    242, 244, 246, 247, 249, 250, 251, 252, 253, 254, 254, 255, 255, 255
+}
+/// (sine of `turn`, 1024 to a turn) * r added to v
+proc swing(turn: word, r: word, v: word) -> word {
+    var q = turn & 0xFF
+    if turn & 0x100 != 0 { q = 0x100 - q }
+    var i = lo(q >> 2)
+    var s = quarter[i]
+    var part = lo(q) & 3
+    if part != 0 {
+        var step = quarter[i + 1] - s
+        var sum = step
+        if part >= 2 { sum = step << 1 }
+        if part == 3 { sum += step }
+        s += sum >> 2
+    }
+    var by = portion(r, word(s), 255)
+    if turn & 0x200 != 0 { return less(v, by) }
+    return more(v, by)
+}
+var middle_x: word
+var middle_y: word
+var reach_x:  word
+var reach_y:  word
+
+/// So many points and one more of the ellipse, from `turn` on, `sweep` far
+proc bow(turn: word, sweep: word, n: byte) {
+    for i in 0..n + 1 {
+        var t = turn + portion(word(i), sweep, word(n))
+        put(swing(t + 256, reach_x, middle_x), swing(t, reach_y, middle_y))
+    }
+}
+
+// ------------------------------------------------------------- text
+
+var text_size:   word           // 1-8
+var text_colour: byte
+var turned:      word           // tenths of a degree
+var across_at:   word           // text: 0 left, 1 center, 2 right
+var up_at:       word           // 0 baseline, 1 half, 2 top of capitals, 3 bottom, 4 lowest, 5 top
+var text_wide:   word           // it is to be as wide as this at most; 0: as wide as it is
+var set_across:  bool           // across_at counts
+
+const LETTER_WIDE = 410         // 8 points
+const LETTER_TALL = 1310        // 8 rows
+
+/// n letters from `from` (a word each) as one element at x, y
+proc letters(from: *word, n: byte, x: word, y: word) {
+    out.kind = LETTERING
+    out.colour = text_colour
+    out.style = lo(text_size)
+    out.n = 1
+    corner(0, x, y)
+    var to = (&out.at[2]) as *byte
+    var p = from
+    repeat n {
+        var c = lo(*p++)
+        if c < ' ' || c > 126 { c = '?' }
+        *to++ = c
+    }
+    *to = 0
+    give()
+}
+var text_x: word
+var text_y: word
+/// The text of so many letters, a word each, at text_x, text_y
+proc write(words_at: *word, count: word) {
+    var from = words_at
+    var n = count
+    while n != 0 && *(from + n - 1) <= ' ' { n -= 1 }
+    if n == 0 { return }
+    n = under(n, 140)
+    var x = text_x
+    var y = text_y
+    var was = text_size
+    if text_wide != 0 { while text_size > 1 && portion(n, text_size * LETTER_WIDE, 1) > text_wide { text_size -= 1 } }
+    var one = text_size * LETTER_WIDE
+    var high = text_size * LETTER_TALL
+    var t: word = turned
+    while t >= 3600 { t -= 3600 }
+    if t > 450 && t < 1350 || t > 2250 && t < 3150 {
+        // read from below or above: the letters one under another, about where the text would be
+        var long = portion(n, (one + (one >> 1) + (one >> 3)) >> 1, 1)          // half of what it would take
+        if t < 1350 {
+            y = more(y, long)
+            x = less(x, one)
+        } else { y = less(y, long) }
+        if across_at == 1 {
+            if t < 1350 { y = less(y, long) } else { y = more(y, long) }
+        }
+        y = under(more(y, portion(n, high >> 1, 1)), TOP)
+        repeat lo(n) {
+            y = less(y, high)
+            if *from != ' ' { letters(from, 1, x, y) }
+            from += 1
+        }
+    } else {
+        var total = portion(n, one, 1)
+        if set_across {
+            if across_at == 1 { x = less(x, total >> 1) } else if across_at == 2 { x = less(x, total) }
+        }
+        if up_at == 1 { y = less(y, high >> 1) } else if up_at == 2 || up_at == 5 { y = less(y, high) }
+        if total > RIGHT - x { x = less(RIGHT, total) }
+        while n > 70 {
+            letters(from, 70, x, y)
+            from += 70
+            x = more(x, one * 70)
+            n -= 70
+        }
+        letters(from, lo(n), x, y)
+    }
+    text_size = was
+}
+/// A letter's height, in our units
+proc new_size(high: word) {
+    text_size = under(portion(high + 400, 1, LETTER_TALL), 8)
+    if text_size == 0 { text_size = 1 }
+}

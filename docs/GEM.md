@@ -27,7 +27,7 @@ its documents (40-55). Below 8 are the hard disk, the diskette, the folder and t
 | 11 | education | |
 | 12 | communication | NET, TWWW, TERM |
 | 13 | tools | DUP, REU, SETUP |
-| 14 | games | BLOKI, CWORDLE |
+| 14 | games | BLOKI, CPMTRIS |
 | 15 | output | printing |
 
 The pictures were in two files of the released GEM (`DESKLO.ICN`, `DESKHI.ICN`), not in this archive. At 48 points wide
@@ -38,7 +38,7 @@ they would not fit our 16 x 5 emblems anyway: we draw our own.
 1. **Documents look like their program's.** GEM finds a file's icon by the program its type belongs to, and
    shows that program's document icon. For TWDESK: the sheet of paper gets the emblem of the program that `[OPEN]` gives for
    its type, so a `.DRW` has GSXDRAW's pencil, a `.BBC` the owl. No file is read for it, and the 15 emblems are there already. (**Done** 2026-12-31, by a fixed list of types: docs/TWIN.md "Documents' emblems".)
-2. **What a program's description holds** (our `.APP` files, docs/PLAN.md). GEM's record, in use for years: the name, up to
+2. **What a program's description holds** (our `.APP` files have it now, docs/CONFIG.md). GEM's record, in use for years: the name, up to
    eight document types, graphics or text, "takes parameters", "needs all the memory", the icon's number. Against our
    list it adds two: **"takes parameters"**, and a **kind by number** for the icon, so that most programs need no picture of their own.
 3. **Parameters asked for.** A program marked so gets a small dialog before it starts, "Parameters: ____". TWDESK starts
@@ -63,7 +63,7 @@ they would not fit our 16 x 5 emblems anyway: we draw our own.
 
 ## Next to read, if wanted
 
-For GSXDRAW's `.GEM` and `.IMG` files the desktop is no help. Their formats are in the VDI's programmer's guide, and the GEM
+For GSXDRAW's `.GEM` (below) and `.IMG` files the desktop is no help. Their formats are in the VDI's programmer's guide, and the GEM
 AES and VDI sources (GPL too) are on other pages of the same site. Not downloaded.
 
 # Could we have GEM itself? (the user, 2026-12-31: "we can use c compiler on linux")
@@ -168,7 +168,7 @@ hiui.hz in 640 x 200. These few calls are the seam; everything above it can be s
 | Menus | titles, items as objects | label and key; choosing is typing | keep ours: everything works by keys too. hiui.hz has the menu bar since 2026-12-31 |
 | Events | `evnt_multi`: a list of what to wait for | `wait_event`: any of 5 | the same already; ours is the shorter one |
 | Windows | `wind_*`, handles, redraw lists | twwin.hz: a table, a callback each | twwin.hz over the seam: the VDC moves cells in hi-res too, 8 rows at a time |
-| Accessories | .ACC | .ACC | they draw by TWIN's calls: the same files could then open over GSXDRAW, with a new table of calls (accapi.inc) |
+| Accessories | .ACC | .ACC | **built**: they draw by TWIN's calls, so the same files open over GSXDRAW, with another table of calls (hiacc.hz) |
 
 **Text in the bitmap, letter for cell** (the user, 2026-12-31: "twin text mode can be nicely mapped to bitmap mode, if characters get to keep their cell
 positions"). That is the key to it, and hiui.hz writes this way: the 80 x 25 cells of the text screen are 8 x 8 points each. A line of text is written row of
@@ -195,7 +195,7 @@ the way I would go: the shared toolkit rather than a GEM.
 1. **The driver**: quick text, clipping, the pointer as an XOR cross, block copies: all built 2026-12-31, most drawing by the 8502 now. 20 bytes are left in its
    bank 0 part. Left: the pointer on and off (122, 123), and hiui.hz drawing through it. GSX programs as before.
 2. **The menu bar on hi-res** (twui.hz over hiui.hz): GSXDRAW has TWIN's menus and its dialogs from one source. Built 2026-12-31.
-3. **twwin.hz over the seam**: windows in hi-res; then the desk accessories in GSXDRAW.
+3. The desk accessories in GSXDRAW: done (2026-12-31). **twwin.hz over the seam**, windows in hi-res: when a program needs them.
 4. **Measure GEM's own AES** with SDCC, if we still want its calls: three files as they are (objects, forms, windows), their size and speed in cpm128.
 5. **GEM's names for C programs**, `.RSC` files, a hi-res desktop: only after 4.
 
@@ -206,3 +206,39 @@ EmuTOS. Nothing of it is downloaded.
 
 Read for this: [Intel GEM](https://www.seasip.info/Gem/), [FreeGEM](https://en.wikipedia.org/wiki/FreeGEM), [EmuTOS](https://emutos.sourceforge.io/),
 [z88dk](https://github.com/z88dk/z88dk), [SDCC's Z80 page](https://sourceforge.net/p/sdcc/wiki/z80), [ZXdesk](https://hackaday.com/2026/09/21/).
+
+## The .GEM file
+
+A picture as a list of calls to GEM's VDI ("metafile"). GSXDRAW opens it through GEM.FTD ([FTL.md](FTL.md)). Sources: [REFERENCES.md](REFERENCES.md) "GEM".
+All in words of 16 bits, low byte first.
+
+**The head**, usually 24 words; its second word says how many:
+
+| Word | |
+| --- | --- |
+| 0 | FFFFh |
+| 1 | the head's length in words |
+| 2 | version x 100: 101, 310, 400 |
+| 3 | 2: y goes down (0, 0 at the top left); 0: up |
+| 4-7 | the picture's extent: xmin, ymin, xmax, ymax; all 0: not known |
+| 8, 9 | the page's width and height in tenths of a millimetre |
+| 10-13 | the coordinates of its corners: lower left x, y, upper right x, y; all 0: 0 to 32767 |
+| 14 | bit 0: there are bitmaps |
+
+**Then the calls**: opcode, number of points, number of integers, sub-opcode, the points (x, y), the integers. FFFFh ends the file.
+
+| Call | GEM.FTD makes |
+| --- | --- |
+| 6 lines | lines; thicker than 3 points: polygons; with arrows |
+| 9 area, 114 rectangle | polygons, bars |
+| 11: bar, arc, pie, circle, ellipse, rounded boxes, justified text | the same or lines and polygons |
+| 7 markers, 8 text | markers, text in our two sizes; turned text as letters one below the other |
+| 6, 9 with sub-opcode 13 (Bezier curves) | lines and polygons |
+| 14-25, 32, 39, 104, 106-108, 113 attributes | colour, pattern, thickness, alignment |
+| bitmaps, all others | left out; for a bitmap GSXDRAW says "Some parts ..." |
+
+- **Black and white change places**, as paper is white in GEM and our screen is black.
+- The extent fills the drawing surface, the shape is kept. An element has 75 points at most: longer lines are cut up, areas lose points evenly.
+- It is saved as .DRW; we do not write .GEM.
+- **Not tried with a file made by GEM itself**: we found none that can be had alone, only whole program disks. The tests write their own. What the
+  pages did not say is from memory: the colours' order, the flags of Bezier points, what holds when a file sets nothing.

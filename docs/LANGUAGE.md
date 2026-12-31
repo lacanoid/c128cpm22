@@ -303,6 +303,10 @@ It is less than the 749 bytes SCREEN has in such instructions let one hope. Many
 compiler prefers the faster way; and some routines (`pack`) have seven values that take turns, so that no order on the stack suits all.
 A local still has one register for the whole proc: one that could change it half way would be the next step.
 
+**A fault found on 2026-12-31**, with the .GEM translator: after a comparison of two words the compiler could take a register for unchanged that
+was not. All programs were compiled again and compared: no released one had wrong code. And `if` with a condition that is known when compiling
+leaves nothing of the other half now, not even a trace in how registers are given out: DDC128 and DDC400 share their sources that way.
+
 ## Drivers
 
 `driver` after `program name` makes a program that another one calls at its first byte, as GSX calls its drivers:

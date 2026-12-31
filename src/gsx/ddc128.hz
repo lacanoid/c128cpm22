@@ -15,8 +15,7 @@ driver
 stack 100
 limit 3072
 
-const HEIGHT = 200
-const WIDTH  = 640
+uses "shape.hz"                 // HEIGHT, TALL: flat/ or tall/ (DDC400.PRL)
 
 // ------------------------------------------------------------- what GSX gives us
 
@@ -205,7 +204,7 @@ const CDEV   = 0x1F20           //   their devices: 0 empty
 const SET    = 40               // a set of them: one for each place in a track
 const RECORD = 128
 
-data file_name: byte[] = "DDC128  PRL"
+data file_name: byte[] = { 'D', 'D', 'C', NAME1, NAME2, NAME3, ' ', ' ', 'P', 'R', 'L' }
 extern var fcb:  byte[36]       // (above: own_ctl and so on)
 var piece: byte[128]
 extern var bits: byte[128]      // (own)
@@ -361,8 +360,8 @@ proc spot() {
 /// The cursor keys move it. True: it moved.
 proc steer(k: byte) -> bool {
     switch k {
-        0x05, 0x0B { if spot_y >= 4 { spot_y -= 4 } }
-        0x18, 0x0A { if spot_y < HEIGHT - 4 { spot_y += 4 } }
+        0x05, 0x0B { if spot_y >= REACH { spot_y -= REACH } }
+        0x18, 0x0A { if spot_y < HEIGHT - REACH { spot_y += REACH } }
         0x13, 0x08 { if spot_x >= 8 { spot_x -= 8 } }
         0x04, 0x0C { if spot_x < WIDTH - 8 { spot_x += 8 } }
         else { return false }
@@ -410,18 +409,19 @@ proc mouse_here() {
         held = mouse(0xFF)                              // a button that is down already does not count
     }
     place_now.x = spot_x >> 1
-    place_now.y = lo(spot_y)
+    if TALL != 0 { place_now.y = lo(spot_y >> 1) } else { place_now.y = lo(spot_y) }
     to_bank0((&place_now) as *byte, mouse_at, 3)
 }
 /// It moved: then the cross's new place is in place_now.
 proc mouse_moved() -> bool {
     if mouse_at == 0 { return false }
     from_bank0(mouse_at, (&place_now) as *byte, 3)
+    if TALL != 0 { return place_now.x != spot_x >> 1 || word(place_now.y) != spot_y >> 1 }
     return place_now.x != spot_x >> 1 || word(place_now.y) != spot_y
 }
 proc follow() {
     spot_x = place_now.x << 1
-    spot_y = word(place_now.y)
+    if TALL != 0 { spot_y = word(place_now.y) << 1 } else { spot_y = word(place_now.y) }
 }
 /// The button that went down: 20h the left one, 21h the right one, as the later VDIs have it; 0 none
 proc button() -> byte {

@@ -10,7 +10,7 @@
 // place is kept here (row, col), as is the part of the screen that is written to (top, left, bottom, right).
 //
 // The translator has the asm routine CURKEY: a cursor key was pressed, A = 'A' to 'D' (up, down, right, left), HL = the
-// MSX's code for it; A = the key the program gets.
+// MSX's code for it; A = the key the program gets. And ENDING, called when the program is over: RET if there is nothing to do.
 
 asm head {
 TRMTOP: JP    0                 ; +0: the BDOS (loader)
@@ -53,6 +53,7 @@ OURS:   DW    LEAVE,KEYST,KEYIN,PRINT
 
 ; the warm boot: the entries as they were, plain characters, then the real one
 LEAVE:  LD    SP,LVSTK
+        CALL  ENDING
         LD    HL,(BIOSAT)
         LD    DE,4
         ADD   HL,DE

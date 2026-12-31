@@ -313,7 +313,8 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
 ## TERM
 
 `TERM CPC PROGRAM ARGUMENTS` runs a program made for another machine (2026-12-29; src/term). Names: `VT52`; `H19` (Heath, Zenith);
-`CPC` or `PCW` (Amstrad's CP/M Plus, the Spectrum +3's too); `MSX`; `VT100`, `VT102` or `ANSI` (all one; 2026-12-30).
+`CPC` or `PCW` (Amstrad's CP/M Plus, the Spectrum +3's too); `MSX`; `VT100`, `VT102` or `ANSI` (all one; 2026-12-30); `TEK`, `4010` or
+`4014` (Tektronix, 2026-12-31: "Tektronix" below).
 
 - **How**: TERM puts the translator, VT52.PRL or ANSI.PRL, below the BDOS and lets it stand in front of the BIOS's CONOUT, CONIN, CONST and WBOOT
   entries. The BDOS prints through these as well, so everything the program prints comes by there, on both systems. At the warm boot
@@ -337,7 +338,26 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
   That Mine! (github.com/MiguelVis/ftm; its VT52, VT100, PCW and CPC screens) and Hangman from its author's CPC and MSX disks
   (github.com/sblendorio/hangman-cpm), under `VT52`, `VT100`, `CPC` and `MSX`: the same picture on each
   (cpm128; in VICE the PCW, CPC and MSX ones). TE for the PCW needs 90 columns. tests/test_term.py compares random codes with a model of each screen.
-- Another family (Tektronix) would be another .PRL file and a line in term.hz's table; what all share is src/term/front.hz.
+- Another family is another .PRL file and a line in term.hz's table; what all share is src/term/front.hz.
+
+### Tektronix
+
+![Axes, curves, line types and points drawn through TERM TEK](pictures/tektronix.png)
+
+`TERM TEK PROGRAM`: a Tektronix 4010, the storage tube that plotting programs drew on in the 1970s, on 640 x 200 points in green (TEK.PRL,
+src/term/tek.hz; 2.6K). `TERM TEK PIP CON:=FILE` shows a drawing kept in a file.
+
+- **What it does**: lines (`GS`), points (`FS`), small steps (`RS`), text in its smallest size, `ESC FF` a new page, `GS BEL` a first line that is seen; from the
+  4014 the line types, `ESC` and a grave accent to `d` (dots, dash-dot, dashes, long dashes).
+- **The tube's 1024 x 780 points** become 640 x 200: 5/8 across, about 1/4 up. Text has 25 lines a page of 73 letters, not 35 of 74. A full page goes on
+  in the right half, as the tube does. Nothing scrolls, and nothing is erased but the whole page.
+- **Cross hairs** (`ESC SUB`): cursor keys or the mouse move them; a key or a button ends it. The program reads that key (`l`, `r` for the buttons), the
+  place in four characters, and RETURN. `ESC ENQ` tells the place and the state.
+- **At the program's end** the drawing stays until a key is pressed. Then the text screen is there as it was.
+- **It has its own drawing code** in the program's memory and does not need GSX. A line of average length across the page takes 0.07 s, short ones as much less (cpm128).
+- **Not there**: the 4014's letter sizes and its finer points (4096 x 3120), colours, hard copies (C= P does not take it), 640 x 400. A 64K VDC is needed.
+- **Checked** on cpm128 by random drawings, compared point for point with a model of the tube, and the cross hairs by keys and mouse (tests/test_unix.py). No
+  program made for a Tektronix has been tried, nor a line to a host: NET's terminal does not know these codes.
 
 ## Sounds
 

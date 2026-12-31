@@ -91,14 +91,14 @@ What helps most people first, and what other work rests on before that work. Det
 1. **A real C128.** Nearly everything has run in VICE only. The user has no C128 with a 1581 and an 80-column monitor
    ready, but an SD2IEC; so others have to be able to test and report: "Reports from real machines" below.
 2. **Terminal translators**: the VT52's family and ANSI are built (TERM.COM, docs/CONSOLE.md "TERM") and their speed compared
-   (docs/SPEED.md "Terminals"); next Tektronix.
+   (docs/SPEED.md "Terminals"); Tektronix 4010 too (2026-12-31).
 3. **Our programs on Unix**: a first version is built (cpm128, [UNIX.md](UNIX.md)); it found two faults on its first day.
 4. **TWIN's menus, buttons and dialogs shared, in HZ/M**: GSXDRAW's file dialogs need them.
 5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats. A small GEM of our own could carry it (docs/GEM.md, studied
    2026-12-31). TWIN's menus over the picture: done (same day). A menu there opens in 0.25 s (docs/SPEED.md
-   "Drawing"). Next: windows and the desk accessories.
-6. **Files that describe programs** (.PIF; the user: "could be important").
-7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches are worth a try.
+   "Drawing"). GEM's and Windows' files and the desk accessories: done. See "Left over from GSXDRAW" below.
+6. **Files that describe programs** (.PIF; the user: "could be important"): built as .APP, docs/CONFIG.md.
+7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches, built (`BDOSFAST`).
 8. **The proxy's second way in**, for WWW64: when its agent has answered; then further up.
 
 ## v0.10 (started 2026-12-29)
@@ -108,7 +108,15 @@ What helps most people first, and what other work rests on before that work. Det
 - **TWIN's menus, buttons and dialogs in HZ/M**, item 4: done (2026-12-30, docs/TWIN.md), TWDEMO uses them. **File dialogs in GSXDRAW**, on the same: done (same day).
 - **The picture**: trump X, the Wheel of Fortune, for CKTERM; a fair by a river for TWCLOCK: done (2026-12-30, docs/SCREENS.md).
 - **ANSI in TERM**, and HELP, FONT, SOUND, SCREEN and TWCLOCK in HZ/M: done (same day; docs/LANGUAGE.md).
-- If there is time: .APP files, the two BDOS patches.
+- .APP files are built (docs/CONFIG.md ".APP files").
+
+## Left over from GSXDRAW (2026-12-31)
+
+- **twwin.hz over a picture** (several windows with frames): not built. No program needs it yet: an accessory brings its own window, and moves it. hiui.hz
+  lacks two of the calls it wants (VFRAME, TWOFF).
+- **GSX's calls 122 and 123** (pointer on, off) in our driver: no room. Its bank 0 part has 1 byte left, its other part's page is nearly full. hiui.hz has a pointer
+  of its own meanwhile. Room could come from larger letters drawn by the 8502 instead of DRAW_GLYPH (374 bytes).
+- **640 x 400 on a real C128**: DDC400.PRL is there to be tried; VICE shows it wrong.
 
 ## A spreadsheet and a word processor for TWIN (the user's idea, 2026-12-29)
 
@@ -217,7 +225,7 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 ## Terminals and keys (the user's ideas, 2026-12-29)
 
 - **Terminal translators**: VT52, VT100, VT200 with sixel, ReGIS, Tektronix. First in NET's terminal, where they are of use at
-  once: VT52 and VT100 text, then Tektronix (lines only), then ReGIS and sixel (two colours a cell). The line and fill
+  once: VT52 and VT100 text, then Tektronix (in TERM since 2026-12-31, not in NET), then ReGIS and sixel (two colours a cell). The line and fill
   code of the GSX driver does the drawing. For other programs' output TERM.COM (built: the VT52's family, ANSI).
   Compared, with what to build first: docs/CONSOLE.md "Other terminals, compared" (one translator for the VT52's family).
 - **Next, in this order** (2026-12-29; 1 to 4 for the coming release, the user; after a look at what the Amstrads and the MSX have):
@@ -248,7 +256,8 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
 Not a rewrite: most of the time goes into the drives and the console below the BDOS, and programs rely on its quirks. ZSDOS is
 a rewrite, and it printed a little slower than DRI's (docs/SPEED.md). **Measured 2026-12-29** (docs/SPEED.md "The BDOS's own time",
 tests/bdosprof.py): two places stand out, the directory's checksum (opening files, logins) and the way in and out of function 2
-(text). Each is a small patch, as tools/ccppatch.py does for the CCP, if the bytes can be found; about 20 ms an open and 10% on text.
+(text). Each is a small patch, as tools/ccppatch.py does for the CCP. **Built 2026-12-31** (tools/bdospatch.py, `BDOSFAST`): 24 ms an open,
+50 ms a login, 16% on text by function 2.
 
 ## The joystick (JOYSTICK in config.mk, off)
 
@@ -281,7 +290,7 @@ knowing 25, first tried in cpm128; an optional mode on the C128 then, as 132 col
 better off in 400 lines than in 200. Both begin at 640 x 200; the GSX driver could offer the high picture as workstation 3 (1 is colour, 2 two colours).
 
 **A Synclavier's terminal** (the user, 2026-12-31): its console was a VT100 with a graphics board that did a Tektronix terminal's graphics; probably Digital
-Engineering's Retro-Graphics (VT640, 640 x 480; from memory, to be looked up). TERM would need VT100 and Tektronix 4010 together, and the serial line: our RS-232
+Engineering's Retro-Graphics (VT640, 640 x 480; from memory, to be looked up). TERM has both, but one at a time; it would need them together, and the serial line: our RS-232
 was never tried on a real C128, and which speed a Synclavier wants has to be found out.
 
 **Screens that change their size** (the user, 2026-12-31: TWIN "say on unix"): cpm128 in a window that is made larger or smaller tells CP/M so. Needed: text
@@ -295,6 +304,8 @@ one that hands each call to cpm128, which TWINIT chooses when it finds itself th
 characters for that (cpm128 has a table for most of them).
 
 ## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
+
+**Built 2026-12-31 as `.APP`: docs/CONFIG.md \".APP files\".** What follows is how it was thought out; not there are pictures of one's own.
 
 As on Windows: a small text file, `NAME.PIF`, that describes a program, to fit new and old programs into the system. OPEN and
 TWDESK read it. What it could say: the title, the program and where it is (drive, user area), arguments, the screen mode

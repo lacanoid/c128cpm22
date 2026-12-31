@@ -7,19 +7,21 @@
 //                          the old one again afterwards
 //   OPEN TE LETTER.TXT     with something after its name: the user area stays, the file is there
 //   OPEN B:   OPEN .       a window of TWDESK with that drive
+//   OPEN TE.APP            installs TE as its description says (appfile.hz)
 //
 // [RUN] in CONFIG.INI sets things up before a program starts: CWORDLE=CO40 or X=USER 3 CO80.
-// Programs are .COM, or .APP. Only the BDOS's user area and drive are changed, not the CCP's, so
+// NAME.APP beside NAME.COM can say it too, and more. Only the BDOS's user area and drive are changed, not the CCP's, so
 // the warm boot at the program's end brings the old ones back.
 
 program open
 stack 80
-limit 4096
+limit 8192
 uses "shell.hz"
+uses "handover.hz"
+uses "appfile.hz"
 
 const TRASH = 13                // TWDESK's trash: nothing is started from there
 const NOWHERE = 0xFF
-const LESS_GOOD = 32                  // a .COM is better than an .APP
 const SPARE = 200               // GO_READ and its stack
 
 var file:     Fcb
@@ -31,7 +33,6 @@ var best_user: byte
 var only_in:   byte = NOWHERE    // seek: in this user area alone
 
 include "c128.inc"
-include "cpm3.inc"
 include "goread.inc"
 extern var CMV3: byte
 asm proc find_bios() -> bool in Z trusted {
@@ -46,10 +47,9 @@ asm proc set_mode() trusted {
         LD    C,1
         JP    CMCALL
 }
-extern proc C3CHN(command: *byte in HL) trusted
 extern proc GO_READ(f: *Fcb in HL, top: word in DE, u: byte in A) trusted
 
-data usage: byte[] = "OPEN NAME.TYP      open a file with its program (CONFIG.INI, [OPEN])\r\nOPEN PROGRAM ...   start a program, whatever user area it is in\r\nOPEN d:            show a drive in TWDESK (OPEN . the current one)\r\n$"
+data usage: byte[] = "OPEN NAME.TYP      open a file with its program (CONFIG.INI, [OPEN])\r\nOPEN PROGRAM ...   start a program, whatever user area it is in\r\nOPEN d:            show a drive in TWDESK (OPEN . the current one)\r\nOPEN NAME.APP      install a program by its description\r\n$"
 data no_file:  byte[] = " not found\r\n$"
 data no_app:   byte[] = "No program for this type. In CONFIG.INI, under [OPEN]: \r\n  $"
 data no_app2:  byte[] = "=PROGRAM\r\n$"
@@ -63,7 +63,7 @@ data acc:      byte[] = "ACC"
 // ------------------------------------------------------------- finding a file
 
 /// All entries of the drive in one pass: the best user area for `file` to best_user: the current one,
-/// 0, then the lowest. `program`: a .COM or an .APP, whatever type `file` has.
+/// 0, then the lowest. `program_`: a .COM, whatever type `file` has.
 proc scan(program_: bool) {
     fill(&search, '?', size(search))
     best = NOWHERE
@@ -85,10 +85,7 @@ proc scan(program_: bool) {
                 if *p & 0x7F != file.name[i] { same = false }
                 p += 1
             }
-            if same && program_ {
-                // p is at its type
-                if is_type(p, &app[0]) { rank += LESS_GOOD } else if !is_type(p, &com[0]) { same = false }
-            }
+            if same && program_ { same = is_type(p, &com[0]) }          // (p is at its type)
             if same && rank < best {
                 best = rank
                 best_user = u
@@ -110,7 +107,6 @@ proc find_program() -> bool {
     }
     if best == NOWHERE { return false }
     copy(&file.name[8], &com, 3)
-    if best >= LESS_GOOD { copy(&file.name[8], &app, 3) }
     return true
 }
 
@@ -133,12 +129,27 @@ proc screen(colour: byte, columns: byte) {
     *(m + 1) = columns
     set_mode()
 }
+/// The number at p; 0 to 15, else `usual`
+proc small_number(at: *byte, usual: byte) -> byte {
+    var p = at
+    var number: byte = 0
+    while *p >= '0' && *p <= '9' {
+        number = (number << 3) + (number << 1) + *p - '0'
+        p += 1
+    }
+    if number < 16 && p as word != at as word { return number }
+    return usual
+}
 /// What [RUN] says about this program; the user area it is to run in.
 proc set_up(user: byte) -> byte {
-    var u = user
     set_key(&file.name[0], 8)
-    if !look_up(&run_section[0]) { return u }
-    var p = &value[0]
+    if !look_up(&run_section[0]) { return user }
+    return apply(&value[0], user)
+}
+/// "USER 5, CO40"
+proc apply(what: *byte, user: byte) -> byte {
+    var u = user
+    var p = what
     while *p != 0 && *p != ';' {
         copy(&line[0], p, 64)                               // the word alone, a space after it
         var n: byte = 0
@@ -149,12 +160,8 @@ proc set_up(user: byte) -> byte {
         line[n] = ' '
         while *p == ' ' || *p == ',' { p += 1 }
         if after(&line[0], &user_word[0]) as word != 0 {
-            var number: byte = 0
-            while *p >= '0' && *p <= '9' {
-                number = (number << 3) + (number << 1) + *p - '0'
-                p += 1
-            }
-            if number < 16 { u = number }
+            u = small_number(p, u)
+            while *p >= '0' && *p <= '9' { p += 1 }
         }
         if after(&line[0], &co80[0]) as word != 0 { screen(1, 80) }
         if after(&line[0], &co40[0]) as word != 0 { screen(1, 40) }
@@ -177,6 +184,7 @@ proc start(user: byte) {
     var from = best_user
     var u = set_up(user)
     find_bios()                                 // (CMV3)
+    u = prepare(from, u)
     set_user(from)
     fill(&file.ex, 0, 24)
     bdos(15, (&file) as word)
@@ -188,7 +196,7 @@ proc start(user: byte) {
         var p = write_name(&file, &line[0])
         copy(p, &args[0], 100)
         set_user(u)
-        C3CHN(&line[1])
+        chain(&line[1])
     }
     var top = *(6 as *word) & 0xFF00
     if records >= 480 { fail(&no_room[0]) }     // (60K: more does not go into a word)
@@ -246,8 +254,7 @@ proc open_file() {
 }
 
 proc main() {
-    home = bdos(32, 0xFF)
-    here = bdos(25, 0)
+    start_up()
     // the first word, and what comes after it
     var n = *(0x80 as *byte) & 0x7F
     var p = 0x81 as *byte
@@ -272,6 +279,24 @@ proc main() {
         n -= 1
     }
     args[i] = 0
+    if word_[0] == '*' && word_[1] != '.' {                        // from ourselves (appfile.hz)
+        if word_[1] == '=' {
+            put_back(&word_[2])
+            exit()
+        }
+        again = true
+        start_named(&word_[1], home)
+    }
+    p = &word_[0]                               // 2:NAME, B2:NAME, as in CONFIG.INI
+    if *p >= 'A' { p += 1 }
+    if *p >= '0' && *p <= '9' {
+        i = small_number(p, home)
+        while *p >= '0' && *p <= '9' { p += 1 }
+        if *p == ':' {
+            if args[0] != 0 { i = home }
+            start_named(&word_[0], i)
+        }
+    }
     parse_name(&word_[0], (&file) as *byte)
     if word_[0] == 0 || word_[0] == '?' { fail(&usage[0]) }
     for j in 0..11 { if file.name[j] == '?' { fail(&usage[0]) } }
@@ -284,7 +309,16 @@ proc main() {
         start_named(&twdesk[0], home)
     }
     if file.name[8] != ' ' {
-        if !is_type(&file.name[8], &com[0]) && !is_type(&file.name[8], &app[0]) { open_file() }
+        if is_type(&file.name[8], &app[0]) {
+            if file.drive == 0 { file.drive = here + 1 }
+            scan(false)
+            if best == NOWHERE { not_found() }
+            only_in = best_user
+            if !find_program() { not_found() }
+            read_app(best_user)
+            install(best_user)
+        }
+        if !is_type(&file.name[8], &com[0]) { open_file() }
     }
     if !find_program() { not_found() }
     var u = home

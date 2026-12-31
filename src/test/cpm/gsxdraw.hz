@@ -1,26 +1,29 @@
 // gsxdraw.hz - GSXDRAW.COM: a drawing program with GSX (docs/GRAPHICS.md "GSXDRAW"), in HZ/M (docs/LANGUAGE.md).
 // The user, 2026-12-29: "can we also make dr draw clone for this release ... gsxdraw!", "first version like dr draw".
 //
-//   GSXDRAW [NAME]     NAME.DRW is read first
+//   GSXDRAW [NAME]     NAME.DRW is read first; NAME.GEM: with GEM.FTD (ftl.hz)
 //
 // It began as a likeness of Digital Research's DR Draw (its manual, 1984; no code of theirs). Since 2026-12-31 it has TWIN's menu
 // bar over the picture (twui.hz, hiui.hz). A picture is a list of elements; one of them is the current element, with a dashed
 // frame round it (its extent), and that one is changed, moved, copied, deleted.
 //
 //   PICK    the space bar, the left button     on an element: it is the current one
-//   DONE    RETURN, the right button           ends an element; else the menus, as the letters F E A C S V
+//   DONE    RETURN, the right button           ends an element; else the menus, as the letters D F E A C S V
 //
 // It needs GSX.SYS and DDC128.PRL. The loader is in front of it already (GSX /A, Makefile).
 // GSX measures from 0 to 32767 both ways, from the bottom left corner: 1024 are 20 points across, 1638 are 10 up.
 
 program gsxdraw
 stack 200
-limit 18432
+limit 23552
 
 uses "shell.hz"
 uses "hiui.hz"
 uses "twui.hz"
 uses "filebox.hz"
+uses "hiacc.hz"
+uses "drawing.hz"
+uses "ftl.hz"
 
 const ESC  = 27
 const PICK = 0x20
@@ -30,7 +33,7 @@ const DONE = 0x21
 
 var control: word[12]
 var ints:    word[80]
-var points:  word[76]
+var points:  word[156]
 var ints_out:   word[80]
 var points_out: word[24]
 var block: word[5]
@@ -83,28 +86,6 @@ var box_x0: word
 var box_x1: word
 
 // ------------------------------------------------------------- the picture
-
-const ARC = 1                   // a curved line: middle, where it begins, where it ends (counterclockwise)
-const PIE = 2                   // the same, filled
-const BAR = 3                   // two corners
-const CIRCLE = 4                // middle, a point on it
-const DISC = 5                  // filled
-const LINES = 6
-const MARKERS = 7
-const POLYGON = 8
-const LETTERING = 9                  // where it begins; the letters behind that, a 0 at the end
-
-const MOST = 36                 // points in an element
-struct Element {
-    bytes:  word                // all of it; 0: the list's end
-    kind:   byte
-    colour: byte
-    style:  byte                // a line's 1-5, a marker's 1-5, a filling's (below), a letter's size 1-8
-    n:      byte                // points
-    spare:  word
-    at:     word[72]            // x, y, x, y ...
-}
-const HEAD = 8                  // what comes before `at`
 
 struct Picture {                // a file begins so, then come its elements
     name:   byte[8]             // "GSXDRAW1"
@@ -173,43 +154,6 @@ PRO1:   ADD   HL,HL
         JR    NC,PRO2
         ADD   HL,DE
 PRO2:   DJNZ  PRO1
-        RET
-}
-/// a * b / c, all of it in 32 bits; b / c at most 1, or the result must fit
-asm proc portion(a: word in HL, b: word in DE, c: word in BC) -> word in HL {
-        PUSH  BC
-        LD    B,H
-        LD    C,L
-        LD    HL,0              ; HL, then DE: b * BC
-        LD    A,16
-POR1:   ADD   HL,HL
-        RL    E
-        RL    D
-        JR    NC,POR2
-        ADD   HL,BC
-        JR    NC,POR2
-        INC   DE
-POR2:   DEC   A
-        JR    NZ,POR1
-        POP   BC                ; DE:HL / BC
-        EX    DE,HL             ; HL:DE
-        LD    A,16
-POR3:   EX    DE,HL
-        ADD   HL,HL
-        EX    DE,HL
-        ADC   HL,HL
-        JR    C,POR4
-        OR    A
-        SBC   HL,BC
-        JR    NC,POR5
-        ADD   HL,BC
-        JR    POR6
-POR4:   OR    A
-        SBC   HL,BC
-POR5:   INC   E
-POR6:   DEC   A
-        JR    NZ,POR3
-        EX    DE,HL
         RET
 }
 proc apart(a: word, b: word) -> word {
@@ -304,7 +248,7 @@ proc draw(e: *Element) {
             radius = r
         }
     }
-    copy(&points, &e.at, size(points) - 8)
+    copy(&points, &e.at, n << 2)
     switch e.kind {
         LINES { gsx(6, n, 0) }
         MARKERS { gsx(7, n, 0) }
@@ -606,7 +550,10 @@ const DO_PLAIN = 0x84
 const DO_ADD   = 0x90           // + the kind
 const DO_STYLE = 0xA0           // + the style
 const DO_COLOUR = 0xB0          // + the colour
+const DO_ABOUT = 0xC0
+const DO_ACCESSORY = 0xC1       // + its number
 
+var desk_items: Item[2 + ACC_MOST]     // filled in when a menu is opened first
 data file_items: Item[] = {
     { "New", DO_NEW },
     { "Open...", DO_OPEN },
@@ -692,9 +639,9 @@ data text_items: Item[] = {
     { "7", DO_STYLE + 7 },
     { "8 large", DO_STYLE + 8 },
 }
-const M_STYLE = 4
-var menus: Menu[6]
-data titles: byte[] = "FEACSV"
+const M_STYLE = 5
+var menus: Menu[7]
+data titles: byte[] = "DFEACSV"
 var its_name: byte[9]           // the picture's
 
 proc set_menu(n: byte, title: *byte, items: *Item, count: byte) {
@@ -744,6 +691,16 @@ proc has_name() {
 /// Menu n: what was chosen, 0 nothing. The cursor is where the mouse went meanwhile.
 proc choose(n: byte, by_key: bool) -> byte {
     style_menu()
+    if menus[0].count == 0 {
+        prompt("Looking for the accessories ...")
+        desk_items[0].label = "About GSXDRAW..."
+        desk_items[0].key = DO_ABOUT
+        desk_items[1].label = ""
+        menus[0].count = 1
+        var most = acc_find(&desk_items[2], DO_ACCESSORY)
+        if most != 0 { menus[0].count = most + 2 }
+        prompt("")
+    }
     hi_begin()
     var was_x = hi_spot.x
     var was_y = hi_spot.y
@@ -961,7 +918,7 @@ proc add(kind: byte) {
 
 // ------------------------------------------------------------- changing
 
-data say_idle:    byte[] = "PICK an element, or a menu: F E A C S V. The space bar or left button picks"
+data say_idle:    byte[] = "PICK an element, or a menu: D F E A C S V. The space bar or left button picks"
 data say_from:    byte[] = "PICK a reference point"
 data say_to:      byte[] = "PICK its new place; DONE when finished"
 data say_new:     byte[] = "PICK a corner of the new extent"
@@ -1100,6 +1057,7 @@ proc order(front: bool) {
 // ------------------------------------------------------------- files
 
 data its_type:    byte[] = "DRW"
+data open_types:  byte[] = "DRWGEMWMF"           // what Open shows: ours, and those there are translators for
 data ok_only:     byte[] = "OK\0"
 
 /// An alert over the picture
@@ -1110,10 +1068,10 @@ proc alert(lines: *byte, buttons: *byte) -> byte {
     return answer
 }
 /// The file dialog; true: `file` is ready, in its user area.
-proc ask_file(title: *byte, button: *byte) -> bool {
+proc ask_file(title: *byte, button: *byte, types: *byte) -> bool {
     prompt("")
     hi_begin()
-    var ok = file_box(title, button, &its_type)
+    var ok = file_box(title, button, types)
     hi_end()
     return ok
 }
@@ -1163,8 +1121,44 @@ proc read_file() -> byte {
     }
     return 0
 }
+/// A piece of a file of another program, from its translator
+proc take_piece() {
+    ceiling = ftl_limit
+    append(ftl_job.item as *Element)
+    if full { ftl_job.stop = 1 }
+}
+data say_reading: byte[] = "Reading the picture ..."
+data say_parts:   byte[] = "Some parts of it cannot be shown here.\0"
+data say_short:   byte[] = "The file ends too soon: this is\0what could be read of it.\0"
+
+/// A picture that is not ours, by a translator. What is wrong, as read_file says it; the rest is said here
+proc translate() -> byte {
+    empty()
+    var all = ceiling
+    full = false
+    ftl_floor = picture as word + 1024
+    ftl_top = all
+    var how = ftl_run(&file, "FTD", take_piece)
+    file_leave()
+    ceiling = all
+    current = 0 as *Element
+    switch how {
+        FTL_NOT { return 2 }
+        FTL_NONE { alert("The translator for this kind of file\0is not on the disk (its type and .FTD).\0", &ok_only) }
+        FTL_NO_ROOM { too_much() }
+        FTL_NO_FILE { return 1 }
+        FTL_SHORT { alert(&say_short, &ok_only) }
+        else { if full { too_much() } else if ftl_job.left != 0 { alert(&say_parts, &ok_only) } }
+    }
+    full = false
+    copy(&file.name[8], &its_type, 3)               // it is saved as ours
+    file_from(&file)
+    return 0
+}
 proc recall() -> bool {
-    var wrong = read_file()
+    prompt(&say_reading)
+    var wrong: byte = 0
+    if is_type(&file.name[8], &its_type) { wrong = read_file() } else { wrong = translate() }
     file_leave()
     if wrong == 1 {                                 // the picture we have stays
         alert("There is no such file.\0", &ok_only)
@@ -1179,12 +1173,12 @@ proc recall() -> bool {
         if first.bytes != 0 { current = first }
         return true
     }
-    alert("This is not a picture of GSXDRAW,\0or it is too big.\0", &ok_only)
+    alert("This is not a picture, or it is too big.\0", &ok_only)
     return false
 }
 /// False: it is not saved, by choice or as it did not work.
 proc save() -> bool {
-    if !ask_file("Save the picture", "Save") { return false }
+    if !ask_file("Save the picture", "Save", &its_type) { return false }
     var ok = bdos(17, (&file) as word) == 0xFF
     if !ok {
         ok = alert("There is a file with this name.\0", "Replace\0Cancel\0") == 1
@@ -1249,6 +1243,16 @@ proc switch_colours() {
     redraw()
 }
 
+/// A desk accessory over the picture: the memory it wants is kept behind the list of elements meanwhile
+proc accessory(n: byte) -> bool {
+    prompt("Loading ...")
+    switch acc_run(n, (last as word + 2) as *byte) {
+        ACC_NOT { alert("The accessory is not on the disk.\0", &ok_only) }
+        ACC_NO_ROOM { alert("No room for it beside this picture.\0", &ok_only) }
+    }
+    return true
+}
+
 /// What a key or an item does; false: the end
 proc command(k: byte) -> bool {
     switch k {
@@ -1261,7 +1265,7 @@ proc command(k: byte) -> bool {
                 redraw()
             }
         }
-        DO_OPEN { if may_go() && ask_file("Open a picture", "Open") { if recall() { redraw() } } }
+        DO_OPEN { if may_go() && ask_file("Open a picture", "Open", &open_types) { if recall() { redraw() } } }
         DO_SAVE { save() }
         DO_EXIT { return !may_go() }
         'U' {
@@ -1287,7 +1291,9 @@ proc command(k: byte) -> bool {
         }
         'R' { redraw() }
         DO_PLAIN { switch_colours() }
+        DO_ABOUT { alert("GSXDRAW, drawings by GSX\0for CP/M on the Commodore 128\0", &ok_only) }
         else {
+            if k >= DO_ACCESSORY && k < DO_ACCESSORY + ACC_MOST { return accessory(k - DO_ACCESSORY) }
             if k >= DO_COLOUR && k < DO_COLOUR + 8 { change_colour(k - DO_COLOUR) } else if k >= DO_STYLE && k < DO_COLOUR {
                 change_style(k - DO_STYLE)
             } else if k >= DO_ADD && k < DO_STYLE { add(k - DO_ADD) }
@@ -1303,7 +1309,7 @@ proc main() {
     if *tail != 0 {
         *(tail + 1 + *tail) = 0
         parse_name(tail + 1, (&file) as *byte)
-        copy(&file.name[8], &its_type, 3)
+        if file.name[8] == ' ' { copy(&file.name[8], &its_type, 3) }
         named = file.name[0] != ' '
     }
     block[0] = (&control[0]) as word
@@ -1316,12 +1322,13 @@ proc main() {
     empty()
     if !hi_find() || !open_screen(1) { fail(&no_gsx) }
     hi_letters_ready()
-    set_menu(0, " File ", &file_items[0], len(file_items))
-    set_menu(1, " Edit ", &edit_items[0], len(edit_items))
-    set_menu(2, " Add ", &add_items[0], len(add_items))
-    set_menu(3, " Color ", &colour_items[0], len(colour_items))
+    set_menu(0, " Desk ", &desk_items[0], 0)
+    set_menu(1, " File ", &file_items[0], len(file_items))
+    set_menu(2, " Edit ", &edit_items[0], len(edit_items))
+    set_menu(3, " Add ", &add_items[0], len(add_items))
+    set_menu(4, " Color ", &colour_items[0], len(colour_items))
     set_menu(M_STYLE, " Style ", &fill_items[0], len(fill_items))
-    set_menu(5, " View ", &view_items[0], len(view_items))
+    set_menu(6, " View ", &view_items[0], len(view_items))
     menu_bar()
     file_start()
     if named {
@@ -1353,7 +1360,7 @@ proc main() {
                 if y > BAR_Y && n != UI_NONE { k = choose(n, false) }
             }
         } else if k == DONE { k = choose(ui_now, true) } else {
-            for i in 0..6 {
+            for i in 0..7 {
                 if titles[i] == k {
                     k = choose(i, true)
                     break

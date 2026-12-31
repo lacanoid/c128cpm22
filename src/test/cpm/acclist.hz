@@ -1,0 +1,69 @@
+// acclist.hz - which desk accessories there are, as a menu's items (docs/TWIN.md "Desk accessories"). twacc.hz (TWIN's
+// screen) and hiacc.hz (the hi-res screen) use it, after shell.hz and twui.hz.
+//
+//     acc_find(&items[2], ACCESSORY)           items for a menu, with the keys ACCESSORY, ACCESSORY + 1 ...
+
+const ACC_MOST = 12
+struct Accessory {
+    file:  byte[11]             // as the directory has it
+    label: byte[9]              // CALC.ACC: "Calc"
+}
+var accs:      Accessory[12]
+var acc_count: byte
+var acc_drive: byte            // the drive they are on, 1 = A:
+
+data acc_every: byte[] = "????????ACC"
+
+/// The accessories in user area u of drive acc_drive
+proc acc_list(u: byte) {
+    set_user(u)
+    bdos(26, 0x80)
+    var file = 0x5C as *Fcb
+    fill(file, 0, 36)
+    file.drive = acc_drive
+    copy(&file.name[0], &acc_every[0], 11)
+    var r = bdos(17, 0x5C)
+    while r != 0xFF && acc_count < ACC_MOST {
+        var p = (0x81 + (word(r & 3) << 5)) as *byte
+        for i in 0..11 { *(p + i) = *(p + i) & 0x7F }
+        var new = true
+        for i in 0..acc_count {
+            var same = true
+            for j in 0..8 { if accs[i].file[j] != *(p + j) { same = false } }
+            if same { new = false }
+        }
+        if new {
+            var a = &accs[acc_count]
+            copy(&a.file[0], p, 11)
+            fill(&a.label[0], 0, 9)
+            for i in 0..8 {
+                var c = *(p + i)
+                if c != ' ' {
+                    if i != 0 && c >= 'A' && c <= 'Z' { c += 0x20 }
+                    a.label[i] = c
+                }
+            }
+            acc_count++
+        }
+        r = bdos(18, 0x5C)
+    }
+}
+/// Fills in the items, how many: from A:, or the drive we are on if A: has none.
+proc acc_find(items: *Item, first: byte) -> byte {
+    var user = bdos(32, 0xFF)
+    acc_count = 0
+    acc_drive = 1
+    repeat 2 {
+        acc_list(4)
+        acc_list(0)
+        if acc_count != 0 { break }
+        acc_drive = bdos(25, 0) + 1
+    }
+    set_user(user)
+    for i in 0..acc_count {
+        items.label = &accs[i].label[0]
+        items.key = first + i
+        items++
+    }
+    return acc_count
+}

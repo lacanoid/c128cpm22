@@ -26,7 +26,6 @@ BPICF   EQU   0103h             ; the program: where its picture was, 0 none (hi
 BOLDMD  EQU   0104h             ;   the console mode it found
 PSUML   EQU   0FD0h             ; summed: a picture
 VDCA    EQU   0D600h
-HGCOL   EQU   54                ; an hourglass in the menu bar meanwhile
 
         LD    A,(0007h)
         CP    (RUNORG+800h)>>8
@@ -168,12 +167,6 @@ PIC1:   LD    A,H
         LD    H,A
         LD    D,8
         CALL  CPSCR
-        LD    HL,HGCOL
-        LD    A,43h
-        CALL  VPUT1
-        LD    H,8
-        LD    A,0CFh
-        CALL  VPUT1
         CALL  UNLOCK
         JR    NOPIC
 PIC9:   CALL  UNLOCK
@@ -631,12 +624,6 @@ VCPY:   EX    DE,HL
         CALL  VWR
         LD    B,C
         LD    A,30
-        JP    VWR
-; VPUT1 - A to the VDC's HL
-VPUT1:  PUSH  AF
-        CALL  VADR
-        POP   BC
-        LD    A,31
         JP    VWR
 ; VADR - its address HL; VWR - B to register A; VRD - A = register A. Keep C, DE, HL
 VADR:   PUSH  BC

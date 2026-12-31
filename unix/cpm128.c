@@ -518,7 +518,7 @@ static void pixels(int y, u8 *o) {
         int at = vr[25] & 64 ? vm[((vr[20] << 8 | vr[21]) + r * w + c) & 65535] : vr[26] >> 4, a = (vr[12] << 8 | vr[13]) + r * w + c, fg, bg = vr[26] & 15, ch = vm[a & 65535]; u8 b;
         if (nopointer && vr[25] & 64 && !(vr[25] & 128)) covered(a, &ch, &at);
         fg = at & 15;
-        if (vr[25] & 128) { a = (vr[12] << 8 | vr[13]) + y * w + c; b = vm[a & 65535]; if (vr[25] & 64) { bg = at >> 4; } }
+        if (vr[25] & 128) { a = (vr[12] << 8 | vr[13]) + ((vr[8] & 3) == 3 ? (y >> 1) * w + (y & 1 ? high() / 2 * w : 0) : y * w) + c; /* (interlaced: the even rows, then the odd ones) */ b = vm[a & 65535]; if (vr[25] & 64) { bg = at >> 4; } }
         else {
             b = l > (vr[23] & 31) ? 0 : vm[(fontat(vr[25] & 64 ? at >> 7 : 0) + ch * (h > 16 ? 32 : 16) + l) & 65535];
             if (vr[25] & 64) { if (at & 32 && l == (vr[29] & 31)) b = 255; if (at & 16 && dark) b = 0; if (at & 64) b = ~b; }

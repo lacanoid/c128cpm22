@@ -1,0 +1,576 @@
+// tek.hz - TEK.PRL: a Tektronix 4010, a storage tube for drawings, on our 640 x 200 points; from the 4014 the line types. In HZ/M
+// (docs/LANGUAGE.md); docs/CONSOLE.md "TERM" has the user's side.
+//
+// The tube has 1024 x 780 points, 0, 0 at the bottom left, and keeps what was drawn until the whole page is wiped. Ours are
+// 5/8 as many across and about 1/4 up. Its page of 35 lines of 74 letters is 25 lines here: ours are 8 rows high.
+//
+// Codes: GS lines, FS points, RS small steps, US or CR text. A place is four characters, those that did not change are
+// left out:  20-3F high y,  60-7F low y,  20-3F high x,  40-5F low x, which draws.
+//
+// front.hz takes the console, as for the others. Its fast way for plain text is off (`command` is never 0), as here every
+// letter is drawn. The picture is low-res's (ESC V 1: the BIOS keeps off the VDC then) with another bitmap, as the GSX driver's.
+
+program tek
+driver
+stack 80
+limit 3072
+
+uses "front.hz"
+
+include "c128.inc"
+
+asm {
+CURKEY: LD    A,B               ; the cursor keys stay ours
+        RET
+ENDING: CALL  FINISH
+        RET
+}
+
+const BITMAP  = 0x4000          // in the VDC
+const COLOURS_AT = 0x8000
+const GREEN   = 0x05            // the 1s, on black
+const LETTER  = 14              // a letter's width in the tube's points
+const LINE    = 31              // from line to line
+const HOME    = 748             // the first line: its letters are at the very top then
+
+const ALPHA  = 0
+const VECTOR = 1
+const POINT  = 2
+const STEPS  = 3
+
+var on:      bool               // the picture is there
+var drawn:   bool               //   something is in it
+var mode:    byte
+var escaped: bool
+var x:       word               // where we are, in the tube's points
+var y:       word = HOME
+var margin:  word               // text begins at 0, on a full page in the middle, and so on
+var hi_x:    byte               // the place that comes in
+var hi_y:    byte
+var lo_y:    byte
+var had_lo:  bool               // low y was there: 20-3F is high x now
+var dark:    bool               // the next place is only gone to
+var pen:     bool               // STEPS draws
+data kinds: byte[] = { 0xFF, 0xAA, 0xE4, 0xCC, 0xFC, 0xFF, 0xFF, 0xFF }    // line types: solid, dots, dash-dot, dashes, long ones
+var kind:    byte = 0xFF
+
+// ------------------------------------------------------------- the VDC
+
+asm {
+TKSEL:  LD    BC,0D600h         ; register A; BC = its data
+        OUT   (C),A
+TKS1:   IN    A,(C)
+        RLA
+        JR    NC,TKS1
+        INC   C
+        RET
+TKADR:  LD    A,18              ; the memory's address: HL
+        CALL  TKSEL
+        OUT   (C),H
+        LD    A,19
+        CALL  TKSEL
+        OUT   (C),L
+        LD    A,31
+        JR    TKSEL
+}
+/// n pages of 256 bytes of a value, by the VDC itself
+asm proc pages(at: word in HL, value: byte in E, n: byte in D) trusted {
+TKP1:   CALL  TKADR
+        OUT   (C),E
+        LD    A,30
+        CALL  TKSEL
+        LD    A,255
+        OUT   (C),A
+        INC   H
+        DEC   D
+        JR    NZ,TKP1
+        RET
+}
+asm proc peek(at: word in HL) -> byte in A keeps DE, HL trusted {
+        PUSH  BC
+        CALL  TKADR
+        IN    A,(C)
+        POP   BC
+        RET
+}
+/// These points are lit
+asm proc light(at: word in HL, bits: byte in E) keeps DE, HL trusted {
+        PUSH  BC
+        CALL  TKADR
+        IN    A,(C)
+        OR    E
+TKL1:   PUSH  AF
+        CALL  TKADR
+        POP   AF
+        OUT   (C),A
+        POP   BC
+        RET
+}
+/// ... or turned round: twice leaves no trace
+asm proc turn(at: word in HL, bits: byte in E) keeps DE, HL trusted {
+        PUSH  BC
+        CALL  TKADR
+        IN    A,(C)
+        XOR   E
+        JR    TKL1
+}
+
+// ------------------------------------------------------------- the picture
+
+proc wipe_page() {
+    if !on {
+        seq('V')
+        give('1')
+        on = true
+        pages(BITMAP, 0, 63)
+        pages(COLOURS_AT, GREEN, 32)
+    } else { pages(BITMAP, 0, 63) }
+    drawn = false
+    mode = ALPHA
+    x = 0
+    y = HOME
+    margin = 0
+}
+/// After the program: the picture stays until a key is pressed. Then the text screen is there as it was
+proc finish() {
+    if !on { return }
+    if drawn { wait_key() }
+    seq('V')
+    give('0')
+}
+asm proc wait_key() trusted {
+        JP    REALCI
+}
+asm proc key_waits() -> byte in A trusted {
+        JP    REALCS
+}
+asm proc get_key() -> byte in A trusted {
+        JP    REALCI
+}
+
+/// Our column and row for the tube's
+proc across(v: word) -> word { return (v * 5) >> 3 }
+proc down(v: word) -> byte {
+    var r = lo((v >> 2) + (v >> 7))
+    if v >= 776 { r = 199 }
+    return 199 - r
+}
+proc address(px: word, line_: byte) -> word { return BITMAP + word(line_) * 80 + (px >> 3) }
+proc bit_at(px: word) -> byte {
+    var b: byte = 0x80
+    repeat lo(px) & 7 { b = b >> 1 }
+    return b
+}
+proc dot() {
+    drawn = true
+    var px = across(x)
+    light(address(px, down(y)), bit_at(px))
+}
+
+struct Stroke {                 // a line, from the left to the right
+    at:    word
+    by:    word                 // from row to row
+    major: word                 // the longer way
+    minor: word
+    count: word
+    bit:   byte
+    kind:  byte
+}
+var stroke: Stroke
+
+/// A row of points is put together in B and written when its byte is full
+asm proc go_across() trusted {
+        LD    A,(STROKE+10)
+        LD    C,A
+        LD    B,0
+        LD    HL,(STROKE+4)
+        SRL   H
+        RR    L                 ; the error: half of major
+        LD    DE,(STROKE+6)
+TKX1:   LD    A,(STROKE+11)
+        RLCA
+        LD    (STROKE+11),A
+        JR    NC,TKX2
+        LD    A,B
+        OR    C
+        LD    B,A
+TKX2:   OR    A
+        SBC   HL,DE
+        JR    NC,TKX3
+        LD    DE,(STROKE+4)
+        ADD   HL,DE
+        CALL  TKFLU
+        PUSH  HL
+        LD    HL,(STROKE)
+        LD    DE,(STROKE+2)
+        ADD   HL,DE
+        LD    (STROKE),HL
+        POP   HL
+        LD    DE,(STROKE+6)
+TKX3:   RRC   C
+        JR    NC,TKX4
+        CALL  TKFLU
+        PUSH  HL
+        LD    HL,(STROKE)
+        INC   HL
+        LD    (STROKE),HL
+        POP   HL
+TKX4:   PUSH  HL
+        LD    HL,(STROKE+8)
+        LD    A,H
+        OR    L
+        DEC   HL
+        LD    (STROKE+8),HL
+        POP   HL
+        JR    NZ,TKX1
+TKFLU:  LD    A,B               ; B is written, and 0 then
+        OR    A
+        RET   Z
+        PUSH  HL
+        PUSH  DE
+        LD    E,B
+        LD    HL,(STROKE)
+        CALL  LIGHT
+        POP   DE
+        POP   HL
+        LD    B,0
+        RET
+}
+/// More rows than columns: a point a row
+asm proc go_along() trusted {
+        LD    A,(STROKE+10)
+        LD    C,A
+        LD    HL,(STROKE+4)
+        SRL   H
+        RR    L
+TKY1:   LD    A,(STROKE+11)
+        RLCA
+        LD    (STROKE+11),A
+        JR    NC,TKY2
+        LD    B,C
+        CALL  TKFLU
+TKY2:   PUSH  HL
+        LD    HL,(STROKE)
+        LD    DE,(STROKE+2)
+        ADD   HL,DE
+        LD    (STROKE),HL
+        POP   HL
+        LD    DE,(STROKE+6)
+        OR    A
+        SBC   HL,DE
+        JR    NC,TKY3
+        LD    DE,(STROKE+4)
+        ADD   HL,DE
+        RRC   C
+        JR    NC,TKY3
+        PUSH  HL
+        LD    HL,(STROKE)
+        INC   HL
+        LD    (STROKE),HL
+        POP   HL
+TKY3:   LD    DE,(STROKE+8)
+        LD    A,D
+        OR    E
+        RET   Z
+        DEC   DE
+        LD    (STROKE+8),DE
+        JR    TKY1
+}
+/// To the place to_x, to_y
+proc stroke_to(to_x: word, to_y: word) {
+    drawn = true
+    var x0 = across(x)
+    var x1 = across(to_x)
+    var from = down(y)
+    var to = down(to_y)
+    if x0 > x1 {
+        var t = x0
+        x0 = x1
+        x1 = t
+        var u = from
+        from = to
+        to = u
+    }
+    var s = &stroke
+    s.at = address(x0, from)
+    s.bit = bit_at(x0)
+    s.kind = kind
+    s.by = 80
+    var rows = to - from
+    if to < from {
+        s.by = 0 - 80
+        rows = from - to
+    }
+    var columns = x1 - x0
+    if columns >= word(rows) {
+        s.major = columns
+        s.minor = word(rows)
+        s.count = columns
+        go_across()
+    } else {
+        s.major = word(rows)
+        s.minor = columns
+        s.count = word(rows)
+        go_along()
+    }
+}
+
+// ------------------------------------------------------------- text
+
+/// A new line; below the last one it goes on at the top, in the other half of the page, as the tube does
+proc line_feed() {
+    if y >= LINE {
+        y -= LINE
+        return
+    }
+    y = HOME
+    margin = margin ^ 512
+    if x < margin { x = margin }
+}
+/// The letter's points are added to what is there; x, y is its lower left corner
+proc draw_letter(c: byte) {
+    if x > 1024 - LETTER {
+        x = margin
+        line_feed()
+    }
+    if c != ' ' {
+        drawn = true
+        var px = across(x)
+        var top_row = down(y)
+        if top_row < 7 { top_row = 0 } else { top_row -= 7 }
+        var spot_at = address(px, top_row)
+        var from: word = 0x2000 + (word(c) << 4)
+        var shift = lo(px) & 7
+        repeat 8 {
+            var bits = word(peek(from)) << 8
+            repeat shift { bits = bits >> 1 }
+            light(spot_at, hi(bits))
+            if lo(bits) != 0 { light(spot_at + 1, lo(bits)) }
+            from++
+            spot_at += 80
+        }
+    }
+    x += LETTER
+}
+
+// ------------------------------------------------------------- the cross hairs (GIN)
+
+var hair_x: word                // our column, 0-639
+var hair_y: byte                //   and row
+
+/// Lines over the whole tube; twice: gone
+proc hairs() {
+    var spot_at = address(0, hair_y)
+    repeat 80 {
+        turn(spot_at, 0xFF)
+        spot_at++
+    }
+    spot_at = address(hair_x, 0)
+    var bit = bit_at(hair_x)
+    repeat 200 {
+        turn(spot_at, bit)
+        spot_at += 80
+    }
+}
+extern proc CMFIND() -> bool in Z trusted
+/// CONMODE 10: 4 turns the mouse on, FFh its buttons (FFh: there is none), 5: where bank 0 has them
+asm proc mouse(how: byte in E) -> byte in A trusted {
+        LD    C,10
+        JP    CMCALL
+}
+/// Its place: across 0-319, down 0-199
+asm proc mouse_at() trusted {
+        LD    E,5
+        LD    C,10
+        CALL  CMCALL
+        LD    DE,-7
+        ADD   HL,DE
+        LD    DE,SPOT
+        LD    B,3
+        LD    C,8
+        JP    CMCALL
+}
+struct Spot {
+    x: word
+    y: byte
+}
+var spot: Spot
+
+/// The cross hairs until a key is pressed or a button: that, and the place, are what the program reads next
+proc point_at() {
+    var buttons: byte = 0xFF
+    var old: Spot
+    if CMFIND() {
+        buttons = mouse(0xFF)
+        if buttons != 0xFF { mouse_at() }
+    }
+    old.x = spot.x
+    old.y = spot.y
+    var key: byte = 0
+    hairs()
+    loop {
+        var to_x = hair_x
+        var to_y = hair_y
+        if key_waits() != 0 {
+            key = get_key()
+            switch key {
+                4 { if to_x < 632 { to_x += 8 } else { to_x = 639 } }
+                0x13 { if to_x > 8 { to_x -= 8 } else { to_x = 0 } }
+                5 { if to_y > 4 { to_y -= 4 } else { to_y = 0 } }
+                0x18 { if to_y < 195 { to_y += 4 } else { to_y = 199 } }
+                else { break }
+            }
+        } else if buttons != 0xFF {
+            buttons = mouse(0xFF)
+            if buttons & 3 != 0 {
+                key = 'l'                           // (as xterm)
+                if buttons & 1 == 0 { key = 'r' }
+                break
+            }
+            mouse_at()
+            if spot.x != old.x || spot.y != old.y {
+                old.x = spot.x
+                old.y = spot.y
+                to_x = spot.x << 1
+                to_y = spot.y
+            }
+        }
+        if to_x != hair_x || to_y != hair_y {
+            hairs()
+            hair_x = to_x
+            hair_y = to_y
+            hairs()
+        }
+    }
+    hairs()
+    while mouse_down(buttons) { buttons = mouse(0xFF) }
+    tell(key)
+    tell_place(((hair_x >> 1) * 205) >> 6, (word(199 - hair_y) * 125) >> 5)
+}
+proc mouse_down(m: byte) -> bool { return m != 0xFF && m & 3 != 0 }
+/// A place as the tube sends it, high and low x, high and low y, and RETURN
+proc tell_place(tx: word, ty: word) {
+    tell(0x20 | (lo(tx >> 5) & 31))
+    tell(0x20 | (lo(tx) & 31))
+    tell(0x20 | (lo(ty >> 5) & 31))
+    tell(0x20 | (lo(ty) & 31))
+    tell(13)
+}
+
+// ------------------------------------------------------------- the codes
+
+proc control(c: byte) {
+    switch c {
+        7 {
+            if mode == VECTOR && dark { dark = false }      // GS BEL: the first line is seen
+            give(7)
+        }
+        8 { if x >= margin + LETTER { x -= LETTER } }
+        9 { if x < 1024 - LETTER { x += LETTER } }
+        10 { line_feed() }
+        11 { if y <= HOME - LINE { y += LINE } }
+        13 {
+            mode = ALPHA
+            x = margin
+        }
+        27 { escaped = true }
+        28 {
+            mode = POINT
+            had_lo = false
+        }
+        29 {
+            mode = VECTOR
+            dark = true
+            had_lo = false
+        }
+        30 {
+            mode = STEPS
+            pen = false
+        }
+        31 { mode = ALPHA }
+    }
+}
+proc after_escape(c: byte) {
+    switch c {
+        5 {                                         // ENQ: how it is, and where
+            var state: byte = 0x34
+            if mode != ALPHA { state = 0x38 }
+            if margin != 0 { state = state | 2 }
+            tell(state)
+            tell_place(x, y)
+        }
+        12 { wipe_page() }
+        26 {
+            point_at()
+            mode = ALPHA
+        }
+        else {
+            if c >= 0x60 { kind = kinds[c & 7] } else if c < 32 { control(c) }
+        }
+    }
+}
+/// A step of one point: A to the right, and around: E up as well, D up, F, B left, J, H down, I
+proc step(c: byte) {
+    switch c {
+        ' ' {
+            pen = false
+            return
+        }
+        'P' {
+            pen = true
+            return
+        }
+        'A', 'E', 'I' { if x < 1023 { x++ } }
+        'B', 'F', 'J' { if x != 0 { x-- } }
+    }
+    switch c {
+        'D', 'E', 'F' { if y < 779 { y++ } }
+        'H', 'I', 'J' { if y != 0 { y-- } }
+    }
+    if pen { dot() }
+}
+/// One of a place's characters; the last one goes there
+proc place(c: byte) {
+    var n = c & 31
+    if c >= 0x60 {
+        lo_y = n
+        had_lo = true
+        return
+    }
+    if c < 0x40 {
+        if had_lo { hi_x = n } else { hi_y = n }
+        return
+    }
+    had_lo = false
+    var to_x = (word(hi_x) << 5) | word(n)
+    var to_y = (word(hi_y) << 5) | word(lo_y)
+    if mode == VECTOR && !dark { stroke_to(to_x, to_y) }
+    dark = false
+    x = to_x
+    y = to_y
+    if mode == POINT { dot() }
+}
+
+proc main(what: *word) {
+    var c = lo(what as word) & 0x7F
+    command = 1                                     // (front.hz: each character comes here)
+    if !on {
+        hair_x = 320
+        hair_y = 100
+        wipe_page()
+    }
+    if escaped {
+        escaped = false
+        after_escape(c)
+        return
+    }
+    if c < 32 {
+        control(c)
+        return
+    }
+    switch mode {
+        ALPHA { if c != 127 { draw_letter(c) } }
+        STEPS { step(c) }
+        else { place(c) }
+    }
+}

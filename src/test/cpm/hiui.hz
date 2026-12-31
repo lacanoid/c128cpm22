@@ -548,6 +548,25 @@ proc hi_end() {
 
 // ------------------------------------------------------------- events
 
+var hi_time:   bool             // EVTIME is wanted, a tenth of a second
+var hi_tenth:  byte
+
+/// CIA1's clock
+asm proc hi_tenths() -> byte in A trusted {
+        LD    BC,0DC08h
+        IN    A,(C)
+        RET
+}
+/// The pointer goes where the mouse is
+proc hi_follow() {
+    hi_bank0(hi_mouse, (&hi_new) as *byte, 3)
+    if hi_new.x != hi_spot.x || hi_new.y != hi_spot.y {
+        TWBEG()
+        hi_spot.x = hi_new.x
+        hi_spot.y = hi_new.y
+        TWEND()
+    }
+}
 /// The next one's kind, as twin.hzi's. The right button is ESC.
 proc wait_event() -> byte {
     loop {
@@ -559,13 +578,7 @@ proc wait_event() -> byte {
         }
         if hi_mouse != 0 {
             var now = hi_buttons()
-            hi_bank0(hi_mouse, (&hi_new) as *byte, 3)
-            if hi_new.x != hi_spot.x || hi_new.y != hi_spot.y {
-                TWBEG()
-                hi_spot.x = hi_new.x
-                hi_spot.y = hi_new.y
-                TWEND()
-            }
+            hi_follow()
             var row = hi_spot.y >> 3
             var col = lo(hi_spot.x >> 2)
             var moved = row != event.row || col != event.col
@@ -583,6 +596,13 @@ proc wait_event() -> byte {
                 return EVKEY
             }
             if moved { return EVMOVE }
+        }
+        if hi_time {
+            var t = hi_tenths()
+            if t != hi_tenth {
+                hi_tenth = t
+                return EVTIME
+            }
         }
     }
 }

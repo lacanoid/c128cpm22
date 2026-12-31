@@ -31,6 +31,8 @@ DSKST   EQU   06h
         CALL  BDOS
         LD    A,DSKST
         CALL  SCBGET
+        LD    (AFTER),A
+        AND   3
         LD    (STATE),A
         LD    A,CCPFL1
         CALL  SCBGET
@@ -45,7 +47,40 @@ DSKST   EQU   06h
         LD    HL,MDESK          ; TWDESK, at the start
         JP    DGO
 ; back from TWDESK's program: "A:TWDESK B:X.COM RA00-03"
-DBACK:  LD    A,DSKST+3
+DBACK:  LD    A,(AFTER)
+        LD    B,A
+        BIT   4,B
+        JP    Z,DBK5
+        LD    DE,DSKST+300h     ; first "A:OPEN *=18F"
+        CALL  SCBPUT
+        LD    A,(AFTER)
+        LD    B,A
+        LD    HL,MOPB+9
+        BIT   5,B
+        JP    Z,DBK3
+        LD    A,'0'
+        BIT   6,B
+        JP    Z,DBK1
+        INC   A
+DBK1:   LD    (HL),A
+        INC   HL
+        LD    A,'8'
+        BIT   7,B
+        JP    Z,DBK2
+        LD    A,'4'
+DBK2:   LD    (HL),A
+        INC   HL
+DBK3:   BIT   3,B
+        JP    Z,DBK4
+        LD    (HL),'F'
+        INC   HL
+DBK4:   LD    (HL),0
+        XOR   A
+        LD    (DRV),A
+        LD    (USR),A
+        LD    HL,MOPB
+        JP    RUNPRG
+DBK5:   LD    A,DSKST+3
         CALL  SCBGET
         LD    C,A
         RRCA
@@ -123,6 +158,7 @@ DW1:    LD    A,(HL)
         INC   HL
         CP    '!'
         JP    NZ,DW1
+        LD    (SEPAT),HL
         PUSH  HL                ; "d:TWDESK d:NAME.TYP Rduusuu" behind it?
         INC   HL
         LD    DE,MDESK+1
@@ -136,6 +172,45 @@ DW2:    LD    A,(DE)
         JP    DOURS
 DW2N:   POP   HL                ; several commands: the CCP's until they are
         LD    A,(STATE)         ; done, and then the prompt
+        CP    3
+        JP    NZ,DW2S
+; "OPEN *TE!OPEN *=18F" from TWDESK's program: the second one puts the screen and the font back (appfile.hz).
+; It is kept in the state: bit 4; 5: the screen, 6: in colour, 7: 40 columns; 3: the font
+DWB1:   LD    A,(HL)
+        OR    A
+        JP    Z,DW2S
+        INC   HL
+        CP    '*'
+        JP    NZ,DWB1
+        LD    A,(HL)
+        CP    '='
+        JP    NZ,DWB1
+        LD    B,13h
+DWB2:   INC   HL
+        LD    A,(HL)
+        OR    A
+        JP    Z,DWB5
+        CP    'F'
+        JP    NZ,DWB3
+        SET   3,B
+DWB3:   CP    '1'+1
+        JP    NC,DWB4
+        SET   5,B
+        CP    '1'
+        JP    NZ,DWB2
+        SET   6,B
+DWB4:   CP    '4'
+        JP    NZ,DWB2
+        SET   7,B
+        JP    DWB2
+DWB5:   LD    HL,(SEPAT)
+        DEC   HL
+        LD    (HL),0
+        LD    D,B
+        LD    E,DSKST
+        CALL  SCBPUT
+        JP    DRUN
+DW2S:   LD    A,(STATE)
         CP    2
         LD    DE,DSKST+100h
         CALL  NZ,SCBPUT
@@ -409,6 +484,9 @@ NCCP:   DB    1,"DRICCP  COM"
 MNOCCP: DB    0Dh,0Ah,"No TWDESK.COM or DRICCP.COM on A: - press a key$"
 MCRLF:  DB    0Dh,0Ah,0Dh,0Ah,"$"
 STATE:  DB    0
+AFTER:  DB    0                 ; as it was, with what is to be put back
+SEPAT:  DW    0
+MOPB:   DB    "A:OPEN *=",0,0,0,0
 FLAG1:  DB    0
 QUIET:  DB    1                 ; 0: TWDESK, which draws the screen itself
 DCUSR:  DB    0

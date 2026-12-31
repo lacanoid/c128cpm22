@@ -339,8 +339,10 @@ HGOFF:  LD    A,(HGF)
         IF    TWSEC = 3
 ; BUSYF1 - HL ("Starting ") [OPPRG] the file VREC "..." in a box in the
 ; middle, with the hourglass, before anything slow. The text stays in
-; BMSG (LEAVE prints it on the cleared screen).
-BUSYF1: LD    DE,BMSG
+; BMSG (LEAVE prints it on the cleared screen). BUSYTX: the text only; BUSYDR: the box for it
+BUSYF1: CALL  BUSYTX
+        JR    BUSYDR
+BUSYTX: LD    DE,BMSG
         CALL  BMSTR
         LD    HL,OPPRG
         LD    A,(HL)
@@ -355,8 +357,8 @@ BF1:    LD    HL,(VREC)
         CALL  RN1
         CALL  RUTYP
         LD    HL,MDOTS
-        CALL  BMSTR
-        LD    HL,BMSG           ; its length: the box 6 wider
+        JP    BMSTR
+BUSYDR: LD    HL,BMSG           ; its length: the box 6 wider
         EX    DE,HL
         OR    A
         SBC   HL,DE
@@ -1434,8 +1436,9 @@ RU1A:   LD    A,(HL)
         INC   DE
         CALL  RUNAM
         CALL  RUTYP
-        JR    RU1C
+        JR    RU1H
 RU1B:   CALL  RUNAM
+RU1H:
         LD    HL,INARG          ; its arguments (ASKARG)
         LD    A,(HL)
         OR    A

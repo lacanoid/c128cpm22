@@ -11,6 +11,7 @@ limit 3072
 uses "front.hz"
 
 asm {
+ENDING: RET
 CURKEY: LD    C,A               ; ESC and the letter, or the MSX's code
         LD    A,(MACHINE)
         CP    2

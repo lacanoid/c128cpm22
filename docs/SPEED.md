@@ -711,4 +711,22 @@ the thousands.
 - **Function 2's way in and out** is the other: 350 cycles for each character printed. A short cut for it at the entry could save perhaps
   150 of the 1480 a character takes in all: 10% faster text. It needs room too.
 - Programs that print with function 9 already gain: half the BDOS's time a character.
-- Not measured: the BIOS's part of a directory record from the cache; none of this has been built.
+- Not measured: the BIOS's part of a directory record from the cache.
+
+**Built 2026-12-31** (tools/bdospatch.py; `BDOSFAST` in config.mk, on; CP/M 2.2 with DRI's BDOS only). DRI wrote for the 8080; the
+Z80's short jumps make the room, the BDOS is 5 bytes larger, in the page that was free anyway. Function 2 goes to its routine at once,
+the checksum adds eight bytes a round, the copying loop is LDIR. tests/test_bdosfast.py gives both the same thousands of random calls
+and compares all that comes back.
+
+| the same, cycles | DRI's | with the short cuts | |
+| --- | ---: | ---: | ---: |
+| function 2, a character | 646 | 415 | -36% |
+| function 9, a character | 368 | 370 | |
+| function 11, is there a key | 457 | 468 | +2% |
+| a record, in order | 4532 | 4171 | -8% |
+| a record written to a new file | 9724 | 8506 | -13% |
+| opening the last file of the directory | 253308 | 204471 | -19%, 24 ms |
+| a record at random, each in another extent | 277480 | 227244 | -18%, 25 ms |
+| disk reset, one drive logged in | 723268 | 623193 | -14%, 50 ms |
+
+A character by function 2 takes about 1480 cycles in all, the console driver with it: 231 less is 16%.

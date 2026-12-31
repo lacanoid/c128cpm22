@@ -85,7 +85,7 @@ SCREEN.COM           pictures of the screen: C= P takes one, SCREEN
                      it. HELP SCREEN
 DUP.COM              copies, formats and checks whole disks. HELP DUP
 TERM.COM             runs programs made for an Amstrad, MSX, H19, VT52
-                     or VT100. HELP TERM
+                     VT100 or Tektronix. HELP TERM
 CBM.COM              files between CP/M and Commodore DOS disks:
                      CBM DIR, CBM GET name, CBM PUT name, CBM ?
 NET.COM              the Internet with a WiC64: NET GET address for a
@@ -93,7 +93,7 @@ NET.COM              the Internet with a WiC64: NET GET address for a
 TWWW.COM             a web browser, with a WiC64 and a proxy on another
                      computer. HELP TWWW
 OPEN.COM             opens a file with its program, or starts a program
-                     from any user area: OPEN README.TXT, OPEN CWORDLE
+                     from any user area: OPEN README.TXT, OPEN BLOKI
 COMPILE.COM          makes a program from its source: COMPILE HELLO.ASM
 SET.COM, SHOW.COM    the settings, one word for each thing: SET SCREEN
                      CO80, SET FONT LATIN1, SHOW TERM, SHOW MEM. HELP SET
@@ -119,20 +119,19 @@ SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 
 User 2:
 TE.COM, TE.TXT       TE 1.73, a text editor with menus
-KCALC.COM, KCALC.TXT a scientific calculator
+KCALC.COM, KCALC.TXT a scientific calculator (not on ZSDOS's disk)
 CAL.COM, CAL.TXT     a calendar: CAL 12 2026
 COPYING.TXT, GPL3.TXT
                      the GNU GPL, versions 2 and 3
 TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
 GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
                      are the graphics system it uses)
-*.DRW                pictures for it: GSXDRAW HOUSE
+*.DRW                pictures for it: GSXDRAW HOUSE. It opens .GEM and
+                     .WMF files too (GEM's, Windows')
 
 User 3:
 BLOKI.COM            falling blocks as they first were, on a Soviet PDP-11
 CPMTRIS.COM          falling blocks; the cursor keys
-CWORDLE.COM, .LST, .TXT
-                     guess the five-letter word (not on the ZSDOS disk)
 
 User 5:
 BBCBASIC.COM         BBC BASIC itself (SYS: DIR leaves it out); the command
@@ -174,8 +173,8 @@ Licences
   (http://www.cpm.z80.de/license.html).
 - TE 1.73: Miguel Garcia / FloppySoftware, GPL v2 or later
   (COPYING.TXT in user 2; https://github.com/MiguelVis/te).
-- KCALC, CAL, CWORDLE: Kevin Boone, GPL v3 (GPL3.TXT in user 2;
-  https://github.com/kevinboone: KCalc-CPM, cpm-cal, cwordle).
+- KCALC, CAL: Kevin Boone, GPL v3 (GPL3.TXT in user 2;
+  https://github.com/kevinboone: KCalc-CPM, cpm-cal).
 - BBC BASIC (Z80): (c) R. T. Russell, zlib licence; BBCBASIC.COM is his
   file unchanged (https://github.com/rtrussell/BBCZ80), BASIC.COM ours.
 - CPMTRIS: (c) 1996, 1999 Russell Marks, GPL v2 or later (COPYING.TXT

@@ -1,0 +1,64 @@
+// drawing.hz - a drawing as a list of elements: how GSXDRAW keeps it, in memory and in .DRW files (docs/GRAPHICS.md), and what
+// the file translators for drawings give (src/ftl, docs/FTL.md). `uses "drawing.hz"` puts it in.
+//
+// Both ways 0 to 32767, from the lower left corner, whatever the screen has: a circle is 1.6 times as many units high as wide.
+
+const ARC = 1                   // a curved line: middle, where it begins, where it ends (counterclockwise)
+const PIE = 2                   // the same, filled
+const BAR = 3                   // two corners
+const CIRCLE = 4                // middle, a point on it
+const DISC = 5                  // filled
+const LINES = 6
+const MARKERS = 7
+const POLYGON = 8
+const LETTERING = 9             // where it begins; the letters behind that, a 0 at the end
+
+const MOST = 75                 // points in an element: as many as GSX takes (36 until 2026-12-31)
+struct Element {
+    bytes:  word                // all of it; 0: the list's end
+    kind:   byte
+    colour: byte                // 0 the background, 1-7 red green blue cyan yellow magenta white
+    style:  byte                // a line's 1-5, a marker's 1-5, a letter's size 1-8; a filling: 0 hollow, 1 solid, 2-7 halftones, 8-13 hatches
+    n:      byte                // points
+    spare:  word
+    at:     word[150]           // x, y, x, y ...
+}
+const HEAD = 8                  // what comes before `at`
+
+/// a * b / c, all of it in 32 bits; b / c at most 1, or the result must fit
+asm proc portion(a: word in HL, b: word in DE, c: word in BC) -> word in HL {
+        PUSH  BC
+        LD    B,H
+        LD    C,L
+        LD    HL,0              ; HL, then DE: b * BC
+        LD    A,16
+POR1:   ADD   HL,HL
+        RL    E
+        RL    D
+        JR    NC,POR2
+        ADD   HL,BC
+        JR    NC,POR2
+        INC   DE
+POR2:   DEC   A
+        JR    NZ,POR1
+        POP   BC                ; DE:HL / BC
+        EX    DE,HL             ; HL:DE
+        LD    A,16
+POR3:   EX    DE,HL
+        ADD   HL,HL
+        EX    DE,HL
+        ADC   HL,HL
+        JR    C,POR4
+        OR    A
+        SBC   HL,BC
+        JR    NC,POR5
+        ADD   HL,BC
+        JR    POR6
+POR4:   OR    A
+        SBC   HL,BC
+POR5:   INC   E
+POR6:   DEC   A
+        JR    NZ,POR3
+        EX    DE,HL
+        RET
+}

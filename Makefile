@@ -112,7 +112,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) PICTURES=$(PICTURES) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) BDOSFAST=$(BDOSFAST) PICTURES=$(PICTURES) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -120,7 +120,7 @@ BIOSSRC := $(wildcard src/bios/*.z80)
 lint: $(B)/bios.p
 
 $(B)/bios.p: $(BIOSSRC) $(CFG) $(B)/buildno.inc | $(B)
-	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),JOYSTICK=$(JOYSTICK),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
+	$(ASL) -q -L -OLIST $(B)/bios.lst -i src/bios -i $(B) -D BIOSORG=0$(BIOS_ORG)h,INITORG=0$(INIT_ORG)h,CCPORG=0$(CCP_ORG)h,B0ORG=0$(B0_ORG)h,BDOSORG=0$(BDOS_ORG)h,VDCATTR=$(VDCATTR),NHDPART=$(NHDPART),REUNEW=$(REUNEW),LOWRES=$(LOWRES),MOUSE=$(MOUSE),JOYSTICK=$(JOYSTICK),SMOOTH=$(SMOOTH),PRINTER=$(PRINTER),RS232=$(RS232),BDOSFAST=$(BDOSFAST),ZSYS=$(if $(ZSYS),$(ZSYS),0) -o $@ src/bios/bios.z80
 	@echo "lint OK: $(B)/bios.lst"
 
 # --- the system disk: loader + BIOS8502 boot sectors, CPM22.SYS -------
@@ -286,15 +286,15 @@ $(B)/sound.z80: src/test/cpm/words.hz
 $(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
 $(B)/twclock.z80: src/test/cpm/scr.hz
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
-$(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz filebox.hz)
+$(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz ftl.hz ftlcall.hz)
 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/cktwin.z80 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,twtime.hz timing.hz)
 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz)
-$(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz)
+$(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz acclist.hz)
 $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com: src/test/cpm/twin.z80
 $(B)/twdemo.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
-$(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
+$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
 $(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
@@ -323,7 +323,7 @@ $(B)/report.com: $(B)/report.z80 $(B)/askdrive.inc $(B)/buildno.inc src/test/cpm
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/report.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/report.lst
 
-$(B)/gsxdraw0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc)
+$(B)/gsxdraw0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc twclip.inc)
 $(B)/ckdraw0.com: src/test/cpm/c128.inc
 # CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
 GSXPROGS = ckgsx gsxdraw ckdraw
@@ -345,25 +345,25 @@ $(B)/set.com $(B)/show.com: $(B)/%.com: $(B)/setshow.z80 src/test/cpm/cpm3.inc t
 # DDC128.PRL, the GSX driver (docs/GRAPHICS.md): two programs in one file, ddc128
 # for the program's memory and ddcdraw for bank 0, each assembled for two pages, so
 # that mkprl.py can tell what has to be moved
-$(B)/ddc%.z80: src/gsx/ddc%.hz tools/hzm.py tools/hzmgen.py src/test/cpm/c128.inc | $(B)
-	$(PYTHON) tools/hzm.py $< -o $@
+$(B)/ddc%.z80: src/gsx/ddc%.hz src/gsx/flat/shape.hz tools/hzm.py tools/hzmgen.py src/test/cpm/c128.inc | $(B)
+	$(PYTHON) tools/hzm.py -I src/gsx/flat $< -o $@
 $(B)/ddc%-1.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -i $(B) -D HZORG=0100h,MONO=0 -o $(B)/ddc$*-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -i $(B) -D HZORG=0100h,MONO=0,TALL=0 -o $(B)/ddc$*-1.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddc$*-1.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ddc$*-1.lst
 $(B)/ddc%-2.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc
-	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -i $(B) -D HZORG=0200h,MONO=0 -o $(B)/ddc$*-2.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -i $(B) -D HZORG=0200h,MONO=0,TALL=0 -o $(B)/ddc$*-2.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/ddc$*-2.cp $@
 # (for two colours: only to compare)
 $(B)/ddcdraw-m.bin: $(B)/ddcdraw.z80 $(B)/ddcfast.inc src/test/cpm/c128.inc
-	$(ASL) -q -L -OLIST $(B)/ddcdraw-m.lst -i src/test/cpm -i $(B) -D HZORG=0100h,MONO=1 -o $(B)/ddcdraw-m.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddcdraw-m.lst -i src/test/cpm -i $(B) -D HZORG=0100h,MONO=1,TALL=0 -o $(B)/ddcdraw-m.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddcdraw-m.cp $@
 # its 8502 part goes behind them
 $(B)/ddcfast.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg | $(B)
-	$(CA65) -t none -g -D MONO=0 -l $(B)/ddcfast.lst -o $(B)/ddcfast.o $<
+	$(CA65) -t none -g -D MONO=0 -D TALL=0 -l $(B)/ddcfast.lst -o $(B)/ddcfast.o $<
 	$(LD65) -C src/gsx/ddcfast.cfg -Ln $(B)/ddcfast.lbl -o $@ $(B)/ddcfast.o
 $(B)/ddcfast-m.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg $(B)/ddcfast.inc
-	$(CA65) -t none -g -D MONO=1 -l $(B)/ddcfast-m.lst -o $(B)/ddcfast-m.o $<
+	$(CA65) -t none -g -D MONO=1 -D TALL=0 -l $(B)/ddcfast-m.lst -o $(B)/ddcfast-m.o $<
 	$(LD65) -C src/gsx/ddcfast.cfg -Ln $(B)/ddcfast-m.lbl -o $@ $(B)/ddcfast-m.o
 	$(call FASTINC,$(B)/ddcfast-m.lbl) | cmp - $(B)/ddcfast.inc
 # where its routines are, for the 8502's code in ddcdraw.hz
@@ -391,19 +391,49 @@ $(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys src/test/cpm/goread.inc tools/z80flo
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/gsxload.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/gsxload.lst
 
-# TERM.COM, VT52.PRL and ANSI.PRL: programs for other machines' screens (docs/CONSOLE.md "TERM")
-$(B)/vt52.z80 $(B)/ansi.z80: $(B)/%.z80: src/term/%.hz src/term/front.hz tools/hzm.py tools/hzmgen.py | $(B)
+# TERM.COM, VT52.PRL, ANSI.PRL and TEK.PRL: programs for other machines' screens (docs/CONSOLE.md "TERM")
+$(B)/vt52.z80 $(B)/ansi.z80 $(B)/tek.z80: $(B)/%.z80: src/term/%.hz src/term/front.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/vt52.prl $(B)/ansi.prl: $(B)/%.prl: $(B)/%.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/$*-1.lst -D HZORG=0100h -o $(B)/$*-1.cp $<
-	$(ASL) -q -L -OLIST $(B)/$*-2.lst -D HZORG=0200h -o $(B)/$*-2.cp $<
+$(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl: $(B)/%.prl: $(B)/%.z80 src/test/cpm/c128.inc tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*-1.lst -i src/test/cpm -D HZORG=0100h -o $(B)/$*-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/$*-2.lst -i src/test/cpm -D HZORG=0200h -o $(B)/$*-2.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*-1.cp $(B)/$*-1.bin
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/$*-2.cp $(B)/$*-2.bin
 	$(PYTHON) tools/hzm.py --check $< $(B)/$*-1.bin $(B)/$*-1.lst
 	$(PYTHON) tools/mkprl.py $@ $(B)/$*-1.bin $(B)/$*-2.bin $(B)/$*-1.lst
+# file translators (docs/FTL.md): NAME.FTD reads .NAME files for GSXDRAW
+TRANSLATORS = gem wmf
+$(TRANSLATORS:%=$(B)/%ftd.z80): $(B)/%ftd.z80: src/ftl/%.hz src/ftl/shapes.hz src/test/cpm/drawing.hz src/test/cpm/ftlcall.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py -I src/test/cpm $< -o $@
+$(TRANSLATORS:%=$(B)/%.ftd): $(B)/%.ftd: $(B)/%ftd.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*ftd-1.lst -D HZORG=0100h -o $(B)/$*ftd-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/$*ftd-2.lst -D HZORG=0200h -o $(B)/$*ftd-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*ftd-1.cp $(B)/$*ftd-1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/$*ftd-2.cp $(B)/$*ftd-2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/$*ftd-1.bin $(B)/$*ftd-1.lst
+	$(PYTHON) tools/mkprl.py -b $@ $(B)/$*ftd-1.bin $(B)/$*ftd-2.bin $(B)/$*ftd-1.lst
+# DDC400.PRL: the same sources with TALL = 1 (src/gsx/tall/shape.hz): 640 x 400 points, interlaced, two colours
+T400 = $(B)/tall
+$(T400)/ddcfast.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg | $(B)
+	mkdir -p $(T400)
+	$(CA65) -t none -g -D MONO=1 -D TALL=1 -l $(T400)/ddcfast.lst -o $(T400)/ddcfast.o $<
+	$(LD65) -C src/gsx/ddcfast.cfg -Ln $(T400)/ddcfast.lbl -o $@ $(T400)/ddcfast.o
+	$(call FASTINC,$(T400)/ddcfast.lbl) > $(T400)/ddcfast.inc
+$(T400)/ddc%.z80: src/gsx/ddc%.hz src/gsx/tall/shape.hz $(T400)/ddcfast.bin tools/hzm.py tools/hzmgen.py src/test/cpm/c128.inc
+	$(PYTHON) tools/hzm.py -I src/gsx/tall $< -o $@
+$(T400)/ddc%-1.bin: $(T400)/ddc%.z80 tools/z80flow.py
+	$(ASL) -q -L -OLIST $(T400)/ddc$*-1.lst -i src/test/cpm -i $(T400) -D HZORG=0100h,MONO=1,TALL=1 -o $(T400)/ddc$*-1.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(T400)/ddc$*-1.cp $@
+	$(PYTHON) tools/hzm.py -I src/gsx/tall --check $< $@ $(T400)/ddc$*-1.lst
+$(T400)/ddc%-2.bin: $(T400)/ddc%.z80
+	$(ASL) -q -L -OLIST $(T400)/ddc$*-2.lst -i src/test/cpm -i $(T400) -D HZORG=0200h,MONO=1,TALL=1 -o $(T400)/ddc$*-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(T400)/ddc$*-2.cp $@
+$(B)/ddc400.prl: $(T400)/ddc128-1.bin $(T400)/ddc128-2.bin $(T400)/ddcdraw-1.bin $(T400)/ddcdraw-2.bin $(T400)/ddcfast.bin tools/mkprl.py tools/mkspr.py
+	$(PYTHON) tools/mkprl.py -t $@ $(T400)/ddc128-1.bin $(T400)/ddc128-2.bin $(T400)/ddc128-1.lst $(T400)/ddcdraw-1.bin $(T400)/ddcdraw-2.bin $(T400)/ddcdraw-1.lst $(T400)/ddcfast.bin
+
 $(B)/term.z80: src/term/term.hz src/gsx/prlload.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
-$(B)/term.com: $(B)/term.z80 $(B)/vt52.prl $(B)/ansi.prl src/test/cpm/c128.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/term.com: $(B)/term.z80 $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl src/test/cpm/c128.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/term.lst -i src/test/cpm -o $(B)/term.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/term.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/term.lst
@@ -419,7 +449,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
 #   2  applications: TE, KCALC, CAL; SamaruX (config.mk SAMARUX)
-#   3  games: BLOKI, ours; CWORDLE (not on ZSDOS's disk), CPMTRIS; FTM on the CP/M 3 disks only
+#   3  games: BLOKI, ours; CPMTRIS; FTM on the CP/M 3 disks only, CWORDLE on our CP/M 3's
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
@@ -452,13 +482,14 @@ CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklor
 DEMOS = twdemo ckterm ckhires
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
-GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
+GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
 # example pictures for GSXDRAW, beside it (not on ZPM3's disk, nor on the test disks, which have to leave room)
 DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT
+FTLFILES = $(foreach f,$(TRANSLATORS),--cpmfile 4:$(call uc,$(f)).FTD=$(B)/$(f).ftd)
 DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
-TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS:%=$(B)/%.DRW)
+TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl --cpmfile TEK.PRL/S=$(B)/tek.prl
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS:%=$(B)/%.DRW)
 $(DRAWINGS:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
 	$(PYTHON) tools/mkdrw.py $@
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
@@ -534,15 +565,16 @@ $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
 	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/ftm.com \
-	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
+	$(addprefix $(B)/,te.app kcalc.app te.txt kcalc.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
-	--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt \
+	--cpmfile 2:TE.APP=$(B)/te.app $(KCFILES) \
 	--cpmfile 2:CAL.COM=$(CALDIR)/cal.com --cpmfile 2:CAL.TXT=$(B)/cal.txt \
 	--cpmfile 2:COPYING.TXT=$(B)/gpl2.txt --cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
 	$(BBCFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
-	$(BLOKIFILE) $(if $(filter 1,$(ZSYS)),,$(CWFILES))
-# (48K: ZSDOS's disk has no room for it)
+	$(BLOKIFILE)
+# (40K each: CWORDLE on CP/M 3's disk only, KCALC not on ZSDOS's)
+KCFILES = $(if $(filter 1,$(ZSYS)),,--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt --cpmfile 2:KCALC.APP=$(B)/kcalc.app)
 CWFILES = --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 BLOKIFILE = --cpmfile 3:BLOKI.COM=$(B)/bloki.com
@@ -555,7 +587,7 @@ endif
 HELPHLP = $(B)/help22.hlp
 HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
 $(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $(if $(filter 1,$(ZSYS)),,-o CWD) $< $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $< $@
 SYSDEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
@@ -569,6 +601,10 @@ CSAMPLES = hello guess wc sieve life snake mandel oops
 $(B)/bdsc/CC.COM: tools/mkbdsc.py $(BDS)/CC.COM $(B)/z80run
 	$(PYTHON) tools/mkbdsc.py $(BDS) $(B)/z80run $(B)/bdsc
 $(B)/%.ctxt: src/c/% | $(B)
+	$(crlf) $< $@
+$(B)/open.z80: src/test/cpm/appfile.hz src/test/cpm/handover.hz
+# descriptions of programs (docs/CONFIG.md ".APP files")
+$(B)/%.app: src/app/%.app | $(B)
 	$(crlf) $< $@
 $(B)/readmec.txt: src/help/readmec.txt | $(B)
 	$(crlf) $< $@
@@ -606,10 +642,10 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # and is as good a drive B: for CP/M 3. src/help/readmed.txt
 $(B)/readmed.txt: src/help/readmed.txt | $(B)
 	$(crlf) $< $@
-$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS) cktwin ckdraw) gsx.sys ddc128.prl)
+$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS) cktwin ckdraw) gsx.sys ddc128.prl ddc400.prl ckgsx.com)
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	  --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 --name DIAGNOSTICS --cpmfile README.TXT=$(B)/readmed.txt \
-	  --cpmfile REPORT.COM=$(B)/report.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(foreach f,$(CKTESTS) cktwin ckdraw,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
+	  --cpmfile REPORT.COM=$(B)/report.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl --cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile CKGSX.COM=$(B)/ckgsx.com $(foreach f,$(CKTESTS) cktwin ckdraw,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
 	  $(foreach f,PIP STAT SUBMIT,--cpmfile $(f).COM=$(DRIBIN)/$(f).COM) \
 	  $(foreach f,mode vi xdir reu cbm dump reboot config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile 14:CONFIG.INI=$(B)/config.ini \
 	  $(foreach f,MEMORY SPEED DAYS,--cpmfile 2:$(f)=src/gsx/graphs/$(f))
@@ -997,14 +1033,14 @@ cpm22: $(B)/ccp.bin $(B)/bdos.bin
 refs/cpm22/ccp.asm refs/cpm22/bdos.asm:
 	tools/fetch-refs.sh
 
-# this asl does not take the sources' dotted ".cpu 8080": copy them with
-# a plain "cpu 8080" (the only change)
 # the CCP: through tools/ccppatch.py (user 0 fallback, no serial check)
 $(B)/ccp.asm: refs/cpm22/ccp.asm tools/ccppatch.py | $(B)
 	$(PYTHON) tools/ccppatch.py $< $@
 
-$(B)/%.asm: refs/cpm22/%.asm | $(B)
-	sed -e 's/^[[:space:]]*\.cpu[[:space:]]/	cpu	/' $< > $@
+# the BDOS: through tools/bdospatch.py (two short cuts; BDOSFAST=0: only the dotted ".cpu 8080", which this asl
+# does not take, becomes a plain one)
+$(B)/bdos.asm: refs/cpm22/bdos.asm tools/bdospatch.py $(CFG) | $(B)
+	$(PYTHON) tools/bdospatch.py $< $@ $(BDOSFAST)
 
 ifeq ($(ZSYS),1)
 # the Z80 build (make zsys): ZCPR 1.0 and ZSDOS 1.1 from refs/zsystem in
@@ -1048,7 +1084,7 @@ run: $(B)/smoke.d81
 check-image: $(B)/smoke.d81
 	$(C1541) -attach $< -dir
 
-test: $(B)/z80run $(B)/cpm128 $(B)/cpm22.d81 $(B)/term.com $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/ccp.bin $(B)/dup.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/gsx.com
+test: $(B)/z80run $(B)/cpm128 $(B)/cpm22.d81 $(B)/term.com $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/ccp.bin $(B)/dup.com $(B)/bdos.bin $(B)/vi.com $(B)/c.com $(B)/twww.com $(B)/ddc128.prl $(B)/ddc400.prl $(B)/gsx.com
 	$(PYTHON) -m unittest discover -s tests -v
 
 # --- our banked CP/M 3 (docs/CPM3BIOS.md): build/cpm3/cpm3.d81 --------
@@ -1061,6 +1097,7 @@ C3FILES = DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
 # DRI's SET and SHOW, which ours hand over to
 C3SETSHOW = --cpmfile DRISET.COM=$(C3UTIL)/SET.COM --cpmfile DRISHOW.COM=$(C3UTIL)/SHOW.COM
 # our programs, as on the 2.2 disk
+# (OPEN with the SYS attribute: DRI's CCP finds it from every user area then)
 C3OURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR CBM NET TWWW SCREEN VI TWDESK OPEN COMPILE SET SHOW DUP SETUP HELP DUMP
 C3CONF = $(B)/config.com
 cpm3: $(B3)/cpm3.d81 $(if $(filter 1,$(BDSC)),$(B3)/bdsc.d81)
@@ -1103,11 +1140,11 @@ C3NAME = CPM3
 C3HELP = $(B3)/help.hlp
 C3README = $(B3)/readme.txt
 # (its licence with it; ZPM3's disk has no room for that and is given to nobody)
-C3GAMES = $(BLOKIFILE) $(FTMFILE) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
+C3GAMES = $(BLOKIFILE) $(FTMFILE) $(CWFILES) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) $(C3SETSHOW) \
-	$(foreach f,$(filter-out CBM,$(C3OURS)),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM=$(B)/cpm3/cbm.com \
+	$(foreach f,$(filter-out CBM,$(C3OURS)),--cpmfile $(f).COM$(if $(filter OPEN,$(f)),/S)=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM=$(B)/cpm3/cbm.com \
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
@@ -1116,7 +1153,7 @@ C3DEPS = $(CFG) $(B)/ftm.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG) | $(B3)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o FTM src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o FTM -o CWD src/help/help.hlp src/help/help3.hlp $@
 # CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
 $(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
 	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
@@ -1266,7 +1303,7 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/help.hlp \
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
-	--cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
+	--cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(FTMFILE) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \

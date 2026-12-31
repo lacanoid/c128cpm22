@@ -184,7 +184,7 @@ a .REL for RMAC/LINK.
 
 ## Menus, dialogs and windows in HZ/M (2026-12-30)
 
-For new programs, and for ours as they move from assembler (docs/PLAN.md). Four files; the program `uses` those it needs, in this order (twacc.hz wants shell.hz before it); TWDEMO is the
+For new programs, and for ours as they move from assembler (docs/PLAN.md). The files; the program `uses` those it needs, in this order (twacc.hz wants shell.hz before it); TWDEMO is the
 example (src/test/cpm/twdemo.hz) and CKUI.COM on the diagnostics disk the test.
 
 | File | What |
@@ -193,6 +193,8 @@ example (src/test/cpm/twdemo.hz) and CKUI.COM on the diagnostics disk the test.
 | `twui.hz` | the menu bar, dialogs, alerts |
 | `twwin.hz` | windows: order, frames, dragging, drawing only what changed. As twaes.inc, which TWDESK keeps for now |
 | `twacc.hz` | the desk accessories on the disk as menu items, and running one |
+| `acclist.hz` | finding them; `twacc.hz` and `hiacc.hz` use it |
+| `hiui.hz`, `hiacc.hz` | drawing and accessories over a GSX picture, below |
 
 **Menus.** A menu is a table of labels and keys. Choosing an item *is* typing its key: `ui_menu` returns the key, and the program has one place
 that does things, for keys and menus alike. The key's name is shown at the right by itself. Items without a key get a number from 80h on. The
@@ -233,11 +235,23 @@ colours. Around menus and dialogs the program calls `hi_begin` and `hi_end`: a c
   (C= P) that was not saved yet is gone then.
 - **The VDC's R24 must be left at "fill"** (bit 7 = 0): the driver sets it only once. Left at "copy", its fills became copies (found 2026-12-30).
 
+### Accessories over a picture
+
+The .ACC files open over a picture too (2026-12-31; `uses "hiacc.hz"`, GSXDRAW's Desk menu): the same files, all eight. `acc_find` makes the menu's items,
+`acc_run(n, room)` runs one.
+
+- An accessory is code for C000, where GSX.SYS and its driver may be, or the program's own things. BFC0-D1FF, 4672 bytes, go to `room`, memory that the program can spare just
+  then, and come back afterwards. Meanwhile BDOS calls go past GSX, and GSX is not called.
+- It calls TWIN by a table of jumps (accapi.inc). Here the table leads to hiui.hz's drawing: letters and frames go into the bitmap, from the video chip's own font.
+- What the window covers is kept in the video chip's memory and is the same to the point afterwards (tests/test_unix.py compares).
+- **^W, then the cursor keys**, or the mouse on the title, moves the window. KEYCAPS draws all its keys again at each key: 0.7 s here.
+
 ### The file dialog
 
 `uses "filebox.hz"`: `file_box("Save the picture", "Save", "DRW")` gives true and the FCB `file`, ready to be opened, in its user area. A name can be typed
 (with a drive too) or chosen from the list, which is sorted, 128 names at most; drives and user areas have lists of their own. For
-TWIN's screen as well as the hi-res one, though only GSXDRAW uses it so far.
+TWIN's screen as well as the hi-res one, though only GSXDRAW uses it so far. Several types are written one after another, `"DRWGEM"`: all are listed, and the first is
+added to a name without one.
 
 A drive is tried before the BDOS reads it: "Bdos Err On B:" can't be seen over a picture, and the key after it would end the program. On CP/M 2.2 it
 reads the directory's first sector through the BIOS, on CP/M 3 the BDOS gives errors back (function 45). Not covered on 2.2: a disk
@@ -416,7 +430,7 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   entries, as the BDOS must not write its directory in between.
 - **Info** is also rename and the attributes (BDOS 23 and 30).
 - **Files on the desktop** (the user): up to 8 (LKT), only a way to the
-  file; `[ICONS]` in DESKTOP.INI, `ICON=drive,user,row,column,file`. Changes of
+  file; `[ICONS]` in DESKTOP.INI, `ICON=drive,user,row,column,file`; `APP=NAME,emblem,1` there is an installed program (docs/CONFIG.md ".APP files"). Changes of
   names and icons write only these two sections, at once; the rest of
   the file stays.
 - **A file dropped on a program** opens with it: RUNF with the program
@@ -469,7 +483,9 @@ tests/test_unix.py clicks through it (test_desktop_disk), if the disk is there.
 - **The picture**: text and attributes, 4K, at A100-BFFF of the video chip's memory; behind it what TWDESK has to know again and a sum over it all. A 64K VDC
   only. No program of ours writes there but C= P's 7 bytes at A000; if one did, the sum is wrong and TWDESK starts as before.
 - **TWDESK.COM is a starter** (twstart.z80, 1.5K): it checks the sum, puts the picture back, then reads TWDESK itself, which is in TWDESK.OVL now, in
-  pieces of 1536 bytes (15 at most, 23040 bytes; 22791 are used). tools/mkovl.py makes both files.
+  pieces of 1536 bytes (15 at most, 23040 bytes; 22826 are used). tools/mkovl.py makes both files.
+- **"Loading ..."** (the user's idea): a box in the middle when a program starts, and only then is the picture kept. So when it comes back it says already what goes
+  on, until TWDESK itself is there and draws its windows over it.
 - **In VICE, 1581**: the picture is back 3.2 s after the program's end, on the desktop disk after 0.5, and TWDESK answers after 6.3 s (9 before).
 - The user's idea was a function of the terminal for it, for all programs. The resident BIOS has no room for one; the starter does it without.
 

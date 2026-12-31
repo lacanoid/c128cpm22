@@ -356,10 +356,10 @@ proc key() -> byte {
     var k = bdos(6, 0xFF)
     if k >= 'a' && k <= 'z' { k -= 32 }
     switch k {
-        8 { return '7' }
-        12 { return '9' }
-        11 { return '8' }
-        10 { return '2' }
+        0x13, 8 { return '7' }                  // the cursor keys send ^S ^D ^E ^X
+        4, 12 { return '9' }
+        5, 11 { return '8' }
+        0x18, 10 { return '2' }
         ' ' { return '5' }
         3, ESC { return 'Q' }
     }
@@ -503,7 +503,7 @@ proc once_more() -> bool {
     if score > best { best = score }
     counts()
     go(WELL_ROW + HIGH + 2, WELL_COL)
-    say(either(" e}e raz? (Y/N) - ", " ONCE MORE? (Y/N) - "))
+    say(either(" e}e raz? (d/n) - ", " ONCE MORE? (Y/N) - "))
     loop {
         var k = wait_key()
         if k == 'Y' || k == 'D' || k == 13 { return true }

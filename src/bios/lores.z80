@@ -512,7 +512,7 @@ LRTAB:  DB   4,0, 7,0, 25,0         ; (the first three filled in)
         DB   0,7Fh, 1,50h, 22,78h, 34,7Dh, 35,64h ; 80 columns, as vdc.z80's H80TAB
 LRTABW: DB   2,0, 6,100, 9,1, 12,LRBMP>>8, 13,0
         DB   20,LRPIC>>8, 21,0, 10,20h, 0FFh
-LROTAB: DB   4,0, 7,0, 25,0, 6,25, 9,7, 12,0, 13,0
+LROTAB: DB   4,0, 7,0, 25,0, 6,25, 9,7, 12,0, 13,0, 8,0 ; (8: DDC400 interlaces)
         DB   20,LRATR>>8, 21,LRATR&0FFh, 0FFh
 LRR25:  DB   0                  ; R25 and R26 as they were
 LRR26:  DB   0

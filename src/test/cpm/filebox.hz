@@ -5,6 +5,8 @@
 //     if file_box("Open a picture", "Open", "DRW") { ... }
 //     file_end()                               before the program ends
 //
+// The type can be several, one after another ("DRWGEM"): the list has them all, and a name without a type gets the first.
+//
 // True: `file` is the file's FCB, ready to be opened, and we are in its user area (file_leave() goes back to our own). The name is kept in file_text
 // for the next time; a program that knows the name already calls file_from(fcb).
 //
@@ -212,11 +214,21 @@ proc file_read() {
         return
     }
     set_user(file_user)
+    bdos(26, 0x80)
+    var type = file_type
+    while *type != 0 {
+        file_read_type(type)
+        type += 3
+    }
+    file_leave()
+    ui_show()
+}
+/// The names of one type
+proc file_read_type(type: *byte) {
     fill(&file, 0, size(file))
     file.drive = file_drive + 1
     fill(&file.name[0], '?', 8)
-    copy(&file.name[8], file_type, 3)
-    bdos(26, 0x80)
+    copy(&file.name[8], type, 3)
     var r = bdos(17, (&file) as word)
     while r < 4 && file_list.count < FILE_MOST {
         file_write((0x80 + (word(r) << 5)) as *Fcb, &line[0])
@@ -229,8 +241,6 @@ proc file_read() {
         file_list.count++
         r = bdos(18, (&file) as word)
     }
-    file_leave()
-    ui_show()
 }
 /// The name as it was typed, into `file`. False: it is none.
 proc file_take() -> bool {
@@ -249,7 +259,7 @@ proc file_take() -> bool {
 
 // ------------------------------------------------------------- the dialog
 
-/// `button`: at most 8 letters; `type`: 3, which the name gets if it has none
+/// `button`: at most 8 letters; `type`: 3 letters or more kinds of 3, the first of which the name gets if it has none
 proc file_box(title: *byte, button: *byte, type: *byte) -> bool {
     file_dialog.title = title
     file_dialog.parts = &file_parts[0]

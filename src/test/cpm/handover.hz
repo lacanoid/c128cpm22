@@ -133,9 +133,45 @@ proc submit(p: *byte) -> bool {
     set_user(home)
     return r
 }
+/// CP/M 3: the commands that wait behind this one, after a line's end `to`. A line with several commands would
+/// take their place (TWDESK's way back, say). DRI's CCP has them in an RSX without a name, a RETURN after each;
+/// ZPM3's in the buffer its environment tells of.
+proc add_waiting(to: *byte, start: *byte) {
+    var q = (*(6 as *word) & 0xFF00) as *byte
+    if zccp() {
+        repeat 4096 {
+            q += 8
+            if *q == 'Z' && *(q + 1) == '3' && *(q + 2) == 'E' && *(q + 3) == 'N' { break }
+            q -= 7
+        }
+        if *q != 'Z' { return }
+        q = (*((q + 0x15) as *word)) as *byte         // the buffer: where it goes on, its size, the text
+        q = (*(q as *word)) as *byte
+        if *q == ';' { q += 1 }
+    } else {
+        if *(q + 16) != 0 || *(q + 9) != 0xC3 { return }
+        q += 0x19
+    }
+    if *q == 0 { return }
+    var p = to
+    if zccp() { *p++ = ';' } else { *p++ = '!' }
+    while *q != 0 && (p - start) as word < 125 {
+        *p = *q++
+        if *p == 13 { *p = '!' }
+        p += 1
+    }
+    if *(p - 1) == '!' { p -= 1 }
+    *p = 0
+}
+/// CP/M 3: this program ends, the CCP does the line.
+var chained: byte[130]
+proc chain(p: *byte) {
+    add_waiting(add(&chained[0], p), &chained[0])
+    C3CHN(&chained[0])
+}
 /// p: a byte for the length, then the text. No return.
 proc hand_over(p: *byte) {
-    if cpm3 { C3CHN(p + 1) }
+    if cpm3 { chain(p + 1) }
     *p = length(p + 1)
     to_ccp(p)
     submit(p)
@@ -146,4 +182,12 @@ proc length(s: *byte) -> byte {
     var p = s
     while *p++ != 0 { n += 1 }
     return n
+}
+/// ZPM3, whose CCP has another separator: by its start program, as CONFIG does.
+proc zccp() -> bool {
+    parse_name("A:STARTZPM.COM", (&probe) as *byte)
+    set_user(0)
+    var r = bdos(15, (&probe) as word)
+    set_user(home)
+    return r != 0xFF
 }

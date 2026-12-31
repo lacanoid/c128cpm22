@@ -90,6 +90,7 @@ class Open(unittest.TestCase):
             subprocess.run([ASL, "-q", "-o", d + "/p.p", d + "/p.z80"], check=True)
             subprocess.run([P2BIN, "-q", "-l", "$00", "-r", "$0100-$", d + "/p.p", f"{d}/{tag}.com"], check=True)
         open(d + "/c.ini", "w", newline="").write(INI)
+        open(d + "/demo.app", "w", newline="").write("[APP]\r\nNAME=A demo\r\nuser = 9\r\n\x1a")
         open(d + "/x.txt", "w").write("hello")
         open(d + "/big.com", "wb").write(bytes(56000))
 
@@ -99,7 +100,7 @@ class Open(unittest.TestCase):
 
     def run_(self, tail, user=0, ini=14, more=""):
         d = self.dir
-        files = (f"0:VI.COM={d}/V.com;2:TE.COM={d}/T.com;3:GAME.COM={d}/G.com;13:GONE.COM={d}/G.com;6:DEMO.APP={d}/A.com;"
+        files = (f"0:VI.COM={d}/V.com;2:TE.COM={d}/T.com;3:GAME.COM={d}/G.com;13:GONE.COM={d}/G.com;6:DEMO.COM={d}/A.com;6:DEMO.APP={d}/demo.app;"
                  f"0:BASIC.COM={d}/B.com;7:VI.COM={d}/G.com;0:L.TXT={d}/x.txt;5:S.BBC={d}/x.txt;0:M.XYZ={d}/x.txt;0:N.BAD={d}/x.txt;"
                  f"0:N.PRE={d}/x.txt;0:N.ZZZ={d}/x.txt;4:CALC.ACC={d}/x.txt;1:BIGGY.COM={d}/big.com")
         if ini is not None:
@@ -142,8 +143,16 @@ class Open(unittest.TestCase):
     def test_a_program_alone_runs_where_it_is(self):
         self.ran(self.run_("TE"), 2, "T", "")
         self.ran(self.run_("TE.COM"), 2, "T", "")
-        self.ran(self.run_("DEMO"), 6, "A", "")
-        self.ran(self.run_("DEMO.APP"), 6, "A", "")
+
+    def test_a_user_area_typed(self):
+        self.ran(self.run_("2:TE"), 2, "T", "")
+        self.ran(self.run_("A2:TE X"), 0, "T", " X", "X")
+        self.assertIn("not found", self.run_("1:TE"))
+
+    def test_a_description_says_the_user_area(self):
+        self.ran(self.run_("DEMO"), 9, "A", "")
+        self.ran(self.run_("DEMO X"), 9, "A", " X", "X")
+        self.ran(self.run_("*DEMO X"), 9, "A", " X", "X")
 
     def test_with_arguments_the_user_area_stays(self):
         self.ran(self.run_("TE L.TXT B:NEW.TXT"), 0, "T", " L.TXT B:NEW.TXT", "L.TXT", "B:NEW.TXT")

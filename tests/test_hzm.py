@@ -142,6 +142,33 @@ class Hzm(unittest.TestCase):
         self.assertIsNone(self.compile(text))
         self.assertIn("y", self.run_com().split("exit")[0])
 
+    def test_compare_in_hl(self):
+        """a <= b with a in HL and b kept in DE: b went over a before it was looked at (found by GEM.FTD, 2026-12-31)"""
+        self.assertIsNone(self.compile("program t\nstack 60\n" + PUTC + """asm proc same(v: word in HL, w: word in DE, x: word in BC) -> word in HL {
+        LD    BC,0
+        LD    DE,0
+        RET
+}
+var kept: word
+proc shape(high: word, wide: word) {
+    var w = same(wide, 1, 2) + 1
+    var h = same(same(high, 3, 4), 8, 5) + 1
+    if same(h, 32000, 29800) <= w {
+        putc('y')
+        kept = same(h, 32000, w)
+    } else {
+        putc('n')
+        kept = same(w, 29800, h)
+    }
+}
+proc main() {
+    shape(9, 5)
+    shape(5, 9)
+    shape(7, 7)
+}
+"""))
+        self.assertEqual(self.run_com(), "nyy")
+
     def test_address_taken(self):
         """a value given to a local (or parameter) that is only read through its address"""
         self.assertIsNone(self.compile("program t\nstack 60\n" + PUTC + """var some: byte

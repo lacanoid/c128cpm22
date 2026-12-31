@@ -23,7 +23,10 @@ class BdosKey(unittest.TestCase):
         self.assertEqual(code[key], 0)
 
     def test_dri(self):
-        self.check("build/bdos.bin", 1)
+        """the build's own, with or without the short cuts (BDOSFAST)"""
+        opts = os.path.join(TOP, "build/options.txt")
+        old = os.path.exists(opts) and "BDOSFAST=0" in open(opts).read()
+        self.check("build/bdos.bin", 2 if old else 1)
 
     def test_zsdos(self):
         self.check("build/zsys/bdos.bin", 0)

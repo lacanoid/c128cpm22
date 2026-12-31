@@ -1318,6 +1318,8 @@ class Checker:
                 self.step("do", self.pure(e, True))
         elif k == "if":
             c = self.fit(self.ex(s[1]), "bool", at)
+            if c.op == "k":                     # known now: the other half is not there at all
+                return self.block(s[2] if c.a[1] else s[3] or [])
             a, b, z = self.lab(), self.lab(), self.lab()
             self.cond(c, a, b, True)
             self.step("lab", a)

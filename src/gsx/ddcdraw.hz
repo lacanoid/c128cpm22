@@ -6,6 +6,9 @@
 // what needs CP/M (keys, the text screen), and calls this for the rest. The program's arrays are in its bank:
 // PEEK, GETB and PUTB, in common memory, reach them.
 //
+// It makes two drivers. DDC400.PRL has 640 x 400 points in two colours (MONO), interlaced; tall/shape.hz says how the rows are
+// counted there, and what is under TALL is for it alone. Else:
+//
 // 640 x 200 points in 16 colours, on a VDC with 64K. A cell of 8 x 2 points has two
 // colours: a third one in it repaints one of them (cell).
 //
@@ -21,8 +24,8 @@ driver
 stack 80
 limit 9728
 
-const WIDTH  = 640
-const HEIGHT = 200
+uses "shape.hz"                 // TALL, HEIGHT: flat/ or tall/
+
 const BITMAP = 0x4000           // in the VDC, where low-res has them
 const ATTRS  = 0x8000
 const STORE  = 0xC000           // free on a 64K VDC
@@ -214,9 +217,9 @@ asm proc row_at(row: byte in A) -> word in HL keeps BC {
 proc clear() {
     paper = map[0]
     var at = BITMAP
-    repeat 96 {                                 // (the colours are behind it)
+    repeat PAGES {                              // (the colours are behind it)
         var with: byte = 0
-        if at >= ATTRS { with = paper << 4 | 15 }
+        if TALL == 0 { if at >= ATTRS { with = paper << 4 | 15 } }
         VDC_FILL(at, with, 0)
         at += 256
     }
@@ -232,7 +235,6 @@ extern var last_row: byte       // the 8502's: the piece before was here; FFh: i
 extern proc RUNS_OUT() trusted
 /// row; the first whole cell (+ SHARED) and how many; the points of the cells left and right of these
 extern proc SPAN(row: byte in A, col: byte in E, n: byte in D, left: byte in B, right: byte in C) trusted
-const SHARED = 0x80            // the other row of these cells is not ours
 
 var pattern:  byte              // which points get the ink, the others the paper
 asm proc bit_of(x: byte in A) -> byte in A keeps C, DE, HL {
@@ -259,6 +261,11 @@ proc run(row: word, x0: word, x1: word) {
     var last = lo((to - 1) >> 3)
     var left = (bit_of(lo(x0)) << 1) - 1        // from this point on
     var right = ~(bit_of(lo(to - 1)) - 1)       // up to this one
+    if TALL != 0 {
+        var ninth = hi(row) << 7
+        col = col | ninth
+        last = last | ninth
+    }
     if col == last {
         put(r, col, left & right)
         return
@@ -343,6 +350,7 @@ proc dot(x: word, y: word) {
     if !in_clip(x, y) { return }
     var row = lo(y)
     var col = lo(x >> 3)
+    if TALL != 0 { col = col | hi(y) << 7 }
     if col != held_col || row != held_row {
         flush()
         held_col = col
@@ -384,6 +392,7 @@ proc line_to(x1: word, y1: word) {
         fresh = false
         held_row = lo(y)
         held_col = lo(x1 >> 3)
+        if TALL != 0 { held_col = held_col | hi(y) << 7 }
         pattern = 0xFF
         careful = LEVEL
         run(y, from, to)
@@ -676,7 +685,9 @@ proc arc(r: word, from: word, to: word) {
     if end <= a { end += 360 }
     loop {
         var up = sine(a, r) + BIAS
-        add_point(cx + sine(a + 90, r), cy - ((up >> 1) - (BIAS >> 1)))
+        if TALL != 0 { add_point(cx + sine(a + 90, r), cy - (up - BIAS)) } else {
+            add_point(cx + sine(a + 90, r), cy - ((up >> 1) - (BIAS >> 1)))
+        }
         if a >= end { return }
         a += step
         if a > end { a = end }
@@ -711,6 +722,7 @@ proc fast_box(row: word, end: word) {
         }
     }
     held_col = col
+    if TALL != 0 { held_col = col | hi(row) << 7 }
     ln_maj = word(last - col)
     if now.fill_kind == 1 { FAST(2) } else {
         var p = tone()                          // all of them begin again after 4 rows
@@ -740,6 +752,12 @@ proc box(row: word, end: word) {
             fill_run(end, box_x0, box_x1)
         }
         careful = 0
+        if TALL != 0 {                          // (its rows are a byte)
+            while end > row + 128 {
+                fast_box(row, row + 128)
+                row += 128
+            }
+        }
         if end > row { fast_box(row, end) }
         return
     }
@@ -846,6 +864,7 @@ proc markers() {
         dash = SOLID
         var x = x_of(i) - times(4, k)
         var y = y_of(i) - times(2, k)
+        if TALL != 0 { y -= times(2, k) }
         var p = shape
         var up = true
         while *p != 0xFE {
@@ -855,6 +874,7 @@ proc markers() {
             } else {
                 var px = x + times(*p++, k)
                 var py = y + times(*p++, k)
+                if TALL != 0 { py += py - y }
                 if up { move_to(px, py) } else { line_to(px, py) }
                 up = false
             }
@@ -926,12 +946,14 @@ proc draw_glyph(x: word, row: word) {
     STRETCH(&covered[0], 0xFF, n)
     for c in 0..cells { covered[c] = covered[c] & clip_mask(col + c) }  // (none outside of the screen)
     var odd = lo(top) << 7                      // then its first and its last row share their cells with others
+    if TALL != 0 { odd = 0 }
     var rows = k << 3
     careful = odd
     for i in 0..8 {
         STRETCH(&stretched[0], turned_glyph[i], n)
         repeat k {
             if in_high(top) {
+                if TALL != 0 { col = col & 0x7F | hi(top) << 7 }
                 for c in 0..cells {
                     pattern = stretched[c]
                     put(lo(top), col + c, covered[c])
@@ -954,6 +976,7 @@ proc letters(row: word, end: word) {
     if waiting == 0 { return }
     held_row = lo(row)
     held_col = lo(end >> 3) - waiting
+    if TALL != 0 { held_col = held_col | hi(row) << 7 }
     ln_x = lo(end) & 7
     ln_maj = word(waiting)
     ln_min = (&texts) as word
@@ -1070,6 +1093,26 @@ proc block_copy() {
     bc_col = lo(least >> 3)
     bc_n = lo(most >> 3) - bc_col + 1
     in_order(pts_in[1], pts_in[3])
+    if TALL != 0 {                              // rows of 9 bits
+        var from = HEIGHT - 1 - most & 0xFFFE
+        var to = HEIGHT - 1 - pts_in[5] & 0xFFFE
+        bc_pairs = lo(HEIGHT + 1 - least - from >> 1)
+        bc_how = lo(int_in[0])
+        bc_store = int_in[1] + STORE
+        bc_step = 2
+        if to > from && bc_how == 0 {           // from the bottom
+            var more = word(bc_pairs - 1) << 1
+            from += more
+            to += more
+            bc_step = 254
+        }
+        bc_row = lo(from)
+        bc_col = bc_col | hi(from) << 7
+        bc_row2 = lo(to)
+        bc_col2 = lo(pts_in[4] >> 3) | hi(to) << 7
+        COPIES()
+        return
+    }
     bc_row = lo(HEIGHT - 1 - most) & 0xFE
     bc_pairs = (lo(HEIGHT + 1 - least) - bc_row) >> 1
     bc_col2 = lo(pts_in[4] >> 3)
@@ -1094,6 +1137,7 @@ extern proc MIXES() trusted
 /// numbers behind it is for: a colour for the pattern's points, + 16 * the one between them, + 256 * the filling: 1-6 halftones, 7 all, 8-13
 /// hatches. A box is one number, a picture a call for each two rows. Quick, and no looking at the screen's edges.
 proc mixed() {
+    if TALL != 0 { return }                     // (without colours it is a box with a pattern)
     fetch(&ours[0], block[1] as *word, lo(ctl[3]))
     bc_col = lo(pts_in[0] >> 3)
     bc_row = lo(HEIGHT - 1 - pts_in[1]) & 0xFE
@@ -1117,6 +1161,10 @@ proc reset() {
 proc turn(row: word, col: byte, bits: byte) {
     if row >= HEIGHT || col >= 80 { return }
     var at = row_at(lo(row)) + BITMAP + word(col)
+    if TALL != 0 {
+        at = row_at(lo(row >> 1)) + BITMAP + word(col)
+        if row & 1 != 0 { at += 16000 }
+    }
     VDC_FILL(at, VDC_READ(at) ^ bits, 1)
 }
 /// A cross at the first point (its y a row), drawn or taken away again: 17 x 9 points turned round, nothing else (the
@@ -1129,8 +1177,8 @@ proc spot() {
     turn(y, col - 1, (bit << 1) - 1)
     turn(y, col, 0xFF)
     turn(y, col + 1, ~(bit - 1))
-    var row = y - 4
-    repeat 9 {
+    var row = y - REACH
+    repeat REACH + REACH + 1 {
         if row != y { turn(row, col, bit) }
         row += 1
     }
@@ -1162,6 +1210,7 @@ proc colour_index() -> word {
 
 /// Set colour representation, function 14: the nearest of the VDC's 16.
 proc set_colour() {
+    if TALL != 0 { return }
     var i = int_in[0]
     if i >= word(LAST_MAP) { return }
     var p = &int_in[1]
@@ -1342,8 +1391,8 @@ proc work() {
             answer(now.mark_type)
         }
         19 {
-            mark_size = size_for(5)
-            point_out(0, 0, times(5, mark_size))
+            mark_size = size_for(MARK)
+            point_out(0, 0, times(MARK, mark_size))
         }
         20 {
             now.mark_colour = colour_index()
@@ -1524,8 +1573,11 @@ AREA:   CALL  RUNS_OUT
         LD    HL,AREAS
         JR    ON_8502
 ; MIXES - function 130
-MIXES:  LD    HL,MIX
+MIXES:
+        IF    TALL=0
+        LD    HL,MIX
         JR    ON_8502
+        ENDIF
 ; COPIES - block copies
 COPIES: LD    HL,COPYS
 ; ON_8502 - its routine at HL
@@ -1632,9 +1684,11 @@ SPN1:   DEC   RUNS
 SPNEXT: RTS
 ; one piece, as in ZE
 SPONE:  LDA   SPMODE
+        IF    TALL=0
         BIT   ZE+1
         BPL   SPO1
         ORA   #1                ; (for `flush`: the other row is not ours)
+        ENDIF
 SPO1:   STA   ZW
         LDA   ZE+1
         AND   #$7F
@@ -1665,7 +1719,9 @@ SP4:    LDA   ZE+2
         LDA   ZE+5
         CMP   #$FF
         BNE   SPSLOW
-SPF:    BIT   ZE+1
+SPF:
+        IF    TALL=0
+        BIT   ZE+1
         BPL   SPF2
         LDA   #$FF              ; the colours of these cells are the other row's as well: a fill
         STA   LAST_ROW          ; only where it has points in the ink alone
@@ -1680,6 +1736,7 @@ SPF1:   BIT   $D600
         BNE   SPSLOW
         DEX
         BNE   SPF1
+        ENDIF
 SPF2:   LDX   ZE+5
         LDA   ZINKHI
         CMP   ZPAPHI
@@ -1697,11 +1754,13 @@ SPF3:   TXA
         ORA   ZINK
         LDY   #ZCA
         JSR   X_MANY
+        IF    TALL=0
         LDA   ZE+5
         CMP   #$FF
         BNE   SPFX
         LDA   ZE+1
         BPL   SPFULL
+        ENDIF
 SPFX:   RTS
 SPSLOW: LDA   ZE+5              ; cell by cell
         STA   ZON
@@ -1723,9 +1782,16 @@ SPCELL: PHA
         STA   ZOFF
         JMP   X_FLUSH
 SPADDR: STX   ZCOL
+        IF    TALL
+        LDA   ZE+1              ; the row's ninth bit
+        AND   #$80
+        ORA   ZCOL
+        STA   ZCOL
+        ENDIF
         LDA   ZE
         STA   ZROW
         JMP   X_ADDR
+        IF    TALL=0
 ; All ink. If the row above is too, then both rows of these cells are: it becomes their first colour, and the second
 ; one is free for what comes on top
 SPFULL: LDA   ZE
@@ -1779,6 +1845,7 @@ SPFU3:  LDA   ZCOL0
         LDA   ZE
 SPFU4:  STA   LAST_ROW
         RTS
+        ENDIF
 
 ; AREAS - an area's next 16 rows, between its edges: where it crosses them, from left to right, first
 AREAS:  LDA   #16
@@ -2029,7 +2096,17 @@ ARP4:   SEC
         LDA   ZE+2
         SBC   ZE+1
         STA   ZE+2
-ARP5:   JMP   SPONE
+ARP5:
+        IF    TALL
+        LDA   AR_ROW+1
+        LSR   A
+        BCC   ARP6
+        LDA   ZE+1
+        ORA   #$80
+        STA   ZE+1
+ARP6:
+        ENDIF
+        JMP   SPONE
 ; the point A, ZTO+1: Y its cell, X its place there
 ARCELL: PHA
         LSR   ZTO+1             ; (BIAS goes: above the 7 bits)
@@ -2133,6 +2210,13 @@ TX72:   LDA   ZC
         CMP   ZC
         BCS   TX7
         INC   ZROW
+        IF    TALL
+        BNE   TX8
+        LDA   ZCOL
+        EOR   #$80
+        STA   ZCOL
+TX8:
+        ENDIF
         JSR   X_ADDR
         LDA   ZR
         CLC
@@ -2140,6 +2224,7 @@ TX72:   LDA   ZC
         STA   ZR
         BNE   TX6
         RTS
+        IF    TALL=0
 ; MIX - OURS pairs of rows of cells, each number for OURS+1 more than one of them
 MIX:    LDA   BC_ROW
         STA   ZROW
@@ -2191,10 +2276,15 @@ MXO2:   INX
         INX
         CPX   BC_N
         RTS
+        ENDIF
 ; COPYS - BC_PAIRS pairs of rows, their points and their colours
 COPYS:  LDA   #$80              ; the VDC copies where it filled
         JSR   CPMODE
+        IF    TALL
+        LDA   #$BD              ; behind the bitmap
+        ELSE
         LDA   #$9F              ; behind the colours
+        ENDIF
         STA   ZSPARE+1
         STA   ZSPARE
         LDA   BC_STORE
@@ -2242,12 +2332,32 @@ CP3:    DEC   ZK
         LDA   BC_ROW
         ADC   BC_STEP
         STA   BC_ROW
+        IF    TALL
+        ROR   A                 ; one too many, or too few: the ninth bit
+        EOR   BC_STEP
+        AND   #$80
+        EOR   BC_COL
+        STA   BC_COL
+        ENDIF
         CLC
         LDA   BC_ROW2
         ADC   BC_STEP
         STA   BC_ROW2
+        IF    TALL
+        ROR   A
+        EOR   BC_STEP
+        AND   #$80
+        EOR   BC_COL2
+        STA   BC_COL2
+        ENDIF
         DEC   BC_PAIRS
+        IF    TALL
+        BEQ   CP5
+        JMP   CP1
+CP5:
+        ELSE
         BNE   CP1
+        ENDIF
         LDA   #0
 ; register 24: fill or copy
 CPMODE: PHA

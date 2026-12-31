@@ -1764,6 +1764,8 @@ TOUSER: LD    B,A
         CALL  LOADW
         JP    REFRNT
 OPI3:   CALL  SELCUR
+        XOR   A                 ; (no arguments left from the last one)
+        LD    (INARG),A
         LD    HL,FTAB
         LD    (VREC),HL
         LD    HL,(FTAB+8)       ; "COM"?
@@ -1778,9 +1780,9 @@ OPI3:   CALL  SELCUR
         LD    (OPPRG),A
         CALL  ASKARG
         RET   NZ
-RUNIT0: CALL  SAVSCR
-RUNIT:  LD    HL,MSTART
-        CALL  BUSYF1
+RUNIT0: CALL  LOADBX
+RUNIT:  LD    HL,MSTART         ; (for the cleared screen)
+        CALL  BUSYTX
         CALL  SAVPIC
         JP    RUNF
 OPI4:   LD    HL,FTAB+8         ; an accessory: it runs over the desktop
@@ -1810,9 +1812,7 @@ OPI4B:  LD    A,(DE)
         LD    E,A
         LD    C,32
         JP    BDOS
-OPI4C:  CALL  SAVSCR
-        LD    HL,MOPNG
-        CALL  BUSYF1
+OPI4C:  CALL  LOADBX
         CALL  FINDOP
         LD    A,(OPPRG)
         OR    A
@@ -1970,9 +1970,45 @@ INFM2:  POP   HL
         JP    ALERTA
 ; ASKARG - the arguments for the program FTAB, into INARG, as GEM asks for a
 ; .TTP's (the user, 2026-12-31); none for window programs. NZ: cancelled
-ASKARG: XOR   A
-        LD    (INARG),A
-        LD    DE,NOASK
+; An installed one (APPT) is started by OPEN, which knows what it needs
+ASKARG: LD    BC,FTAB
+        CALL  APFIND
+        JR    NZ,ASK0
+        INC   HL
+        PUSH  HL
+        LD    HL,MOPENC
+        LD    DE,OPPRG
+        LD    BC,5
+        LDIR
+        POP   HL
+        LD    A,(HL)
+        DEC   A                 ; 1: it wants none
+        RET   Z
+        JR    ASK3
+; APFIND - Z: the program BC (8 characters) is installed, HL = its emblem and how it starts; keeps BC
+APFIND: LD    HL,APPT
+APF1:   LD    A,(HL)
+        OR    A
+        JR    Z,APF9
+        PUSH  HL
+        PUSH  BC
+        LD    D,8
+APF2:   LD    A,(BC)
+        CP    (HL)
+        JR    NZ,APF3
+        INC   BC
+        INC   HL
+        DEC   D
+        JR    NZ,APF2
+APF3:   POP   BC
+        POP   DE
+        RET   Z
+        LD    HL,APPSZ
+        ADD   HL,DE
+        JR    APF1
+APF9:   INC   A
+        RET
+ASK0:   LD    DE,NOASK
         LD    A,(DE)
 ASK1:   LD    HL,FTAB
         INC   DE
@@ -1985,7 +2021,7 @@ ASK2:   LD    A,(DE)
         LD    A,(DE)
         INC   A
         JR    NZ,ASK1
-        LD    DE,ABUF           ; "Arguments for PIP.COM:"
+ASK3:   LD    DE,ABUF           ; "Arguments for PIP.COM:"
         LD    HL,MARGS
         CALL  BMSTR
         LD    HL,(VREC)
@@ -3470,7 +3506,20 @@ PKIND:  PUSH  HL
         LD    DE,PKCOM
         CALL  PKCMP
         JR    NZ,PKN9
-        LD    H,B
+        CALL  APFIND            ; an installed one, with an emblem?
+        JR    NZ,PKA0
+        LD    A,(HL)
+        DEC   A
+        CP    15
+        JR    NC,PKA0
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,9
+        CP    A
+        JR    PKN9
+PKA0:   LD    H,B
         LD    L,C
         LD    DE,PKAPP          ; one with an emblem?
 PKA1:   LD    A,(DE)
@@ -3583,10 +3632,10 @@ DKEXT:  DB    1Ah,"BBC",0,1Ah,"BAS",0
         DB    4Ah,"FN1",0,4Ah,"FN2",0
         DB    5Ah,"SFX",0
         DB    6Ah,"GRF",0
-        DB    7Ah,"INI",0
+        DB    7Ah,"INI",0,7Ah,"APP",0
         DB    8Ah,"SUB",0
         DB    9Ah,"C  ",0,9Ah,"H  ",0,9Ah,"HZ ",0,9Ah,"ASM",0,9Ah,"MAC",0,9Ah,"Z80",0,9Ah,"LIB",0
-        DB    0AAh,"SYS",0,0AAh,"PRL",0,0AAh,"REL",0,0AAh,"OVL",0,0AAh,"RSX",0
+        DB    0AAh,"SYS",0,0AAh,"FTD",0,0AAh,"PRL",0,0AAh,"REL",0,0AAh,"OVL",0,0AAh,"RSX",0
         DB    0
 ; DKLOAD - the documents' emblems: the points of APEMB's, the page's lower edge below them
 DKFROM: DB    6,2,0,4,11,1,15,16,17,18
@@ -4231,10 +4280,15 @@ LDW3:   LD    (HL),0
 ;---------------------------------------------------------------------
 ; SAVSCR, SAVPIC - before a program starts: the desktop's picture, and what we know
 ; (windows, names, the accessories), to the spare memory of a 64K VDC (twstart.z80 has the
-; map). SAVSCR, the picture alone, takes no time: it comes before the box that says what goes on
+; map). SAVSCR, the picture alone, takes no time. LOADBX - before it a box, "Loading ...", so that the
+; picture says it too when it comes back and TWDESK itself is being read (the user's idea)
 ;---------------------------------------------------------------------
 PSUML   EQU   0FD0h
 STATE   EQU   3808h             ; the unused halves of characters
+LOADBX: LD    HL,MLOADG
+        LD    DE,BMSG
+        CALL  BMSTR
+        CALL  BUSYDR
 SAVSCR: CALL  PTROFF
         CALL  BIGVDC
         RET   Z
@@ -5190,7 +5244,7 @@ PFCB0:  LD    A,(PFU)
 ; not opened yet (NSAVE; SAVOPN). What it does not know is left out
 PRLOAD: LD    HL,UNAM           ; (UNAM, LKT)
         LD    DE,UNAM+1
-        LD    BC,16*16+16*NLNK-1
+        LD    BC,16*16+16*NLNK+APPSZ*MAXAPP
         LD    (HL),0
         LDIR
         CALL  PVGET
@@ -5212,7 +5266,7 @@ PRD0:   PUSH  AF
 PRD1:   CALL  FOWORD            ; a line: its key
         LD    A,(FOW)
         OR    A
-        JR    Z,PRD8
+        JP    Z,PRD8
         LD    HL,DTAB
         LD    C,0
 PRD2:   LD    A,(HL)
@@ -5251,7 +5305,12 @@ PRD7B:  LD    HL,MICON
         JR    NZ,PRD7C
         CALL  PRICO
         JR    PRD8
-PRD7C:  CALL  PRUSR
+PRD7C:  LD    HL,MAPP
+        CALL  FOWCMP
+        JR    NZ,PRD7D
+        CALL  PRAPP
+        JR    PRD8
+PRD7D:  CALL  PRUSR
 PRD8:   CALL  FONEXT
         JR    NZ,PRD1
         LD    A,(SHSYS)         ; (back from a program: as it was)
@@ -5338,6 +5397,39 @@ PRU8:   DEC   DE
         JR    NZ,PRU8
 PRU9:   LD    (DE),A
         RET
+; PRAPP - APP=TE,15,1: an installed program (OPEN NAME.APP): its emblem's number from 1 (0: none), 1: it
+; wants no arguments
+PRAPP:  LD    HL,APPT-APPSZ     ; the first free place
+        LD    DE,APPSZ
+        LD    B,MAXAPP+1
+PRA1:   ADD   HL,DE
+        LD    A,(HL)
+        OR    A
+        JR    Z,PRA2
+        DJNZ  PRA1
+PRA2:   DEC   B
+        RET   M
+        PUSH  HL
+        LD    HL,(FOP)
+        CALL  FOWORD
+        POP   DE
+        LD    A,(FOW)
+        OR    A
+        RET   Z
+        LD    HL,FOW
+        LD    B,8
+PRA3:   LD    A,(HL)
+        OR    A
+        JR    NZ,PRA4
+        LD    A,' '
+        DEC   HL
+PRA4:   INC   HL
+        LD    (DE),A
+        INC   DE
+        DJNZ  PRA3
+        EX    DE,HL
+        LD    B,2
+        JP    PDEC
 ; PRICO - a file on the desktop, if it is good
 PRICO:  LD    HL,LKT
         LD    DE,16
@@ -5764,6 +5856,7 @@ DTAB:   DB    "TRASH",0,"OFF",0,"ON",0,0
         DB    "SYSTEM",0,"OFF",0,"ON",0,0
         DB    0
 MICON:  DB    "ICON",0
+MAPP:   DB    "APP",0
 MWINW:  DB    "WINDOW",0
 PREC:   DB    0
 
@@ -5837,7 +5930,7 @@ MOF:    DB    " of ",0
 MBYTES: DB    " bytes ",0
 MTRUNC: DB    "(the start only) ",0
 MSTART: DB    "Starting ",0
-MOPNG:  DB    "Opening ",0
+MLOADG: DB    "Loading ...",0
 MDOTS:  DB    "...",0
 MREAD:  DB    "Reading ",0
 ; types and their colours: here only which are texts (IKIND)
@@ -6191,6 +6284,9 @@ DLAB:   DS    16
 ICTAB:  DS    (17+NLNK)*4
 UNAM:   DS    16*16             ; the user areas' names
 LKT:    DS    16*NLNK
+APPSZ   EQU   10
+MAXAPP  EQU   16                ; programs installed: name, emblem, how; a 0 at the end
+APPT:   DS    APPSZ*MAXAPP+1
 LREC:   DS    16
 INAM:   DS    ARGMAX+2
 IBUFN:  DS    ARGMAX+3
@@ -7176,7 +7272,29 @@ PUI4:   POP   BC
         LD    A,C
         CP    NLNK
         JR    NZ,PUI3
-        RET
+        LD    HL,APPT           ; APP=TE,15,1
+PUA1:   LD    A,(HL)
+        OR    A
+        RET   Z
+        PUSH  HL
+        LD    HL,MAPP
+        CALL  BMSTR
+        LD    A,'='
+        LD    (DE),A
+        INC   DE
+        POP   HL
+        LD    B,8
+PUA2:   LD    A,(HL)
+        INC   HL
+        CP    ' '
+        JR    Z,PUA3
+        LD    (DE),A
+        INC   DE
+PUA3:   DJNZ  PUA2
+        LD    B,2
+        CALL  PENC
+        CALL  PCRLF
+        JR    PUA1
 ; SAVLNK - only those two sections written: the rest of the file stays as
 ; it is
 SAVLKO: CALL  SELOFF

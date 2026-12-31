@@ -74,8 +74,11 @@ ZSYS    EQU  0
         IF   ZSYS
 BDKEY   EQU  BDOSORG+29h        ; ZSDOS's LASTCH, and GETCH's LD HL,LASTCH
 BDKEYI  EQU  BDOSORG+176h
+        ELSEIF BDOSFAST         ; DRI's kbchar, and conin's lxi h,kbchar:
+BDKEY   EQU  BDOSORG+31Eh       ; with the short cuts (tools/bdospatch.py)
+BDKEYI  EQU  BDOSORG+113h
         ELSE
-BDKEY   EQU  BDOSORG+30Eh       ; DRI's kbchar, and conin's lxi h,kbchar
+BDKEY   EQU  BDOSORG+30Eh       ; as DRI made it
 BDKEYI  EQU  BDOSORG+0FCh
         ENDIF                   ; (tests/test_bdoskey.py checks them)
 WBOOT:  LD   SP,BIOSSTK

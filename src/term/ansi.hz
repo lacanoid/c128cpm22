@@ -13,6 +13,7 @@ limit 4096
 uses "front.hz"
 
 asm {
+ENDING: RET
 CURKEY: LD    (QEND-1),A        ; ESC [ A, or ESC O A if the program wants that
         LD    A,'['
         LD    HL,APPKEY

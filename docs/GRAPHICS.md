@@ -205,6 +205,21 @@ and directions, areas, XOR). In VICE, John Elliott's GSXTEST 2 under DRI's GSX.S
 CP/M 3; on 2.2 also fills, bars, arcs, pies, lines, markers and text, looked at, not measured. Under our own GSX.SYS: its
 menu, lines (2.2) and cell arrays (CP/M 3). Not yet: circles there, DR Draw, a real C128.
 
+### 640 x 400: DDC400.PRL (2026-12-31)
+
+The user: "try making 640x400 monochrome graphics mode". It is a second driver, for any GSX program:
+
+- A program opens **workstation 3**, or an ASSIGN.SYS names it as the only driver, `01 @:DDC400`: then programs that know
+  nothing of it (DR Graph) draw with 400 rows too. `CKGSX 400` shows it.
+- Two colours, points as wide as they are high, so circles are round without halving. Text is 8 x 8 points: 80 x 50 letters.
+- The same sources as DDC128's with TALL = 1 (`src/gsx/tall/shape.hz`; `flat/` has the 200 rows), all that is only for one of them in `if TALL != 0`.
+- The VDC interlaces (R8 = 3; mode 8 in VDCMODES.md): rows 0, 2, 4 ... are 16000 bytes at 4000h, rows 1, 3, 5 ... the next 16000. A row's
+  ninth bit travels in bit 7 of the byte with the cell's number.
+- It has no function 130 (cells of two colours) and answers 2 where a program asks for the number of colours.
+- **VICE does not show it right**, and it was never seen on a real C128: there it should flicker as all interlaced pictures do. cpm128 shows it (docs/UNIX.md).
+  What is drawn is checked point by point in tests/test_gsx400.py.
+- On the diagnostics disk only for now.
+
 ### Our core and loader: GSX.SYS, GSX.COM (2026-12-29)
 
 `make build/gsx.com`; src/gsx/gsx.hz and gsxload.hz, in HZ/M.
@@ -250,12 +265,13 @@ The table about slanted lines above was measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
-`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 15.2 KB in HZ/M.
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 22 KB in HZ/M.
 A small drawing program. The first one worked as DR Draw does ("first version like dr draw", the user), from DR Draw's manual (docs/REFERENCES.md).
 Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus and dialogs on the hi-res screen"); what it can do is the same.
 
 - **PICK** is the space bar or the left button, **DONE** RETURN or the right one.
 - **A menu** opens by a click on its title or its first letter, the last one again by DONE. An item: a click, its key, its first letter.
+- **Desk**: About, and the desk accessories on the disk, in windows over the picture ([TWIN.md](TWIN.md) "Accessories over a picture").
 - **File**: New (^N), Open (^O), Save (^W), Exit (^Q), with file dialogs and alerts. The picture's name is at the bar's right end.
 - **Edit**: Undelete (U), Move (M), Copy, Scale, Front, Back, Delete (DEL), Next element (TAB). What cannot be done now is grey.
 - **Add**: arc, bar, circle, disc, lines, markers, polygon, text, wedge; a rubber band shows the next line.
@@ -267,7 +283,10 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
 - Nothing is drawn over the bar: the driver clips (function 129).
 
 Not as DR Draw, besides the menus: Select took a rectangle round a corner; Front is ours. Not
-there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes. An element has 36 points at most, a text 70 letters.
+there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes. An element has 75 points at most, a text 70 letters.
+
+**Pictures from GEM** (`.GEM`; 2026-12-31): Open and TWDESK take them as they take .DRW. The translator, GEM.FTD in user area 4, is loaded for it ([FTL.md](FTL.md),
+[GEM.md](GEM.md) "The .GEM file"). Save then writes a .DRW beside it.
 
 The buttons are looked at between drawing, so a click shorter than a redraw (1-3 s with the grid) is missed. Seen in VICE on 2.2 (a
 faked mouse) and CP/M 3 (keys); a real mouse has not been tried.
@@ -308,7 +327,7 @@ to text with ESC V 0 while the driver is in memory lent by the disk cache: only 
 1. DR Draw with it.
 2. The mouse is there. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
    ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the mouse and the cursor keys.
-3. **GSXDRAW** much better, in the release after this one: file dialogs (done), desk accessories and GEM's formats (.GEM, a list of drawing calls much like GSX's; .IMG, packed points). Later: the printer as device 21, a picture saved as a file.
+3. **GSXDRAW** much better, in the release after this one: file dialogs, desk accessories, .GEM and .WMF files are done; .IMG (GEM's packed points) is not. Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
 name GSX. We read them to know the interface; no code of theirs goes into ours.

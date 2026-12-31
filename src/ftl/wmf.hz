@@ -1,0 +1,752 @@
+// wmf.hz - WMF.FTD: a file translator (docs/FTL.md) that reads .WMF files, the 16-bit metafiles of Windows (its clip art, Write,
+// Word, CorelDRAW's export), and gives them as a drawing's elements (drawing.hz). In HZ/M (docs/LANGUAGE.md).
+//
+// A .WMF file is a head of 9 words, then the calls to Windows' GDI that draw the picture:
+//     length in words (32 bits, these three included), function, the parameters, the last one first;  function 0 is the end
+// Often there is a "placeable" head of 11 words before it, with the picture's size. docs/FTL.md "WMF" has the details.
+//
+// - The window (SetWindowOrg, SetWindowExt) fills the drawing surface as far as the picture's shape allows.
+// - Paper is white in Windows and black here: a colour is drawn with as much ink as it is darker than white. So black becomes white,
+//   full colours stay, pale ones and greys become halftones.
+// - Lines thicker than 3 points become polygons; circles stay circles.
+// - Bitmaps are left out, clipping is not done.
+
+program wmf
+driver
+stack 160
+limit 9728
+
+const ARROWS = 0
+const MOST_LIST = 850
+uses "drawing.hz"
+uses "ftlcall.hz"
+uses "shapes.hz"
+
+asm head {
+        JP    FTLGO
+        DB    "FTD1"            ; +3: a translator for drawings, version 1
+        DB    "WMF",0
+FTLGO:
+}
+
+const MOST_OBJECTS = 48
+const MOST_COUNTS  = 160        // outlines in one polygon
+const NO_PEN   = 5
+const NO_BRUSH = 1
+
+// ------------------------------------------------------------- what Windows remembers
+
+struct Object {                 // a pen, a brush, a font: made, chosen, deleted
+    kind:   byte                // 0: the place is free
+    style:  byte                // a pen's 0-6; a brush: a filling as our elements have it, or 0 none
+    colour: byte                // ours
+    flags:  byte
+    size:   word                // a pen's width, a font's height
+    turned: word                // a font's
+}
+const PEN = 1
+const BRUSH = 2
+const FONT = 3
+const OTHER = 4
+
+struct State {
+    pen:     Object
+    brush:   Object
+    font:    Object
+    ink:     byte               // text
+    paper:   byte               // the background's colour and filling
+    paper_style: byte
+    align:   byte
+    x:       word               // where the pen is
+    y:       word
+    left:    word               // the window
+    top:     word
+    width:   word               // with a sign
+    height:  word
+    upwards: byte               // 1: a mode with y upwards
+    spare:   byte
+}
+var now:     State
+var kept:    State[4]
+var n_kept:  byte
+var objects: Object[48]
+var counts:  *word              // (in the room, behind the list)
+
+var left_low:  word             // of the record: words not read yet
+var left_high: word
+var function:  word
+var framed:    bool             // the picture's place on the surface is known
+var shape_w:   word             // from the placeable head, 0: there is none
+var shape_h:   word
+var from_x:    word             // the window's left edge, and the edge at the bottom of the screen
+var from_y:    word
+var down:      bool
+
+// ------------------------------------------------------------- the file
+
+/// The record's next word; 0 behind its end
+proc next() -> word {
+    if left_low == 0 {
+        if left_high == 0 { return 0 }
+        left_high -= 1
+    }
+    left_low -= 1
+    return next_word()
+}
+/// What is left of the record; a bitmap can be long
+proc skip() {
+    while job.ended == 0 && (left_low | left_high) != 0 {
+        if at_byte == RECORD && (left_high != 0 || left_low >= 64) {
+            job.read()
+            if left_low < 64 { left_high -= 1 }
+            left_low -= 64
+        } else { next() }
+    }
+}
+/// The next record's function; 0: the end
+proc next_record() -> word {
+    left_low = next_word()
+    left_high = next_word()
+    if left_high == 0 && left_low < 3 { return 0 }
+    if left_low < 3 { left_high -= 1 }
+    left_low -= 3
+    var f = next_word()
+    if job.ended != 0 { return 0 }
+    return f
+}
+proc size_of(v: word) -> word {
+    if v >= 0x8000 { return 0 - v }
+    return v
+}
+
+// ------------------------------------------------------------- colours
+
+var seen_colour: byte           // what `colour` found
+var seen_style:  byte           // 1 solid, 2-7 halftones; paper is colour 0, solid
+
+data in_bits: byte[] = { 7, 1, 2, 5, 3, 6, 4, 7 }       // red 1, green 2, blue 4: ours; none and all of them: grey
+
+/// The next two words are red, green, blue: how much ink is it, and which one?
+proc colour() {
+    var low = next()
+    var r = lo(low)
+    var g = hi(low)
+    var b = lo(next())
+    var most = r
+    if g > most { most = g }
+    if b > most { most = b }
+    var least = r
+    if g < least { least = g }
+    if b < least { least = b }
+    var ink = 255 - least
+    seen_style = 1
+    if ink < 20 {
+        seen_colour = 0
+        return
+    }
+    if ink < 224 {
+        seen_style = (ink >> 5) + 1
+        if seen_style < 2 { seen_style = 2 }
+    }
+    var bits: byte = 0
+    if most - least >= 40 {
+        var middle = least + (most - least >> 1)
+        if r > middle { bits |= 1 }
+        if g > middle { bits |= 2 }
+        if b > middle { bits |= 4 }
+    }
+    seen_colour = in_bits[bits]
+}
+
+// ------------------------------------------------------------- where things go
+
+/// The window changed.
+proc set_window() {
+    wide = size_of(now.width)
+    tall = size_of(now.height)
+    if wide == 0 { wide = 1 }
+    if tall == 0 { tall = 1 }
+    down = now.height < 0x8000 && now.upwards == 0
+    from_x = now.left
+    if now.width >= 0x8000 { from_x += now.width }
+    from_y = now.top + now.height
+    if now.upwards != 0 && now.height < 0x8000 { from_y = now.top - now.height }
+}
+/// Before the first drawing: the picture's place, from its shape
+proc frame() {
+    if framed { return }
+    framed = true
+    if now.width == 0 || now.height == 0 {          // no window: the placeable head's, or a guess
+        now.width = shape_w
+        now.height = shape_h
+        if shape_w == 0 {
+            now.width = 1024
+            now.height = 768
+        }
+        set_window()
+    }
+    var w = shape_w
+    var h = shape_h
+    if w == 0 {
+        w = wide
+        h = tall
+    }
+    while w >= 8192 || h >= 8192 {
+        w = w >> 1
+        h = h >> 1
+    }
+    while w < 4096 && h < 4096 {
+        w = w << 1
+        h = h << 1
+    }
+    fit_in(w + 1, portion(h, 8, 5) + 1)             // (up there are 1.6 units to one across)
+}
+proc map_x(v: word) -> word {
+    edge = to_x
+    return place(v - from_x, to_wide, wide)
+}
+proc map_y(v: word) -> word {
+    var d = v - from_y
+    if down { d = 0 - d }
+    edge = to_y
+    return under(place(d, to_tall, tall), TOP)
+}
+var x0: word                    // a box on the surface, lower left and upper right
+var y0: word
+var x1: word
+var y1: word
+/// The next four words: bottom, right, top, left
+proc next_box() {
+    var a = map_y(next())
+    var b = map_x(next())
+    var c = map_y(next())
+    var d = map_x(next())
+    x0 = under(b, d)
+    x1 = b + d - x0
+    y0 = under(a, c)
+    y1 = a + c - y0
+}
+
+// ------------------------------------------------------------- pen and brush
+
+data pens: byte[] = { 1, 2, 3, 4, 4, 1, 1 }
+/// The pen for `draw_list`; false: there is none
+proc take_pen() -> bool {
+    if now.pen.style == NO_PEN { return false }
+    line_colour = now.pen.colour
+    line_style = pens[now.pen.style]
+    line_width = across(now.pen.size)
+    return true
+}
+/// The filled element in `out`; nothing without a brush
+proc shade() {
+    if now.brush.style == 0 { return }
+    out.colour = now.brush.colour
+    out.style = now.brush.style
+    give()
+}
+/// The list, filled
+proc fill_list() {
+    if now.brush.style == 0 { return }
+    thin(30)
+    out.kind = POLYGON
+    if out.n >= 3 { shade() }
+}
+/// So many of the list's points from number `first` on, as a line
+proc draw_part(first: word, n: word) {
+    if !take_pen() { return }
+    var whole = list
+    list = list + first + first
+    n_list = n
+    draw_list()
+    list = whole
+}
+/// The list is an outline: filled, and drawn with the pen
+proc outline() {
+    var n = n_list
+    fill_list()
+    n_list = n
+    put(*list, *(list + 1))
+    draw_part(0, n_list)
+}
+proc corner_box(kind: byte) {
+    out.kind = kind
+    out.n = 2
+    corner(0, x0, y0)
+    corner(2, x1, y1)
+}
+proc rectangle() {
+    corner_box(BAR)
+    shade()
+    if take_pen() {
+        if line_width < 150 && line_style == 1 {
+            corner_box(BAR)
+            out.colour = line_colour
+            out.style = 0
+            give()
+        } else {
+            put(x0, y0)
+            put(x1, y0)
+            put(x1, y1)
+            put(x0, y1)
+            put(x0, y0)
+            draw_part(0, 5)
+        }
+    }
+}
+
+// ------------------------------------------------------------- polygons
+
+/// The next word, but no more than `most`
+proc next_count(most: word) -> word {
+    var n = next()
+    if n > most {
+        job.left = 1
+        return most
+    }
+    return n
+}
+proc next_points(n: word) {
+    var left = n
+    while left != 0 && job.ended == 0 {
+        var x = map_x(next())                       // (these come x first)
+        put(x, map_y(next()))
+        left -= 1
+    }
+}
+proc many_polygons() {
+    var n = next_count(MOST_COUNTS)
+    var lost = job.left
+    var p = counts
+    var left = n
+    while left != 0 {
+        *p++ = next()
+        left -= 1
+    }
+    if n == MOST_COUNTS && lost != 0 { return }     // (the points of the others would come first)
+    p = counts
+    left = n
+    while left != 0 {
+        var begin = list + n_list + n_list
+        var first = n_list
+        next_points(*p)
+        put(*begin, *(begin + 1))
+        *p++ = n_list - first
+        if left != n { put(*list, *(list + 1)) }    // back to the first one's: two edges in the same place
+        left -= 1
+    }
+    var all = n_list
+    fill_list()
+    p = counts
+    var first: word = 0
+    left = n
+    while left != 0 && first < all {
+        draw_part(first, *p)
+        first += *p++
+        if left != n { first += 1 }
+        left -= 1
+    }
+}
+
+// ------------------------------------------------------------- circles
+
+proc set_middle() {
+    reach_x = x1 - x0 >> 1
+    reach_y = y1 - y0 >> 1
+    middle_x = x0 + reach_x
+    middle_y = y0 + reach_y
+}
+proc ellipse() {
+    set_middle()
+    var same = reach_x + (reach_x >> 1) + (reach_x >> 3)
+    var thinly = now.pen.style == NO_PEN || across(now.pen.size) < 150
+    if thinly && apart(same, reach_y) <= (same >> 5) + 40 && reach_x <= RIGHT - middle_x {
+        x0 = middle_x
+        y0 = middle_y
+        x1 = middle_x + reach_x
+        y1 = middle_y
+        corner_box(DISC)
+        shade()
+        if take_pen() {
+            corner_box(CIRCLE)
+            out.colour = line_colour
+            out.style = line_style
+            give()
+        }
+    } else {
+        bow(0, 1024, 32)
+        outline()
+    }
+}
+/// Where the point x, y is seen from the middle: 1024 to a turn
+proc turn_of(x: word, y: word) -> word {
+    var a = portion(under(apart(x, middle_x), reach_x << 2), 60, reach_x)   // 0-240
+    var b = portion(under(apart(y, middle_y), reach_y << 2), 60, reach_y)
+    var i: byte = 0
+    while i != 64 && portion(word(quarter[i]), a, 1) < portion(word(quarter[64 - i]), b, 1) { i += 1 }
+    var turn = word(i) << 2
+    if x < middle_x { turn = 512 - turn }
+    if y < middle_y { turn = 1024 - turn }
+    return turn & 1023
+}
+/// 0 an arc, 1 a pie, 2 a chord
+proc arcs(kind: byte) {
+    var end_y = map_y(next())
+    var end_x = map_x(next())
+    var start_y = map_y(next())
+    var start_x = map_x(next())
+    next_box()
+    set_middle()
+    if reach_x == 0 || reach_y == 0 { return }
+    var from = turn_of(start_x, start_y)
+    var sweep = turn_of(end_x, end_y) - from & 1023
+    if sweep == 0 { sweep = 1024 }
+    if kind == 1 { put(middle_x, middle_y) }
+    bow(from, sweep, lo(sweep >> 5) + 4)
+    if kind == 0 {
+        draw_part(0, n_list)
+    } else { outline() }
+}
+proc round_box() {
+    var h = up(next()) >> 1
+    var w = across(next()) >> 1
+    next_box()
+    reach_x = under(w, x1 - x0 >> 1)
+    reach_y = under(h, y1 - y0 >> 1)
+    middle_x = x1 - reach_x
+    middle_y = y1 - reach_y
+    bow(0, 256, 4)
+    middle_x = x0 + reach_x
+    bow(256, 256, 4)
+    middle_y = y0 + reach_y
+    bow(512, 256, 4)
+    middle_x = x1 - reach_x
+    bow(768, 256, 4)
+    outline()
+}
+
+// ------------------------------------------------------------- text
+
+var chars: *word                // (where the counts are)
+/// n letters, two in a word
+proc next_letters(n: word) {
+    var p = chars
+    var left = n
+    while left != 0 {
+        var two = next()
+        *p++ = word(lo(two))
+        left -= 1
+        if left != 0 {
+            *p++ = word(hi(two))
+            left -= 1
+        }
+    }
+}
+/// n letters at x, y, in the file's units; `text_wide` is set
+proc put_text(n: word, x: word, y: word) {
+    if now.align & 1 != 0 {                         // where the pen is
+        text_x = map_x(now.x)
+        text_y = map_y(now.y)
+    } else {
+        text_x = map_x(x)
+        text_y = map_y(y)
+    }
+    text_colour = now.ink
+    turned = now.font.turned
+    across_at = 0
+    if now.align & 6 == 2 { across_at = 2 }
+    if now.align & 6 == 6 { across_at = 1 }
+    up_at = 2                                       // Windows' usual: the top
+    if now.align & 0x18 == 0x18 { up_at = 0 }
+    if now.align & 0x18 == 8 { up_at = 3 }
+    set_across = true
+    new_size(up(now.font.size))
+    write(chars, n)
+}
+proc text_out() {
+    var n = next_count(140)
+    next_letters(n)
+    var y = next()
+    text_wide = 0
+    put_text(n, next(), y)
+}
+proc text_in_box() {
+    var y = next()
+    var x = next()
+    var n = under(next(), 140)
+    var options = lo(next())
+    if options & 6 != 0 {
+        var a = map_x(next())
+        var b = map_y(next())
+        var c = map_x(next())
+        var d = map_y(next())
+        x0 = under(a, c)
+        x1 = a + c - x0
+        y0 = under(b, d)
+        y1 = b + d - y0
+        if options & 2 != 0 && x1 != x0 && y1 != y0 {
+            corner_box(BAR)
+            out.colour = now.paper
+            out.style = now.paper_style
+            give()
+        }
+    }
+    if n == 0 { return }
+    next_letters(n)
+    // the letters' distances, if they are there: the text is not to be wider
+    var sum: word = 0
+    var left = n
+    while left != 0 && left_low != 0 {
+        sum += next()
+        left -= 1
+    }
+    text_wide = 0
+    if left == 0 && sum < 0x8000 { text_wide = across(sum) }
+    put_text(n, x, y)
+}
+
+// ------------------------------------------------------------- pens, brushes, fonts
+
+/// The first free place
+proc new_object(kind: byte) -> *Object {
+    var p = &objects[0]
+    for i in 0..MOST_OBJECTS {
+        if p.kind == 0 {
+            fill(p, 0, size(Object))
+            p.kind = kind
+            return p
+        }
+        p += 1
+    }
+    job.left = 1
+    return &spare_one
+}
+var spare_one: Object
+data hatches: byte[] = { 9, 8, 11, 10, 12, 13 }         // level, upright, \, /, crosses
+
+proc new_pen() {
+    var p = new_object(PEN)
+    var style = lo(next()) & 15
+    if style > 6 { style = 0 }
+    p.style = style
+    p.size = size_of(next())
+    next()
+    colour()
+    p.colour = seen_colour
+}
+proc new_brush() {
+    var p = new_object(BRUSH)
+    var style = next()
+    colour()
+    p.colour = seen_colour
+    p.style = seen_style
+    if style == 1 { p.style = 0 }
+    if style == 2 {
+        p.style = hatches[lo(under(next(), 5))]
+    }
+}
+proc new_font() {
+    var p = new_object(FONT)
+    p.size = size_of(next())
+    next()
+    p.turned = next()
+    if p.turned >= 0x8000 { p.turned += 3600 }
+}
+/// A brush that is a picture: half full
+proc new_pattern() {
+    var p = new_object(BRUSH)
+    p.colour = 7
+    p.style = 5
+}
+proc choose(n: word) {
+    if n >= MOST_OBJECTS { return }
+    var p = &objects[lo(n)]
+    switch p.kind {
+        PEN { copy(&now.pen, p, size(Object)) }
+        BRUSH { copy(&now.brush, p, size(Object)) }
+        FONT { copy(&now.font, p, size(Object)) }
+    }
+}
+proc forget(n: word) {
+    if n < MOST_OBJECTS { objects[lo(n)].kind = 0 }
+}
+
+// ------------------------------------------------------------- the calls
+
+proc restore(which: word) {
+    var n = lo(which)
+    if which >= 0x8000 { n += n_kept } else { n -= 1 }      // -1: the last one; 1: the first one
+    if n >= n_kept { return }
+    n_kept = n
+    if n < 4 { copy(&now, &kept[n], size(State)) }
+    set_window()
+}
+proc keep() {
+    if n_kept < 4 { copy(&kept[n_kept], &now, size(State)) }
+    n_kept += 1
+}
+/// Those that only set something; true: it was one
+proc settings() -> bool {
+    var again = false
+    switch function {
+        0x001E { keep() }
+        0x0127 { restore(next()) }
+        0x012D { choose(next()) }
+        0x01F0 { forget(next()) }
+        0x02FA { new_pen() }
+        0x02FC { new_brush() }
+        0x02FB { new_font() }
+        0x01F9, 0x0142 { new_pattern() }
+        0x00F7, 0x06FF, 0x00F8 { new_object(OTHER) }
+        0x012E { now.align = lo(next()) }
+        0x0209 {
+            colour()
+            now.ink = seen_colour
+        }
+        0x0201 {
+            colour()
+            now.paper = seen_colour
+            now.paper_style = seen_style
+        }
+        0x0103 {
+            var mode = next()
+            now.upwards = 0
+            if mode >= 2 && mode <= 6 { now.upwards = 1 }
+            again = true
+        }
+        0x020B {
+            now.top = next()
+            now.left = next()
+            again = true
+        }
+        0x020F {
+            now.top += next()
+            now.left += next()
+            again = true
+        }
+        0x020C {
+            now.height = next()
+            now.width = next()
+            again = true
+        }
+        0x0214 {
+            now.y = next()
+            now.x = next()
+        }
+        else { return false }
+    }
+    if again { set_window() }
+    return true
+}
+proc drawing() {
+    n_list = 0
+    switch function {
+        0x0213 {
+            put(map_x(now.x), map_y(now.y))
+            now.y = next()
+            now.x = next()
+            put(map_x(now.x), map_y(now.y))
+            draw_part(0, 2)
+        }
+        0x0325 {
+            next_points(next())
+            draw_part(0, n_list)
+        }
+        0x0324 {
+            next_points(next())
+            if n_list >= 2 { outline() }
+        }
+        0x0538 { many_polygons() }
+        0x041B {
+            next_box()
+            rectangle()
+        }
+        0x0418 {
+            next_box()
+            ellipse()
+        }
+        0x061C { round_box() }
+        0x0817 { arcs(0) }
+        0x081A { arcs(1) }
+        0x0830 { arcs(2) }
+        0x041F {
+            colour()
+            out.kind = MARKERS
+            out.n = 1
+            out.colour = seen_colour
+            out.style = 1
+            var y = map_y(next())
+            corner(0, map_x(next()), y)
+            give()
+        }
+        0x0521 { text_out() }
+        0x0A32 { text_in_box() }
+        0x061D {                                    // a box in the brush's pattern, black or white
+            next()
+            var how = next()
+            var h = next()
+            var w = next()
+            var y = next()
+            var x = next()
+            x0 = map_x(x)
+            x1 = map_x(x + w)
+            y0 = map_y(y + h)
+            y1 = map_y(y)
+            corner_box(BAR)
+            out.style = 1
+            out.colour = 7
+            if how == 0x00F0 { shade() } else if how == 0x00FF {
+                out.colour = 0
+                give()
+            } else if how == 0 { give() }
+        }
+        else { if hi(function) >= 9 { job.left = 1 } }      // bitmaps: 0F43h, 0940h, 0B41h ...
+    }
+}
+
+proc read_head() -> bool {
+    var kind = next_word()
+    if kind == 0xCDD7 {                             // placeable: 9AC6h, a handle, the box, units to an inch, 0, 0, a sum
+        if next_word() != 0x9AC6 { return false }
+        next_word()
+        now.left = next_word()
+        now.top = next_word()
+        shape_w = size_of(next_word() - now.left)
+        shape_h = size_of(next_word() - now.top)
+        if shape_w == 0 || shape_h == 0 { shape_w = 0 }
+        for i in 0..4 { next_word() }
+        kind = next_word()
+    }
+    if kind == 0 || kind > 2 { return false }
+    if next_word() != 9 { return false }
+    for i in 0..7 { next_word() }
+    return job.ended == 0
+}
+
+proc main(block: *word) {
+    job = block as *Job
+    at_byte = RECORD
+    list = job.room as *word
+    counts = list + (MOST_LIST << 1)
+    chars = counts
+    if !read_head() {
+        job.result = 1
+        return
+    }
+    now.pen.colour = 7                              // a black pen, a white brush, black letters
+    now.brush.style = 1
+    now.ink = 7
+    now.paper_style = 1
+    now.font.size = 12
+    loop {
+        function = next_record()
+        if function == 0 { break }
+        if !settings() {
+            frame()
+            drawing()
+        }
+        if job.stop != 0 { return }
+        skip()
+    }
+    if job.ended != 0 { job.result = 2 }
+}

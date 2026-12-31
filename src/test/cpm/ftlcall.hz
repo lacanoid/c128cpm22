@@ -1,0 +1,16 @@
+// ftlcall.hz - what a program and a file translator say to each other (docs/FTL.md). `uses` it on both sides: ftl.hz does
+// it for the program.
+
+struct Job {
+    version: byte               // 1
+    what:    byte               // 1: read the file
+    result:  byte               // the translator: 0 done, 1 not a file of this kind, 2 it ends too soon
+    left:    byte               // the translator: 1, something in the file cannot be shown
+    stop:    byte               // the program: 1, no more, please (memory is full)
+    ended:   byte               // the program: 1, read() found the file's end
+    read:    proc()             // the next 128 bytes of the file to `record`
+    record:  *byte
+    take:    proc()             // here is `item`, a piece of the document: for a drawing an Element (drawing.hz)
+    item:    *byte
+    room:    word               // memory for the translator, 4K, to be used as it likes
+}

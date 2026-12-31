@@ -6,13 +6,7 @@
 //
 // The program must be below BFC0: an accessory takes the memory from there to D200, and our stack, 128 bytes of it.
 
-const ACC_MOST = 12
-struct Accessory {
-    file:  byte[11]             // as the directory has it
-    label: byte[9]              // CALC.ACC: "Calc"
-}
-var accs:      Accessory[12]
-var acc_count: byte
+uses "acclist.hz"
 
 extern var ACCDRV: byte
 extern proc ACCRUN(name: *byte in HL) -> byte in A trusted
@@ -28,62 +22,8 @@ TWSEC   EVAL  2
         INCLUDE "sysopen.inc"
         INCLUDE "twacc.inc"
 }
-data acc_every: byte[] = "????????ACC"
-
-/// The accessories in user area u of drive ACCDRV
-proc acc_list(u: byte) {
-    set_user(u)
-    bdos(26, 0x80)
-    var file = 0x5C as *Fcb
-    fill(file, 0, 36)
-    file.drive = ACCDRV
-    copy(&file.name[0], &acc_every[0], 11)
-    var r = bdos(17, 0x5C)
-    while r != 0xFF && acc_count < ACC_MOST {
-        var p = (0x81 + (word(r & 3) << 5)) as *byte
-        for i in 0..11 { *(p + i) = *(p + i) & 0x7F }
-        var new = true
-        for i in 0..acc_count {
-            var same = true
-            for j in 0..8 { if accs[i].file[j] != *(p + j) { same = false } }
-            if same { new = false }
-        }
-        if new {
-            var a = &accs[acc_count]
-            copy(&a.file[0], p, 11)
-            fill(&a.label[0], 0, 9)
-            for i in 0..8 {
-                var c = *(p + i)
-                if c != ' ' {
-                    if i != 0 && c >= 'A' && c <= 'Z' { c += 0x20 }
-                    a.label[i] = c
-                }
-            }
-            acc_count++
-        }
-        r = bdos(18, 0x5C)
-    }
-}
-/// Fills in the items, how many: from A:, or the drive we are on if A: has none.
-proc acc_find(items: *Item, first: byte) -> byte {
-    var user = bdos(32, 0xFF)
-    acc_count = 0
-    ACCDRV = 1
-    repeat 2 {
-        acc_list(4)
-        acc_list(0)
-        if acc_count != 0 { break }
-        ACCDRV = bdos(25, 0) + 1
-    }
-    set_user(user)
-    for i in 0..acc_count {
-        items.label = &accs[i].label[0]
-        items.key = first + i
-        items++
-    }
-    return acc_count
-}
 /// False: it is not there any more, or there is no room for it.
 proc acc_run(n: byte) -> bool {
+    ACCDRV = acc_drive
     return ACCRUN(&accs[n].file[0]) == 0
 }

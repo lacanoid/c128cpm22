@@ -1113,7 +1113,8 @@ class Gen:
         def sub(rr, first, back, x, y):
             tx = self.val(x)
             if back:                                    # HL is needed afterwards
-                self.ev16(x, "HL", busy - {"H", "L"} if self.tok.get("HL") == tx else busy)
+                # (x must not go over y, which may be in HL now)
+                self.ev16(x, "HL", busy - {"H", "L"} if self.tok.get("HL") == tx else busy | self.vr(y))
                 self.ev16(y, rr, busy | {"H", "L"})
             elif first:
                 self.ev16(x, "HL", busy | self.vr(y))

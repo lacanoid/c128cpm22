@@ -1,0 +1,296 @@
+// hiacc.hz - TWIN's desk accessories over a GSX picture (docs/TWIN.md "Accessories over a picture"): the same .ACC files as on the
+// text screen, in windows that move over the picture. `uses` it after shell.hz, hiui.hz and twui.hz.
+//
+//     acc_find(&items[2], ACCESSORY)           items for a menu (acclist.hz)
+//     acc_run(n, room)                         runs one. room: ACC_SIZE bytes below ACC_FROM, free just now
+//
+// An accessory is code for C000h. GSX.SYS, its driver and the program's own things may be there: they are put into `room`
+// meanwhile, and BDOS calls go past GSX. Nothing calls GSX until the accessory's window is closed.
+// It draws by a table of jumps (accapi.inc), which leads here instead of to TWIN; hiui.hz does the drawing.
+
+uses "acclist.hz"
+
+const ACC_FROM = 0xBFC0         // accapi.inc's ACCTAB
+const ACC_ORG  = 0xC000         //   ACCORG
+const ACC_TO   = 0xD200         //   ACCEND
+const ACC_SIZE = 0x1240
+
+const ACC_RAN     = 0
+const ACC_NOT     = 1           // it is not there, or not an accessory
+const ACC_NO_ROOM = 2
+
+struct AccCall {                // a call's registers, as an accessory gives them
+    col:  byte                  // E
+    row:  byte                  // D
+    cols: byte                  // C
+    rows: byte                  // B
+    text: *byte                 // HL
+    char: byte                  // A
+}
+var acc_call:  AccCall
+var acc_fill:  byte             // TWCH
+var acc_row:   byte             // its window's place
+var acc_col:   byte
+var acc_keys:  byte             // the cursor keys are the pointer: 1; 2: it goes back, then lets go
+var acc_back:  Event            //   where to
+
+// glyphs of TWIN's that accessories use; nobody has loaded them here: a bullet, triangles to the left and right, the close
+// box, the upper half
+data acc_glyphs: byte[] = {
+    0xA7, 0x00, 0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x00,
+    0xAB, 0x04, 0x0C, 0x1C, 0x3C, 0x1C, 0x0C, 0x04, 0x00,
+    0xAC, 0x20, 0x30, 0x38, 0x3C, 0x38, 0x30, 0x20, 0x00,
+    0xAD, 0xFF, 0x81, 0xA5, 0x99, 0x99, 0xA5, 0x81, 0xFF,
+    0xDF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
+}
+const ACC_SLOT = 0x11           // our letter that is made as another each time
+
+/// One character, any of the 512
+proc acc_put(c: byte, row: byte, col: byte) {
+    var other = TWAT & 0x80 != 0
+    var letter = c
+    if other || c >= 0x80 || (c >= 0x0C && c <= ACC_SLOT) {
+        letter = ACC_SLOT
+        var to = &hi_font[ACC_SLOT]
+        var from = &acc_glyphs[0]
+        var left: byte = 0
+        if other { left = 5 }
+        while left != 0 {
+            if *from++ == c { break }
+            from += 8
+            left--
+        }
+        var at: word = 0x2000 + (word(c) << 4)
+        if other { at += 0x1000 }
+        repeat 8 {
+            if left != 0 { *to = *from++ } else { *to = hi_read(at) }
+            at++
+            to += 128
+        }
+    }
+    if letter == 0 { letter = ' ' }
+    hi_one[0] = letter
+    VTEXT(&hi_one[0], row, col)
+}
+proc acc_cell() { acc_put(acc_call.char, acc_call.row, acc_call.col) }
+proc acc_text() {
+    var p = acc_call.text
+    var plain = TWAT & 0x80 == 0
+    while *p != 0 {
+        if *p < ' ' || *p >= 0x80 { plain = false }
+        p++
+    }
+    if plain { VTEXT(acc_call.text, acc_call.row, acc_call.col) } else {
+        var q = acc_call.text
+        var col = acc_call.col
+        while *q != 0 {
+            acc_put(*q, acc_call.row, col)
+            q++
+            col++
+        }
+    }
+    acc_call.col += lo(p - acc_call.text)
+    acc_call.text = p + 1
+}
+proc acc_bar() {
+    var c = &acc_call
+    if acc_fill == ' ' {
+        var a = hi_colours()
+        hi_fresh.end = 0
+        hi_fills(hi_attrs_at(c.row, c.col), a, c.cols, c.rows << 2)
+        hi_fills(hi_bitmap_at(c.row, c.col), hi_other, c.cols, c.rows << 3)
+        return
+    }
+    var row = c.row
+    fill(&hi_row[0], acc_fill, 80)
+    hi_row[c.cols] = 0
+    repeat c.rows {
+        VTEXT(&hi_row[0], row, c.col)
+        row++
+    }
+}
+proc acc_box() { VBOX(acc_call.row, acc_call.col, acc_call.rows, acc_call.cols) }
+proc acc_save() -> bool {
+    acc_row = acc_call.row
+    acc_col = acc_call.col
+    return VSAVE(acc_row, acc_col, acc_call.rows, acc_call.cols)
+}
+/// ^W: the cursor keys move the window, RETURN leaves it there, ESC puts it back
+proc acc_drag() -> byte {
+    if acc_keys == 2 {
+        acc_keys = 0
+        return EVUP
+    }
+    loop {
+        switch hi_key() {
+            K_UP { if event.row != 0 { event.row-- } }
+            K_DOWN { if event.row < 24 { event.row++ } }
+            K_LEFT { if event.col != 0 { event.col-- } }
+            K_RIGHT { if event.col < 79 { event.col++ } }
+            K_RETURN, ' ' {
+                acc_keys = 0
+                return EVUP
+            }
+            K_ESC, 3 {
+                acc_keys = 2
+                event.row = acc_back.row
+                event.col = acc_back.col
+            }
+            else { continue }
+        }
+        return EVMOVE
+    }
+}
+proc acc_event() -> byte {
+    if acc_keys != 0 { return acc_drag() }
+    var kind = wait_event()
+    if kind != EVKEY || event.key != 0x17 { return kind }
+    event.row = acc_row
+    event.col = acc_col + 4
+    acc_back.row = event.row
+    acc_back.col = event.col
+    acc_keys = 1
+    return EVDOWN
+}
+/// Is a key waiting? The BIOS's CONST: the BDOS would take it, and keep it from its function 6
+asm proc acc_key_waits() -> byte in A trusted {
+        LD    HL,(1)
+        LD    L,6
+        JP    (HL)
+}
+/// So many tenths of a second; true: a key or a button cut it short
+proc acc_delay() -> bool {
+    repeat acc_call.char {
+        var t = hi_tenths()
+        var most: word = 1000                       // (the clock may stand still)
+        while hi_tenths() == t && most != 0 {
+            if acc_key_waits() != 0 { return true }
+            if hi_mouse != 0 {
+                hi_follow()
+                if hi_buttons() & 3 != 0 { return true }
+            }
+            most--
+        }
+    }
+    return false
+}
+
+/// The table is put in its place, then the accessory runs until its window is closed
+asm proc acc_go() trusted {
+        LD    HL,HATAB
+        LD    DE,0BFC0h
+        LD    BC,HATABE-HATAB
+        LDIR
+        PUSH  IX
+        PUSH  IY
+        CALL  0C000h
+        POP   IY
+        POP   IX
+        RET
+HATAB:  JP    HABEG
+        JP    HAEND
+        JP    HABAR
+        JP    HABOX
+        JP    HATXT
+        JP    HACEL
+        JP    HASAV
+        JP    HARES
+        JP    HAEVT
+        JP    HADLY
+        JP    HASND
+        JP    HAATR
+        JP    HAFIL
+        JP    HANOT
+        JP    CLPPUT
+        JP    CLPGET
+        JP    TWCM
+HATABE:
+; each keeps all registers but those with a result
+HABEG:  CALL  HAIN
+        CALL  TWBEG
+        JR    HAOUT
+HAEND:  CALL  HAIN
+        CALL  TWEND
+        JR    HAOUT
+HABAR:  CALL  HAIN
+        CALL  ACC_BAR
+        JR    HAOUT
+HABOX:  CALL  HAIN
+        CALL  ACC_BOX
+        JR    HAOUT
+HATXT:  CALL  HAIN              ; (E and HL are behind the text then)
+        CALL  ACC_TEXT
+        JR    HAOUT
+HACEL:  CALL  HAIN
+        CALL  ACC_CELL
+        JR    HAOUT
+HASAV:  CALL  HAIN
+        CALL  ACC_SAVE          ; C: there is no room
+        JR    HAOUT
+HARES:  CALL  HAIN
+        CALL  VREST
+        JR    HAOUT
+HADLY:  CALL  HAIN
+        CALL  ACC_DELAY
+HAOUT:  LD    BC,(ACC_CALL+2)
+        LD    DE,(ACC_CALL)
+        LD    HL,(ACC_CALL+4)
+        LD    A,(ACC_CALL+6)
+        RET
+HAIN:   LD    (ACC_CALL),DE
+        LD    (ACC_CALL+2),BC
+        LD    (ACC_CALL+4),HL
+        LD    (ACC_CALL+6),A
+        RET
+HAEVT:  CALL  ACC_EVENT
+        LD    HL,(EVENT)
+        LD    BC,(EVENT+2)
+HASND:  RET                     ; (TWIN's sounds are not loaded)
+HAATR:  LD    (TWAT),A
+        RET
+HAFIL:  LD    (ACC_FILL),A
+HANOT:  RET                     ; (one style of frame)
+}
+asm {
+TWCM:   JP    CMCALL
+        INCLUDE "twclip.inc"
+}
+
+/// Accessory n over the picture. `room` as above.
+proc acc_run(n: byte, room: *byte) -> byte {
+    var top = (*(6 as *word)) as *byte              // GSX.SYS: JP to itself, JP to the BDOS
+    var past = *((top + 4) as *word)
+    if *(top + 3) != 0xC3 || past < ACC_TO || room as word > ACC_FROM - ACC_SIZE { return ACC_NO_ROOM }
+    copy(room, ACC_FROM as *byte, ACC_SIZE)
+    *(6 as *word) = past
+    var user = bdos(32, 0xFF)
+    var f = 0x5C as *Fcb
+    fill(f, 0, 36)
+    f.drive = acc_drive
+    copy(&f.name[0], &accs[n].file[0], 11)
+    var how: byte = ACC_NOT
+    var at: word = ACC_ORG
+    *(ACC_ORG as *byte) = 0
+    if open_data(f) {
+        loop {
+            bdos(26, at)
+            if at == ACC_TO || bdos(20, 0x5C) != 0 { break }
+            at += RECORD
+        }
+    }
+    set_user(user)
+    var head = ACC_ORG as *byte
+    if *head == 0xC3 && *(head + 3) == 'T' && *(head + 4) == 'W' && *(head + 5) == 'A' && *(head + 6) == 'C' && *(head + 7) <= 2 {
+        how = ACC_RAN
+        acc_keys = 0
+        hi_time = true
+        hi_begin()
+        acc_go()
+        hi_end()
+        hi_time = false
+    }
+    copy(ACC_FROM as *byte, room, ACC_SIZE)
+    *(6 as *word) = top as word
+    bdos(26, 0x80)
+    return how
+}

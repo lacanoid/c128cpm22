@@ -705,7 +705,7 @@ proc drawing() {
     }
 }
 
-data no_gsx: byte[] = "This needs GSX: DDC128.PRL beside it, and a video chip (VDC) with 64K\r\n$"
+data no_gsx: byte[] = "This needs GSX: DDC128.PRL (CKGSX 400: DDC400.PRL) beside it, and a video chip (VDC) with 64K\r\n$"
 data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
 
 proc main() {
@@ -715,6 +715,11 @@ proc main() {
     block[3] = (&ints_out[0]) as word
     block[4] = (&points_out[0]) as word
     copy(&ints, &about, 20)
+    var flat = true
+    if *(0x5D as *byte) == '4' {                // CKGSX 400: DDC400, for which two scenes are not made
+        ints[0] = 3
+        flat = false
+    }
     gsx(1, 0, 10)
     if ints_out[0] == 0 {
         bdos(9, (&no_gsx) as word)
@@ -728,11 +733,11 @@ proc main() {
                 set(23, 1)
                 switch scene {
                     0 { boxes() }
-                    1 { own_boxes() }
+                    1 { if flat { own_boxes() } }
                     2 { moving_line() }
                     3 { string_art() }
                     4 { field() }
-                    5 { sunset() }
+                    5 { if flat { sunset() } }
                     6 { charts() }
                 }
                 if wants_drawing { drawing() }
