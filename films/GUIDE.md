@@ -16,7 +16,7 @@ The rules of the person we make them for:
   from the program itself. Last: what it is ("Free and open source"), the address of the project, the year in Roman
   numerals (© MMXXVI). Each with a short tune.
 - **4:3, cropped to the text**, 1440 x 1080. No wide borders, no window of the emulator.
-- **Two voices take turns**, a line or two each, with a pause between the lines (we use 0.75 s). Ours are George and Alice.
+- **Two voices take turns**, a line or two each, with a pause between the lines (we use 0.75 s). Ours are George and Emma.
 - **Short, plain sentences.** Say what one can do with it, and why that is nice. A little humour is welcome. No
   advertising, and nothing that the picture does not show.
 - **Only what is true.** Real recordings of the released version, no mock-ups. If something was never tried on the

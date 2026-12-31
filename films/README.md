@@ -25,7 +25,7 @@ be made again when the programs have changed.
 
 ## Making a film
 
-It needs a Mac, VICE and ffmpeg, and for the voices George and Alice
+It needs a Mac, VICE and ffmpeg, and for the voices George and Emma
 [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) (free, Apache 2.0): its `model.onnx` and `voices.npz` in
 `build/kokoro/`, and `narrate.py` started with the Python that has `kokoro_onnx`, `soundfile` and `numpy`. The films up
 to v0.8 have the Mac's own voices Isha (Enhanced) and Jamie (Premium), from System Settings. First the disks, as in [docs/TOOLCHAIN.md](../docs/TOOLCHAIN.md):

@@ -686,7 +686,7 @@ otherwise), then an empty command 6 (BIOS8502 closes its channels, forgets its d
 **v0.9 released 2026-12-29** (build 104). The system disk has 74K free, the test disks
 less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
 `-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and
-Jamie: George and Alice, speed 1.00 (the user). Sound crackles while several VICEs run (coreaudiod), the files are fine.
+Jamie: George and Emma, speed 1.00 (the user, 2026-12-31; Alice until v0.10). Sound crackles while several VICEs run (coreaudiod), the files are fine.
 **v0.8 released 2026-12-28** (build 87). Its TWCLOCK
 stands still on a clock that was never set, and asks the network twice: TODRUN had lost its last
 line (JP SETTOD) and ran into ARGS; fixed the same day, not in build 87. CKTERM's low-res page no longer shows

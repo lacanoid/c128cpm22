@@ -7,10 +7,12 @@ or starts from BASIC as one program.
 
 | | |
 | :---: | :---: |
-| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: the Wheel of Fortune, a tarot card"></a> |
+| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: Strength, a tarot card with a lady and a lion"></a> |
 | **TWDESK**, a desktop with icons, windows and a mouse | **Low-res graphics**, 160 x 100 in 16 colours |
 | <a href="docs/pictures/gsxdraw.png"><img src="docs/pictures/gsxdraw.png" width="400" alt="A harbour at night with a lighthouse and a ship"></a> | <a href="docs/pictures/gsxdialog.png"><img src="docs/pictures/gsxdialog.png" width="400" alt="A dialog with a list of pictures, drives and user areas"></a> |
 | **GSXDRAW**, a drawing program, 640 x 200 | ... with file dialogs |
+| <a href="docs/pictures/gsxtall.png"><img src="docs/pictures/gsxtall.png" width="400" alt="A city by the sea in white dots on black"></a> | <a href="docs/pictures/twmines.png"><img src="docs/pictures/twmines.png" width="400" alt="A field of mines in a window, partly uncovered"></a> |
+| ... and 640 x 400, colours as halftones | **TWMINES**, find the mines |
 | <a href="docs/pictures/twin.png"><img src="docs/pictures/twin.png" width="400" alt="Overlapping windows in colour"></a> | <a href="docs/pictures/mandel.png"><img src="docs/pictures/mandel.png" width="400" alt="The Mandelbrot set"></a> |
 | **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
 | <a href="docs/pictures/cmenu.png"><img src="docs/pictures/cmenu.png" width="400" alt="The C menu"></a> | <a href="docs/pictures/vi.png"><img src="docs/pictures/vi.png" width="400" alt="vi with a C program"></a> |
@@ -19,7 +21,7 @@ or starts from BASIC as one program.
 | **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
 | <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
 | **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
-| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A fair by a river in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place at night, the big wheel's windows lit"></a> |
+| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A castle over a lake in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on an autumn night, lights in the windows"></a> |
 | **TWCLOCK**, through the seasons ... | ... and through the night, with the real moon |
 
 **BBSs of today**, called with NET and a WiC64:

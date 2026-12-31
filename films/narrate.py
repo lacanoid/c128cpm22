@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.environ.get("FILMDIR", os.path.join(HERE, "../build/film")), "voice")
 KOKORO = os.environ.get("KOKORO", os.path.join(HERE, "../build/kokoro"))
 MAC = {"Isha": "Isha (Enhanced)", "Jamie": "Jamie (Premium)"}
-VOICES = {"George": "bm_george", "Alice": "bf_alice"}
+VOICES = {"George": "bm_george", "Emma": "bf_emma"}
 SPEED = 1.0
 SAY = [(r"CP/M", "C P M"), (r"Z80", "Z eighty"), (r"8502", "eighty-five oh two"), (r"\b128\b", "one twenty-eight"),
        (r"\bF(\d)\b", r"F \1"), (r"\bOPEN\b", "open"), (r"\bDup\b", "Dupp")]
