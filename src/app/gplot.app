@@ -1,0 +1,6 @@
+; GPLOT.APP - what GPLOT is (HELP OPEN). OPEN GPLOT.APP installs it
+[APP]
+NAME=GPLOT, a plotter
+ICON=GRAPH
+OPENS=PLT
+USER=2

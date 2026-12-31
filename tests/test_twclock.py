@@ -154,7 +154,7 @@ class Clock(unittest.TestCase):
             for s in range(4):
                 p = place.clock(s)
                 self.assertEqual((len(p), {len(r) for r in p}), (100, {160}))
-                self.assertTrue(all(c == 0 for c in p[10][2:-2]), "the sky is see-through")
+                self.assertTrue(all(c == 0 for c in p[10][2:100]), "the sky is see-through")
                 self.assertTrue(all(c for r in p[78:] for c in r), "only the sky and the water are")
 
 

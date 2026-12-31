@@ -1,0 +1,64 @@
+// ckfloat.hz - for tests/test_float.py, on the host only: FLOAT.IN has records of 16 bytes, an operation, 3 bytes free, two numbers, a text's place;
+// FLOAT.OUT gets the first number after it, a word, and the fault. A text goes to the record behind it.
+program ckfloat
+stack 80
+uses "shell.hz"
+uses "float.hz"
+
+struct Job {
+    what: byte
+    said: byte
+    n:    word
+    a:    Float
+    b:    Float
+    pad:  byte[4]
+}
+var job:  Job[8]
+var from_: Fcb
+var to_:   Fcb
+
+proc one_job(j: *Job) {
+    var a = &j.a
+    var b = &j.b
+    fault()
+    switch j.what {
+        1 { FADD(a, b) }
+        2 { FSUB(a, b) }
+        3 { FMUL(a, b) }
+        4 { FDIV(a, b) }
+        5 { j.n = word(FCMP(a, b)) }
+        6 { j.n = FFLOOR(a) }
+        7 { FFROM(j.n, a) }
+        8 { fsqrt(a) }
+        9 { fexp(a) }
+        10 { fln(a) }
+        11 { fsin(a) }
+        12 { fcos(a) }
+        13 { ftan(a) }
+        14 { fatan(a) }
+        15 { fasin(a) }
+        16 { facos(a) }
+        17 { fpow(a, b) }
+        18 {                    // written, to the next record, and read again
+            fwrite(a, (j + 1) as *byte, lo(j.n))
+            var s = (j + 1) as *byte
+            if *s == '-' { fread(s + 1, a); fneg(a) } else { fread(s, a) }
+        }
+        else { return }
+    }
+    j.said = 0
+    if fault() { j.said = 1 }
+}
+proc main() {
+    parse_name("FLOAT.IN", (&from_) as *byte)
+    parse_name("FLOAT.OUT", (&to_) as *byte)
+    bdos(15, (&from_) as word)
+    bdos(22, (&to_) as word)
+    bdos(26, (&job[0]) as word)
+    while bdos(20, (&from_) as word) == 0 {
+        for i in 0..8 { one_job(&job[i]) }
+        bdos(26, (&job[0]) as word)
+        bdos(21, (&to_) as word)
+    }
+    bdos(16, (&to_) as word)
+}

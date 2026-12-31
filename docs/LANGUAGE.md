@@ -307,6 +307,14 @@ A local still has one register for the whole proc: one that could change it half
 was not. All programs were compiled again and compared: no released one had wrong code. And `if` with a condition that is known when compiling
 leaves nothing of the other half now, not even a trace in how registers are given out: DDC128 and DDC400 share their sources that way.
 
+## Numbers with a point
+
+`uses "float.hz"` (2026-12-31, for GPLOT): four bytes a number, seven digits, up to 1.7E38; the four operations and comparing are assembler (`float.inc`), the
+rest HZ/M: root, exp, ln, sine and its family, powers, reading and writing numbers. A call works on its first number: `FADD(&a, &b)` is a += b.
+What cannot be (a number / 0) is not an error but is told by `fault()`. `+ - * /` and the root are right to the last bit but one, the others to six digits or
+more (tests/test_float.py, against Python). It uses the Z80's second registers, which our BIOS leaves alone. `expr.hz` compiles formulas to a short code and works
+them out: 5K of code for both. BBC BASIC has the same in its own way.
+
 ## Drivers
 
 `driver` after `program name` makes a program that another one calls at its first byte, as GSX calls its drivers:

@@ -1,0 +1,511 @@
+// expr.hz - expressions: sin(x) / x, a = 2 * pi, f(x) = a * x ** 2. For `uses "expr.hz"`, after float.hz.
+//
+// compile() makes a short code of a text, the operands before the operator; eval() works it out. Names are in small letters.
+// Written so that gnuplot's formulas do, but all numbers have a point: 1/2 is 0.5 (gnuplot: 0).
+
+const NAME = 8
+const VALUES = 40               // of all calls in each other
+const DEEP = 9                  // of one expression
+const NESTED = 4                 // functions in each other
+
+const IS_VALUE = 1
+const IS_FUNCTION = 2           // kind 0: a name that has no value yet
+
+struct Named {
+    name:  byte[8]
+    kind:  byte
+    many:  byte                 // of a function: how many arguments,
+    first: byte                 //   and the names that get them
+    other: byte
+    code:  *byte
+    value: Float
+}
+struct Call {                   // what is done after a function's end, and what its arguments' names had before
+    code:  *byte
+    named: *Named
+    first: Float
+    other: Float
+}
+var names:   Named[40]
+var names_n: byte
+var pool:    byte[1536]         // codes
+var pool_at: *byte              //   the next one goes here
+var wrong:   *byte              // what is wrong; 0: nothing
+var vals:    Float[40]          // eval's answer is vals[0]
+var calls:   Call[4]
+
+// codes; 32 and more: functions of one number
+const C_END = 0
+const C_NUMBER = 1                // four bytes follow
+const C_NAMED = 2                 // a byte follows
+const C_CALL = 3                  // a byte follows
+const C_PLUS = 10
+const C_MINUS = 11
+const C_TIMES = 12
+const C_OVER = 13
+const C_POWER = 14
+const C_LESS = 15
+const C_MORE = 16
+const C_LESS_EQ = 17
+const C_MORE_EQ = 18
+const C_EQUAL = 19
+const C_DIFFER = 20
+const C_AND = 21
+const C_OR = 22
+const C_REST = 23
+const C_NEGATIVE = 24
+const C_NOT = 25
+const C_PAREN = 26                // only while compiling
+const C_OF_ONE = 32
+data level: byte[] = { 5, 5, 6, 6, 8, 4, 4, 4, 4, 3, 3, 2, 1, 6, 7, 7, 0 }      // from C_PLUS on
+
+data built: byte[] = "sin\0cos\0tan\0asin\0acos\0atan\0exp\0log\0log10\0sqrt\0abs\0int\0floor\0ceil\0sgn\0sinh\0cosh\0tanh\0"
+data ln_10: Float = { 0x8E, 0x5D, 0x13, 130 }
+
+proc blanks(p: *byte) -> *byte {
+    var q = p
+    while *q == ' ' || *q == 9 { q += 1 }
+    return q
+}
+proc is_letter(c: byte) -> bool {
+    return c >= 'a' && c <= 'z' || c == '_'
+}
+proc is_digit(c: byte) -> bool { return c >= '0' && c <= '9' }
+/// The name at p to `word_`; behind it
+var word_: byte[8]
+proc read_name(p: *byte) -> *byte {
+    fill(&word_, 0, NAME)
+    var q = p
+    var n: byte = 0
+    while is_letter(*q) || is_digit(*q) {
+        if n < NAME {
+            word_[n] = *q
+            n += 1
+        }
+        q += 1
+    }
+    return q
+}
+/// The number of the name in `word_`; it gets a place if it is new
+proc find_name() -> byte {
+    for i in 0..names_n {
+        var same = true
+        var p = &names[i].name[0]
+        for k in 0..NAME {
+            if *p != word_[k] { same = false }
+            p += 1
+        }
+        if same { return i }
+    }
+    if names_n == len(names) {
+        wrong = "too many names"
+        return 0
+    }
+    var e = &names[names_n]
+    fill(e as *byte, 0, size(Named))
+    copy(&e.name, &word_, NAME)
+    names_n += 1
+    return names_n - 1
+}
+/// `word_` among the functions that are built in: its code, or 0
+proc find_built() -> byte {
+    var p = &built[0]
+    var n: byte = C_OF_ONE
+    while *p != 0 {
+        var same = true
+        var k: byte = 0
+        while *p != 0 {
+            if k == NAME || word_[k] != *p { same = false }
+            k += 1
+            p += 1
+        }
+        if same && word_[k] == 0 { return n }
+        p += 1
+        n += 1
+    }
+    return 0
+}
+
+var held:   byte[24]            // operators that wait
+var with_:  byte[24]            // of CALL: the function
+var held_n: byte
+var depth:  byte                // values there will be
+var args:   byte[8]             // of each open function: how many it got
+var args_n: byte
+
+proc emit(c: byte) {
+    if pool_at as word - (&pool[0]) as word >= size(pool) - 8 {
+        wrong = "no room for more"
+        return
+    }
+    *pool_at++ = c
+}
+proc hold(c: byte, n: byte) {
+    if held_n == len(held) {
+        wrong = "too long"
+        return
+    }
+    held[held_n] = c
+    with_[held_n] = n
+    held_n += 1
+}
+/// The last operator that waits, to the code
+proc release() {
+    held_n -= 1
+    var c = held[held_n]
+    emit(c)
+    if c == C_CALL {
+        var n = with_[held_n]
+        emit(n)
+        if names[n].many == 2 { depth -= 1 }
+    } else if c < C_NEGATIVE { depth -= 1 }
+}
+proc one_more() {
+    depth += 1
+    if depth > DEEP { wrong = "too deep" }
+}
+/// The operator at p; its code, or 0; behind it: `behind`
+var behind: *byte
+proc operator(p: *byte) -> byte {
+    var c = *p
+    var d = *(p + 1)
+    behind = p + 1
+    switch c {
+        '+' { return C_PLUS }
+        '-' { return C_MINUS }
+        '/' { return C_OVER }
+        '%' { return C_REST }
+        '*' {
+            if d != '*' { return C_TIMES }
+            behind = p + 2
+            return C_POWER
+        }
+        '<', '>' {
+            var r: byte = C_LESS
+            if c == '>' { r = C_MORE }
+            if d == '=' {
+                behind = p + 2
+                r += 2
+            }
+            return r
+        }
+        '=', '!', '&', '|' {
+            behind = p + 2
+            if c == '!' {
+                if d == '=' { return C_DIFFER }
+                return 0
+            }
+            if d != c { return 0 }
+            if c == '=' { return C_EQUAL }
+            if c == '&' { return C_AND }
+            return C_OR
+        }
+    }
+    return 0
+}
+
+/// The expression at p to a code, at pool_at before the call; it ends before what cannot belong to it. Where that is; see `wrong`.
+proc compile(p: *byte) -> *byte {
+    var q = p
+    var operand = true                          // one is due
+    held_n = 0
+    depth = 0
+    args_n = 0
+    wrong = 0 as *byte
+    loop {
+        if wrong as word != 0 { return q }
+        q = blanks(q)
+        var c = *q
+        if operand {
+            if is_digit(c) || c == '.' {
+                emit(C_NUMBER)
+                var end = fread(q, pool_at as *Float)
+                if end == q {
+                    wrong = "a number is missing"
+                    return q
+                }
+                q = end
+                pool_at += 4
+                one_more()
+                operand = false
+            } else if is_letter(c) {
+                q = blanks(read_name(q))
+                if *q == '(' {
+                    q += 1
+                    var f = find_built()
+                    var n: byte = 0
+                    if f == 0 {
+                        f = C_CALL
+                        n = find_name()
+                        if names[n].kind != IS_FUNCTION {
+                            wrong = "no such function"
+                            return q
+                        }
+                    }
+                    hold(f, n)
+                    hold(C_PAREN, 1)
+                    if args_n == len(args) {
+                        wrong = "too deep"
+                        return q
+                    }
+                    args[args_n] = 1
+                    args_n += 1
+                } else {
+                    var n = find_name()
+                    emit(C_NAMED)
+                    emit(n)
+                    one_more()
+                    operand = false
+                }
+            } else {
+                q += 1
+                switch c {
+                    '(' { hold(C_PAREN, 0) }
+                    '-' { hold(C_NEGATIVE, 0) }
+                    '!' { hold(C_NOT, 0) }
+                    '+' {}
+                    else {
+                        wrong = "a value is missing"
+                        return q - 1
+                    }
+                }
+            }
+        } else if c == ')' || c == ',' {
+            while held_n != 0 && held[held_n - 1] != C_PAREN { release() }
+            if held_n == 0 { break }            // not ours
+            q += 1
+            var of_function = with_[held_n - 1] != 0
+            if c == ',' {
+                if !of_function {
+                    wrong = "a ) is missing"
+                    return q - 1
+                }
+                args[args_n - 1] += 1
+                operand = true
+            } else {
+                held_n -= 1
+                if of_function {
+                    args_n -= 1
+                    var need: byte = 1
+                    if held[held_n - 1] == C_CALL { need = names[with_[held_n - 1]].many }
+                    if args[args_n] != need {
+                        wrong = "not so many arguments"
+                        return q
+                    }
+                    release()
+                }
+            }
+        } else {
+            var o = operator(q)
+            if o == 0 { break }
+            var l = level[o - C_PLUS]
+            loop {
+                if held_n == 0 { break }
+                var t = held[held_n - 1]
+                if t == C_PAREN { break }
+                var m = level[t - C_PLUS]
+                if m < l || m == l && o == C_POWER { break }
+                release()
+            }
+            hold(o, 0)
+            q = behind
+            operand = true
+        }
+    }
+    while held_n != 0 {
+        if held[held_n - 1] == C_PAREN {
+            wrong = "a ) is missing"
+            return q
+        }
+        release()
+    }
+    emit(C_END)
+    return q
+}
+
+// ------------------------------------------------------------- working it out
+
+/// a without what is behind the point
+proc ftrunc(a: *Float) {
+    if a.power <= 128 {
+        fnull(a)
+        return
+    }
+    if a.power >= 152 { return }
+    var bits = 152 - a.power
+    if bits >= 16 {
+        a.low = 0
+        a.mid = 0
+        a.high = a.high & mask_of(bits - 16)
+    } else if bits >= 8 {
+        a.low = 0
+        a.mid = a.mid & mask_of(bits - 8)
+    } else { a.low = a.low & mask_of(bits) }
+}
+proc mask_of(n: byte) -> byte {
+    var m: byte = 0xFF
+    repeat n { m = m << 1 }
+    return m
+}
+var whole: Float
+proc floor_of(a: *Float) {
+    fset(&whole, a)
+    ftrunc(a)
+    if whole.high >= 0x80 && FCMP(a, &whole) != 0 { FSUB(a, &one) }
+}
+proc truth(a: *Float, yes: bool) {
+    if yes { fset(a, &one) } else { fnull(a) }
+}
+var e_minus: Float
+/// e to the a, and to the -a (e_minus)
+proc both_exp(a: *Float) {
+    fset(&e_minus, a)
+    fneg(&e_minus)
+    fexp(&e_minus)
+    fexp(a)
+}
+proc work_one(f: byte, a: *Float) {
+    switch f - C_OF_ONE {
+        0 { fsin(a) }
+        1 { fcos(a) }
+        2 { ftan(a) }
+        3 { fasin(a) }
+        4 { facos(a) }
+        5 { fatan(a) }
+        6 { fexp(a) }
+        7 { fln(a) }
+        8 {
+            fln(a)
+            FDIV(a, &ln_10)
+        }
+        9 { fsqrt(a) }
+        10 { a.high = a.high & 0x7F }
+        11 { ftrunc(a) }
+        12 { floor_of(a) }
+        13 {
+            fneg(a)
+            floor_of(a)
+            fneg(a)
+        }
+        14 {
+            if a.power != 0 {
+                var minus = a.high >= 0x80
+                fset(a, &one)
+                if minus { fneg(a) }
+            }
+        }
+        15 {
+            both_exp(a)
+            FSUB(a, &e_minus)
+            FMUL(a, &half_)
+        }
+        16 {
+            both_exp(a)
+            FADD(a, &e_minus)
+            FMUL(a, &half_)
+        }
+        else {
+            both_exp(a)
+            fset(&whole, a)
+            FADD(&whole, &e_minus)
+            FSUB(a, &e_minus)
+            FDIV(a, &whole)
+        }
+    }
+}
+proc work_two(o: byte, a: *Float, b: *Float) {
+    switch o {
+        C_PLUS { FADD(a, b) }
+        C_MINUS { FSUB(a, b) }
+        C_TIMES { FMUL(a, b) }
+        C_OVER { FDIV(a, b) }
+        C_POWER { fpow(a, b) }
+        C_AND { truth(a, a.power != 0 && b.power != 0) }
+        C_OR { truth(a, a.power != 0 || b.power != 0) }
+        C_REST {
+            fset(&e_minus, a)
+            FDIV(&e_minus, b)
+            ftrunc(&e_minus)
+            FMUL(&e_minus, b)
+            FSUB(a, &e_minus)
+        }
+        else {
+            var c = FCMP(a, b)
+            switch o {
+                C_LESS { truth(a, c == 0xFF) }
+                C_MORE { truth(a, c == 1) }
+                C_LESS_EQ { truth(a, c != 1) }
+                C_MORE_EQ { truth(a, c != 0xFF) }
+                C_EQUAL { truth(a, c == 0) }
+                else { truth(a, c != 0) }
+            }
+        }
+    }
+}
+/// The code's value to vals[0]. false: it has none there (a number / 0 ...), or `wrong` says what is missing.
+proc eval(from: *byte) -> bool {
+    var c = from
+    var v = &vals[0]                            // the next value's place
+    var n: byte = 0
+    fault()
+    wrong = 0 as *byte
+    loop {
+        var o = *c++
+        switch o {
+            C_END {
+                if n == 0 { return !fault() }
+                n -= 1
+                var k = &calls[n]
+                c = k.code
+                var f = k.named
+                fset(&names[f.first].value, &k.first)
+                names[f.first].kind = IS_VALUE
+                if f.many == 2 { fset(&names[f.other].value, &k.other) }
+            }
+            C_NUMBER {
+                fset(v, c as *Float)
+                v += 1
+                c += 4
+            }
+            C_NAMED {
+                var e = &names[*c++]
+                if e.kind != IS_VALUE {
+                    wrong = "a name in it has no value"
+                    return false
+                }
+                fset(v, &e.value)
+                v += 1
+            }
+            C_CALL {
+                if n == NESTED {
+                    wrong = "too many functions in each other"
+                    return false
+                }
+                var f = &names[*c++]
+                var k = &calls[n]
+                n += 1
+                k.code = c
+                k.named = f
+                if f.many == 2 {
+                    v -= 1
+                    fset(&k.other, &names[f.other].value)
+                    fset(&names[f.other].value, v)
+                    names[f.other].kind = IS_VALUE
+                }
+                v -= 1
+                fset(&k.first, &names[f.first].value)
+                fset(&names[f.first].value, v)
+                names[f.first].kind = IS_VALUE
+                c = f.code
+            }
+            C_NEGATIVE { fneg(v - 1) }
+            C_NOT { truth(v - 1, (v - 1).power == 0) }
+            else {
+                if o >= C_OF_ONE { work_one(o, v - 1) } else {
+                    v -= 1
+                    work_two(o, v - 1, v)
+                }
+            }
+        }
+    }
+}

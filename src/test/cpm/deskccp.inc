@@ -221,6 +221,9 @@ DW3:    LD    A,(STATE)         ; one command: in the prompt's time it is the
         CP    3                 ; (from TWDESK's program, as SHOW runs REU: the
         LD    DE,DSKST          ; way back stays)
         CALL  NZ,SCBPUT
+        LD    A,(FLAG1)         ; it chained from its own drive and user area
+        AND   40h               ; (BDOS 47 with E = FF): there, not at the
+        LD    (CHAINS),A        ; prompt's: TEKDEMO, whose line names itself
         JP    DRUN
 DOURS:  LD    A,(HL)            ; (the space)
         CP    ' '
@@ -315,7 +318,16 @@ DRUN:   LD    A,SCBDRV
         LD    A,SCBUSR
         CALL  SCBGET
         LD    (USR),A
-        LD    HL,LINE
+        LD    A,(CHAINS)
+        OR    A
+        JP    Z,DR0
+        LD    A,3Eh             ; the BDOS's current drive, and user area
+        CALL  SCBGET
+        LD    (DRV),A
+        LD    A,44h
+        CALL  SCBGET
+        LD    (USR),A
+DR0:    LD    HL,LINE
         CALL  SKIPB
         LD    A,(HL)            ; "A:TWRUN 03B "
         OR    A
@@ -488,6 +500,7 @@ AFTER:  DB    0                 ; as it was, with what is to be put back
 SEPAT:  DW    0
 MOPB:   DB    "A:OPEN *=",0,0,0,0
 FLAG1:  DB    0
+CHAINS: DB    0
 QUIET:  DB    1                 ; 0: TWDESK, which draws the screen itself
 DCUSR:  DB    0
 NOTE:   DB    0,0,0,0

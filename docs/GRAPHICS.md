@@ -2,8 +2,8 @@
 
 The user, 2026-12-28: a GSX driver for our system, with better graphics than
 low-res, and first a list of useful modes. Every mode of ours has to work in VICE.
-**CKHIRES.COM** (user area 6; `src/test/cpm/ckhires.hz`) shows them all; the
-GSX driver is built (below).
+**CKHIRES.COM** (user area 6; `src/test/cpm/ckhires.hz`) shows them all, from a menu since
+2026-12-31, with 240 and 480 lines and tall text screens besides; the GSX driver is built (below).
 
 ## What VICE 3.10 shows (2026-12-28)
 
@@ -180,7 +180,8 @@ The colours are the VDC's own numbers here (docs/VDCMODES.md), not GSX's. One nu
 2 as its first number instead of 1. Colour 0 is black, all others are white; the cells' colours are set once and never looked at again. 14 to
 27% faster than colour in VICE, for lines, areas and letters (docs/SPEED.md "Drawing"): the rest of the time is the dots', which are the same.
 
-- GSXDRAW: View > Monochrome. A picture keeps its colours, they are only not shown.
+- GSXDRAW: View > Monochrome. A picture keeps its colours, they are only not shown. What is saved so opens so again; the next picture with colours
+  brings them back, unless the menu asked for black and white.
 - With an ASSIGN.SYS that has a line for 1, a second one is needed: `02 A:DDC128`. Without the file it works by itself.
 - It is one driver: both halves are assembled a second time (`MONO` = 1), both kinds have the same addresses, and tools/mkprl.py puts the bytes that
   differ behind each half as patches. So an `IF MONO` in ddcdraw.hz or ddcfast.s needs as many bytes either way.
@@ -291,13 +292,16 @@ there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes.
 The buttons are looked at between drawing, so a click shorter than a redraw (1-3 s with the grid) is missed. Seen in VICE on 2.2 (a
 faked mouse) and CP/M 3 (keys); a real mouse has not been tried.
 
-**A file** (.DRW, not DR Draw's .PIX, which we do not know): "GSXDRAW1", the elements' length (a word), 6 bytes free; then each element:
-its length (a word; 0: the end), kind (1 arc, 2 pie, 3 bar, 4 circle, 5 disc, 6 lines, 7 markers, 8 polygon, 9 text), colour 1-7,
+**A file** (.DRW, not DR Draw's .PIX, which we do not know): "GSXDRAW1", the elements' length (a word), a byte (1: black and white, it opens
+as with View > Monochrome; since v0.11), 5 bytes free; then each element:
+its length (a word; 0: the end), kind (1 arc, 2 pie, 3 bar, 4 circle, 5 disc, 6 lines, 7 markers, 8 polygon, 9 text), colour 1-7 (0: black),
 style, number of points, 2 bytes free, the points (x, y, words, 0-32767), a text's letters and a 0.
 
 **Example pictures** (2026-12-30, the user), beside it in user area 2: HOUSE, HARBOUR, SPACE, CITY, BALLOONS, C128,
 SYSTEM (a diagram), BUSINESS (bars and a pie), HAT (a surface), STAR (lines only), STYLES (every
-filling, line, marker and colour with its number). tools/mkdrw.py makes them, each a few lines of Python; one block of the disk
+filling, line, marker and colour with its number), TRAIN; and on the CP/M 3 and desktop disks DESERT and TOUCAN. **In black and white**
+(2026-12-31, the user: "make some picture for monochrome mode as well"): WAVE, and there also CUBES (a heap of blocks in three patterns) and PLAN (a house).
+They are patterns and lines, with black as a colour of its own. tools/mkdrw.py makes them, each a few lines of Python; one block of the disk
 each. Not on ZPM3's disk. What drawing them showed: a cell of 8 x 2 points has two colours, so solid shapes look best with sides at
 multiples of 8; a text has a black ground, and its place should be a multiple of 8 on a solid shape; the last 8 points at the
 right edge share their cells with the program's own white frame.

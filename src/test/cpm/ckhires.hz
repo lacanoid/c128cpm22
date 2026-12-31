@@ -1,7 +1,11 @@
 // ckhires.hz - CKHIRES.COM: which hi-res modes does this VDC, or VICE, show? In HZ/M
 // (docs/LANGUAGE.md). docs/GRAPHICS.md has the modes and what came out.
 //
-//   CKHIRES         all modes. A key: the next one; 1 2 3: another picture; ESC ends
+// A menu (the user, 2026-12-31: "make a test program where user can try out different modes"). A letter shows that mode. There: 1 2 3
+// another picture, SPACE the next mode, Y or N notes whether it is right, any other key the menu. W writes what was noted, with the
+// VDC's registers, to MODES.TXT, for docs/VDCMODES.md.
+//
+// The last ones need 240 lines, or 480 interlaced: 30 or 60 rows of 8. A PAL frame has 312 lines, NTSC 264: there a monitor may hide some.
 //
 // It needs a VDC with 64K. Low-res (ESC V 1) is switched on first: while it is on, the BIOS
 // keeps off the VDC and the text stays as it is. Then the registers are set for each mode,
@@ -19,37 +23,48 @@
 
 program ckhires
 stack 100
-limit 6144
+limit 8192
 
 const ESC = 27
 
 const BITMAP = 0x4000           // in the VDC, as low-res has them
-const ATTRS  = 0xC000
+const ATTRS  = 0xC000           // (E000 behind a picture of 480 lines)
 
 // flags of a mode
 const COLOUR = 1                // with attributes
 const LACE   = 2                // interlaced: twice the lines
+const TEXT   = 4                // characters
 
 struct Mode {
     cells:  byte                // across: 80 or 40
     rows:   byte                // of cells
     lines:  byte                // of a cell
     flags:  byte
+    number: byte                // docs/VDCMODES.md's
+    name:   *byte
 }
 data modes: Mode[] = {
-    { 80,  25, 8, 0 },          // 1  640 x 200, two colours
-    { 80,  25, 8, COLOUR },     // 2
-    { 80,  50, 4, COLOUR },     // 3
-    { 80, 100, 2, COLOUR },     // 4
-    { 40,  25, 8, 0 },          // 5  320 x 200
-    { 40,  25, 8, COLOUR },     // 6
-    { 40, 100, 2, COLOUR },     // 7
-    { 80,  50, 8, LACE },       // 8  640 x 400
-    { 80,  50, 8, LACE + COLOUR },      // 9
-    { 80, 100, 4, LACE + COLOUR },      // 10
-    { 40,  50, 8, LACE + COLOUR },      // 11 320 x 400
-    { 40,  50, 4, COLOUR },     // 14 320 x 200 (12 and 13 are low-res and 40-column text)
+    { 80, 25, 8, 0, 1, "640 x 200  2 colours" },
+    { 80, 25, 8, COLOUR, 2, "640 x 200  8 x 8" },
+    { 80, 50, 4, COLOUR, 3, "640 x 200  8 x 4" },
+    { 80, 100, 2, COLOUR, 4, "640 x 200  8 x 2" },
+    { 40, 25, 8, 0, 5, "320 x 200  2 colours" },
+    { 40, 25, 8, COLOUR, 6, "320 x 200  8 x 8" },
+    { 40, 50, 4, COLOUR, 14, "320 x 200  8 x 4" },
+    { 40, 100, 2, COLOUR, 7, "320 x 200  8 x 2" },
+    { 80, 50, 8, LACE, 8, "640 x 400i 2 colours" },
+    { 80, 50, 8, LACE + COLOUR, 9, "640 x 400i 8 x 8" },
+    { 80, 100, 4, LACE + COLOUR, 10, "640 x 400i 8 x 4" },
+    { 40, 50, 8, LACE + COLOUR, 11, "320 x 400i 8 x 8" },
+    { 80, 30, 8, 0, 17, "640 x 240  2 colours" },
+    { 80, 120, 2, COLOUR, 18, "640 x 240  8 x 2" },
+    { 80, 60, 8, LACE, 19, "640 x 480i 2 colours" },
+    { 80, 60, 8, LACE + COLOUR, 20, "640 x 480i 8 x 8" },
+    { 80, 30, 8, TEXT + COLOUR, 15, "text 80 x 30" },
+    { 80, 50, 8, TEXT + LACE + COLOUR, 21, "text 80 x 50i" },
+    { 80, 60, 8, TEXT + LACE + COLOUR, 16, "text 80 x 60i" },
 }
+var notes: byte[19]            // of each: 0, 'Y', 'N'
 
 // the registers' number and value for 80 and for 40 columns, as in vdc.z80
 data wide80: byte[] = { 0, 0x7F,  1, 0x50,  22, 0x78,  34, 0x7D,  35, 0x64,  0xFF }
@@ -62,7 +77,8 @@ var old: byte[17]
 var text4:  byte                // R4 and R7 of the text's screen: rows of 8 lines
 var text7:  byte
 var line:   byte[80]            // one line of the picture
-var random: byte
+var tall:   bool                // 240 lines, or 480
+var paint_at:  word                // where the colours are
 
 // ------------------------------------------------------------- the VDC
 
@@ -157,9 +173,13 @@ proc draw_lines(m: *Mode, first: word, by: byte) {
     var cells = m.cells
     var height: word = 200
     var step: word = 205                // 640 / 200 * 64
+    if tall {
+        height = 240
+        step = 171
+    }
     if cells == 40 { step = 102 }
     if m.flags & LACE != 0 {
-        height = 400
+        height = height << 1
         step = step >> 1
     }
     var x: word = 0
@@ -203,7 +223,7 @@ proc draw(m: *Mode) {
 
 /// The colours: low half where the picture has 1s, high half where 0s.
 proc colours(m: *Mode) {
-    vdc_address(ATTRS)
+    vdc_address(paint_at)
     for row in 0..m.rows {
         for col in 0..m.cells {
             var c = (row + (col >> 3)) & 15
@@ -662,6 +682,13 @@ proc larger(n: byte) -> word {
     return word(n) + (word(n) >> 2)
 }
 
+/// 20 black lines: a card has 200 (400 interlaced) lines in any mode
+proc margin(m: *Mode) {
+    if tall {
+        fill(&line, 0, 80)
+        repeat 20 { vdc_put(&line[0], m.cells) }
+    }
+}
 /// The picture in memory to the VDC; an interlaced one as two halves.
 proc send(m: *Mode) {
     vdc_address(BITMAP)
@@ -670,16 +697,20 @@ proc send(m: *Mode) {
         for half in 0..2 {
             p = image
             if half != 0 { p += word(m.cells) }
+            margin(m)
             repeat 200 {
                 vdc_put(p, m.cells)
                 p += word(m.cells) << 1
             }
+            margin(m)
         }
     } else {
+        margin(m)
         repeat 200 {
             vdc_put(p, m.cells)
             p += word(m.cells)
         }
+        margin(m)
     }
 }
 
@@ -688,17 +719,18 @@ data bar_colours: byte[] = { 15, 13, 7, 4, 11, 8, 2, 0 }
 
 /// The colours of a card: all alike but for the bars, where the cell's middle is in the circle.
 proc card_colours(m: *Mode, all: byte, with_bars: bool) {
-    vdc_address(ATTRS)
+    vdc_address(paint_at)
     measure(184)
     var wide: word = 8
     if m.cells == 40 { wide = 16 }
     var high = word(m.lines)
     if !card.lace { high = high << 1 }
     var y = high >> 1
+    if tall { y -= 40 }                         // (below 0: not in the card)
     for row in 0..m.rows {
         fill(&line, 0, 80)
         for col in 0..m.cells { line[col] = all }
-        if with_bars && (y >= 100 && y < 156 || y >= 340) {
+        if with_bars && y < 400 && (y >= 100 && y < 156 || y >= 340) {
             var far = lo(y - 200)
             if y < 200 { far = lo(200 - y) }
             if far <= 184 {
@@ -725,6 +757,38 @@ proc card_colours(m: *Mode, all: byte, with_bars: bool) {
     }
 }
 
+/// A page of characters: rows of numbers at both ends, all glyphs between them; each row has its colour.
+proc text_page(m: *Mode) {
+    vdc_address(BITMAP)
+    var c: byte = '!'
+    for row in 0..m.rows {
+        var n = row + 1
+        line[0] = '0'
+        while n >= 10 {
+            n -= 10
+            line[0] += 1
+        }
+        line[1] = '0' + n
+        line[2] = ' '
+        for col in 3..77 {
+            line[col] = c
+            c += 1
+            if c == 127 { c = '!' }
+        }
+        line[77] = ' '
+        line[78] = line[0]
+        line[79] = line[1]
+        vdc_put(&line[0], 80)
+    }
+    vdc_address(paint_at)
+    for row in 0..m.rows {
+        var colour = row & 15
+        if colour < 2 { colour = 15 }
+        fill(&line, colour, 80)
+        vdc_put(&line[0], 80)
+    }
+}
+
 /// Black on black, no attributes, until all is set.
 proc dark() {
     vdc_set(26, 0)
@@ -735,7 +799,13 @@ proc show(m: *Mode, picture: byte) {
     dark()
     card.cells = m.cells
     card.lace = m.flags & LACE != 0
-    switch picture {
+    tall = m.rows == 30 || m.rows == 60 || m.rows == 120
+    paint_at = ATTRS
+    if m.rows == 60 { paint_at = 0xE000 }
+    var kind = picture
+    if m.flags & TEXT != 0 { kind = 4 }
+    switch kind {
+        4 { text_page(m) }
         2 {
             round_card(m)
             send(m)
@@ -755,6 +825,7 @@ proc show(m: *Mode, picture: byte) {
     // the frame's height and the picture's place in it, in rows of the new height
     var frame = word(text4) + 1
     var sync  = word(text7)
+    if tall { sync = (frame + 30) >> 1 }        // 30 rows of it are seen: the rest half below, half above
     var lines = m.lines
     while lines < 8 {
         frame = frame << 1
@@ -780,9 +851,10 @@ proc show(m: *Mode, picture: byte) {
     if m.flags & LACE != 0 { vdc_set(8, 3) } else { vdc_set(8, 0) }
     vdc_set(12, hi(BITMAP))
     vdc_set(13, lo(BITMAP))
-    vdc_set(20, hi(ATTRS))
-    vdc_set(21, lo(ATTRS))
-    var r25 = old[15] & 0x0F | 0x80             // bitmap; the fine scrolling stays
+    vdc_set(20, hi(paint_at))
+    vdc_set(21, lo(paint_at))
+    var r25 = old[15] & 0x0F                    // the fine scrolling stays
+    if m.flags & TEXT == 0 { r25 = r25 | 0x80 }
     if m.flags & COLOUR != 0 { r25 = r25 | 0x40 }
     if m.cells == 40 { r25 = r25 | 0x10 }
     wait_frame()
@@ -823,6 +895,126 @@ proc key() -> byte {
 data none: byte[] = "CKHIRES needs a VDC with 64K and low-res.\r\n$"
 data on:   byte[] = "\eV1$"
 data off:  byte[] = "\eV0$"
+data top:  byte[] = "\x1a  CKHIRES: screen modes   i: interlaced\r\n$"
+data ends: byte[] = "\r\nA letter: show it. There 1 2 3 picture,\r\nY N right or not, SPACE next, RETURN menu\r\nW writes MODES.TXT   ESC ends $"
+data written: byte[] = "\r\nMODES.TXT is written; a key $"
+data failed:  byte[] = "\r\nMODES.TXT cannot be written; a key $"
+data title:   byte[] = "CKHIRES\r\nY right, N not, - not said; the numbers are docs/VDCMODES.md's\r\n\r\n"
+data regs_:   byte[] = "\r\nVDC registers of the text screen (number, value), hex:\r\n"
+
+// what goes to the screen or, for MODES.TXT, to memory
+var to_file: *byte
+proc put(c: byte) {
+    if to_file as word == 0 { bdos(2, word(c)) } else { *to_file++ = c }
+}
+proc put_text(s: *byte) {
+    var p = s
+    while *p != 0 { put(*p++) }
+}
+proc put_two(n: byte) {
+    var m = n
+    var t: byte = ' '
+    if n >= 10 { t = '0' }
+    while m >= 10 {
+        m -= 10
+        t += 1
+    }
+    put(t)
+    put('0' + m)
+}
+proc put_hex(n: byte) {
+    var h = n >> 4
+    repeat 2 {
+        if h < 10 { put('0' + h) } else { put('A' - 10 + h) }
+        h = n & 15
+    }
+}
+proc put_note(n: byte) {
+    var c = notes[n]
+    if c == 0 { c = '-' }
+    put(c)
+}
+proc menu() {
+    print(&top[0])
+    for i in 0..len(modes) {
+        put(' ')
+        put('A' + i)
+        put(' ')
+        put(' ')
+        put_text(modes[i].name)
+        if notes[i] != 0 {
+            put(' ')
+            put_note(i)
+        }
+        put(13)
+        put(10)
+    }
+    print(&ends[0])
+}
+
+data file_name: byte[] = "\0MODES   TXT"
+var fcb: byte[36]
+proc write_notes() {
+    var p = image                               // (the pictures' memory)
+    to_file = p
+    put_text(&title[0])
+    for i in 0..len(modes) {
+        put_two(modes[i].number)
+        put(' ')
+        put_note(i)
+        put(' ')
+        put_text(modes[i].name)
+        put(13)
+        put(10)
+    }
+    put_text(&regs_[0])
+    for i in 0..len(used) {
+        put_two(used[i])
+        put(' ')
+        put_hex(old[i])
+        put(13)
+        put(10)
+    }
+    repeat 128 { put(26) }
+    var end = to_file as word
+    to_file = 0 as *byte
+    fill(&fcb, 0, 36)
+    copy(&fcb, &file_name, 12)
+    bdos(19, (&fcb[0]) as word)
+    var fine = bdos(22, (&fcb[0]) as word) != 0xFF
+    while fine && p as word + 128 <= end {
+        bdos(26, p as word)
+        fine = bdos(21, (&fcb[0]) as word) == 0
+        p += 128
+    }
+    if fine { fine = bdos(16, (&fcb[0]) as word) != 0xFF }
+    if fine { print(&written[0]) } else { print(&failed[0]) }
+    key()
+}
+
+/// Modes from number n on, as long as SPACE is pressed
+proc look(first: byte) {
+    print(&on[0])
+    for i in 0..len(used) { old[i] = vdc_get(used[i]) }
+    text4 = ((old[3] + 1) >> 2) - 1             // (low-res has rows of 2 lines)
+    text7 = old[5] >> 2
+    var n = first
+    loop {
+        show(&modes[n], picture)
+        var k = key()
+        if k >= 'a' { k -= 32 }
+        if k == 'Y' || k == 'N' { notes[n] = k }
+        if k >= '1' && k <= '3' { picture = k - '0' } else {
+            if k != ' ' || n == len(modes) - 1 { break }
+            n += 1
+        }
+    }
+    dark()
+    wait_frame()
+    for i in 0..len(used) - 2 { vdc_set(used[i], old[i]) }
+    print(&off[0])
+}
+var picture: byte = 1
 
 proc main() {
     if !find_bios() || low_res() == 0xFF {
@@ -831,22 +1023,17 @@ proc main() {
     }
     get_glyphs(&glyphs[0])
     image = free_memory
-    print(&on[0])
     for i in 0..len(used) { old[i] = vdc_get(used[i]) }
-    text4 = ((old[3] + 1) >> 2) - 1             // (low-res has rows of 2 lines)
-    text7 = old[5] >> 2
-    var picture: byte = 1
-    var n: byte = 0
-    while n < len(modes) {
-        show(&modes[n], picture)
+    loop {
+        menu()
         var k = key()
-        if k == ESC { break }
-        if k >= '1' && k <= '3' { picture = k - '0' } else { n += 1 }
+        if k >= 'a' { k -= 32 }
+        if k == ESC || k == 3 { break }
+        if k == ' ' { k = 'A' }
+        if k == 'W' { write_notes() }
+        if k >= 'A' && k < 'A' + len(modes) { look(k - 'A') }
     }
-    dark()
-    wait_frame()
-    for i in 0..len(used) - 2 { vdc_set(used[i], old[i]) }
-    print(&off[0])
+    print("\x1a$")
 }
 
 include "c128.inc"

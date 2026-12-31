@@ -105,6 +105,7 @@ TWDESK.COM           a desktop with windows and icons: HELP TWDESK
                      low-res picture, the screen modes, the fonts
 6:CKHIRES.COM        the hi-res modes, with test cards
 6:CKGSX.COM          pictures drawn with GSX; M: draw with the mouse
+6:TEKDEMO.COM        what a Tektronix 4010 draws, with cross hairs
 COPY ZXD ZSCONFIG FILEATTR RELOG
                      only on zsdos.d81: ZSDOS's programs
 

@@ -800,6 +800,16 @@ CP/M 3 (add_waiting). shell.hz's open_data never tried user 4 from user 0 (FONT 
 **Faster BDOS, accessories over a picture, Tektronix** (2026-12-31): tools/bdospatch.py (BDOSFAST; the BDOS's inside addresses move: BDKEY, BDKEYI in bios.z80; its entry must stay a JP). hiacc.hz
 (docs/TWIN.md): .ACC files over GSXDRAW, C000 borrowed meanwhile. src/term/tek.hz: TERM TEK, its own drawing into low-res's bitmap. twwin.hz over a picture and GSX's calls 122, 123: left out
 (docs/PLAN.md). In a Tektronix place a new high x needs low y before it.
+**TEKDEMO, XI Strength, new examples** (the user, 2026-12-31): tekdemo.hz (user 6) hands `TERM TEK TEKDEMO -` to the CCP. The desktop disk's shell (deskccp.inc) now keeps the drive and
+user area of a program that chains (BDOS 47 with FF: SCB 3Eh, 44h). v0.11's pictures: tools/pictures/v0_11.py. A .DRW whose 11th byte is 1 opens in black and white; colour 0 is black.
+**A build overwrote the user's open desktop-gem.d81**: gate on `lsof` BEFORE make, never print it and go on; trial builds of that disk go to desktop-test.d81.
+**GSXDRAW next** (the user): saving .GEM (the default, if all survives it), .WMF and .SVG by loaded translators, several elements at once, zoom (docs/PLAN.md).
+**GPLOT, numbers with a point, more screen modes** (the user, 2026-12-31): gplot.hz (docs/GPLOT.md; user area 2 of CP/M 3's and the desktop disk), a small plotter after gnuplot,
+Tektronix codes only ("it will test tektronix. later we'll want to make it a twin/gsx progam perhaps"); float.hz, float.inc, expr.hz (docs/LANGUAGE.md) are for others too. Still to do:
+real gnuplot's Tektronix output against `TERM TEK` ("use unix gnuplot as a reference"): gnuplot is not on this Mac, its source is 7.6 MB, ask first. CKHIRES has a menu, 19 modes, MODES.TXT:
+**80 x 30 and 640 x 240 are right in VICE**, PAL and NTSC, 480 lines are not (docs/VDCMODES.md 15-21). TWWRITE: rich and plain modes as TextEdit, Markdown between them (docs/PLAN.md).
+In an `asm proc` of HZ/M the RET is yours: without it the next routine runs. HZ/M: names ignore case, no routine may call itself, not even through others. Two of my VICE takes (films/record.py) must
+not start at the same moment. The CP/M 2.2 disk has 6K free, CP/M 3's 16K.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

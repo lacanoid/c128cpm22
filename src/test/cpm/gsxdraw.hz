@@ -90,7 +90,8 @@ var box_x1: word
 struct Picture {                // a file begins so, then come its elements
     name:   byte[8]             // "GSXDRAW1"
     bytes:  word                // of the elements, with the list's end
-    spare:  byte[6]
+    plain:  byte                // 1: it was drawn in black and white, and opens so
+    spare:  byte[5]
 }
 data magic: byte[] = "GSXDRAW1"
 
@@ -1075,6 +1076,19 @@ proc ask_file(title: *byte, button: *byte, types: *byte) -> bool {
     hi_end()
     return ok
 }
+var by_file: bool               // it is black and white as a picture wanted it, not the menu
+
+/// A black and white picture is shown so; the next one with colours has them again
+proc as_drawn() {
+    if picture.plain == 1 {
+        if hi_plain { return }
+        by_file = true
+    } else {
+        if !by_file { return }
+        by_file = false
+    }
+    other_colours()
+}
 /// The picture may be forgotten: it is saved, or not wanted.
 proc may_go() -> bool {
     if !changed { return true }
@@ -1171,6 +1185,7 @@ proc recall() -> bool {
     if wrong == 0 {
         has_name()
         if first.bytes != 0 { current = first }
+        as_drawn()
         return true
     }
     alert("This is not a picture, or it is too big.\0", &ok_only)
@@ -1192,6 +1207,8 @@ proc save() -> bool {
     file.ex[0] = 0
     file.cr = 0
     picture.bytes = last as word + 2 - first as word
+    picture.plain = 0
+    if hi_plain { picture.plain = 1 }
     var from = picture as word
     ok = bdos(22, (&file) as word) != 0xFF
     var end = last as word + 2
@@ -1233,14 +1250,13 @@ proc open_screen(number: word) -> bool {
     return true
 }
 /// The other one. An ASSIGN.SYS without a number 2 leaves the colours on
-proc switch_colours() {
+proc other_colours() {
     var number: word = 2
     if hi_plain { number = 1 }
     gsx(2, 0, 0)
     bdos(9, (&loading) as word)
     if !open_screen(number) { open_screen(1) }
     menu_bar()
-    redraw()
 }
 
 /// A desk accessory over the picture: the memory it wants is kept behind the list of elements meanwhile
@@ -1290,7 +1306,11 @@ proc command(k: byte) -> bool {
             redraw()
         }
         'R' { redraw() }
-        DO_PLAIN { switch_colours() }
+        DO_PLAIN {
+            by_file = false
+            other_colours()
+            redraw()
+        }
         DO_ABOUT { alert("GSXDRAW, drawings by GSX\0for CP/M on the Commodore 128\0", &ok_only) }
         else {
             if k >= DO_ACCESSORY && k < DO_ACCESSORY + ACC_MOST { return accessory(k - DO_ACCESSORY) }

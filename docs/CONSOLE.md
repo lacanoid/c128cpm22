@@ -347,6 +347,8 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
 `TERM TEK PROGRAM`: a Tektronix 4010, the storage tube that plotting programs drew on in the 1970s, on 640 x 200 points in green (TEK.PRL,
 src/term/tek.hz; 2.6K). `TERM TEK PIP CON:=FILE` shows a drawing kept in a file.
 
+- **TEKDEMO** (user area 6; src/test/cpm/tekdemo.hz) shows it: letters, a surface with hidden lines, a globe, curves, a plot, and a page to draw on with the
+  cross hairs. It starts TERM by itself. A page takes 5-15 s, as on the tube.
 - **What it does**: lines (`GS`), points (`FS`), small steps (`RS`), text in its smallest size, `ESC FF` a new page, `GS BEL` a first line that is seen; from the
   4014 the line types, `ESC` and a grave accent to `d` (dots, dash-dot, dashes, long dashes).
 - **The tube's 1024 x 780 points** become 640 x 200: 5/8 across, about 1/4 up. Text has 25 lines a page of 73 letters, not 35 of 74. A full page goes on

@@ -148,6 +148,13 @@ class GsxDraw(unittest.TestCase):
                 files = self.draw("FOP\r" + "FS\x15A\r", files=[("P.DRW", data)])
                 self.assertEqual(elements(files["A.DRW"]), elements(data))
 
+    def test_plain(self):
+        """a black and white picture opens so and says so when it is saved; after it the colours come back"""
+        wave, house = mkdrw.make("WAVE"), mkdrw.make("HOUSE")
+        files = self.draw("FOW\r" + "FS\x15A\r" + "FO\x15H\r" + "FS\x15B\r", files=[("W.DRW", wave), ("H.DRW", house)])
+        self.assertEqual((wave[10], files["A.DRW"][10], files["B.DRW"][10]), (1, 1, 0))
+        self.assertEqual(elements(files["A.DRW"]), elements(wave))
+
     def test_leaves(self):
         """an unsaved picture is asked about; it ends"""
         self.draw("AB " + move(1, 1) + " FEF" + "\xff" * 9)

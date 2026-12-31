@@ -133,30 +133,31 @@ Using it:
 9. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
 10. [SCREENS.md](docs/SCREENS.md): pictures of the screen, .SCR files, printing, the clock
 11. [GRAPHICS.md](docs/GRAPHICS.md): GSX, GSXDRAW, DR Graph
-12. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
-13. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
-14. [APL.md](docs/APL.md): the APL character set
+12. [GPLOT.md](docs/GPLOT.md): a small plotter after gnuplot
+13. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
+14. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
+15. [APL.md](docs/APL.md): the APL character set
 
 Building and changing it:
 
-15. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
-16. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
+16. [TOOLCHAIN.md](docs/TOOLCHAIN.md): the tools, and how to install them
+17. [DESIGN.md](docs/DESIGN.md): memory map, start, BIOS, how the two
     processors share the work
-17. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
-18. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
-19. [LANGUAGE.md](docs/LANGUAGE.md): HZ/M, the language our newer programs are written in
-20. [VDCMODES.md](docs/VDCMODES.md): the 80-column chip's graphics modes, for other projects too
-21. [REPORT.md](docs/REPORT.md): have a real C128? What REPORT.COM tells us, and how to send it
-22. [UNIX.md](docs/UNIX.md): the disks in a terminal on a Mac or Linux, and by scripts, without VICE
-23. [WIDE.md](docs/WIDE.md): 132 columns, a design to be tried on a real C128
+18. [CPM3BIOS.md](docs/CPM3BIOS.md): our CP/M 3, and ZPM3
+19. [ZSYSTEM.md](docs/ZSYSTEM.md): the ZSDOS and ZCPR build
+20. [LANGUAGE.md](docs/LANGUAGE.md): HZ/M, the language our newer programs are written in
+21. [VDCMODES.md](docs/VDCMODES.md): the 80-column chip's graphics modes, for other projects too
+22. [REPORT.md](docs/REPORT.md): have a real C128? What REPORT.COM tells us, and how to send it
+23. [UNIX.md](docs/UNIX.md): the disks in a terminal on a Mac or Linux, and by scripts, without VICE
+24. [WIDE.md](docs/WIDE.md): 132 columns, a design to be tried on a real C128
 
 Background:
 
-24. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-25. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
-26. [GEM.md](docs/GEM.md): what TWDESK could learn from GEM's desktop
-27. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
-28. [FTL.md](docs/FTL.md): file translators, small programs that read other programs' files
+25. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+26. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
+27. [GEM.md](docs/GEM.md): what TWDESK could learn from GEM's desktop
+28. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
+29. [FTL.md](docs/FTL.md): file translators, small programs that read other programs' files
 
 The scripts of the films about it, with what is said and what is typed, are in
 [films/](films/).

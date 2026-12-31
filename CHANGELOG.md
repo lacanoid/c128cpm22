@@ -7,6 +7,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
+- **New pictures with the release**: CKTERM has the tarot's XI, Strength, with her lion, its cub and a butterfly; TWCLOCK a castle over a lake through the year.
+- **New examples for GSXDRAW**: TRAIN, DESERT, TOUCAN, and three in black and white, WAVE, CUBES and PLAN. A picture saved in monochrome opens so.
+  (DESERT, TOUCAN, CUBES and PLAN are on the CP/M 3 disk only.)
 - **GSXDRAW opens `.GEM` pictures**, the drawings of GEM Draw and Ventura's clip art: lines, areas, curves, circles, text. A double click in TWDESK does it too. It is read by
   a translator that is loaded only then (docs/FTL.md).
 - **... and `.WMF` pictures**, 16-bit Windows' clip art: pale colours become halftones. Both are checked with files of our own making only, not yet with one
@@ -18,7 +21,12 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Desk accessories in GSXDRAW**: a Desk menu opens the calculator, notepad, calendar, puzzle and the others in a window over the picture, which is the same
   afterwards. The same .ACC files as on the text screen.
 - **Tektronix graphics**: `TERM TEK PROGRAM` is a Tektronix 4010 in green on 640 x 200 points: lines, points, line types, text, and cross hairs moved by the
-  cursor keys or the mouse. `TERM TEK PIP CON:=FILE` shows a drawing from a file (docs/CONSOLE.md "Tektronix").
+  cursor keys or the mouse. `TERM TEK PIP CON:=FILE` shows a drawing from a file (docs/CONSOLE.md "Tektronix"). **TEKDEMO** in user area 6 shows it, and has a
+  page to draw on.
+- **GPLOT, a small plotter after gnuplot** (CP/M 3 disk, user area 2; docs/GPLOT.md): `plot sin(x)/x, x**2`, data files, own functions, titles, grid, surfaces with hidden lines
+  left out, script files. It draws on a Tektronix terminal and starts one by itself. `GPLOT HILLS` is an example.
+- **CKHIRES has a menu**: pick any of 19 screen modes and say whether it looks right; `W` writes the answers to MODES.TXT. New are text in 80 x 30, 80 x 50 and 80 x 60, and
+  pictures of 640 x 240 and 640 x 480, to try out (docs/VDCMODES.md).
 - CWORDLE is on the CP/M 3 disk now, to make room on the CP/M 2.2 disk; KCALC is no longer on ZSDOS's.
 - **640 x 400 points in two colours for GSX programs**, a first try: a second driver, DDC400.PRL, on the diagnostics disk; `CKGSX 400` there shows it. The
   picture is interlaced; VICE does not show it right, and it was not seen on a real C128 yet (docs/GRAPHICS.md).

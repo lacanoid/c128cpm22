@@ -98,9 +98,50 @@ until A6: Demos
 expect TWDESK 0.3
 wait
 expect A6: Demos
-expect 4 files
+expect 5 files
 expect \u2550\u2550]
 without key or a click
+rom
+""", img)
+
+    def test_ckhires(self):
+        """CKHIRES's menu: modes, a test card in 480 lines, notes, MODES.TXT; the text screen is back afterwards"""
+        for img in image("cpm22.d81", "cpm22.d81"), image("cpm3/cpm3.d81", "cpm3.d81"):
+            out = self.script("""wait 60
+type MODE CO80\\r
+wait
+type USER 6\\r
+wait
+type CKHIRES\\r
+until ESC ends
+type D
+run 3
+send \x20
+run 3
+type N
+until 2 colours N
+type P
+run 3
+type 2
+run 12
+type Y
+until 8 x 8 Y
+type S
+run 2
+type \\r
+until ESC ends
+type W
+until is written
+type \\r
+until ESC ends
+type \\x1b
+wait
+type TYPE MODES.TXT\\r
+wait
+expect 20 Y 640 x 480i
+type \\r
+wait
+expect VDC registers
 rom
 """, img)
 
@@ -246,6 +287,7 @@ expect A>
         """a file is written, copied to M: and back; the image changes with -w only"""
         img = os.path.join(self.dir, "t.d81")
         shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
+        subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "era", "3:CPMTRIS.COM"], check=True, stdout=subprocess.DEVNULL)   # (the disk is nearly full)
         before = read(img)
         text = """wait 60
 type SAVE 16 NEW.BIN\\r
@@ -376,6 +418,27 @@ expect CKGSX
         shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
         subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "put", com + "=P.COM"], check=True, capture_output=True)
         return self.script("wait 60\ntype MODE CO80\\r\ntype MODE MOUSE ON\\r\nsend TERM TEK P\\r\nrun 15\n" + script, img)
+
+    def test_tekdemo(self):
+        """it starts TERM TEK by itself, RETURN goes on, Q ends in text again; on 2.2 and CP/M 3"""
+        for img in image("cpm22.d81", "cpm22.d81"), image("cpm3/cpm3.d81", "cpm3.d81"):
+            one, two = (os.path.join(self.dir, n) for n in ("1.png", "2.png"))
+            self.script(f"""wait 60
+type MODE CO80\\r
+type USER 6\\r
+type TEKDEMO\\r
+run 15
+png {one}
+type \\r
+run 25
+png {two}
+type Q
+run 8
+type DIR TEKDEMO.COM\\r
+until TEKDEMO  COM
+""", img)
+            self.assertNotEqual(read(one), read(two))
+            self.assertGreater(len(set(read(two))), 20)
 
     def test_tek_drawing(self):
         """lines, points and steps against a model of the tube at 640 x 200"""

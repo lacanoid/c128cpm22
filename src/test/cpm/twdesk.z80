@@ -2051,6 +2051,7 @@ ASK3:   LD    DE,ABUF           ; "Arguments for PIP.COM:"
 NOASK:  DB    1,"TWCLOCK ",0
         DB    1,"TWWW ",0
         DB    1,"TWDEMO ",0
+        DB    1,"TEKDEMO ",0
         DB    1,"BLOKI ",0
         DB    1,"TWDESK ",0
         DB    1,"SETUP ",0

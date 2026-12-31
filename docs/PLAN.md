@@ -101,6 +101,20 @@ What helps most people first, and what other work rests on before that work. Det
 7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches, built (`BDOSFAST`).
 8. **The proxy's second way in**, for WWW64: when its agent has answered; then further up.
 
+## GSXDRAW next (the user, 2026-12-31)
+
+"add saving .GEM, selecting several elements and zoom first, in the spirit of GEMdraw. maybe .gem should actually be it's default format?", "wmf as well, perhaps".
+
+1. Saving `.GEM`. The default if all that ours stores survives it (fillings, styles of lines and markers, letters' sizes, black and white): to be checked first. Else .DRW
+   stays a choice.
+2. Selecting several elements: a frame drawn around them, SHIFT adds one; move, copy, delete, colour for all. Grouping.
+3. Zoom, and a picture larger than the screen.
+4. Saving `.WMF`, by a translator that is loaded for it, as reading is. **`.SVG`** the same way, writing only ("yes", the user). Perhaps HPGL, reading too.
+
+**GPLOT later** (the user, 2026-12-31: "later we'll want to make it a twin/gsx progam perhaps"): the plotter is built (docs/GPLOT.md), Tektronix codes only. What it draws with
+is five routines (move, to, text, line_type, new_page), so a version for GSX, in colour and with menus, needs those and a file dialog. Its numbers and
+expressions (float.hz, expr.hz) are for TWCALC too, if decimal numbers turn out not to be needed there.
+
 ## v0.10 (started 2026-12-29)
 
 - Done: boxes with patterns by the 8502 (the user asked, 2026-12-29), the two GSX faults of v0.9, TERM, SCREEN PLOT, the first cpm128. Until it is out, the v0.9 disks still crash when a key is pressed in GSX.
@@ -159,6 +173,12 @@ should run as they are, installed for the ADM-31 (not tried).
   PDF. The screen shows them as what they mean (bold bright, italic underlined or in a colour), not the signs.
 - **RTF for what goes straight to Word or LibreOffice**: writing it is easy (the same few features), reading it only as far as text, bold, italic
   and paragraphs. No HTML (the user: "might be a bit heavy"): Markdown becomes that on the other side. Plain text always. WordStar files read: strip the high bits, know ^B ^S ^Y.
+- **Rich and plain** (the user, 2026-12-31: "rich and plain text modes, switchable, like mac's textedit"): a menu item changes a document from one to the other. Plain, for .TXT,
+  sources and .INI files: what is in the file is what is seen, signs too, lines may be left unwrapped, no formatting in the menus. Rich, for .MD, .RTF and
+  WordStar: formatting is shown and set. A new file's type or its contents decide the mode it opens in.
+  **From rich to plain** it asks which (the user: "add option to use markup and loose less formatting"): with markup (`**bold**`, `# heading`: what Markdown can say
+  stays, and becomes formatting again when changed back) or the text only, after a warning that the formatting goes. As the document in memory is Markdown anyway,
+  the first is only another way of showing it, and nothing is lost by it.
 - **Editing**: paragraphs wrap by themselves; the text is a gap buffer with lines counted per paragraph; undo; find and replace; marking with mouse or
   shift; a word count. Page breaks shown as lines.
 - **Printing** through the PRINTER option: bold and underlined by the printer's codes (Commodore, Epson), page numbers, margins.
@@ -288,6 +308,10 @@ knowing 25, first tried in cpm128; an optional mode on the C128 then, as 132 col
 640 x 400 in 16 colours: 32,000 bytes of points and, at 8 x 2, 16,000 of colours; that is all but 16K of the VDC's memory. With two colours
 640 x 400 is 32,000 bytes and 640 x 480 38,400. What it is for (the user): "a wonderful draw app" and "a nice tektronix terminal", whose 1024 x 780 points are much
 better off in 400 lines than in 200. Both begin at 640 x 200; the GSX driver could offer the high picture as workstation 3 (1 is colour, 2 two colours).
+
+**80 x 30 and 80 x 60, for PAL** (the user, 2026-12-31: "these could probably actually run on VDC", "and the corresponding bitmap modes"): 240 lines, 480 interlaced; with
+bitmaps 640 x 240 and 640 x 480. Numbers 15 to 20 in docs/VDCMODES.md. **80 x 30 and 640 x 240 are right in VICE, PAL and NTSC** (CKHIRES, 2026-12-31); those with 480 lines are not. TWIN and the console driver
+need the number of rows as a value for it, as for 80 x 50.
 
 **A Synclavier's terminal** (the user, 2026-12-31): its console was a VT100 with a graphics board that did a Tektronix terminal's graphics; probably Digital
 Engineering's Retro-Graphics (VT640, 640 x 480; from memory, to be looked up). TERM has both, but one at a time; it would need them together, and the serial line: our RS-232

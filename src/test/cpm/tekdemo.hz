@@ -1,0 +1,458 @@
+// tekdemo.hz - TEKDEMO.COM: what a Tektronix 4010 was for (docs/CONSOLE.md "Tektronix"; the user, 2026-12-31). In HZ/M
+// (docs/LANGUAGE.md).
+//
+// Six pages: letters and curved corners, a surface with its hidden lines left out, a globe, curves, a plot, and one to draw on with the cross hairs.
+// Only codes are printed, all by the BDOS; the drawing is the terminal's (TERM TEK, src/term/tek.hz). Without one, which
+// it finds out by asking, the program has the CCP do "TERM TEK TEKDEMO".
+//
+// Places are the tube's: 0-1023 across, 0-779 up. Numbers below 0 are words that wrap (0 - 5): sums come out right.
+
+program tekdemo
+stack 80
+limit 6144
+uses "shell.hz"
+uses "handover.hz"
+
+const ESC = 27
+
+data lost: byte[] = "TEKDEMO draws on a Tektronix 4010's screen: TERM TEK TEKDEMO\r\n$"
+data term_: byte[] = "TERM"
+data tek_: byte[] = " TEK "
+data name_: byte[] = "TEKDEMO -"
+
+// ------------------------------------------------------------- the terminal
+
+proc say(c: byte) { bdos(6, word(c)) }
+proc get_key() -> byte { return bdos(6, 0xFF) }
+proc wait_key() -> byte {
+    loop {
+        var c = get_key()
+        if c != 0 { return c }
+    }
+}
+/// The next character of an answer, which is there at once; 0: none comes
+proc answer() -> byte {
+    repeat 50 {
+        var c = get_key()
+        if c != 0 { return c }
+    }
+    return 0
+}
+
+var x_was:  word = 0xFFFF       // the tube keeps the last place: what did not change is not sent
+var y_was:  word = 0xFFFF
+/// A place, in 2 to 4 characters; the first one after move() is only gone to
+proc to(x: word, y: word) {
+    if hi(y << 3) != hi(y_was << 3) { say(0x20 | (hi(y << 3) & 31)) }
+    say(0x60 | (lo(y) & 31))
+    if hi(x << 3) != hi(x_was << 3) { say(0x20 | (hi(x << 3) & 31)) }
+    say(0x40 | (lo(x) & 31))
+    x_was = x
+    y_was = y
+}
+proc move(x: word, y: word) {
+    say(29)
+    to(x, y)
+}
+proc line_type(c: byte) {
+    say(ESC)
+    say(c)
+}
+proc text(x: word, y: word, s: *byte) {
+    move(x, y)
+    say(31)
+    var p = s
+    while *p != 0 { say(*p++) }
+}
+proc new_page() {
+    say(ESC)
+    say(12)
+    line_type('`')
+}
+/// "What is it", at the bottom, then a key. true: Q
+proc page_done(s: *byte) -> bool {
+    text(0, 4, s)
+    text(700, 4, "RETURN: go on   Q: end")
+    var c = upper(wait_key())
+    new_page()
+    return c == 'Q' || c == 3 || c == ESC
+}
+
+// ------------------------------------------------------------- numbers
+
+data quarter: byte[] = { 0, 6, 13, 19, 25, 31, 37, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 103, 109, 115, 120, 126, 131, 136,
+    142, 147, 152, 157, 162, 167, 171, 176, 180, 185, 189, 193, 197, 201, 205, 208, 212, 215, 219, 222, 225, 228, 231, 233, 236,
+    238, 240, 242, 244, 246, 247, 249, 250, 251, 252, 253, 254, 254, 255, 255, 255 }
+
+/// r * m / 256
+asm proc scale(r: word in DE, m: byte in A) -> word in HL trusted {
+        LD    HL,0
+        LD    BC,0800h
+SCL1:   ADD   HL,HL
+        RL    C
+        RLCA
+        JR    NC,SCL2
+        ADD   HL,DE
+        JR    NC,SCL2
+        INC   C
+SCL2:   DJNZ  SCL1
+        LD    L,H
+        LD    H,C
+        RET
+}
+/// r times the sine of a; a whole turn is 256. r may be below 0
+proc sine(r: word, a: byte) -> word {
+    var i = a & 127
+    if i > 64 { i = 128 - i }
+    var m = quarter[i]
+    var below = a >= 128
+    var v = r
+    if hi(v) >= 128 {
+        v = 0 - v
+        below = !below
+    }
+    v = scale(v, m)
+    if below { return 0 - v }
+    return v
+}
+proc cosine(r: word, a: byte) -> word { return sine(r, a + 64) }
+
+// ------------------------------------------------------------- 1: letters
+
+// strokes: across * 16 + up, on 4 x 6; FFh: the pen is lifted
+data letters: byte[] = {
+    0x06, 0x46, 0xFF, 0x26, 0x20, 0xFE,                                 // T
+    0x46, 0x06, 0x00, 0x40, 0xFF, 0x03, 0x33, 0xFE,                     // E
+    0x06, 0x00, 0xFF, 0x46, 0x02, 0xFF, 0x13, 0x40, 0xFE,               // K
+    0x06, 0x46, 0xFF, 0x26, 0x20, 0xFE,                                 // T
+    0x00, 0x06, 0x36, 0x45, 0x44, 0x33, 0x03, 0xFF, 0x23, 0x40, 0xFE,   // R
+    0x10, 0x30, 0x41, 0x45, 0x36, 0x16, 0x05, 0x01, 0x10, 0xFE,         // O
+    0x00, 0x06, 0x40, 0x46, 0xFE,                                       // N
+    0x20, 0x26, 0xFE,                                                   // I
+    0x00, 0x46, 0xFF, 0x06, 0x40, 0xFE,                                 // X
+    0xFD }
+
+/// The name, its lower left corner at x0, y0; an up step is 20
+proc big_name(x0: word, y0: word) {
+    var left_ = x0
+    var p = &letters[0]
+    var up = true
+    while *p != 0xFD {
+        var c = *p++
+        if c == 0xFE {
+            left_ += 92
+            up = true
+        } else if c == 0xFF {
+            up = true
+        } else {
+            var px = left_ + word(c >> 4) * 15
+            var py = y0 + word(c & 15) * 20
+            if up { move(px, py) } else { to(px, py) }
+            up = false
+        }
+    }
+}
+/// Straight lines that make a curve, in all four corners
+proc corners() {
+    for i in 0..17 {
+        var far = word(i) * 18
+        var near = 288 - far
+        move(far, 48)
+        to(0, 48 + near)
+        move(1023 - far, 48)
+        to(1023, 48 + near)
+        move(far, 779)
+        to(0, 779 - near)
+        move(1023 - far, 779)
+        to(1023, 779 - near)
+    }
+}
+proc page_letters() {
+    corners()
+    var d: word = 0
+    repeat 5 {
+        big_name(100 + d, 390 + d)
+        d += 3
+    }
+    text(420, 340, "4010 COMPUTER")
+    text(399, 309, "DISPLAY TERMINAL")
+    text(315, 230, "1024 x 780 points, from 1972")
+    text(308, 199, "on a Commodore 128, 640 x 200")
+}
+
+// ------------------------------------------------------------- 2: a surface
+
+const COLUMNS = 128
+var height:  word[256]          // over the root of the distance, by quarters
+var horizon: word[COLUMNS]      // the highest line so far: what is lower is behind it
+
+proc page_hat() {
+    for i in 0..256 {
+        var r = lo(i)
+        height[i] = cosine(scale(230, 255 - r), (r << 1) + (r >> 1)) + 40
+    }
+    fill(&horizon, 0, 256)
+    var down = 40               // the row, from the front
+    var base: word = 60
+    var shift: byte = 0
+    repeat 27 {
+        var near = down
+        if near >= 128 { near = 0 - near }
+        var rest = square(near)
+        var root: byte = 255
+        var seen = false
+        for i in 0..97 {
+            var side: byte = 48 - i
+            if side >= 128 { side = 0 - side }
+            var from = (rest + square(side)) << 4
+            root = root_of(from, root)
+            var y = base + height[root]
+            var x = (word(i) + word(shift)) * 8 + 14
+            var h = &horizon[i + shift]
+            if y >= *h {
+                if !seen {
+                    if i == 0 { move(x, y) } else {
+                        move(x - 8, *(h - 1))
+                        to(x, y)
+                    }
+                } else { to(x, y) }
+                *h = y
+                seen = true
+            } else {
+                if seen { to(x, *h) }           // it goes behind just there
+                seen = false
+            }
+        }
+        base += 13
+        shift += 1
+        down -= 3
+    }
+    text(20, 740, "The lines behind the hill are left out:")
+    text(20, 709, "on this tube nothing can be erased.")
+}
+proc square(n: byte) -> word { return scale(word(n) << 8, n) }
+/// The root of v, from the one before, r: the distances change little from point to point
+proc root_of(v: word, r: byte) -> byte {
+    var n = r
+    while square(n) > v { n -= 1 }
+    while n != 255 && square(n + 1) <= v { n += 1 }
+    return n
+}
+
+// ------------------------------------------------------------- 3: a globe
+
+const RADIUS = 330
+const TILT   = 18
+var pen:   bool                 // a line has begun
+var front: bool                 //   on the near side
+
+/// To the point at this latitude and longitude. The far side is dotted
+proc globe_at(lat: byte, lon: byte) {
+    var up = sine(RADIUS, lat)
+    var out = cosine(RADIUS, lat)
+    var near = cosine(out, lon)
+    var x = 640 + sine(out, lon)
+    var y = 392 + cosine(up, TILT) - sine(near, TILT)
+    var here_ = hi(sine(up, TILT) + cosine(near, TILT)) < 128
+    if pen {
+        if here_ != front { shade(here_) }
+        to(x, y)
+    } else {
+        shade(here_)
+        move(x, y)
+        pen = true
+    }
+}
+proc shade(near: bool) {
+    front = near
+    // a line type is told in text, and the line goes on from where it was
+    if near { line_type('`') } else { line_type('a') }
+}
+proc page_globe() {
+    var lon: byte = 0
+    repeat 16 {
+        pen = false
+        var lat: byte = 0 - 56
+        repeat 29 {
+            globe_at(lat, lon)
+            lat += 4
+        }
+        lon += 16
+    }
+    var lat_ring: byte = 0 - 48
+    repeat 7 {
+        pen = false
+        lon = 0
+        repeat 65 {
+            globe_at(lat_ring, lon)
+            lon += 4
+        }
+        lat_ring += 16
+    }
+    line_type('`')
+    text(0, 740, "A globe")
+    text(0, 680, "The near side is")
+    text(0, 649, "solid, the far")
+    text(0, 618, "side dotted: line")
+    text(0, 587, "types came with")
+    text(0, 556, "the 4014.")
+}
+
+// ------------------------------------------------------------- 4: curves
+
+struct Curve {
+    x:     word                 // its middle
+    y:     word
+    big:   word
+    small: word
+    a:     byte                 // so many turns of each
+    b:     byte
+    kind:  byte                 // the line type
+}
+data curves: Curve[] = {
+    { 180, 570, 100, 70, 1,  6, '`' },
+    { 512, 570, 85,  85, 2, 7, '`' },
+    { 844, 570, 120, 50, 1, 249, '`' },
+    { 180, 210, 85, 85, 3, 252, '`' },
+    { 512, 210, 130, 40, 1, 11, 'a' },
+    { 844, 210, 60, 110, 1, 251, '`' },
+}
+proc page_curves() {
+    for i in 0..len(curves) {
+        var c = &curves[i]
+        line_type(c.kind)
+        var t: byte = 0
+        var u: byte = 0
+        var first = true
+        repeat 129 {
+            var x = c.x + cosine(c.big, t) + cosine(c.small, u)
+            var y = c.y + sine(c.big, t) + sine(c.small, u)
+            if first { move(x, y) } else { to(x, y) }
+            first = false
+            t += c.a << 1
+            u += c.b << 1
+        }
+    }
+    line_type('`')
+    text(340, 750, "Wheels turning on wheels")
+}
+
+// ------------------------------------------------------------- 5: a plot
+
+proc page_plot() {
+    move(100, 740)
+    to(100, 90)
+    to(1000, 90)
+    var x: word = 100
+    for i in 0..11 {
+        move(x, 90)
+        to(x, 76)
+        if i == 10 {
+            text(x - 14, 44, "10")
+        } else {
+            text(x - 5, 44, " ")
+            say('0' + i)
+        }
+        x += 90
+    }
+    var y: word = 115
+    for i in 0..5 {
+        move(100, y)
+        to(86, y)
+        text(20, y - 9, " ")
+        if i < 2 { say('-') } else if i > 2 { say('+') } else { say(' ') }
+        if i == 0 || i == 4 { say('2') } else if i == 2 { say('0') } else { say('1') }
+        y += 150
+    }
+    line_type('b')                              // no force
+    move(100, 415)
+    to(1000, 415)
+    line_type('`')
+    var a: byte = 0
+    move(100, 415)
+    for i in 0..226 {                           // the swing
+        to(100 + word(i) * 4, 415 + sine(scale(300, 255 - i), a))
+        a += 7
+    }
+    line_type('d')                              // what it stays within
+    move(100, 715)
+    to(1000, 451)
+    move(100, 115)
+    to(1000, 379)
+    line_type('`')
+    text(480, 730, "A SPRING, LET GO")
+    text(660, 670, "cm, over seconds")
+    text(660, 639, "dashes: friction")
+}
+
+// ------------------------------------------------------------- 6: the cross hairs
+
+proc page_draw() {
+    text(0, 748, "Your turn. Cursor keys or the mouse move the cross hairs.")
+    text(0, 717, "SPACE, left button: a line to there. M, right button: only go there.")
+    text(0, 686, "0-4: the kind of line.  N: a new page.  Q: end.")
+    var begun = false
+    var x: word = 0
+    var y: word = 0
+    loop {
+        say(ESC)
+        say(26)
+        var c = upper(wait_key())
+        var ax = word(answer() & 31) << 5
+        ax = ax | word(answer() & 31)
+        var ay = word(answer() & 31) << 5
+        ay = ay | word(answer() & 31)
+        answer()                                // RETURN
+        switch c {
+            'Q', 3, ESC { return }
+            'N' {
+                new_page()
+                begun = false
+            }
+            '0', '1', '2', '3', '4' { line_type('`' + c - '0') }
+            else {
+                if begun && c != 'M' && c != 'R' {
+                    move(x, y)
+                    to(ax, ay)
+                } else {
+                    move(ax, ay)                // a dot, to see where
+                    to(ax, ay)
+                }
+                begun = true
+                x = ax
+                y = ay
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------
+
+var ccp_line: byte[80]
+proc main() {
+    start_up()
+    while get_key() != 0 {}
+    say(ESC)                                    // are you a Tektronix? It tells its state and the place
+    say(5)
+    if answer() == 0 {
+        if *(0x80 as *byte) != 0 { fail(&lost[0]) }     // (TERM was tried already)
+        var p = command(&ccp_line[1], &term_[0])
+        p = add(p, &tek_[0])
+        p = add(p, &name_[0])
+        hand_over(&ccp_line[0])
+    }
+    repeat 5 { answer() }
+    new_page()
+    page_letters()
+    if page_done("TEKDEMO 1: letters are lines, too") { return }
+    page_hat()
+    if page_done("2: a surface") { return }
+    page_globe()
+    if page_done("3: a globe") { return }
+    page_curves()
+    if page_done("4: curves") { return }
+    page_plot()
+    if page_done("5: a plot, its daily work") { return }
+    page_draw()
+    new_page()
+}

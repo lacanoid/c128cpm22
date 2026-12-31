@@ -91,7 +91,7 @@ which is full); low-res, so it needs the 64K video chip.
   behind.
 - The **season** goes by the month. The sky follows the hour, with sunrise and sunset by
   the season; the **moon** has its real phase. Snow, petals, leaves, smoke,
-  butterflies or fireflies, a boat, a bird, a cat now and then (at night Fortune with a hoop); from 6 December to 6
+  butterflies or fireflies, a boat, a bird, a cat now and then (at night who belongs to the release: a lion); from 6 December to 6
   January there are lights on the tree.
 - **ANALOG** (or the key A) shows a face with an hour, a minute and a second hand, the date
   beside it.
@@ -114,6 +114,7 @@ the tarot. The old ones stay:
 | v0.6 - v0.8 | (none yet) | a beach at sunset, with a boat, a UFO and two cats | a house by a lake below the mountains (since v0.8) |
 | v0.9 | IX, the Hermit | the old man with his lantern in the mountains, with an owl, a wolf and mist | a windmill by a canal; at night the Hermit walks by |
 | v0.10 | X, the Wheel of Fortune | blindfolded Fortune at her wheel, which turns, with a sphinx, a snake and a jackal riding on it | a fair by a river, with a big wheel; at night Fortune rolls a hoop by |
+| v0.11 | XI, Strength | a woman who closes a lion's mouth with her bare hands; a light runs along the sign of infinity over her, the lion's tail sways, its cub is after a butterfly | a castle over a lake, with two stone lions on the shore; at night one of them goes for a walk |
 
 Each release is a file in `tools/pictures/`: `beach()`, CKTERM's picture; `SPRITES` and
 `BEACH`, what moves over it, where and how, and the stars; `clock(season)`, TWCLOCK's

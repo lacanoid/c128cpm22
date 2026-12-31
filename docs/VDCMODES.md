@@ -1,8 +1,8 @@
 # The C128's 80-column screen: graphics modes
 
 For anyone who wants pictures on the 8563/8568 (the VDC), also outside this project. Each mode has a
-number, as on an IBM PC, so that programs, files and streams can name it. CKHIRES.COM shows 1 to 11
-and 14, in this order (`src/test/cpm/ckhires.hz`: a complete example).
+number, as on an IBM PC, so that programs, files and streams can name it. CKHIRES.COM shows all
+but 0, 12 and 13, chosen from a menu (`src/test/cpm/ckhires.hz`: a complete example).
 
 There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX driver uses mode 4
 (docs/GRAPHICS.md), and CKHIRES sets the registers itself, as described here.
@@ -26,11 +26,22 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
 | 12 | **160 x 100** ("low-res", ESC V 1) | 16, any point any colour | 4 x 2 is a point | (8000, always F0h) | 8000 | 64K | right |
 | 13 | text, 40 x 25 | 16, or two | 8 x 8 | 1000 | 1000 | 16K | right |
 | 14 | 320 x 200 | 16 | 8 x 4 | 8000 | 2000 | 16K | right |
+| 15 | text, 80 x 30, PAL | 16, or two | 8 x 8 | 2400 | 2400 | 16K | right |
+| 16 | text, 80 x 60 interlaced, PAL | 16, or two | 8 x 8 | 4800 | 4800 | 64K | **wrong** |
+| 17 | 640 x 240, PAL | two | - | 19200 | - | 64K | right |
+| 18 | 640 x 240, PAL | 16 | 8 x 2 | 19200 | 9600 | 64K | right |
+| 19 | 640 x 480 interlaced, PAL | two | - | 38400 | - | 64K | **wrong** |
+| 20 | 640 x 480 interlaced, PAL | 16 | 8 x 8 | 38400 | 4800 | 64K | **wrong** |
+| 21 | text, 80 x 50 interlaced | 16, or two | 8 x 8 | 4000 | 4000 | 64K | **wrong** |
 
 - **Right**: in modes 1 to 7 and 14 every point of a test picture was compared with a screenshot; 0, 12 and 13 are
   in daily use. **None of this was tried
   on a real C128 yet**, and on 16K none of the pictures: "16K" says only that they fit.
 - Two colours: for the whole screen. 16 colours: any two of them in each cell.
+- **15 to 21** (the user, 2026-12-31) are only in CKHIRES so far. A PAL frame has 312 lines, an NTSC one 264: 240 fit in both, in VICE too (NTSC: up to
+  the picture's very edge, so a monitor may hide some). R6 is 30 rows, R7 half way between them and the frame's end: (frame + 30) / 2, in rows of 8.
+  Here "right" means looked at in VICE, not compared point by point. For daily use programs and the console driver must first ask for the number of rows instead of
+  knowing 25 (docs/PLAN.md).
 - Points: at 640 x 200 about twice as high as wide, at 320 x 200 about square.
 - More than 80 cells across works on many monitors, but not in VICE.
 - **More with less**: a bitmap that never changes, and only the colour bytes are written: mode 12, and the

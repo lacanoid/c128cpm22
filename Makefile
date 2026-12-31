@@ -277,7 +277,7 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
 # our small programs, in HZ/M since v0.10
-HZAPPS = help font sound screen twclock bloki
+HZAPPS = help font sound screen twclock bloki tekdemo gplot
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
 $(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
@@ -294,7 +294,9 @@ $(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz acclist.hz
 $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com: src/test/cpm/twin.z80
 $(B)/twdemo.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
-$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
+$(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/tekdemo.z80 $(B)/gplot.z80: src/test/cpm/handover.hz
+$(B)/gplot.z80: $(addprefix src/test/cpm/,float.hz expr.hz)
+$(B)/gplot.com: src/test/cpm/float.inc
 $(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
@@ -479,18 +481,21 @@ CLOCKFILES = --cpmfile 2:TWCLOCK.COM=$(B)/twclock.com --cpmfile 4:TWCLOCK.SCR=$(
 # the diagnostics disk's (the user: not on the others)
 CKTESTS = ckhello ckwrite ckspeed ckcur ckbell ckmouse ckwboot cktop ckzap cklores cklend ckops ckui
 # (REPORT.COM is on the diagnostics disk too, but not on the test disks)
-DEMOS = twdemo ckterm ckhires
+DEMOS = twdemo ckterm ckhires tekdemo
 DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) $(GSXFILES)
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
 GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
 # example pictures for GSXDRAW, beside it (not on ZPM3's disk, nor on the test disks, which have to leave room)
-DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT
+DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT TRAIN WAVE
+# more of them where there is room: CP/M 3's disk, the desktop disk
+DRAWINGS3 = $(DRAWINGS) DESERT TOUCAN CUBES PLAN
 FTLFILES = $(foreach f,$(TRANSLATORS),--cpmfile 4:$(call uc,$(f)).FTD=$(B)/$(f).ftd)
 DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
+DRAWFILES3 = $(foreach f,$(DRAWINGS3),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl --cpmfile TEK.PRL/S=$(B)/tek.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS:%=$(B)/%.DRW)
-$(DRAWINGS:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS3:%=$(B)/%.DRW)
+$(DRAWINGS3:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
 	$(PYTHON) tools/mkdrw.py $@
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
@@ -550,6 +555,11 @@ $(B)/cpmtris.com: $(B)/cpmtris.p
 $(B)/ftm.com: refs/ftm/FTM.COM tools/mkftm.py | $(B)
 	$(PYTHON) tools/mkftm.py $< $@
 FTMFILE = --cpmfile 3:FTM.COM=$(B)/ftm.com
+# GPLOT, the small plotter, with an example (docs/GPLOT.md): on CP/M 3's disk and the desktop disk only, for the same reason
+$(B)/hills.plt $(B)/days.dat: $(B)/%: src/gplot/% | $(B)
+	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
+PLOTDEPS = $(B)/gplot.com $(B)/gplot.app $(B)/hills.plt $(B)/days.dat
+PLOTFILES = --cpmfile 2:GPLOT.COM=$(B)/gplot.com --cpmfile 2:GPLOT.APP=$(B)/gplot.app --cpmfile 2:HILLS.PLT=$(B)/hills.plt --cpmfile 2:DAYS.DAT=$(B)/days.dat
 crlf = $(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\r',b'').replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')"
 $(B)/te.txt: $(TEDIR)/README.MD | $(B)
 	$(crlf) $< $@
@@ -588,7 +598,7 @@ HELPHLP = $(B)/help22.hlp
 HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
 $(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
 	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $< $@
-SYSDEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
+SYSDEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
 $(B)/cpm22.d81: $(SYSDEPS)
@@ -1148,12 +1158,12 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
-C3DEPS = $(CFG) $(B)/ftm.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CFG) $(PLOTDEPS) $(B)/ftm.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG) | $(B3)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o FTM -o CWD src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o FTM -o GP -o CWD src/help/help.hlp src/help/help3.hlp $@
 # CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
 $(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
 	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
@@ -1162,7 +1172,7 @@ $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
 $(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
 	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES3) $(PLOTFILES)
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE
@@ -1301,14 +1311,14 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	$(foreach f,$(DTUTIL),--cpmfile $(f).COM/S=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(DTOURS),--cpmfile $(f).COM/S=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM/S=$(B3)/cbm.com \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/help.hlp \
-	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl \
+	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
 	--cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
-	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(FTMFILE) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(FTMFILE) $(PLOTFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
 	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \
-	$(foreach f,$(DRAWINGS),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
+	$(foreach f,$(DRAWINGS3),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
 	--cpmfile 14:CONFIG.INI=$(DT)/configdt.ini --cpmfile 14:DESKTOP.INI=$(DT)/desktpdt.ini
 
 # Commodore's CP/M 3 built on the host by DRI's tools, against the

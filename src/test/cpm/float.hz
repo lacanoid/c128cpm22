@@ -1,0 +1,395 @@
+// float.hz - numbers with a point and the usual functions, for `uses "float.hz"` (docs/LANGUAGE.md). In HZ/M; the four
+// operations are assembler, float.inc. tests/test_float.py compares all of it with Python.
+//
+// A Float is four bytes, seven digits, up to 1.7E38. The first one of a call takes the result: fadd(&a, &b) is a += b.
+// What cannot be sets FERR: fault() tells it, and forgets it.
+
+struct Float {
+    low:   byte
+    mid:   byte
+    high:  byte                 // its top bit is the sign
+    power: byte                 // + 128; 0: the number is 0
+}
+include "float.inc"
+extern proc FADD(a: *Float in HL, b: *Float in DE) trusted
+extern proc FSUB(a: *Float in HL, b: *Float in DE) trusted
+extern proc FMUL(a: *Float in HL, b: *Float in DE) trusted
+extern proc FDIV(a: *Float in HL, b: *Float in DE) trusted
+extern proc FFROM(n: word in HL, to: *Float in DE) trusted              // n with a sign
+extern proc FFLOOR(a: *Float in HL) -> word in HL trusted
+extern proc FCMP(a: *Float in HL, b: *Float in DE) -> byte in A trusted // 0 the same, 1 a is larger, 0xFF smaller
+asm proc fault() -> bool in C trusted {
+        LD    HL,FERR
+        LD    A,(HL)
+        LD    (HL),0
+        ADD   A,0FFh
+        RET
+}
+asm proc set_fault() trusted {
+        LD    A,1
+        LD    (FERR),A
+        RET
+}
+proc fset(to: *Float, from: *Float) { copy(to as *byte, from as *byte, 4) }
+proc fneg(a: *Float) { if a.power != 0 { a.high = a.high ^ 0x80 } }
+proc fnull(a: *Float) { fill(a as *byte, 0, 4) }
+
+data one:     Float = { 0x00, 0x00, 0x00, 129 }
+data half_:   Float = { 0x00, 0x00, 0x00, 128 }
+data ten:     Float = { 0x00, 0x00, 0x20, 132 }
+data pi:      Float = { 0xDB, 0x0F, 0x49, 130 }
+data by_quarter: Float = { 0x83, 0xF9, 0x22, 128 }   // 2 / pi
+data half_pi: Float = { 0xDB, 0x0F, 0x49, 129 }
+data log2_e:  Float = { 0x3B, 0xAA, 0x38, 129 }
+data ln_2:    Float = { 0x18, 0x72, 0x31, 128 }
+data root_half: Float = { 0xF3, 0x04, 0x35, 128 }
+data root_3:  Float = { 0xD7, 0xB3, 0x5D, 129 }
+data sixth_pi: Float = { 0x92, 0x0A, 0x06, 128 }
+data tan_15:  Float = { 0xA3, 0x30, 0x09, 127 }
+data for_sine: Float[] = {       // sin(pi/2 z) / z, in z * z; the highest power first
+    { 0xB0, 0x4D, 0xE6, 110 },
+    { 0x04, 0x0A, 0x28, 116 },
+    { 0x97, 0x68, 0x99, 121 },
+    { 0xE0, 0x35, 0x23, 125 },
+    { 0xE7, 0x5D, 0xA5, 128 },
+    { 0xDB, 0x0F, 0x49, 129 },
+}
+data for_exp: Float[] = {       // 2 to the x, -1/2 to 1/2
+    { 0x73, 0x60, 0x00, 113 },
+    { 0x3D, 0x36, 0x22, 116 },
+    { 0xBB, 0xC3, 0x2E, 119 },
+    { 0xEC, 0x94, 0x1D, 122 },
+    { 0x47, 0x58, 0x63, 124 },
+    { 0xF0, 0xFD, 0x75, 126 },
+    { 0x18, 0x72, 0x31, 128 },
+    { 0x00, 0x00, 0x00, 129 },
+}
+data for_ln: Float[] = {       // ln((1 + s) / (1 - s)) / s, in s * s
+    { 0x39, 0x8E, 0x63, 126 },
+    { 0x25, 0x49, 0x12, 127 },
+    { 0xCD, 0xCC, 0x4C, 127 },
+    { 0xAB, 0xAA, 0x2A, 128 },
+    { 0x00, 0x00, 0x00, 130 },
+}
+data for_atan: Float[] = {       // atan(x) / x to 15 degrees, in x * x
+    { 0xEB, 0x23, 0x45, 125 },
+    { 0xBF, 0x5B, 0x91, 126 },
+    { 0xCA, 0xC6, 0x4C, 126 },
+    { 0xA4, 0xAA, 0xAA, 127 },
+    { 0x00, 0x00, 0x00, 129 },
+}
+
+var f_x: Float                  // what these work with
+var f_y: Float
+var f_z: Float
+
+/// A sum of n powers of what is at `to`, which gets it; c: the factors
+proc poly(to: *Float, c: *Float, n: byte) {
+    fset(&f_x, to)
+    var p = c
+    fset(to, p)
+    repeat n - 1 {
+        FMUL(to, &f_x)
+        p += 1
+        FADD(to, p)
+    }
+}
+proc fsqrt(a: *Float) {
+    if a.power == 0 { return }
+    if a.high >= 0x80 {
+        fnull(a)
+        set_fault()
+        return
+    }
+    fset(&f_y, a)
+    f_y.power = (a.power >> 1) + 64                 // half the exponent is near enough to begin with
+    repeat 5 {
+        fset(&f_z, a)
+        FDIV(&f_z, &f_y)
+        FADD(&f_y, &f_z)
+        f_y.power -= 1
+    }
+    fset(a, &f_y)
+}
+/// 2 to the a
+proc fexp2(a: *Float) {
+    fset(&f_y, a)
+    FADD(&f_y, &half_)
+    var n = FFLOOR(&f_y)
+    if n + 127 >= 254 {
+        if a.high >= 0x80 {
+            fault()
+            fnull(a)
+            return
+        }
+        n = 127
+        set_fault()
+    }
+    FFROM(n, &f_y)
+    FSUB(a, &f_y)
+    poly(a, &for_exp[0], len(for_exp))
+    a.power += lo(n)
+}
+proc fexp(a: *Float) {
+    FMUL(a, &log2_e)
+    fexp2(a)
+}
+proc fln(a: *Float) {
+    if a.power == 0 || a.high >= 0x80 {
+        fnull(a)
+        set_fault()
+        return
+    }
+    var n = word(a.power) - 128
+    a.power = 128                                   // 1/2 to 1, then to the root of 2 around 1
+    if FCMP(a, &root_half) == 0xFF {
+        a.power = 129
+        n -= 1
+    }
+    fset(&f_y, a)
+    FADD(&f_y, &one)
+    FSUB(a, &one)
+    FDIV(a, &f_y)
+    fset(&f_y, a)
+    FMUL(a, a)
+    poly(a, &for_ln[0], len(for_ln))
+    FMUL(a, &f_y)
+    FFROM(n, &f_y)
+    FMUL(&f_y, &ln_2)
+    FADD(a, &f_y)
+}
+/// The sine of a quarters of a turn
+proc by_quarters(a: *Float) {
+    fset(&f_y, a)
+    if f_y.power != 0 { f_y.power -= 1 }
+    FADD(&f_y, &half_)
+    var n = FFLOOR(&f_y)                            // whole half turns
+    FFROM(n, &f_y)
+    if f_y.power != 0 { f_y.power += 1 }
+    FSUB(a, &f_y)
+    fset(&f_y, a)
+    FMUL(a, a)
+    poly(a, &for_sine[0], len(for_sine))
+    FMUL(a, &f_y)
+    if lo(n) & 1 != 0 { fneg(a) }
+}
+proc fsin(a: *Float) {
+    FMUL(a, &by_quarter)
+    by_quarters(a)
+}
+proc fcos(a: *Float) {
+    FMUL(a, &by_quarter)
+    FADD(a, &one)
+    by_quarters(a)
+}
+var f_w: Float
+proc ftan(a: *Float) {
+    fset(&f_w, a)
+    fcos(&f_w)
+    fsin(a)
+    FDIV(a, &f_w)
+}
+proc fatan(a: *Float) {
+    var sign = a.high & 0x80
+    a.high = a.high & 0x7F
+    var turned = FCMP(a, &one) == 1
+    if turned {                                     // of 1 / a, from a quarter turn
+        fset(&f_y, a)
+        fset(a, &one)
+        FDIV(a, &f_y)
+    }
+    var more = FCMP(a, &tan_15) == 1
+    if more {                                       // 30 degrees less
+        fset(&f_y, a)
+        FADD(&f_y, &root_3)
+        FMUL(a, &root_3)
+        FSUB(a, &one)
+        FDIV(a, &f_y)
+    }
+    fset(&f_y, a)
+    FMUL(a, a)
+    poly(a, &for_atan[0], len(for_atan))
+    FMUL(a, &f_y)
+    if more { FADD(a, &sixth_pi) }
+    if turned {
+        FSUB(a, &half_pi)
+        fneg(a)
+    }
+    if sign != 0 { fneg(a) }
+}
+proc fasin(a: *Float) {
+    fset(&f_w, a)
+    FMUL(&f_w, &f_w)
+    FSUB(&f_w, &one)
+    fneg(&f_w)
+    if f_w.power == 0 {                             // 1 or -1
+        FMUL(a, &half_pi)
+        return
+    }
+    fsqrt(&f_w)
+    FDIV(a, &f_w)
+    fatan(a)
+}
+proc facos(a: *Float) {
+    fasin(a)
+    FSUB(a, &half_pi)
+    fneg(a)
+}
+/// a to the b; below 0 only for a whole b
+proc fpow(a: *Float, b: *Float) {
+    if b.power == 0 {
+        fset(a, &one)
+        return
+    }
+    if a.power == 0 {
+        if b.high >= 0x80 { set_fault() }
+        return
+    }
+    fset(&f_w, b)
+    var n = FFLOOR(&f_w)
+    FFROM(n, &f_w)
+    if FCMP(&f_w, b) == 0 && n + 64 < 129 {         // by multiplying
+        var down = hi(n) >= 0x80
+        if down { n = 0 - n }
+        fset(&f_w, a)
+        fset(a, &one)
+        while n != 0 {
+            if lo(n) & 1 != 0 { FMUL(a, &f_w) }
+            n = n >> 1
+            if n != 0 { FMUL(&f_w, &f_w) }
+        }
+        if down {
+            fset(&f_w, a)
+            fset(a, &one)
+            FDIV(a, &f_w)
+        }
+        return
+    }
+    fln(a)
+    FMUL(a, b)
+    fexp(a)
+}
+
+// ------------------------------------------------------------- as text
+
+/// The number written at p; where it ends (p: there is none). 12, .5, 1.5e-3
+proc fread(p: *byte, to: *Float) -> *byte {
+    fnull(to)
+    var q = p
+    var places: word = 0
+    var point = false
+    var some = false
+    loop {
+        var c = *q
+        if c == '.' && !point { point = true } else {
+            if c < '0' || c > '9' { break }
+            some = true
+            FMUL(to, &ten)
+            FFROM(word(c - '0'), &f_y)
+            FADD(to, &f_y)
+            if point { places -= 1 }
+        }
+        q += 1
+    }
+    if !some { return p }
+    if *q | 0x20 == 'e' {
+        var e = q + 1
+        var minus = *e == '-'
+        if minus || *e == '+' { e += 1 }
+        if *e >= '0' && *e <= '9' {
+            var n: word = 0
+            while *e >= '0' && *e <= '9' {
+                n = n * 10 + word(*e - '0')
+                e += 1
+            }
+            if minus { n = 0 - n }
+            places += n
+            q = e
+        }
+    }
+    while places != 0 {
+        if hi(places) >= 0x80 {
+            FDIV(to, &ten)
+            places += 1
+        } else {
+            FMUL(to, &ten)
+            places -= 1
+        }
+    }
+    return q
+}
+/// The number at `to`, as short as it is with this many digits at most, a 0 after it; where that is
+proc fwrite(a: *Float, to: *byte, digits: byte) -> *byte {
+    var p = to
+    fset(&f_x, a)
+    if f_x.power == 0 {
+        *p++ = '0'
+        *p = 0
+        return p
+    }
+    if f_x.high >= 0x80 {
+        *p++ = '-'
+        fneg(&f_x)
+    }
+    var e: word = 0                                 // d.dddd times 10 to the e
+    while FCMP(&f_x, &ten) != 0xFF {
+        FDIV(&f_x, &ten)
+        e += 1
+    }
+    while FCMP(&f_x, &one) == 0xFF {
+        FMUL(&f_x, &ten)
+        e -= 1
+    }
+    fset(&f_y, &half_)                              // rounded
+    repeat digits - 1 { FDIV(&f_y, &ten) }
+    FADD(&f_x, &f_y)
+    if FCMP(&f_x, &ten) != 0xFF {
+        FDIV(&f_x, &ten)
+        e += 1
+    }
+    var small = e + 5 < word(digits) + 5            // 0.0001 to 99999: without e
+    var before = lo(e)                              // digits before the point, less one
+    var exponent = e
+    if small {
+        exponent = 0
+        if hi(e) >= 0x80 {
+            *p++ = '0'
+            *p++ = '.'
+            while e != 0xFFFF {
+                *p++ = '0'
+                e += 1
+            }
+            before = 0xFF
+        }
+    } else { before = 0 }
+    var last = p                                    // behind the last that is not a 0 behind the point
+    for i in 0..digits {
+        var d = FFLOOR(&f_x)
+        FFROM(d, &f_y)
+        FSUB(&f_x, &f_y)
+        FMUL(&f_x, &ten)
+        *p++ = '0' + lo(d)
+        if d != 0 || before != 0xFF && i <= before { last = p }
+        if i == before { *p++ = '.' }
+    }
+    p = last
+    if exponent != 0 {
+        *p++ = 'e'
+        if hi(exponent) >= 0x80 {
+            *p++ = '-'
+            exponent = 0 - exponent
+        }
+        var n = lo(exponent)
+        if n >= 10 {
+            var t: byte = '0'
+            while n >= 10 {
+                n -= 10
+                t += 1
+            }
+            *p++ = t
+        }
+        *p++ = '0' + n
+    }
+    *p = 0
+    return p
+}
