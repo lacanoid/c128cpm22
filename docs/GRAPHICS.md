@@ -180,7 +180,9 @@ The colours are the VDC's own numbers here (docs/VDCMODES.md), not GSX's. One nu
 2 as its first number instead of 1. Colour 0 is black, all others are white; the cells' colours are set once and never looked at again. 14 to
 27% faster than colour in VICE, for lines, areas and letters (docs/SPEED.md "Drawing"): the rest of the time is the dots', which are the same.
 
-- GSXDRAW: View > Monochrome. A picture keeps its colours, they are only not shown. What is saved so opens so again; the next picture with colours
+- GSXDRAW: View > Monochrome (and 640 x 400). A picture keeps its colours. A solid filling is shown as a halftone as light as its colour: blue, red,
+  magenta, green, cyan, yellow are the six from thin to thick, white is solid (gsxdraw.hz `shades`). Lines, markers and text are white, black is black, a filling
+  with a pattern keeps it. Only GSXDRAW does so: to other programs every colour is white. What is saved so opens so again; the next picture with colours
   brings them back, unless the menu asked for black and white.
 - With an ASSIGN.SYS that has a line for 1, a second one is needed: `02 A:DDC128`. Without the file it works by itself.
 - It is one driver: both halves are assembled a second time (`MONO` = 1), both kinds have the same addresses, and tools/mkprl.py puts the bytes that

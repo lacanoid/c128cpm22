@@ -806,7 +806,7 @@ user area of a program that chains (BDOS 47 with FF: SCB 3Eh, 44h). v0.11's pict
 **GSXDRAW saves .GEM** (the default; 2026-12-31): GEM.FTS (src/ftl/gemsave.hz; 4096 bytes, not one free) writes and reads ours exactly, by notes in GEM's call 5, 99 (docs/GEM.md "Ours");
 GEM.FTD (5 bytes free) reads others'. tests/test_gemsave.py. **Several elements and groups** (2026-12-31): an element's bytes 6 and 7 are its group and its mark; tests/test_gsxselect.py has a model of it
 (GSXSELECT=n random runs); several have handles, made by hiui.hz's hi_turn, as a short line costs the GSX driver 15,000 cycles to set up. `append` may move `ceiling`: `firm` when something is above it. gsxdraw.com has 800 bytes left of its limit.
-**Next** (the user): zoom, .WMF and .SVG by .FTS files, colours as halftones in monochrome (docs/PLAN.md). BLOKI has a second look (`DOS`, `BW`, `40`, `80`; keys L C W), cursor down turns.
+**Next** (the user): zoom, .WMF and .SVG by .FTS files (docs/PLAN.md); colours as halftones in monochrome are done (`shades`). BLOKI has a second look (`DOS`, `BW`, `40`, `80`; keys L C W), cursor down turns.
 **BLOKI DOS "EXACTLY like dos versions"** (the user, 2026-12-31): the screen of version 3.12 by its author's picture, cell by cell; only the name is ours; no picture
 of an 80-column or monochrome one was found. **GSXDRAW, View > 640 x 400** (same day): hiui.hz `hi_screen(3)`, 8 rows of points a menu line "for now", properly sized menus in a
 later release (the user). 480 bytes left in gsxdraw.com. DDC400.PRL: CP/M 2.2's and the desktop disk only. KCALC is on no disk any more (the user), only in images/free-src.zip.

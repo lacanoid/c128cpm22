@@ -158,6 +158,9 @@ proc filling(style: byte) {
         }
     }
 }
+// solid in two colours: the halftone as light as each colour, so blue is the darkest and yellow the lightest beside white (the user:
+// "in a reasonable manner"). 0 is black, 7 white
+data shades: byte[] = { 1, 3, 5, 2, 6, 7, 4, 1 }
 proc draw(e: *Element) {
     var colour = word(e.colour)
     var style = word(e.style)
@@ -176,7 +179,8 @@ proc draw(e: *Element) {
         }
         else {
             set(25, colour)
-            filling(e.style)
+            if hi_plain && style == 1 { style = word(shades[e.colour & 7]) }
+            filling(lo(style))
         }
     }
     var n = word(e.n)

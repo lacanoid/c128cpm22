@@ -109,8 +109,7 @@ What helps most people first, and what other work rests on before that work. Det
 2. Selecting several elements, groups: done (2026-12-31; docs/GRAPHICS.md "GSXDRAW").
 3. Zoom, and a picture larger than the screen.
 4. Saving `.WMF`, by a translator that is loaded for it, as reading is. **`.SVG`** the same way, writing only ("yes", the user). Perhaps HPGL, reading too.
-5. **Colours as halftones in View > Monochrome** (the user, 2026-12-31: "we should do that, in a reasonable manner"): now every colour is white there. Fillings
-   get a pattern by the colour's brightness (yellow light, blue dark), lines and text stay solid; a filling that has a pattern already keeps it. The
+5. **Colours as halftones in View > Monochrome** (the user, 2026-12-31: "we should do that, in a reasonable manner"): done (same day, docs/GRAPHICS.md). The
    classic Mac's QuickDraw did not do it for programs either: on a black and white screen its eight old colours are black, but for white; the fine greys were
    patterns that the programs chose (docs/REFERENCES.md). For PRINT and PLOT the same table would do.
 

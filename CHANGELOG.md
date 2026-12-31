@@ -51,6 +51,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **BLOKI**, falling blocks as they first were on a Soviet PDP-11, in user area 3: blocks of `[]`, the Russian texts in Cyrillic letters, the old keys (7 left,
   9 right, 8 turn, 5 or SPACE drop) and the cursor keys. The question at the end wants Д or Н, in English Y or N. E changes to English, `BLOKI E` starts so.
   `BLOKI DOS`, or the key L, has the screen of the PC version of 1988, down to the letters, the statistics and the keys (4 drop, 6 faster, F1), in colors or white (BW, C), on 40 or 80 columns (40, 80, W). Cursor down turns too.
+- **Colors as halftones** in GSXDRAW's Monochrome and 640 x 400: a solid filling is as light as its color, from dark blue to light yellow. Until now all were white.
 - **640 x 400 in GSXDRAW**: View > 640 x 400, twice the rows, in black and white, interlaced (DDC400.PRL). VICE does not show it right; the menus are half as high there.
 - **GSX in two colours**: View > Monochrome in GSXDRAW, workstation 2 for other programs; lines, areas and letters are drawn 14 to 27% faster.
 - **Some hundred colours in GSX programs**: cells of two colours mixed with a halftone (function 130 of our driver). CKGSX in user area 6 shows a sunset with it.

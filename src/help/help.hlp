@@ -930,7 +930,9 @@ mouse moved with the button held (or X, by keys) draws a box round some;
 ^A takes all. ^G makes them a group, ^U takes it apart.
 Edit (Move, Copy, Scale, Front, Back, Delete), Color and Style are for all
 that is selected; with nothing, Color and Style are for the next new one.
-Undelete brings back what was deleted last. View: the grid, on or off.
+Undelete brings back what was deleted last. View: the grid;
+Monochrome, where colors are halftones; 640 x 400, twice the rows, where
+DDC400.PRL is on the disk (not right in VICE).
 It needs a VDC with 64K.
 @CKGSX
 CKGSX - pictures drawn with GSX

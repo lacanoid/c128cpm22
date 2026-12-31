@@ -155,6 +155,35 @@ class GsxDraw(unittest.TestCase):
         self.assertEqual((wave[10], files["A.DRW"][10], files["B.DRW"][10]), (1, 1, 0))
         self.assertEqual(elements(files["A.DRW"]), elements(wave))
 
+    def test_shades(self):
+        """in two colours a solid filling is a halftone as light as its colour; patterns, white and black stay"""
+        def bar(i, colour, style):
+            x, y = 1024 + i % 5 * 6144, 4914 + i // 5 * 8190
+            return struct.pack("<H6B4H", 16, BAR, colour, style, 2, 0, 0, x, y, x + 4096, y + 4914)
+        kinds = [(c, 1) for c in range(8)] + [(3, 5), (3, 8)]
+        body = b"".join(bar(i, *k) for i, k in enumerate(kinds)) + b"\0\0"
+        for plain in 0, 1:
+            data = b"GSXDRAW1" + struct.pack("<HB5x", len(body), plain) + body
+            data += bytes(-len(data) % 128)                                 # whole records
+            self.draw("V\x1b", files=[("A.DRW", data)], args=["A"])
+            light = []
+            for i in range(len(kinds)):
+                x, y = 20 + i % 5 * 120 + 12, 30 + i // 5 * 50 + 8
+                spots = [(a, b) for a in range(x, x + 40) for b in range(y, y + 16)]
+                if plain:                                                       # (there are no colours: the points themselves)
+                    lit = [self.picture.vdc[0x4000 + (199 - b) * 80 + (a >> 3)] << (a & 7) & 0x80 for a, b in spots]
+                else:
+                    lit = [self.picture.at(a, b) for a, b in spots]
+                light.append(sum(v != 0 for v in lit) / len(lit))
+            if plain:
+                order = [light[c] for c in (0, 3, 1, 6, 2, 4, 5, 7)]            # black blue red magenta green cyan yellow white
+                self.assertEqual(order, sorted(set(order)))
+                self.assertEqual((order[0], order[1], order[-1]), (0, .125, 1))
+                self.assertEqual(light[8:], pattern)                            # as in colour
+            else:
+                self.assertEqual(light[:8], [0] + [1] * 7)
+                pattern = light[8:]
+
     def test_leaves(self):
         """an unsaved picture is asked about; it ends"""
         self.draw("AB " + move(1, 1) + " FEF" + "\xff" * 9)
