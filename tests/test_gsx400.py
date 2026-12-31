@@ -91,15 +91,24 @@ class Tall(unittest.TestCase):
         self.assertAlmostEqual(len(r) / (3.1416 * 90 * 90), 1, delta=0.05)
 
     def test_text(self):
-        """sizes, turned; on whole cells and beside them; over the middle"""
+        """sizes, turned; on whole cells and beside them; over the middle. From 14 rows on a letter is twice as high as its points
+        are wide, as 80 in a line are then 16 rows high; on its side it is as large both ways"""
         import test_gsx
         glyphs = test_gsx.Gsx.glyphs
-        for k in (1, 2, 3):
+        for k, high in (1, 7), (1, 14), (2, 28), (3, 42), (1, 27):
             for turn in range(4):
+                tall = high >= 14 and turn % 2 == 0
+                if high >= 14 and not tall:
+                    k *= 2
                 x, y = 203 + k, 141 + k
                 step = [(8 * k, 0), (0, 8 * k), (-8 * k, 0), (0, -8 * k)][turn]
-                r = self.run_((12, [(0, 7 * k)], []), (13, [], [900 * turn]), (8, [(x, y)], [65, 77]))
-                self.assertEqual(self.lit(r), glyphs(self, "A", x, y, k, turn) | glyphs(self, "M", x + step[0], y + step[1], k, turn), (k, turn))
+                r = self.run_((12, [(0, high)], []), (13, [], [900 * turn]), (8, [(x, y)], [65, 77]))
+                want = glyphs(self, "A", x, y, k, turn) | glyphs(self, "M", x + step[0], y + step[1], k, turn)
+                if tall:                                        # each of its rows is two, the line stays
+                    want = {(a, y + (b - y) * 2 + c) for a, b in want for c in ((0, 1) if turn == 0 else (0, -1))}
+                self.assertEqual(self.lit(r), want, (k, high, turn))
+                if high >= 14 and not tall:
+                    k //= 2
         words = list(b"Quick text, 40 letters or more, in one go.")
         for mode in 1, 2, 3:
             for x, y in (24, 139), (24, 140), (27, 141), (31, 390), (0, 1):

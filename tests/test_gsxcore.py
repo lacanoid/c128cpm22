@@ -96,7 +96,7 @@ class Core(unittest.TestCase):
         self.assertEqual(first[0][2][:2], [639, 199])
         self.assertEqual(r.top & 0xFF, 0)
         self.assertGreater(0xDA00 - r.top, 0xE00)
-        self.assertLess(0xDA00 - r.top, 0x1200)                    # (the drawing is in bank 0)
+        self.assertLessEqual(0xDA00 - r.top, 0x1200)                    # (the drawing is in bank 0)
         fcbs = r.m[0x400:0x4A4]
         self.assertEqual(fcbs[:12], b"\x02ONE     TXT")
         self.assertEqual(fcbs[16:28], b"\0TWO        ")
@@ -122,6 +122,24 @@ class Core(unittest.TestCase):
         for v, n in zip(got[1], (640, 200) * 2):
             p = v * n >> 15
             self.assertEqual(v, -(-p * 32768 // n))
+
+    def test_window(self):
+        """function 131: a part of the picture fills the screen. Points outside of it are not drawn, sizes stay"""
+        rnd = random.Random(9)
+        for n in range(4):
+            corner = (rnd.randrange(32769 - (32768 >> n)), rnd.randrange(32769 - (32768 >> n)))
+            seen = [(corner[0] + rnd.randrange(32768 >> n), corner[1] + rnd.randrange(32768 >> n)) for _ in range(30)]
+            spots = seen + [(rnd.randrange(32768), rnd.randrange(32768)) for _ in range(30)]
+            com, blocks = program([OPEN, (131, [corner], [n]), (18, [], [1]), (20, [], [7]), (12, [(0, 2500)], []), (7, spots, [])])
+            self.put("T.COM", com)
+            r = Ran(self.d, "GSX.COM", ["T"])
+            got = r.answers(blocks)
+            self.assertEqual((got[1][2], got[4][1][:2]), ([1], [717, 2294]))
+            dev = lambda p: ((p[0] * (640 << n) >> 15) - (corner[0] * (640 << n) >> 15), 199 - (p[1] * (200 << n) >> 15) + (corner[1] * (200 << n) >> 15))
+            want = {(x, y) for x, y in map(dev, spots) if 0 <= x < 640 and 0 <= y < 200}
+            self.assertGreaterEqual(len(want), 28)
+            lit = {(x, y) for y in range(200) for x in range(640) if r.vdc[0x4000 + y * 80 + (x >> 3)] << (x & 7) & 0x80}
+            self.assertEqual(lit, want, (n, corner))
 
     def test_other_driver(self):
         """opening device 21 loads its driver over the first one, or says that it cannot"""

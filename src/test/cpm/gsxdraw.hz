@@ -7,7 +7,7 @@
 // bar over the picture (twui.hz, hiui.hz). A picture is a list of elements; those that are selected have a dashed frame round them
 // (their extent), and are changed, moved, copied, deleted. One of them is the current element: the menus show its style.
 //
-//   PICK    the space bar, the left button     on an element: it is selected, with its group; with SHIFT, or by +: it too, or
+//   PICK    the space bar, the left button     on an element: it is selected, with its group; with SHIFT, or by *: it too, or
 //                                              no longer. The mouse with its button held: a box, and all inside is selected
 //   DONE    RETURN, the right button           ends an element; else the menus, as the letters D F E A C S V
 //
@@ -16,7 +16,7 @@
 
 program gsxdraw
 stack 200
-limit 23552
+limit 26112
 
 uses "shell.hz"
 uses "hiui.hz"
@@ -86,6 +86,240 @@ proc area(colour: word, y0: word, y1: word) {
 }
 var box_x0: word
 var box_x1: word
+
+// ------------------------------------------------------------- the part of the picture that is seen
+
+// GSX's core does the counting (function 131, ours: src/gsx/gsx.hz): points are the picture's always. What goes far beyond the screen
+// is kept from the driver here, as it would look at each point of it
+const CLOSEST = 2
+var zoom:   byte                // 0 all of it, 1 twice as large, 2 four times
+var view_x: word                // the lower left corner, and the upper right one
+var view_y: word
+var view_right: word = 32767
+var view_top:   word = TOP
+
+/// A length of the screen's, measured in the picture; and the other way
+proc finer(v: word) -> word {
+    repeat zoom { v = v >> 1 }
+    return v
+}
+proc closer(v: word) -> word {
+    repeat zoom { v = v << 1 }
+    return v
+}
+proc set_view() {
+    ints[0] = word(zoom)
+    points[0] = view_x
+    points[1] = view_y
+    ints_out[0] = 0
+    gsx(131, 1, 1)
+    if ints_out[0] != 1 { look(0) }                     // (another core: it cannot)
+}
+/// `from` so that `at` is in the middle, of `all`
+proc begin_of(at: word, all: word) -> word {
+    var half = finer(all) >> 1
+    if at < half { return 0 }
+    var most = all - finer(all)
+    if at - half > most { return most }
+    return at - half
+}
+/// So many times as large, with the cursor in the middle
+proc look(how: byte) {
+    zoom = how
+    view_x = begin_of(x, 32767)
+    view_y = begin_of(y, TOP)
+    view_right = 32767
+    if how != 0 {                                       // from a whole point of the screen on, so that the last one is one too
+        view_x = from_dots(to_dots(view_x, 640), 640)
+        view_y = from_dots(to_dots(view_y, 200), 200)
+        view_right = view_x + finer(32767) - 4
+    }
+    view_top = view_y + finer(TOP)
+}
+proc look_again(how: byte) {
+    look(how)
+    set_view()
+    redraw()
+}
+/// v, or the nearest that is seen
+proc within(v: word, least: word, most: word) -> word {
+    if v < least || v >= 0xC000 { return least }        // (a box that moves can begin below 0)
+    if v > most { return most }
+    return v
+}
+/// The extent that was asked for last has something in the view, or almost
+proc is_seen() -> bool {
+    return left_ <= view_right && right_ + 300 >= view_x && low <= view_top + 500 && high + 500 >= view_y
+}
+/// From the picture's measure to the screen's points as large as they are now, `all` of them; and back, a little more than exactly
+proc to_dots(v: word, all: word) -> word { return portion(v, closer(all), 32767) }
+proc from_dots(n: word, all: word) -> word { return portion(n, 32767, closer(all)) + 2 }
+
+// Lines and polygons are cut off where the view ends: the driver is quick with a line only if all of it is on the screen, and goes
+// along the others point by point, wherever they are
+var edges: word[4]              // left, low, right, high
+/// `beside`: a little outside, so that the outline there is not seen. (Nothing of the picture is beyond its own edges.)
+proc cut_at(beside: word) {
+    edges[0] = 0
+    edges[1] = 0
+    if view_x > beside { edges[0] = view_x - beside }
+    if view_y > beside { edges[1] = view_y - beside }
+    edges[2] = view_right + beside
+    edges[3] = view_top + beside
+}
+var piece: word[4]              // a line
+var cuts:  word[152]            // a polygon
+
+proc is_out(p: *word, side: byte) -> bool {
+    var v = *(p + word(side & 1))
+    if side < 2 { return v < edges[side] }
+    return v > edges[side]
+}
+/// p, which is out at this side, goes along the line to q until it is not
+proc cut(p: *word, q: *word, side: byte) {
+    var a = word(side & 1)
+    var b = 1 - a
+    var by = portion(apart(*(p + a), edges[side]), apart(*(p + b), *(q + b)), apart(*(p + a), *(q + a)))
+    if *(q + b) < *(p + b) { by = 0 - by }
+    *(p + b) = *(p + b) + by
+    *(p + a) = edges[side]
+}
+/// The lines in `at`, n points
+proc cut_lines(at: *word, n: byte) {
+    var run: byte = 0
+    var p = at
+    repeat n - 1 {
+        copy(&piece, p, 8)
+        p += 2
+        var gone = false
+        var whole = true
+        for side in 0..4 {
+            var first_out = is_out(&piece[0], side)
+            var last_out = is_out(&piece[2], side)
+            if first_out && last_out { gone = true } else {
+                if first_out {
+                    cut(&piece[0], &piece[2], side)
+                    whole = false
+                }
+                if last_out { cut(&piece[2], &piece[0], side) }
+            }
+        }
+        if run != 0 && (gone || !whole) {                       // (as long as they hang together a pattern goes on)
+            gsx(6, word(run), 0)
+            run = 0
+        }
+        if !gone {
+            if run == 0 {
+                copy(&points[0], &piece[0], 4)
+                run = 1
+            }
+            copy(&points[word(run) << 1], &piece[2], 4)
+            run += 1
+        }
+    }
+    if run != 0 { gsx(6, word(run), 0) }
+}
+/// The polygon in `points`, one side of the view after the other; it is drawn whole if that gives too many points
+proc cut_polygon(n: byte) {
+    for side in 0..4 {
+        copy(&cuts, &points, word(n) << 2)
+        var before = &cuts[word(n - 1) << 1]
+        var p = &cuts[0]
+        var to = &points[0]
+        var m: byte = 0
+        var was_out = is_out(before, side)
+        repeat n {
+            var now_out = is_out(p, side)
+            if now_out != was_out {                             // where it goes through
+                copy(to, p, 4)
+                copy(&piece, before, 4)
+                if now_out { cut(to, &piece[0], side) } else {
+                    copy(to, &piece[0], 4)
+                    cut(to, p, side)
+                }
+                to += 2
+                m += 1
+            }
+            if !now_out {
+                copy(to, p, 4)
+                to += 2
+                m += 1
+            }
+            if m > 75 {
+                copy(&points, &cuts, word(n) << 2)
+                gsx(9, word(n), 0)
+                return
+            }
+            was_out = now_out
+            before = p
+            p += 2
+        }
+        if m < 3 { return }
+        n = m
+    }
+    gsx(9, word(n), 0)
+}
+
+/// A solid box of dots, from box_x0, y0 to before box_x1, y1
+proc dots_box(y0: word, y1: word) {
+    var x0 = box_x0
+    var x1 = box_x1
+    if x1 > closer(640) { x1 = closer(640) }
+    left_ = from_dots(x0, 640)
+    low = from_dots(y0, 200)
+    right_ = from_dots(x1, 640) - 12
+    high = from_dots(y1, 200) - 12
+    if left_ > view_right || right_ < view_x || high < view_y || low > view_top || x0 >= x1 { return }
+    points[0] = within(left_, view_x, view_right)       // (the driver would take one above or left of the screen for one far below)
+    points[1] = within(low, view_y, view_top)
+    points[2] = within(right_, view_x, view_right)
+    points[3] = within(high, view_y, view_top)
+    shape(1, 2)
+}
+/// Letters larger than the driver has them: each dot a box, those side by side one
+proc large_text(e: *Element) {
+    var k = closer(word(e.style))
+    var x0 = to_dots(e.at[0], 640)
+    var y0 = to_dots(e.at[1], 200)
+    var s = (&e.at[2]) as *byte
+    set(23, 1)
+    set(25, 0)
+    box_x0 = x0
+    box_x1 = x0
+    var p = s
+    while *p++ != 0 { box_x1 += 8 * k }
+    if y0 >= k { dots_box(y0 - k, y0 + 7 * k) }     // letters cover what is behind them
+    set(25, word(e.colour))
+    var right = to_dots(view_right, 640)
+    var left = to_dots(view_x, 640)
+    while *s != 0 && x0 <= right {
+        var c = *s++
+        if x0 + 8 * k > left && c > ' ' && c < 127 {
+            var glyph = &hi_font[0] + word(c)
+            var up = y0 + 7 * k
+            for r in 0..8 {
+                var bits = *glyph
+                glyph += 128
+                up -= k
+                var at = x0
+                while bits != 0 {
+                    while bits & 0x80 == 0 {
+                        at += k
+                        bits = bits << 1
+                    }
+                    box_x0 = at
+                    while bits & 0x80 != 0 {
+                        at += k
+                        bits = bits << 1
+                    }
+                    box_x1 = at
+                    dots_box(up, up + k)
+                }
+            }
+        }
+        x0 += 8 * k
+    }
+}
 
 // ------------------------------------------------------------- the picture
 
@@ -162,6 +396,14 @@ proc filling(style: byte) {
 // "in a reasonable manner"). 0 is black, 7 white
 data shades: byte[] = { 1, 3, 5, 2, 6, 7, 4, 1 }
 proc draw(e: *Element) {
+    if zoom != 0 {
+        extent(e)
+        if !is_seen() { return }
+        if e.kind == LETTERING && closer(word(e.style)) > 8 {
+            large_text(e)
+            return
+        }
+    }
     var colour = word(e.colour)
     var style = word(e.style)
     switch e.kind {
@@ -175,13 +417,18 @@ proc draw(e: *Element) {
         }
         LETTERING {
             set(22, colour)
-            letters(e.style)
+            letters(lo(closer(word(e.style))))
         }
         else {
             set(25, colour)
             if hi_plain && style == 1 { style = word(shades[e.colour & 7]) }
             filling(lo(style))
         }
+    }
+    if zoom != 0 {
+        var beside: word = 0
+        if e.kind == BAR || e.kind == POLYGON { if style != 1 { beside = 400 } }
+        cut_at(beside)
     }
     var n = word(e.n)
     var from: byte = 0
@@ -196,23 +443,42 @@ proc draw(e: *Element) {
     }
     copy(&points, &e.at, n << 2)
     switch e.kind {
-        LINES { gsx(6, n, 0) }
+        LINES { if zoom == 0 { gsx(6, n, 0) } else { cut_lines(&e.at[0], e.n) } }
         MARKERS { gsx(7, n, 0) }
-        POLYGON { gsx(9, n, 0) }
-        BAR { shape(1, 2) }
-        LETTERING { text(e.at[0], e.at[1], (&e.at[2]) as *byte) }
+        POLYGON { if zoom == 0 { gsx(9, n, 0) } else { cut_polygon(e.n) } }
+        BAR {
+            if zoom == 0 { shape(1, 2) } else {         // (as a polygon it may begin outside)
+                points[5] = points[3]
+                points[4] = points[2]
+                points[3] = points[1]
+                points[6] = points[0]
+                points[7] = points[5]
+                cut_polygon(4)
+            }
+        }
+        LETTERING {
+            var s = (&e.at[2]) as *byte
+            var i: word = 0
+            var step = word(e.style) << 3
+            while *s != 0 && e.at[0] + portion(i + step, 32767, 640) < view_x {     // letters far left of the view
+                i += step
+                s += 1
+            }
+            if i != 0 { i = portion(i, 32767, 640) + 1 }
+            text(e.at[0] + i, e.at[1], s)
+        }
         DISC {
-            points[4] = radius
+            points[4] = radius + view_x                 // (what the core takes off)
             shape(4, 3)
         }
         CIRCLE {
-            points[6] = radius
+            points[6] = radius + view_x
             ints[0] = 0
             ints[1] = 3599
             shape(2, 4)
         }
         else {
-            points[6] = radius
+            points[6] = radius + view_x
             ints[0] = tenths(from)
             ints[1] = tenths(angle)
             shape(word(e.kind) + 1, 4)
@@ -383,16 +649,20 @@ proc dashed_box() {
     set(32, 3)
     set(17, 7)
     set(15, 3)
-    points[0] = left_
-    points[1] = low
-    points[2] = right_
-    points[3] = low
-    points[4] = right_
-    points[5] = high
-    points[6] = left_
-    points[7] = high
-    points[8] = left_
-    points[9] = low
+    var l = within(left_, view_x, view_right)
+    var r = within(right_, view_x, view_right)
+    var b = within(low, view_y, view_top)
+    var t = within(high, view_y, view_top)
+    points[0] = l
+    points[1] = b
+    points[2] = r
+    points[3] = b
+    points[4] = r
+    points[5] = t
+    points[6] = l
+    points[7] = t
+    points[8] = l
+    points[9] = b
     gsx(6, 5, 0)
     set(32, 1)
 }
@@ -416,10 +686,11 @@ proc frame() {
     framed = !framed
 }
 proc one_frame(many: bool) {
-    if left_ > 256 { left_ -= 256 }
-    if right_ < 32500 { right_ += 256 }
-    if low > 660 { low -= 492 }
-    if high < SURFACE { high += 492 }
+    if !is_seen() { return }
+    if left_ > 256 { left_ -= finer(256) }
+    if right_ < 32500 { right_ += finer(256) }
+    if low > 660 { low -= finer(492) }
+    if high < SURFACE { high += finer(492) }
     if many { handles() } else { dashed_box() }
 }
 var was_left:  byte             // the last one's corners: an outline on its filling would take the handles away again
@@ -427,11 +698,13 @@ var was_right: byte
 var was_top:   byte
 var was_bottom: byte
 proc near(a: byte, b: byte) -> bool { return a + 2 - b <= 4 }
+proc col_of(v: word) -> byte { return lo(portion(closer(within(v, view_x, view_right) - view_x), 79, 32767)) }
+proc row_of(v: word) -> byte { return 199 - lo(portion(closer(within(v, view_y, view_top) - view_y), 199, 32767)) }
 proc handles() {
-    var left_col = lo(portion(left_, 79, 32767))
-    var right_col = lo(portion(right_, 79, 32767))
-    var top = 199 - lo(portion(high, 199, 32767))
-    var bottom = 197 - lo(portion(low, 199, 32767))
+    var left_col = col_of(left_)
+    var right_col = col_of(right_)
+    var top = row_of(high)
+    var bottom = row_of(low) - 2
     if left_col == was_left && right_col == was_right && near(top, was_top) && near(bottom, was_bottom) { return }
     was_left = left_col
     was_right = right_col
@@ -468,18 +741,26 @@ proc draw_grid() {
     if !grid { return }
     set(18, 1)
     set(20, 4)
-    var y: word = UP
-    while y < SURFACE {
+    var step: word = finer(ACROSS)
+    var line = grid_line(view_y)
+    loop {
+        line += 1
+        var y = line_y(line)
+        if y >= view_y + finer(SURFACE) { return }
         var n: word = 0
-        for i in 1..32 {
-            points[n] = word(i) << 10
+        var x = view_x + step & 0 - step
+        while x < view_right {
+            points[n] = x
             points[n + 1] = y
             n += 2
+            x += step
         }
-        gsx(7, 31, 0)
-        y += UP
+        gsx(7, n >> 1, 0)
     }
 }
+/// The grid's lines are counted from the bottom; closer to it there are more of them.
+proc line_y(n: word) -> word { return portion(n, UP, closer(1)) }
+proc grid_line(y: word) -> word { return portion(y, closer(1), UP) }
 proc surface_frame() {
     set(17, 7)
     set(15, 1)
@@ -567,14 +848,17 @@ proc its_key(k: byte) -> byte {
 var loose:   bool               // the grid does not count
 var holding: bool               // the mouse's button is held: letting it go is PICK
 proc snap() {
-    if y > SURFACE { y = SURFACE }
+    var most = view_y + finer(SURFACE)
+    if y > most { y = most }
     if !grid || loose { return }
-    x = x + 512 & 0xFC00
-    if x > 31744 { x = 31744 }
-    if x == 0 { x = ACROSS }
-    var to: word = UP
-    while to + 819 < y && to + UP < SURFACE { to += UP }
-    y = to
+    var step: word = finer(ACROSS)
+    x = x + (step >> 1) & 0 - step
+    if x > 32767 - step { x = 32768 - step }
+    if x == 0 { x = step }
+    var line = grid_line(y + finer(818))
+    if line_y(line) >= most { line -= 1 }
+    if line == 0 { line = 1 }
+    y = line_y(line)
 }
 proc input_mode(mode: word) {
     ints[0] = 1
@@ -658,6 +942,8 @@ const DO_FRONT = 0x82
 const DO_BACK  = 0x83
 const DO_PLAIN = 0x84
 const DO_TALL  = 0x85
+const DO_ZOOM  = 0x86
+const DO_LOOK  = 0x87
 const DO_GROUP = 0x07           // ^G
 const DO_UNGROUP = 0x15         // ^U
 const DO_ALL   = 0x01           // ^A
@@ -712,6 +998,11 @@ data colour_items: Item[] = {
     { "White", DO_COLOUR + 7 },
 }
 data view_items: Item[] = {
+    { "Zoom in", '+' },
+    { "Zoom out", '-' },
+    { "Whole picture", '1' },
+    { "Look elsewhere", 'H' },
+    { "", 0 },
     { "Grid", 'G' },
     { "Redraw", 'R' },
     { "Monochrome", DO_PLAIN },
@@ -825,10 +1116,12 @@ proc choose(n: byte, by_key: bool) -> byte {
     var was_y = hi_spot.y
     var did = ui_menu(n, by_key)
     if hi_mouse != 0 && (hi_spot.x != was_x || hi_spot.y != was_y) {
-        x = portion(hi_spot.x, 32767, 320)
-        y = 32767 - portion(word(hi_spot.y), 32767, 200)
+        x = view_x + finer(portion(hi_spot.x, 32767, 320))
+        y = view_y + finer(32767 - portion(word(hi_spot.y), 32767, 200))
     }
     hi_end()
+    if did == '+' { return DO_ZOOM }                    // the cursor went to the menu: the middle is asked for
+    if did == 'H' { return DO_LOOK }
     return did
 }
 proc item_state(key: byte) -> byte {
@@ -847,6 +1140,8 @@ proc item_state(key: byte) -> byte {
         }
         'U' { if ceiling == roof { return UI_OFF } }
         K_TAB, 'X', DO_ALL { if first.bytes == 0 { return UI_OFF } }
+        DO_ZOOM, '+' { if zoom == CLOSEST { return UI_OFF } }
+        '-', '1', DO_LOOK, 'H' { if zoom == 0 { return UI_OFF } }
         'G' { if grid { return UI_CHECKED } }
         DO_PLAIN { if hi_plain { return UI_CHECKED } }
         DO_TALL { if hi_tall { return UI_CHECKED } }
@@ -1077,7 +1372,7 @@ proc element_here(front: bool) -> *Element {
     var e = first
     while e.bytes != 0 {
         extent(e)
-        if x + 200 >= left_ && x <= right_ + 200 && y + 400 >= low && y <= high + 400 {
+        if x + finer(200) >= left_ && x <= right_ + finer(200) && y + finer(400) >= low && y <= high + finer(400) {
             if e == current { passed = !front }
             if !passed && (current as word == 0 || !together(e, current)) { behind = e }
             found = e
@@ -1722,6 +2017,7 @@ proc show_in(number: byte) -> bool {
     bdos(9, (&loading) as word)
     var ok = open_screen(word(number))
     if !ok { open_screen(1) }
+    set_view()
     menu_bar()
     return ok
 }
@@ -1747,12 +2043,12 @@ proc command(k: byte) -> bool {
                 forget_gone()
                 its_name[0] = 0
                 as_drw = false
-                redraw()
+                look_again(0)
             }
         }
         DO_OPEN { if may_go() && ask_file("Open a picture", "Open", &open_types) {
                 find_it()
-                if recall() { redraw() }
+                if recall() { look_again(0) }
             }
         }
         DO_SAVE { save() }
@@ -1769,7 +2065,7 @@ proc command(k: byte) -> bool {
             delete()
         }
         K_TAB { next_element() }
-        '+' { select_too(element_here(true)) }
+        '*' { select_too(element_here(true)) }
         'X' {
             prompt(&say_corner)
             loose = true
@@ -1777,6 +2073,21 @@ proc command(k: byte) -> bool {
             loose = false
         }
         DO_ALL { select_all() }
+        DO_ZOOM, DO_LOOK {
+            prompt("PICK the new middle")
+            loose = true
+            var picked = point(NOTHING) != DONE
+            loose = false
+            if picked {
+                if k == DO_ZOOM { zoom += 1 }
+                look_again(zoom)
+            }
+        }
+        '+' { look_again(zoom + 1) }
+        '-' { look_again(zoom - 1) }
+        '1', '2' { look_again(k - '1') }
+        '4' { look_again(2) }
+        'H' { look_again(zoom) }
         DO_GROUP { group(true) }
         DO_UNGROUP { group(false) }
         'G' {
@@ -1873,13 +2184,13 @@ proc main() {
         y = points_out[1]
         var k = upper(its_key(lo(ints_out[0])))
         if k == PICK {
-            if y < TOP {
+            if closer(y - view_y) < TOP {
                 pick_here()
                 k = 0
             } else {
                 k = 0
-                var n = ui_title_at(0, lo(portion(x, 80, 32767)))
-                if y > BAR_Y && n != UI_NONE { k = choose(n, false) }
+                var n = ui_title_at(0, lo(portion(closer(x - view_x), 80, 32767)))
+                if closer(y - view_y) > BAR_Y && n != UI_NONE { k = choose(n, false) }
             }
         } else if k == DONE { k = choose(ui_now, true) } else {
             for i in 0..7 {

@@ -1,6 +1,7 @@
 """GSXDRAW.COM (src/test/cpm/gsxdraw.hz) on the host's Z80 with our GSX, its driver and a VDC: keys typed into it, then
 the file it saved and the picture. The cursor begins in the middle, at 320, 100: 16384, 16380."""
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -183,6 +184,81 @@ class GsxDraw(unittest.TestCase):
             else:
                 self.assertEqual(light[:8], [0] + [1] * 7)
                 pattern = light[8:]
+
+    def bitmap(self):
+        v = self.picture.vdc
+        return {(x, y) for y in range(200) for x in range(640) if v[0x4000 + y * 80 + (x >> 3)] << (x & 7) & 0x80}
+
+    def test_zoom(self):
+        """twice and four times as large: what is drawn has finer places, and all is as before when it is small again"""
+        e = self.saved("2AB " + move(2, 1) + " ")
+        self.assertEqual(e[0][3], [self.M, (17408, 17199)])
+        e = self.saved("4AB " + move(2, 2) + " " + "M " + move(4, 0) + " \r")          # four times; moved there
+        self.assertEqual(e[0][3], [(17408, 16380), (17920, 17199)])
+        two = "AB " + move(2, 1) + " AC " + move(-3, 0) + " "
+        self.draw(two + "R")
+        small = self.picture.vdc[0x4000:0xBF40]
+        for keys in "+-", "++1", "2H1", "4H--", "42-", "V+ 1":
+            self.draw(two + keys)
+            self.assertEqual(self.picture.vdc[0x4000:0xBF40], small, keys)
+        # frames come and go, partly outside: the picture under them comes back
+        self.draw(two + "++G")
+        there = self.bitmap()
+        for keys in "\t\t", "\x01\t\t", "M " + move(-4, 2) + "\r" + move(4, -2):
+            self.draw(two + "++G" + keys)
+            self.assertEqual(self.bitmap(), there, keys)
+
+    def test_zoom_shapes(self):
+        """boxes and large letters are where they should be, whole or not"""
+        for up, size, keys in (100, 1, "++"), (100, 2, "+"), (100, 3, "++"), (104, 6, "++"), (100, 5, "+"):
+            k = 1 << len(keys)
+            for x in 320, 290, 230:
+                p, q = (x * 32768 // 640 + 9, up * 32768 // 200 + 9), (x * 32768 // 640 + 9, 12000)
+                text = b"Ag\0"
+                body = struct.pack("<H6B4H", 16, BAR, 7, 1, 2, 0, 0, 100, 1000, 300, 1200)       # (this one has the frame, out of sight)
+                body += struct.pack("<H6B2H", 12 + len(text), TEXT, 7, size, 1, 0, 0, *p) + text
+                body += struct.pack("<H6B4H", 16, BAR, 7, 1, 2, 0, 0, *q, q[0] + 700, q[1] + 1500) + b"\0\0"
+                data = b"GSXDRAW1" + struct.pack("<HB5x", len(body), 1) + body
+                self.draw("GX\r" + keys + "X\r", files=[("A.DRW", data + bytes(-len(data) % 128))], args=["A"])
+                view = 16384 - (32767 // k >> 1), 16221 - (30130 // k >> 1)
+                left, low = view[0] * 640 * k >> 15, view[1] * 200 * k >> 15
+                want = set()
+                for i, c in enumerate("Ag"):
+                    for r in range(8):
+                        for b in range(8):
+                            if glyph(ord(c))[r] << b & 0x80:
+                                at = (p[0] * 640 * k >> 15) + (i * 8 + b) * size * k, (p[1] * 200 * k >> 15) + (6 - r) * size * k
+                                want |= {(at[0] + a - left, 199 - (at[1] + b_ - low)) for a in range(size * k) for b_ in range(size * k)}
+                x0, x1 = q[0] * 640 * k >> 15, (q[0] + 700) * 640 * k >> 15
+                y0, y1 = q[1] * 200 * k >> 15, (q[1] + 1500) * 200 * k >> 15
+                want |= {(a - left, 199 - (b - low)) for a in range(x0, x1 + 1) for b in range(y0, y1 + 1)}
+                # beside the bar at the top and the cross in the middle
+                there = {(a, b) for a in range(640) for b in range(18, 200)} - {(a, b) for a in range(308, 334) for b in range(98, 118)}
+                self.assertGreater(len(want & there), 500)
+                got = (self.bitmap() ^ want) & there
+                self.assertEqual(sorted(got)[:12], [], (size, keys, x, len(got)))
+
+    def test_zoom_cut(self):
+        """areas and lines by chance, cut at the view's edges: at four times they are what they are at twice, but for some points on their edges"""
+        for seed in range(100, 108):
+            r = random.Random(seed)
+            body = struct.pack("<H6B4H", 16, BAR, 7, 1, 2, 0, 0, 100, 1000, 300, 1200)
+            for _ in range(3):
+                kind = r.choice((BAR, POLYGON, POLYGON, LINES))
+                n = 2 if kind == BAR else r.randrange(3, 9)
+                p = [v for _ in range(n) for v in (r.randrange(32768), r.randrange(30000))]
+                body += struct.pack("<H6B%dH" % (2 * n), 8 + 4 * n, kind, 7, r.choice((1, 1, 4, 5)) if kind != LINES else 1, n, 0, 0, *p)
+            data = b"GSXDRAW1" + struct.pack("<HB5x", len(body) + 2, 1) + body + b"\0\0"
+            seen = []
+            for keys in "G2", "G4":
+                self.draw(keys, files=[("A.DRW", data + bytes(-len(data) % 128))], args=["A"])
+                seen.append(self.bitmap())
+            bad = 0
+            for x in range(8, 630, 3):
+                for y in range(24, 190, 3):
+                    near = {(320 + (x - 320) // 2 + i, 108 + (y - 108) // 2 + k) in seen[0] for i in range(-2, 3) for k in range(-2, 3)}
+                    bad += len(near) == 1 and ((x, y) in seen[1]) != near.pop()
+            self.assertLess(bad, 12, seed)
 
     def test_leaves(self):
         """an unsaved picture is asked about; it ends"""

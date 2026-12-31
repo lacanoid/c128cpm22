@@ -104,7 +104,7 @@ proc ftl_ready(f: *Fcb, kind: *byte, room: word) -> byte {
     var user = bdos(32, 0xFF)
     ftl_from = f
     if ftl_top - ftl_floor < room { return FTL_NO_ROOM }
-    var base = ftl_load(kind, ftl_floor, ftl_top - room)
+    var base = ftl_load(kind, ftl_floor + room, ftl_top)
     bdos(26, 0x80)
     set_user(user)
     if base == 0 { return FTL_NONE }

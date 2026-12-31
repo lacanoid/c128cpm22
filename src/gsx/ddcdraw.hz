@@ -927,13 +927,13 @@ proc draw_glyph(x: word, row: word) {
     var left = x
     var top = row
     switch text_turn {
-        0 { top -= times(7, k) - 1 }
+        0 { if TALL != 0 { top -= times(7, down) - 1 } else { top -= times(7, k) - 1 } }
         1 {
             top -= times(8, k) - 1
             left -= times(7, k) - 1
         }
         2 {
-            top -= word(k)
+            if TALL != 0 { top -= word(down) } else { top -= word(k) }
             left -= times(8, k) - 1
         }
         else { left -= word(k) }
@@ -951,12 +951,12 @@ proc draw_glyph(x: word, row: word) {
     careful = odd
     for i in 0..8 {
         STRETCH(&stretched[0], turned_glyph[i], n)
+        if TALL != 0 { k = down }
         repeat k {
             if in_high(top) {
-                if TALL != 0 { col = col & 0x7F | hi(top) << 7 }
                 for c in 0..cells {
                     pattern = stretched[c]
-                    put(lo(top), col + c, covered[c])
+                    if TALL != 0 { put(lo(top), col + c & 0x7F | hi(top) << 7, covered[c]) } else { put(lo(top), col + c, covered[c]) }
                 }
             }
             top += 1
@@ -992,6 +992,18 @@ proc text(s: *byte, n: word) {
     var left = n
     var top = row - 6
     var quick = text_size == 1 && text_turn == 0 && in_high(top) && in_high(top + 7)
+    if TALL != 0 {
+        var its_size = text_size
+        down = text_size
+        if twice == 2 {
+            quick = false
+            down = down << 1
+            if text_turn & 1 != 0 {             // on their side they are as wide as high
+                if down > 8 { down = 8 }
+                text_size = down
+            }
+        }
+    }
     while left != 0 {
         var char = word(PEEK(p))
         p += 2
@@ -1361,10 +1373,20 @@ proc work() {
         130 { mixed() }
         129 { set_clip() }
         12 {
-            var k = size_for(7)
-            text_size = k
-            point_out(0, times(7, k), times(7, k))
-            point_out(1, times(8, k), times(8, k))
+            if TALL != 0 {
+                twice = 1
+                if pts_in[1] >= 14 { twice = 2 }
+                text_size = size_for(14)
+                var h = text_size
+                if twice == 2 { h = h << 1 }
+                point_out(0, times(7, text_size), times(7, h))
+                point_out(1, times(8, text_size), times(8, h))
+            } else {
+                var k = size_for(7)
+                text_size = k
+                point_out(0, times(7, k), times(7, k))
+                point_out(1, times(8, k), times(8, k))
+            }
         }
         13 {
             var a = int_in[0] + 450

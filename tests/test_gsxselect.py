@@ -156,7 +156,7 @@ class Select(g.GsxDraw):
                 self.follow(scene, [r.choice(ops) for _ in range(14)] + ["CM"])
 
     def test_box(self):
-        """X, two corners; + at the cursor. The cursor starts in the middle, its keys go 8 points across and 4 up"""
+        """X, two corners; * at the cursor. The cursor starts in the middle, its keys go 8 points across and 4 up"""
         scene = [[BAR, 7, 1, [(16384 + 2048 * i, 16380), (17408 + 2048 * i, 18018)], "", i // 3] for i in range(5)]     # 0-2 no group, 3 and 4 one
         def red(keys, **kw):
             return [x[1] == 1 for x in self.ends(scene, keys, **kw)]
@@ -165,11 +165,11 @@ class Select(g.GsxDraw):
         self.assertEqual(red("X" + L + D + " " + move(8, 3) + " CR"), [True, True, True, False, False], "only half of the group")
         self.assertEqual(red("X" + L + D + " " + move(11, 3) + " CR"), [True] * 5)
         self.assertEqual(red("X" + L + D + " " + "\r" + "CR"), [True] + [False] * 4, "DONE: all stays")
-        self.assertEqual(red("\x05\x04 \t\x05" + "+" + "CR"), [True, True, False, False, False])
+        self.assertEqual(red("\x05\x04 \t\x05" + "*" + "CR"), [True, True, False, False, False])
         for shift in (0x0F, 0x34):
             self.assertEqual(red("\x05\x04 " + move(2, 0) + " " + move(2, 0) + " CR", held=shift), [False, True, True, False, False], "with SHIFT: the first no longer")
-        self.assertEqual(red("\x05\x04" + ALL + "+" + "CR"), [False, True, True, True, True])
-        self.assertEqual(red("\x05\x04" + "+" + "CR"), [False] * 5, "none is selected: only what comes next is red")
+        self.assertEqual(red("\x05\x04" + ALL + "*" + "CR"), [False, True, True, True, True])
+        self.assertEqual(red("\x05\x04" + "*" + "CR"), [False] * 5, "none is selected: only what comes next is red")
 
     def test_scale(self):
         scene = [bar(0), [LINES, 7, 1, [(3072, 4914), (4096, 6552)], "", 0], [TEXT, 7, 1, [(2048, 3276)], "Hi", 0]]

@@ -925,12 +925,15 @@ too, and nothing of them is lost. NAME.DRW saves in our own, shorter
 format; what was a .DRW stays one. .WMF is only read.
 Add: what to draw. Then PICK its points; DONE ends lines, polygons and
 markers.
-Several elements: SHIFT with PICK, or +, adds one or takes it out; the
+Several elements: SHIFT with PICK, or *, adds one or takes it out; the
 mouse moved with the button held (or X, by keys) draws a box round some;
 ^A takes all. ^G makes them a group, ^U takes it apart.
 Edit (Move, Copy, Scale, Front, Back, Delete), Color and Style are for all
 that is selected; with nothing, Color and Style are for the next new one.
 Undelete brings back what was deleted last. View: the grid;
+Zoom in and out (+ and -, round the cross), or 1, 2, 4: so many times as
+large; Look elsewhere (H: the cross's place is the middle). The grid gets
+finer, too;
 Monochrome, where colors are halftones; 640 x 400, twice the rows, where
 DDC400.PRL is on the disk (not right in VICE).
 It needs a VDC with 64K.

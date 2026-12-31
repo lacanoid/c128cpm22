@@ -1,6 +1,8 @@
 // shape.hz for DDC400: 640 x 400 points in two colours, interlaced: mode 8 of docs/VDCMODES.md. A row has 9 bits here:
 // the ninth goes with the cell across, as its bit 7. The rows 0, 2, 4 ... are the bitmap's first half, 1, 3, 5 ... its second.
 const TALL   = 1
+var twice: byte = 1             // letters: a row of theirs is so many of ours. 2 from 14 rows on, as 80 of them in a line are 16 high
+var down:  byte                 //   and with the size
 const WIDTH  = 640
 const HEIGHT = 400
 const PAGES  = 125

@@ -214,7 +214,8 @@ The user: "try making 640x400 monochrome graphics mode". It is a second driver, 
 
 - A program opens **workstation 3**, or an ASSIGN.SYS names it as the only driver, `01 @:DDC400`: then programs that know
   nothing of it (DR Graph) draw with 400 rows too. `CKGSX 400` shows it.
-- Two colours, points as wide as they are high, so circles are round without halving. Text is 8 x 8 points: 80 x 50 letters.
+- Two colours, points as wide as they are high, so circles are round without halving. Text is 8 x 8 points at the start: 80 x 50 letters. When a program asks for a height
+  (function 12) of 14 rows or more, letters are twice as high as their points say, so 80 in a line, as on 200 rows. (Until zoom was built they were twice as wide too.)
 - The same sources as DDC128's with TALL = 1 (`src/gsx/tall/shape.hz`; `flat/` has the 200 rows), all that is only for one of them in `if TALL != 0`.
 - The VDC interlaces (R8 = 3; mode 8 in VDCMODES.md): rows 0, 2, 4 ... are 16000 bytes at 4000h, rows 1, 3, 5 ... the next 16000. A row's
   ninth bit travels in bit 7 of the byte with the cell's number.
@@ -240,7 +241,13 @@ The user: "try making 640x400 monochrome graphics mode". It is a second driver, 
   program drew the same picture, byte for byte, in all four pairings (on the host).
 - One difference: points that come back are rounded up, so that a program which sends one back gets the same dot; DRI's
   round down, and it can be the dot before.
-- GSX.SYS takes 1253 bytes of memory (DRI's 1024), GSX.COM is 2.2 KB on the disk and gone once the program runs.
+- **A part of the picture on the whole screen: function 131** (ours, 2026-12-31, for GSXDRAW's zoom). control[0] = 131; one number n: 0 all of it, 1 twice as large, 2 four
+  times, 3 eight; one point: what is to be in the screen's lower left corner. The number out is 1 (another core gives the driver a function it does not know, so set it to 0
+  before). From then on functions 6 to 11 (lines, markers, text, areas, cells, shapes) and 28 (the locator, both ways) count with that part; sizes (12, 19), the
+  clipping (129) and the rest are the screen's. A new "open workstation" ends it. Points stay 0 to 32767 and exact: the core multiplies by the larger number of points
+  and takes the corner off. So a circle's radius, which goes in as a point, needs the corner's x added. A driver gets points outside the screen, below 0 too: ours takes them in lines,
+  polygons, markers, arcs and text, not in bars (11, 1), which must be cut before.
+- GSX.SYS takes 1433 bytes of memory (DRI's 1024), GSX.COM is 2.2 KB on the disk and gone once the program runs.
 
 tests/test_gsxcore.py: the command line, the largest program, a second driver, what is missing. In VICE, on CP/M 2.2 and 3: a
 program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SYS.
@@ -272,7 +279,7 @@ The table about slanted lines above was measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
-`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 22 KB in HZ/M.
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 25 KB in HZ/M.
 A small drawing program. The first one worked as DR Draw does ("first version like dr draw", the user), from DR Draw's manual (docs/REFERENCES.md).
 Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus and dialogs on the hi-res screen"); what it can do was the same at first.
 
@@ -286,17 +293,22 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
   Style menu is the lines', fillings', markers' or letters', by the current element, or else by what was added last.
 - **View**: Grid (G), Redraw (R), Monochrome (black and white, drawn faster), 640 x 400 (twice the rows, in black and white; not right in VICE).
 - **Selected** is what has a dashed frame, its extent; if it is several elements, each has a handle at each corner (a frame takes 80 ms, handles are quick). PICK on an element selects it, again: the one behind it. **Several**
-  (the user, 2026-12-31): PICK with SHIFT held, or `+`, adds the element at the cursor or takes it out again. The mouse moved with its button
+  (the user, 2026-12-31): PICK with SHIFT held, or `*`, adds the element at the cursor or takes it out again. The mouse moved with its button
   held draws a box, and what is wholly inside is selected (with SHIFT: too); a box round nothing selects nothing. By keys: X and two corners. ^A selects all.
   Move, Copy, Scale, Front, Back, Delete, Color work on all of it, Style on those of the current element's sort (lines, fillings, markers, letters).
   Undelete brings all of the last Delete back, in front of the others, unless its room was needed meanwhile.
 - **A group** is selected as one, with one frame. Groups are not nested: a group of groups is one, Ungroup leaves single elements. A copy of
   a group is a group of its own. They are kept in both kinds of files.
-- A grid of 20 x 10 points, to which points snap.
+- **Zoom** (2026-12-31): `+` shows the picture twice as large, once more four times, with the cursor in the middle; `-` goes back; 1, 2 and 4 are these sizes at once (the user's keys); H puts the cursor's place in the middle. In the View menu:
+  Zoom in, Zoom out, Whole picture, Look elsewhere (it asks for the new middle). So the picture is up to 2560 x 800 points (1600 with 640 x 400), and all works there as before. The grid gets finer with
+  it, so that points can be set where the small picture has none. The view does not move by itself: what is to be longer than it is begun small. A picture that is opened is seen whole.
+  The core does the counting (function 131 below); GSXDRAW cuts lines and areas at the view's edge, as the driver goes along each point of a line that is
+  not wholly on the screen (STAR at four times: 31 s before, 10 after, on the host's count), and draws letters larger than size 8 as boxes, dot by dot.
+- A grid of 20 x 10 points, to which points snap; 10 x 5 and 5 x 2.5 of the small picture's when zoomed.
 - Nothing is drawn over the bar: the driver clips (function 129).
 
 Not as DR Draw, besides the menus: Select took a rectangle round a corner; Front is ours. Not
-there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes. An element has 75 points at most, a text 70 letters.
+there: layouts and output, stroke fonts, scaling text, grid sizes. An element has 75 points at most, a text 70 letters.
 
 **Pictures from GEM** (`.GEM`; 2026-12-31): Open and TWDESK take them as they take .DRW. The translator, GEM.FTD in user area 4, is loaded for it ([FTL.md](FTL.md),
 [GEM.md](GEM.md) "The .GEM file").

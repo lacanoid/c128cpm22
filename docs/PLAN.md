@@ -107,7 +107,8 @@ What helps most people first, and what other work rests on before that work. Det
 
 1. Saving `.GEM`: done (2026-12-31), the default, as nothing is lost.
 2. Selecting several elements, groups: done (2026-12-31; docs/GRAPHICS.md "GSXDRAW").
-3. Zoom, and a picture larger than the screen.
+3. Zoom: done (2026-12-31; docs/GRAPHICS.md "GSXDRAW"). At four times the picture is 2560 x 800 points, larger than the screen. Later perhaps: the view
+   moves along when the cursor comes to its edge.
 4. Saving `.WMF`, by a translator that is loaded for it, as reading is. **`.SVG`** the same way, writing only ("yes", the user). Perhaps HPGL, reading too.
 5. **Colours as halftones in View > Monochrome** (the user, 2026-12-31: "we should do that, in a reasonable manner"): done (same day, docs/GRAPHICS.md). The
    classic Mac's QuickDraw did not do it for programs either: on a black and white screen its eight old colours are black, but for white; the fine greys were

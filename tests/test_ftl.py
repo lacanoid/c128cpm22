@@ -109,7 +109,7 @@ class Translators(Reader):
         for i in range(1200):
             g.call(LINE, [(0, 0), (6400, i), (0, i), (3200, 3 * i)])
         n = len(self.read(g.done(), "\r"))
-        self.assertTrue(200 < n < 1200, n)
+        self.assertTrue(240 < n < 1200, n)
 
     def test_pictures(self):
         """a picture as .GEM looks as it does as .DRW: the same elements, about where they were"""

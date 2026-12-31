@@ -59,8 +59,15 @@ struct Block {                  // as the program gives it, and as the driver ge
     pts_out: *word
 }
 var block: Block
-var wide:  word                 // the device's points, across and up
-var high:  word
+struct Scale {
+    wide: word                  // points across and up
+    high: word
+    left: word                  // what comes off them then
+    down: word
+}
+var screen: Scale               // the device's
+var window: Scale               // function 131: a part of the picture fills the screen
+var by:     Scale               // the one in use
 
 // the points for the driver; while one is loaded, a record and the file's FCB
 var room: byte[300]
@@ -94,9 +101,17 @@ POI1:   LD    (POI4+1),BC
 POI2:   OR    A
         RET   Z
         PUSH  AF
-        LD    BC,(WIDE)
+        LD    BC,(BY)
+        PUSH  DE
+        LD    DE,(BY+4)
+        LD    (POISUB+1),DE
+        POP   DE
         CALL  POI3
-        LD    BC,(HIGH)
+        LD    BC,(BY+2)
+        PUSH  DE
+        LD    DE,(BY+6)
+        LD    (POISUB+1),DE
+        POP   DE
         CALL  POI3
         POP   AF
         DEC   A
@@ -122,7 +137,12 @@ POI4:   CALL  0
         LD    E,C
         RET
 ; HL * BC / 32768, BC up to 32767
-TO_DEV: EX    DE,HL
+TO_DEV: CALL  TDE0
+POISUB: LD    DE,0
+        OR    A
+        SBC   HL,DE
+        RET
+TDE0:   EX    DE,HL
         LD    HL,0
         LD    A,C               ; BC's 15 bits, the lowest first; what is halved away counts for nothing later
         LD    C,B
@@ -139,6 +159,8 @@ TDE2:   RR    H
         RET
 ; HL * 32768 / BC, rounded up: the first number that TO_DEV makes HL of
 FROM_DEV:
+        LD    DE,(POISUB+1)
+        ADD   HL,DE
         XOR   A
         SRL   H
         RR    L
@@ -269,6 +291,21 @@ proc main(pb: *word) {
         if !load(*block.int_in) { return }
     }
     if CURRENT == NONE { return }
+    if function == 131 {        // number: 0 all of it, 1 twice as large, 2 four times ...; point: what is in the lower left corner
+        var times = lo(*block.int_in)
+        copy(&by, &screen, 8)
+        repeat times {
+            by.wide = by.wide << 1
+            by.high = by.high << 1
+        }
+        copy(&window, &by, 4)
+        IN_POINTS(block.pts_in, &window.left, 1)
+        *(c + 4) = 1
+        *block.int_out = 1
+        return
+    }
+    copy(&by, &screen, 8)
+    if function == 28 || function >= 6 && function <= 11 { copy(&by, &window, 8) }
     var count = c + 1
     var given = *count
     if given > MAX_POINTS { *count = MAX_POINTS }
@@ -279,8 +316,9 @@ proc main(pb: *word) {
     call_driver(&block)
     *count = given
     if function == 1 {
-        wide = *block.int_out + 1
-        high = *(block.int_out + 1) + 1
+        screen.wide = *block.int_out + 1
+        screen.high = *(block.int_out + 1) + 1
+        copy(&window, &screen, 16)              // (and so `by` too, which is behind it: byte by byte)
     }
     OUT_POINTS(block.pts_out, block.pts_out, lo(*(c + 2)))
 }
