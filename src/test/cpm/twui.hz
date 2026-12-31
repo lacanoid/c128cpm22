@@ -370,7 +370,7 @@ var ui_left:   byte
 var ui_held:   bool             // the button went down on the chosen part
 
 proc ui_place() {
-    ui_top = (25 - ui_dialog.rows) >> 1
+    ui_top = (UI_ROWS - ui_dialog.rows) >> 1
     ui_left = (TWNC - ui_dialog.cols) >> 1
 }
 proc ui_its_list(p: *Part) -> *List { return p.value as *List }

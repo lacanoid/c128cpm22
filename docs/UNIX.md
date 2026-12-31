@@ -63,6 +63,7 @@ One command a line, `#` a comment. The exit code is 1 when something was not as 
 | `expect TEXT`, `without TEXT` | is it on the screen? |
 | `move C R`, `click`, `dclick`, `rclick` | the mouse to a column and row, and its button |
 | `drag C R C2 R2`, `down`, `up` | |
+| `hold SHIFT`, `hold RSHIFT`, `hold` | a SHIFT key stays down while the mouse does something; up again |
 | `text [FILE]`, `png FILE` | the screen as text or as a picture (640 x 400) |
 | `disk DEVICE IMAGE` | another disk in a drive |
 | `break ADDR`, `watch LO [HI]`, `go [S]` | stop there; tell what is written there; go on |

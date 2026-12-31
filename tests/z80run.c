@@ -241,12 +241,13 @@ static int vdc; static u8 vr[256], VM[65536], vsel; static u16 vup(void) { retur
 static void vset(u16 a) { vr[18] = a >> 8; vr[19] = a; }
 static void vblock(int n) { u16 a = vup(), b = vr[32] << 8 | vr[33]; if (!n) n = 256; while (n--) VM[a++] = vr[24] & 128 ? VM[b++] : vr[31]; vset(a); vr[32] = b >> 8; vr[33] = b; }
 /* KEYMAT="joystick,key,key;...": the C128's keyboard at CIA1 and D02F with port 2's joystick (1 up 2 down 4 left 8 right 16
- * button), keys numbered as kbd.z80's; an OUT to DFF0 goes on to the next group */
+ * button), keys numbered as kbd.z80's; an OUT to DFF0 goes on to the next group. HELD=key: only this one, all the time */
 static const char *kmat; static u8 kjoy, kdown[11], kpa = 255, kext = 255;
 static void knext(void) { kjoy = strtol(kmat, (char **)&kmat, 0); memset(kdown, 0, 11); while (*kmat == ',') { int k = strtol(kmat + 1, (char **)&kmat, 0); kdown[k >> 3] |= 1 << (k & 7); } if (*kmat == ';') kmat++; }
-static u8 krows(void) { u8 r = 255; for (int c = 0; c < 11; c++) if (!((c < 8 ? kpa & ~kjoy : kext) >> (c & 7) & 1)) r &= ~kdown[c]; return r; }
+static u8 krows(void) { u8 r = 255; const char *h = getenv("HELD"); if (h) kdown[atoi(h) >> 3] |= 1 << (atoi(h) & 7); for (int c = 0; c < 11; c++) if (!((c < 8 ? kpa & ~kjoy : kext) >> (c & 7) & 1)) r &= ~kdown[c]; return r; }
 static void ioout(u16 a, u8 v) {
     if (kmat && (a == 0xDC00 || a == 0xD02F || a == 0xDFF0)) { if (a == 0xDC00) kpa = v; else if (a == 0xD02F) kext = v; else knext(); return; }
+    if (!web && (a == 0xDC00 || a == 0xD02F)) { if (a == 0xDC00) kpa = v; else kext = v; return; }
     if (vdc && a == 0xD600) { vsel = v; return; }
     if (vdc && a == 0xD601) { vr[vsel] = v; if (vsel == 31) { VM[vup()] = v; vset(vup() + 1); } if (vsel == 30) vblock(v); return; }
     if (web && a >> 4 == 0xDC0) {
@@ -268,7 +269,7 @@ static void run8502(u16 at);
 static u8 ioin(u16 a) {
     u8 v = 0;
     if (kmat && a == 0xDC00) return kpa & ~kjoy;
-    if (kmat && a == 0xDC01) return krows();
+    if ((kmat || !web) && a == 0xDC01) return krows();
     if (vdc && a == 0xD600) return 0x80;
     if (vdc && a == 0xD601) { if (vsel == 31) { v = VM[vup()]; vset(vup() + 1); return v; } return vr[vsel]; }
     if (a >> 4 == 0xDC0) { if (a == 0xDC08 && !tstand) { cia1[8] = (cia1[8] + 1) % 10; if (!cia1[8]) tcarry(); } return cia1[a & 15]; }

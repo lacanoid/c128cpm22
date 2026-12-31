@@ -4,10 +4,11 @@
 //   GSXDRAW [NAME]     NAME.DRW is read first; NAME.GEM: with GEM.FTD (ftl.hz)
 //
 // It began as a likeness of Digital Research's DR Draw (its manual, 1984; no code of theirs). Since 2026-12-31 it has TWIN's menu
-// bar over the picture (twui.hz, hiui.hz). A picture is a list of elements; one of them is the current element, with a dashed
-// frame round it (its extent), and that one is changed, moved, copied, deleted.
+// bar over the picture (twui.hz, hiui.hz). A picture is a list of elements; those that are selected have a dashed frame round them
+// (their extent), and are changed, moved, copied, deleted. One of them is the current element: the menus show its style.
 //
-//   PICK    the space bar, the left button     on an element: it is the current one
+//   PICK    the space bar, the left button     on an element: it is selected, with its group; with SHIFT, or by +: it too, or
+//                                              no longer. The mouse with its button held: a box, and all inside is selected
 //   DONE    RETURN, the right button           ends an element; else the menus, as the letters D F E A C S V
 //
 // It needs GSX.SYS and DDC128.PRL. The loader is in front of it already (GSX /A, Makefile).
@@ -100,11 +101,12 @@ var picture: *Picture           // where memory begins
 var first:   *Element
 var last:    *Element           // the end of the list
 var current: *Element           // the current element; 0: none
-var ceiling: word               // memory ends here
+var ceiling: word               // memory ends here; from there to `roof` are the elements deleted last
+var roof:    word
 var changed: bool               // the picture is not saved
 var full:    bool               // memory was
+var firm:    bool               // `ceiling` stays: what was deleted comes back, or a translator is there
 var new:     Element            // one that is being made
-var gone:    Element            // the last one deleted; bytes 0: none
 
 proc next(e: *Element) -> *Element { return (e as word + e.bytes) as *Element }
 
@@ -115,9 +117,12 @@ proc empty() {
     last = first
     current = 0 as *Element
 }
+/// What was deleted cannot come back now: its room is wanted.
+proc forget_gone() { ceiling = roof }
 /// `from` goes to the end of the list and is the current element.
 proc append(from: *Element) {
     var bytes = from.bytes
+    if last as word + bytes + 130 >= ceiling && !firm { forget_gone() }
     if last as word + bytes + 130 >= ceiling {
         full = true
         return
@@ -211,6 +216,85 @@ proc draw(e: *Element) {
     }
 }
 
+// ------------------------------------------------------------- what is selected
+
+// The current element, and with it those that have a mark. If it is alone, no element has one.
+
+proc is_in(e: *Element) -> bool { return e == current || e.mark != 0 }
+proc only_current() {
+    var e = first
+    while e.bytes != 0 {
+        e.mark = 0
+        e = next(e)
+    }
+}
+proc nothing_selected() {
+    only_current()
+    current = 0 as *Element
+}
+/// More than one element?
+proc several() -> bool {
+    var e = first
+    while e.bytes != 0 {
+        if e.mark != 0 && e != current { return true }
+        e = next(e)
+    }
+    return false
+}
+/// Is e in b's group, or b itself?
+proc together(e: *Element, b: *Element) -> bool { return e == b || e.group != 0 && e.group == b.group }
+/// e and its group, too, or no longer
+proc mark_unit(e: *Element, mark: byte) {
+    var f = first
+    while f.bytes != 0 {
+        if together(f, e) { f.mark = mark }
+        f = next(f)
+    }
+}
+/// The last element with this mark is the current one.
+proc find_current(mark: byte) {
+    current = 0 as *Element
+    var e = first
+    while e.bytes != 0 {
+        if e.mark == mark { current = e }
+        e = next(e)
+    }
+    if current as word != 0 { current.mark = 0 }
+}
+/// A number that no group has
+proc free_group() -> byte {
+    var g: byte = 1
+    var e = first
+    while e.bytes != 0 {
+        if e.group == g && g != 255 {
+            g += 1
+            e = first
+        } else { e = next(e) }
+    }
+    return g
+}
+/// The elements from here to the end came from others: their groups are groups of their own.
+proc new_groups(from: *Element) {
+    var e = from
+    while e.bytes != 0 {
+        var old = e.group
+        if old != 0 && e.mark != 3 {
+            var g = free_group()
+            var f = e
+            while f.bytes != 0 {
+                if f.group == old && f.mark != 3 {
+                    f.group = g
+                    f.mark = 3                      // (this one has its new number)
+                }
+                f = next(f)
+            }
+        }
+        e.mark = 1
+        e = next(e)
+    }
+    current.mark = 0
+}
+
 var left_:  word                // an element's extent
 var right_: word
 var low:    word
@@ -222,17 +306,53 @@ proc wider(x: word, y: word) {
     if y < low { low = y }
     if y > high { high = y }
 }
-proc extent(e: *Element) {
+proc no_extent() {
     left_ = 0xFFFF
     right_ = 0
     low = 0xFFFF
     high = 0
+}
+proc extent(e: *Element) {
+    no_extent()
+    and_extent(e)
+}
+/// The extent of e and its group
+proc unit_extent(e: *Element) {
+    no_extent()
+    var f = first
+    if e.group == 0 { f = e }
+    while f.bytes != 0 {
+        if together(f, e) { and_extent(f) }
+        if e.group == 0 { return }
+        f = next(f)
+    }
+}
+/// The extent of all that is selected
+proc whole_extent() {
+    no_extent()
+    var e = first
+    while e.bytes != 0 {
+        if is_in(e) { and_extent(e) }
+        e = next(e)
+    }
+}
+/// Is e the first of its group, or in none?
+proc leads(e: *Element) -> bool {
+    if e.group == 0 { return true }
+    var f = first
+    while f.group != e.group { f = next(f) }
+    return f == e
+}
+proc and_extent(e: *Element) {
     var x = e.at[0]
     var y = e.at[1]
     if e.kind == LETTERING {
         wider(x, y)
         var p = (&e.at[2]) as *byte
-        repeat e.style { wider(x, high + 1147) }
+        repeat e.style {
+            y += 1147
+            wider(x, y)
+        }
         while *p++ != 0 {
             repeat e.style { x += 410 }
         }
@@ -254,7 +374,7 @@ proc extent(e: *Element) {
         p += 2
     }
 }
-/// A dashed box from left_, low to right_, high, drawn or taken away again (XOR).
+/// A dashed box from left_, low to right_, high, drawn or taken away again (XOR)
 proc dashed_box() {
     set(32, 3)
     set(17, 7)
@@ -272,17 +392,59 @@ proc dashed_box() {
     gsx(6, 5, 0)
     set(32, 1)
 }
-var framed: bool                // the current element's extent is on the screen
-/// The current element's extent, a little outside
+var framed: bool                // the frames are on the screen
+/// A frame round the element or group that is selected, a little outside. If there are several, each has a handle at each
+/// corner instead: a frame takes the driver 80 ms, these are turned over in the bitmap itself, as hiui.hz's pointer is
 proc frame() {
     if current as word == 0 { return }
-    extent(current)
+    var e = first
+    while e.bytes != 0 && (!is_in(e) || together(e, current)) { e = next(e) }
+    var many = e.bytes != 0
+    was_left = 0xFF
+    e = first
+    while e.bytes != 0 {
+        if is_in(e) && leads(e) {
+            unit_extent(e)
+            one_frame(many)
+        }
+        e = next(e)
+    }
+    framed = !framed
+}
+proc one_frame(many: bool) {
     if left_ > 256 { left_ -= 256 }
     if right_ < 32500 { right_ += 256 }
     if low > 660 { low -= 492 }
     if high < SURFACE { high += 492 }
-    dashed_box()
-    framed = !framed
+    if many { handles() } else { dashed_box() }
+}
+var was_left:  byte             // the last one's corners: an outline on its filling would take the handles away again
+var was_right: byte
+var was_top:   byte
+var was_bottom: byte
+proc near(a: byte, b: byte) -> bool { return a + 2 - b <= 4 }
+proc handles() {
+    var left_col = lo(portion(left_, 79, 32767))
+    var right_col = lo(portion(right_, 79, 32767))
+    var top = 199 - lo(portion(high, 199, 32767))
+    var bottom = 197 - lo(portion(low, 199, 32767))
+    if left_col == was_left && right_col == was_right && near(top, was_top) && near(bottom, was_bottom) { return }
+    was_left = left_col
+    was_right = right_col
+    was_top = top
+    was_bottom = bottom
+    if top < 18 { top = 18 }                            // (below the bar and the frame)
+    handle(top, left_col)
+    if right_col != left_col { handle(top, right_col) }
+    if bottom < top + 3 { return }
+    handle(bottom, left_col)
+    if right_col != left_col { handle(bottom, right_col) }
+}
+/// 8 x 3 points
+proc handle(row: byte, col: byte) {
+    hi_turn(row, col, 0xFF)
+    hi_turn(row + 1, col, 0xFF)
+    hi_turn(row + 2, col, 0xFF)
 }
 proc unframe() { if framed { frame() } }
 
@@ -398,9 +560,11 @@ proc its_key(k: byte) -> byte {
     if k == 13 || k == ESC || k == 3 { return DONE }
     return k
 }
+var loose:   bool               // the grid does not count
+var holding: bool               // the mouse's button is held: letting it go is PICK
 proc snap() {
     if y > SURFACE { y = SURFACE }
-    if !grid { return }
+    if !grid || loose { return }
     x = x + 512 & 0xFC00
     if x > 31744 { x = 31744 }
     if x == 0 { x = ACROSS }
@@ -466,7 +630,12 @@ proc point(how: byte) -> byte {
             k = its_key(lo(ints_out[0]))
             if k == PICK || k == DONE { break }
         }
+        if holding && hi_buttons() & 1 == 0 {
+            k = PICK
+            break
+        }
     }
+    holding = false
     band(how)
     input_mode(1)
     return k
@@ -484,6 +653,10 @@ const DO_SCALE = 0x81
 const DO_FRONT = 0x82
 const DO_BACK  = 0x83
 const DO_PLAIN = 0x84
+const DO_TALL  = 0x85
+const DO_GROUP = 0x07           // ^G
+const DO_UNGROUP = 0x15         // ^U
+const DO_ALL   = 0x01           // ^A
 const DO_ADD   = 0x90           // + the kind
 const DO_STYLE = 0xA0           // + the style
 const DO_COLOUR = 0xB0          // + the colour
@@ -506,8 +679,12 @@ data edit_items: Item[] = {
     { "Scale", DO_SCALE },
     { "Front", DO_FRONT },
     { "Back", DO_BACK },
-    { "", 0 },
+    { "Group", DO_GROUP },
+    { "Ungroup", DO_UNGROUP },
     { "Delete", 0x7F },
+    { "", 0 },
+    { "Select in a box", 'X' },
+    { "Select all", DO_ALL },
     { "Next element", K_TAB },
 }
 data add_items: Item[] = {
@@ -534,6 +711,7 @@ data view_items: Item[] = {
     { "Grid", 'G' },
     { "Redraw", 'R' },
     { "Monochrome", DO_PLAIN },
+    { "640 x 400", DO_TALL },
 }
 // the Style menu is one of these, by the current element
 data line_items: Item[] = {
@@ -655,12 +833,19 @@ proc item_state(key: byte) -> byte {
         'M', DO_COPY, DO_FRONT, DO_BACK, 0x7F { if none { return UI_OFF } }
         DO_SCALE {
             if none { return UI_OFF }
-            if current.kind == LETTERING { return UI_OFF }      // (text has sizes: Style)
+            if current.kind == LETTERING && !several() { return UI_OFF }        // (text has sizes: Style)
         }
-        'U' { if gone.bytes == 0 { return UI_OFF } }
-        K_TAB { if first.bytes == 0 { return UI_OFF } }
+        DO_GROUP { if !several() { return UI_OFF } }
+        DO_UNGROUP {
+            var e = first
+            while e.bytes != 0 && (e.group == 0 || !is_in(e)) { e = next(e) }
+            if e.bytes == 0 { return UI_OFF }
+        }
+        'U' { if ceiling == roof { return UI_OFF } }
+        K_TAB, 'X', DO_ALL { if first.bytes == 0 { return UI_OFF } }
         'G' { if grid { return UI_CHECKED } }
         DO_PLAIN { if hi_plain { return UI_CHECKED } }
+        DO_TALL { if hi_tall { return UI_CHECKED } }
     }
     var style = its_style(style_kind())
     var c = colour
@@ -718,6 +903,16 @@ proc style_kind() -> byte {
     if new.kind != 0 { return new.kind }
     return LINES
 }
+/// What the Style menu is for: 0 lines, 1 markers, 2 text, 3 fillings
+proc sort(kind: byte) -> byte {
+    switch kind {
+        ARC, CIRCLE, LINES { return 0 }
+        MARKERS { return 1 }
+        LETTERING { return 2 }
+    }
+    return 3
+}
+/// To all that is selected, if they have such a style
 proc change_style(k: byte) {
     switch style_kind() {
         ARC, CIRCLE, LINES { line_style = k }
@@ -726,16 +921,23 @@ proc change_style(k: byte) {
         else { fill_style = k }
     }
     if current as word == 0 { return }
-    var e = current
-    e.style = k
+    var its = sort(current.kind)
+    var e = first
+    while e.bytes != 0 {
+        if is_in(e) && sort(e.kind) == its { e.style = k }
+        e = next(e)
+    }
     changed = true
     redraw()
 }
 proc change_colour(c: byte) {
     colour = c
     if current as word == 0 { return }
-    var e = current
-    e.colour = c
+    var e = first
+    while e.bytes != 0 {
+        if is_in(e) { e.colour = c }
+        e = next(e)
+    }
     changed = true
     redraw()
 }
@@ -779,6 +981,7 @@ proc one_more(s: *byte, how: byte) -> bool {
 proc finish() {
     new.bytes = word(new.n) * 4 + HEAD
     unframe()
+    only_current()
     append(&new)
     if full {
         full = false
@@ -821,6 +1024,7 @@ proc some_text() {
             var n: word = 1
             while *to++ != 0 { n += 1 }
             unframe()
+            only_current()
             new.bytes = n + 4 + HEAD
             append(&new)
             if full {
@@ -861,8 +1065,8 @@ data say_to:      byte[] = "PICK its new place; DONE when finished"
 data say_new:     byte[] = "PICK a corner of the new extent"
 data say_outside: byte[] = "It would not fit there.\0"
 
-/// The element at x, y: the one in front, or the next one behind the current one there.
-proc element_here() -> *Element {
+/// The element at x, y: the one in front, or the next one behind the current one there. `front`: only that in front
+proc element_here(front: bool) -> *Element {
     var found = 0 as *Element
     var behind = 0 as *Element
     var passed = false
@@ -870,8 +1074,8 @@ proc element_here() -> *Element {
     while e.bytes != 0 {
         extent(e)
         if x + 200 >= left_ && x <= right_ + 200 && y + 400 >= low && y <= high + 400 {
-            if e == current { passed = true }
-            if !passed { behind = e }
+            if e == current { passed = !front }
+            if !passed && (current as word == 0 || !together(e, current)) { behind = e }
             found = e
         }
         e = next(e)
@@ -879,33 +1083,179 @@ proc element_here() -> *Element {
     if passed && behind as word != 0 { return behind }
     return found
 }
+/// e and its group are selected, and nothing else.
 proc select(e: *Element) {
     if e as word == 0 { return }
     unframe()
+    only_current()
+    mark_unit(e, 1)
     current = e
+    e.mark = 0
     frame()
 }
-/// The element behind the current one in the list, or the first
+/// e and its group too, or no longer
+proc select_too(e: *Element) {
+    if e as word == 0 { return }
+    unframe()
+    var was_in = is_in(e)
+    if current as word != 0 { current.mark = 1 }
+    if was_in {
+        mark_unit(e, 0)
+        find_current(1)
+    } else {
+        mark_unit(e, 1)
+        current = e
+        e.mark = 0
+    }
+    frame()
+}
+/// The left SHIFT key, or the right one: from the keyboard itself, as the BIOS says only what it made of a key. A mouse's button
+/// pulls the right one's row down too, so it does not count then.
+asm proc shift_key() -> bool in A trusted {
+        DI                      ; (the BIOS's scan uses the same lines)
+        LD    BC,0D02Fh
+        LD    A,0FFh
+        OUT   (C),A
+        LD    BC,0DC00h
+        OUT   (C),A
+        INC   C
+        IN    E,(C)             ; rows that are low without a column
+        DEC   C
+        LD    A,0FDh            ; column 1, row 7
+        OUT   (C),A
+        INC   C
+        IN    D,(C)
+        DEC   C
+        LD    A,0BFh            ; column 6, row 4
+        OUT   (C),A
+        INC   C
+        IN    H,(C)
+        DEC   C
+        LD    A,0FFh
+        OUT   (C),A
+        EI
+        LD    A,D
+        CPL
+        AND   E
+        AND   80h
+        LD    D,A
+        LD    A,H
+        CPL
+        AND   E
+        AND   10h
+        OR    D
+        RET   Z
+        LD    A,1
+        RET
+}
+/// The mouse's button is held. True: the mouse moves on meanwhile; false: it was let go, or there is none.
+proc dragged() -> bool {
+    if hi_buttons() & 0x81 != 1 { return false }
+    var from: Spot
+    var now:  Spot
+    var at = hi_mouse_place() - 7
+    hi_bank0(at, (&from) as *byte, 3)
+    while hi_buttons() & 1 != 0 {
+        hi_bank0(at, (&now) as *byte, 3)
+        if apart(now.x, from.x) > 3 || apart(word(now.y), word(from.y)) > 3 { return true }
+    }
+    return false
+}
+/// A box from x, y to where PICK is next: what is wholly inside is selected. `too`: beside what is
+proc select_box(too: bool) {
+    x0 = x
+    y0 = y
+    prompt("PICK the opposite corner: what is inside is selected")
+    loose = true
+    var k = point(BOX)
+    loose = false
+    if k == DONE { return }
+    if shift_key() { too = true }
+    unframe()
+    if !too { nothing_selected() } else if current as word != 0 { current.mark = 1 }
+    if x0 > x {
+        var t = x
+        x = x0
+        x0 = t
+    }
+    if y0 > y {
+        var t = y
+        y = y0
+        y0 = t
+    }
+    var e = first
+    while e.bytes != 0 {
+        unit_extent(e)
+        if left_ >= x0 && right_ <= x && low >= y0 && high <= y { e.mark = 1 }
+        e = next(e)
+    }
+    find_current(1)
+    frame()
+}
+/// PICK in the picture
+proc pick_here() {
+    var too = shift_key()
+    if dragged() {
+        holding = true
+        select_box(too)
+        return
+    }
+    if shift_key() { too = true }                   // (the right one, now that the button is up)
+    if too { select_too(element_here(true)) } else { select(element_here(false)) }
+}
+/// The element behind the current one and its group in the list, or the first
 proc next_element() {
     var e = first
     if current as word != 0 {
         e = next(current)
+        while e.bytes != 0 && (together(e, current) || !leads(e)) { e = next(e) }
         if e.bytes == 0 { e = first }
     }
     if e.bytes != 0 { select(e) }
 }
-/// All points of e moved from x0, y0 to x, y; false: it does not fit.
-proc shift(e: *Element) -> bool {
-    extent(e)
+/// All points of e moved from x0, y0 to x, y
+proc shift(e: *Element) {
     var by_x = x - x0
     var by_y = y - y0
-    if left_ + by_x > 32767 || right_ + by_x > 32767 || low + by_y > TOP || high + by_y > TOP { return false }
     var p = &e.at[0]
     repeat e.n {
         *p = *p + by_x
         *(p + 1) = *(p + 1) + by_y
         p += 2
     }
+}
+/// What is selected again, at the list's end, moved; it is selected then. False: no room
+proc copy_all() -> bool {
+    var need: word = 0
+    var e = first
+    while e.bytes != 0 {
+        if is_in(e) { need += e.bytes }
+        e = next(e)
+    }
+    if last as word + need + 130 >= ceiling { forget_gone() }
+    if last as word + need + 130 >= ceiling {
+        too_much()
+        return false
+    }
+    unframe()
+    current.mark = 1
+    var copies = last
+    e = first
+    while e != copies {
+        if e.mark != 0 {
+            e.mark = 0
+            append(e)
+            shift(current)
+        }
+        e = next(e)
+    }
+    new_groups(copies)
+    e = copies
+    while e.bytes != 0 {
+        draw(e)
+        e = next(e)
+    }
+    frame()
     return true
 }
 proc move_or_copy(copying: bool) {
@@ -914,27 +1264,23 @@ proc move_or_copy(copying: bool) {
     x0 = x
     y0 = y
     loop {
-        extent(current)
+        whole_extent()
         dx = x0 - left_
         dy = y0 - low
         wide = right_ - left_
         tall = high - low
         prompt(&say_to)
         if point(BOX_THERE) == DONE { return }
-        copy(&new, current as *byte, current.bytes)
-        if !shift(&new) { alert(&say_outside, &ok_only) } else {
-            if copying {
-                unframe()
-                append(&new)
-                if full {
-                    full = false
-                    too_much()
-                    return
+        whole_extent()
+        var by_x = x - x0
+        var by_y = y - y0
+        if left_ + by_x > 32767 || right_ + by_x > 32767 || low + by_y > TOP || high + by_y > TOP { alert(&say_outside, &ok_only) } else {
+            if copying { if !copy_all() { return } } else {
+                var e = first
+                while e.bytes != 0 {
+                    if is_in(e) { shift(e) }
+                    e = next(e)
                 }
-                draw(current)
-                frame()
-            } else {
-                copy(current as *byte, &new, new.bytes)
                 changed = true
                 redraw()
                 frame()
@@ -957,39 +1303,121 @@ proc scale() {
     if y0 < y { to_y = y0 }
     var new_wide = apart(x, x0)
     var new_tall = apart(y, y0)
-    var e = current
-    extent(e)
+    whole_extent()
     wide = right_ - left_
     tall = high - low
     if new_wide == 0 || new_tall == 0 || wide == 0 && tall == 0 { return }
-    var p = &e.at[0]
-    repeat e.n {
-        if wide != 0 { *p = to_x + portion(*p - left_, new_wide, wide) } else { *p = to_x }
-        p += 1
-        if tall != 0 { *p = to_y + portion(*p - low, new_tall, tall) } else { *p = to_y }
-        p += 1
+    var e = first
+    while e.bytes != 0 {
+        if is_in(e) {
+            var p = &e.at[0]
+            repeat e.n {
+                if wide != 0 { *p = to_x + portion(*p - left_, new_wide, wide) } else { *p = to_x }
+                p += 1
+                if tall != 0 { *p = to_y + portion(*p - low, new_tall, tall) } else { *p = to_y }
+                p += 1
+            }
+        }
+        e = next(e)
     }
     changed = true
     redraw()
 }
-/// To the front (the list's end) or behind all others
+/// What is in `new` goes into the list before e.
+proc put_before(e: *Element) {
+    var from = last as *byte + 1                    // the list's end is two bytes
+    var n = last as word + 2 - e as word
+    var to = from + new.bytes
+    while n != 0 {
+        *to = *from
+        to -= 1
+        from -= 1
+        n -= 1
+    }
+    copy(e as *byte, &new, new.bytes)
+    last = (last as word + new.bytes) as *Element
+}
+/// To the front (the list's end) or behind all others; what is selected keeps its order.
 proc order(front: bool) {
-    take_out(current, &new)
-    if front { append(&new) } else {
-        var from = last as *byte + 1                    // the list's end is two bytes
-        var n = last as word + 2 - first as word
-        var to = from + new.bytes
-        while n != 0 {
-            *to = *from
-            to -= 1
-            from -= 1
-            n -= 1
+    current.mark = 2                                // (elements change places: it is found again by that)
+    var n: word = 0
+    var e = first
+    while e.bytes != 0 {
+        n += 1
+        e = next(e)
+    }
+    var to = first
+    e = first
+    while n != 0 {
+        n -= 1
+        if e.mark == 0 { e = next(e) } else {
+            take_out(e, &new)
+            if front { put_before(last) } else {
+                put_before(to)
+                to = next(to)
+                e = next_by(e)
+            }
         }
-        copy(first as *byte, &new, new.bytes)
-        last = (last as word + new.bytes) as *Element
-        current = first
+    }
+    find_current(2)
+    redraw()
+}
+proc next_by(e: *Element) -> *Element { return (e as word + new.bytes) as *Element }
+/// What is selected goes from the list to the end of memory: from the last one on, so that there is always room.
+proc delete() {
+    forget_gone()
+    unframe()
+    current.mark = 1
+    loop {
+        find_current(1)
+        if current as word == 0 { break }
+        take_out(current, &new)
+        ceiling -= new.bytes
+        copy(ceiling as *byte, &new, new.bytes)
     }
     redraw()
+}
+proc undelete() {
+    unframe()
+    nothing_selected()
+    var back = last
+    firm = true
+    while ceiling != roof {
+        copy(&new, ceiling as *byte, (ceiling as *Element).bytes)
+        ceiling += new.bytes
+        append(&new)
+        if full {
+            ceiling -= new.bytes
+            break
+        }
+        draw(current)
+    }
+    firm = false
+    if current as word != 0 { new_groups(back) }
+    if full { too_much() }
+    full = false
+}
+proc group(on: bool) {
+    var g: byte = 0
+    unframe()
+    if on { g = free_group() }
+    var e = first
+    while e.bytes != 0 {
+        if is_in(e) { e.group = g }
+        e = next(e)
+    }
+    changed = true
+    frame()
+}
+proc select_all() {
+    unframe()
+    var e = first
+    while e.bytes != 0 {
+        e.mark = 1
+        e = next(e)
+    }
+    find_current(1)
+    frame()
 }
 // ------------------------------------------------------------- files
 
@@ -1028,7 +1456,7 @@ proc as_drawn() {
         if !by_file { return }
         by_file = false
     }
-    other_colours()
+    show_in(picture.plain + 1)
 }
 /// The picture may be forgotten: it is saved, or not wanted.
 proc may_go() -> bool {
@@ -1066,6 +1494,7 @@ proc read_file() -> byte {
         if last.bytes < HEAD || last.bytes > size(new) || last.kind == 0 || last.kind > LETTERING || last.n > MOST || last.n == 0 {
             ok = false
         } else {
+            last.mark = 0
             last = next(last)
             if last as word + 2 > end { ok = false }
         }
@@ -1079,7 +1508,10 @@ proc read_file() -> byte {
 /// A piece of a file of another program, from its translator
 proc take_piece() {
     ceiling = ftl_limit
+    (ftl_job.item as *Element).mark = 0
+    firm = true
     append(ftl_job.item as *Element)
+    firm = false
     if full { ftl_job.stop = 1 }
 }
 data say_reading: byte[] = "Reading the picture ..."
@@ -1120,6 +1552,8 @@ proc by_translator(kind: *byte) -> byte {
 proc recall() -> bool {
     prompt(&say_reading)
     var wrong: byte = 0
+    forget_gone()
+    unframe()
     as_drw = false
     if is_type(&file.name[8], &its_type) {
         as_drw = true
@@ -1131,7 +1565,6 @@ proc recall() -> bool {
         return false
     }
     changed = false
-    gone.bytes = 0
     current = 0 as *Element
     its_name[0] = 0
     if wrong == 0 {
@@ -1140,7 +1573,7 @@ proc recall() -> bool {
             copy(&file.name[8], &save_types, 3)
             file_from(&file)
         }
-        if first.bytes != 0 { current = first }
+        if first.bytes != 0 { select(first) }
         as_drawn()
         return true
     }
@@ -1162,7 +1595,7 @@ proc give_piece() {
 proc write_file() -> bool {
     picture.bytes = last as word + 2 - first as word
     picture.plain = 0
-    if hi_plain { picture.plain = 1 }
+    if in_two() { picture.plain = 1 }
     var from = picture as word
     var ok = true
     var end = last as word + 2
@@ -1192,6 +1625,11 @@ proc save() -> bool {
         ftl_floor = last as word + 2
         ftl_top = ceiling
         var how = ftl_ready(&file, "FTS", 0)
+        if how == FTL_NO_ROOM && ceiling != roof {
+            forget_gone()
+            ftl_top = ceiling
+            how = ftl_ready(&file, "FTS", 0)
+        }
         if how != FTL_DONE {
             file_leave()
             if how == FTL_NONE { alert("GEM.FTS is not on the disk. The\0picture can be saved as .DRW.\0", &ok_only) } else {
@@ -1221,7 +1659,7 @@ proc save() -> bool {
         if as_ours { ok = write_file() } else {
             walker = first
             var plain: byte = 0
-            if hi_plain { plain = 1 }
+            if in_two() { plain = 1 }
             ok = ftl_save(give_piece, plain)
         }
     }
@@ -1254,14 +1692,14 @@ data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
 
 data loading: byte[] = "The graphics driver ...$"
 
-/// The screen as GSX's workstation 1, in colour, or 2, two colours and faster (docs/GRAPHICS.md). False: there is none
+/// The screen as GSX's workstation 1, in colour, 2, two colours and faster, or 3, 640 x 400 in two (docs/GRAPHICS.md). False: there is none
 proc open_screen(number: word) -> bool {
     copy(&ints, &about, 20)
     ints[0] = number
     ints_out[0] = 0
     gsx(1, 0, 10)
     if ints_out[0] == 0 { return false }
-    hi_plain = number == 2
+    hi_screen(lo(number))
     ints[0] = 1                         // nothing is drawn over the bar (GEM's vs_clip)
     points[0] = 0
     points[1] = 0
@@ -1270,19 +1708,24 @@ proc open_screen(number: word) -> bool {
     gsx(129, 2, 1)
     return true
 }
-/// The other one. An ASSIGN.SYS without a number 2 leaves the colours on
-proc other_colours() {
-    var number: word = 2
-    if hi_plain { number = 1 }
+var was_two: bool               // hi_tall: it was in two colours before
+/// The picture is meant in black and white, not only seen so with 400 rows
+proc in_two() -> bool { return hi_plain && (!hi_tall || was_two) }
+/// Another workstation. False: there is no such driver, or an ASSIGN.SYS does not name it; then the colours are on
+proc show_in(number: byte) -> bool {
+    was_two = in_two()
     gsx(2, 0, 0)
     bdos(9, (&loading) as word)
-    if !open_screen(number) { open_screen(1) }
+    var ok = open_screen(word(number))
+    if !ok { open_screen(1) }
     menu_bar()
+    return ok
 }
 
 /// A desk accessory over the picture: the memory it wants is kept behind the list of elements meanwhile
 proc accessory(n: byte) -> bool {
     prompt("Loading ...")
+    if last as word + 2 + ACC_SIZE > ceiling { forget_gone() }
     switch acc_run(n, (last as word + 2) as *byte) {
         ACC_NOT { alert("The accessory is not on the disk.\0", &ok_only) }
         ACC_NO_ROOM { alert("No room for it beside this picture.\0", &ok_only) }
@@ -1297,7 +1740,7 @@ proc command(k: byte) -> bool {
             if may_go() {
                 empty()
                 changed = false
-                gone.bytes = 0
+                forget_gone()
                 its_name[0] = 0
                 as_drw = false
                 redraw()
@@ -1311,11 +1754,7 @@ proc command(k: byte) -> bool {
         DO_SAVE { save() }
         DO_EXIT { return !may_go() }
         'U' {
-            unframe()
-            append(&gone)
-            gone.bytes = 0
-            draw(current)
-            full = false
+            undelete()
         }
         'M' { move_or_copy(false) }
         DO_COPY { move_or_copy(true) }
@@ -1323,10 +1762,19 @@ proc command(k: byte) -> bool {
         DO_FRONT { order(true) }
         DO_BACK { order(false) }
         0x7F {
-            take_out(current, &gone)
-            redraw()
+            delete()
         }
         K_TAB { next_element() }
+        '+' { select_too(element_here(true)) }
+        'X' {
+            prompt(&say_corner)
+            loose = true
+            if point(NOTHING) != DONE { select_box(false) }
+            loose = false
+        }
+        DO_ALL { select_all() }
+        DO_GROUP { group(true) }
+        DO_UNGROUP { group(false) }
         'G' {
             grid = !grid
             redraw()
@@ -1334,8 +1782,20 @@ proc command(k: byte) -> bool {
         'R' { redraw() }
         DO_PLAIN {
             by_file = false
-            other_colours()
+            k = 2
+            if hi_plain { k = 1 }
+            show_in(k)
             redraw()
+        }
+        DO_TALL {
+            k = 3
+            if hi_tall {
+                k = 1
+                if was_two { k = 2 }
+            }
+            var ok = show_in(k)
+            redraw()
+            if !ok { alert("DDC400.PRL, the driver for it, is\0not on this disk.\0", &ok_only) }
         }
         DO_ABOUT { alert("GSXDRAW, drawings by GSX\0for CP/M on the Commodore 128\0", &ok_only) }
         else {
@@ -1374,7 +1834,8 @@ proc main() {
     block[3] = (&ints_out[0]) as word
     block[4] = (&points_out[0]) as word
     picture = free_memory as *Picture
-    ceiling = *(6 as *word) - 16
+    roof = *(6 as *word) - 16
+    ceiling = roof
     empty()
     if !hi_find() || !open_screen(1) { fail(&no_gsx) }
     hi_letters_ready()
@@ -1409,7 +1870,7 @@ proc main() {
         var k = upper(its_key(lo(ints_out[0])))
         if k == PICK {
             if y < TOP {
-                select(element_here())
+                pick_here()
                 k = 0
             } else {
                 k = 0

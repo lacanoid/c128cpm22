@@ -44,7 +44,7 @@ def elements(data):
 
 @unittest.skipUnless(all(os.path.exists(os.path.join(B, n)) for n in NEEDS), "make build/gsxdraw.com build/z80run first")
 class GsxDraw(unittest.TestCase):
-    def draw(self, keys, files=(), args=(), mouse=None):
+    def draw(self, keys, files=(), args=(), mouse=None, held=None):
         text = bytearray(0x4000)
         for i in range(32, 127):
             text[0x2000 + i * 16:0x2008 + i * 16] = glyph(i)
@@ -57,7 +57,7 @@ class GsxDraw(unittest.TestCase):
                 with open(os.path.join(d, n), "wb") as f:
                     f.write(b)
             dump = os.path.join(d, "DUMP")
-            env = dict(os.environ, Z80DUMP=dump, Z80MAX="40000000000", **({"MOUSE": mouse} if mouse else {}))
+            env = dict(os.environ, Z80DUMP=dump, Z80MAX="40000000000", **({"MOUSE": mouse} if mouse else {}), **({"HELD": str(held)} if held else {}))
             r = subprocess.run([os.path.join(B, "z80run"), os.path.join(B, "gsxdraw.com"), d, os.path.join(d, "KEYS"), "-v"]
                                + list(args), capture_output=True, env=env, timeout=100)
             self.assertEqual(r.returncode, 0, r.stdout[-300:])

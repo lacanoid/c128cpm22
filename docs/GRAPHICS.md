@@ -219,7 +219,11 @@ The user: "try making 640x400 monochrome graphics mode". It is a second driver, 
 - It has no function 130 (cells of two colours) and answers 2 where a program asks for the number of colours.
 - **VICE does not show it right**, and it was never seen on a real C128: there it should flicker as all interlaced pictures do. cpm128 shows it (docs/UNIX.md).
   What is drawn is checked point by point in tests/test_gsx400.py.
-- On the diagnostics disk only for now.
+- In GSXDRAW: **View > 640 x 400** (the user, 2026-12-31), and the same again to go back. Its bar, menus, dialogs and accessories (hiui.hz
+  `hi_screen(3)`) have 8 rows of points a line there too, so they are half as high: "we can have smaller menus for now", "we'll fix this better in
+  future release". Two lines fit twice in what is kept free for them above the picture. The pointer and the handles are as large as they were.
+  The picture keeps its colours; it is saved as black and white only if Monochrome was on before.
+- On the CP/M 2.2 disk, the desktop disk and the diagnostics disk; CP/M 3's and ZSDOS's have no room for its 18K (copy DDC400.PRL to user area 0).
 
 ### Our core and loader: GSX.SYS, GSX.COM (2026-12-29)
 
@@ -268,19 +272,25 @@ The table about slanted lines above was measured before the move.
 
 `GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 22 KB in HZ/M.
 A small drawing program. The first one worked as DR Draw does ("first version like dr draw", the user), from DR Draw's manual (docs/REFERENCES.md).
-Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus and dialogs on the hi-res screen"); what it can do is the same.
+Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus and dialogs on the hi-res screen"); what it can do was the same at first.
 
 - **PICK** is the space bar or the left button, **DONE** RETURN or the right one.
 - **A menu** opens by a click on its title or its first letter, the last one again by DONE. An item: a click, its key, its first letter.
 - **Desk**: About, and the desk accessories on the disk, in windows over the picture ([TWIN.md](TWIN.md) "Accessories over a picture").
 - **File**: New (^N), Open (^O), Save (^W), Exit (^Q), with file dialogs and alerts. The picture's name is at the bar's right end.
-- **Edit**: Undelete (U), Move (M), Copy, Scale, Front, Back, Delete (DEL), Next element (TAB). What cannot be done now is grey.
+- **Edit**: Undelete (U), Move (M), Copy, Scale, Front, Back, Group (^G), Ungroup (^U), Delete (DEL), Select in a box (X), Select all (^A), Next element (TAB). What cannot be done now is grey.
 - **Add**: arc, bar, circle, disc, lines, markers, polygon, text, wedge; a rubber band shows the next line.
-- **Color, Style**: a check mark shows the one in use. They change the current element; if there is none, they are for the next new one. The
+- **Color, Style**: a check mark shows the one in use. They change what is selected; if there is nothing, they are for the next new one. The
   Style menu is the lines', fillings', markers' or letters', by the current element, or else by what was added last.
-- **View**: Grid (G), Redraw (R), Monochrome (black and white, drawn faster).
-- One element is the **current** one, with a dashed frame, its extent. PICK on an element makes it the current one, again: the one
-  behind it. A grid of 20 x 10 points, to which points snap.
+- **View**: Grid (G), Redraw (R), Monochrome (black and white, drawn faster), 640 x 400 (twice the rows, in black and white; not right in VICE).
+- **Selected** is what has a dashed frame, its extent; if it is several elements, each has a handle at each corner (a frame takes 80 ms, handles are quick). PICK on an element selects it, again: the one behind it. **Several**
+  (the user, 2026-12-31): PICK with SHIFT held, or `+`, adds the element at the cursor or takes it out again. The mouse moved with its button
+  held draws a box, and what is wholly inside is selected (with SHIFT: too); a box round nothing selects nothing. By keys: X and two corners. ^A selects all.
+  Move, Copy, Scale, Front, Back, Delete, Color work on all of it, Style on those of the current element's sort (lines, fillings, markers, letters).
+  Undelete brings all of the last Delete back, in front of the others, unless its room was needed meanwhile.
+- **A group** is selected as one, with one frame. Groups are not nested: a group of groups is one, Ungroup leaves single elements. A copy of
+  a group is a group of its own. They are kept in both kinds of files.
+- A grid of 20 x 10 points, to which points snap.
 - Nothing is drawn over the bar: the driver clips (function 129).
 
 Not as DR Draw, besides the menus: Select took a rectangle round a corner; Front is ours. Not
@@ -301,7 +311,7 @@ faked mouse) and CP/M 3 (keys); a real mouse has not been tried.
 **A file** (.DRW, not DR Draw's .PIX, which we do not know): "GSXDRAW1", the elements' length (a word), a byte (1: black and white, it opens
 as with View > Monochrome; since v0.11), 5 bytes free; then each element:
 its length (a word; 0: the end), kind (1 arc, 2 pie, 3 bar, 4 circle, 5 disc, 6 lines, 7 markers, 8 polygon, 9 text), colour 1-7 (0: black),
-style, number of points, 2 bytes free, the points (x, y, words, 0-32767), a text's letters and a 0.
+style, number of points, group (0: none; since v0.11), a byte without a meaning, the points (x, y, words, 0-32767), a text's letters and a 0.
 
 **Example pictures** (2026-12-30, the user), beside it in user area 2: HOUSE, HARBOUR, SPACE, CITY, BALLOONS, C128,
 SYSTEM (a diagram), BUSINESS (bars and a pie), HAT (a surface), STAR (lines only), STYLES (every
@@ -312,7 +322,8 @@ each. Not on ZPM3's disk. What drawing them showed: a cell of 8 x 2 points has t
 multiples of 8; a text has a black ground, and its place should be a multiple of 8 on a solid shape; the last 8 points at the
 right edge share their cells with the program's own white frame.
 
-tests/test_gsxdraw.py types into it on the host and looks at the files and the picture.
+tests/test_gsxdraw.py types into it on the host and looks at the files and the picture; test_gsxselect.py compares selecting, groups and what is done
+with them with a small model, for commands by chance too.
 
 ### DR Graph
 

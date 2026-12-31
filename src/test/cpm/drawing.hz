@@ -20,7 +20,8 @@ struct Element {
     colour: byte                // 0 the background, 1-7 red green blue cyan yellow magenta white
     style:  byte                // a line's 1-5, a marker's 1-5, a letter's size 1-8; a filling: 0 hollow, 1 solid, 2-7 halftones, 8-13 hatches
     n:      byte                // points
-    spare:  word
+    group:  byte                // elements with the same number belong together; 0: to none
+    mark:   byte                // the program's: selected with others. Nothing in a file
     at:     word[150]           // x, y, x, y ...
 }
 const HEAD = 8                  // what comes before `at`

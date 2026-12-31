@@ -19,7 +19,7 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
 | 5 | 320 x 200 | two | - | 8000 | - | 16K | right |
 | 6 | 320 x 200 | 16 | 8 x 8 | 8000 | 1000 | 16K | right |
 | 7 | **320 x 200** | 16 | 8 x 2 | 8000 | 4000 | 16K | right |
-| 8 | 640 x 400 interlaced (our DDC400.PRL) | two | - | 32000 | - | 64K | **wrong** |
+| 8 | 640 x 400 interlaced (our DDC400.PRL, GSXDRAW's View menu) | two | - | 32000 | - | 64K | **wrong** |
 | 9 | 640 x 400 interlaced | 16 | 8 x 8 | 32000 | 4000 | 64K | **wrong** |
 | 10 | 640 x 400 interlaced | 16 | 8 x 4 | 32000 | 8000 | 64K | **wrong** |
 | 11 | 320 x 400 interlaced | 16 | 8 x 8 | 16000 | 2000 | 64K | **wrong** |

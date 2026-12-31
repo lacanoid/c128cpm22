@@ -25,6 +25,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   page to draw on.
 - **GSXDRAW saves .GEM files**, and does so if nothing else is said: GEM Draw and other programs can read them, and every element comes back exactly as it was. `.DRW` is still there,
   shorter; a .DRW stays one. `GSXDRAW NAME` and Open find NAME.GEM or NAME.DRW. If the disk is full, the old file is still there.
+- **GSXDRAW selects several elements**: SHIFT and a click (or `+`) adds one, dragging draws a box round some, ^A takes all. Move, Copy, Scale, Front, Back, Delete, Color
+  and Style work on all of them, and Undelete brings all back. ^G makes them a group, ^U takes it apart; groups are kept in the file.
 - KCALC is no longer on the CP/M 2.2 disk, to make room (44K); `kcalc.com` is in images/free-src.zip. The picture TRAIN is on CP/M 3's disk only.
 - **TERM TEK checked with the real gnuplot**: its plots come out point for point. The escape sequences around them (`set term vttek`, `xterm`) are no longer printed.
 - **GPLOT, a small plotter after gnuplot** (CP/M 3 disk, user area 2; docs/GPLOT.md): `plot sin(x)/x, x**2`, data files, own functions, titles, grid, surfaces with hidden lines
@@ -48,6 +50,8 @@ released yet is under "Unreleased". Dates are when the work was done.
   it reads the rest.
 - **BLOKI**, falling blocks as they first were on a Soviet PDP-11, in user area 3: blocks of `[]`, the Russian texts in Cyrillic letters, the old keys (7 left,
   9 right, 8 turn, 5 or SPACE drop) and the cursor keys. The question at the end wants Д or Н, in English Y or N. E changes to English, `BLOKI E` starts so.
+  `BLOKI DOS`, or the key L, has the screen of the PC version of 1988, down to the letters, the statistics and the keys (4 drop, 6 faster, F1), in colors or white (BW, C), on 40 or 80 columns (40, 80, W). Cursor down turns too.
+- **640 x 400 in GSXDRAW**: View > 640 x 400, twice the rows, in black and white, interlaced (DDC400.PRL). VICE does not show it right; the menus are half as high there.
 - **GSX in two colours**: View > Monochrome in GSXDRAW, workstation 2 for other programs; lines, areas and letters are drawn 14 to 27% faster.
 - **Some hundred colours in GSX programs**: cells of two colours mixed with a halftone (function 130 of our driver). CKGSX in user area 6 shows a sunset with it.
 - **A desktop disk**, `make desktop`: it starts in TWDESK in colour with the mouse on, programs and pictures in named folders, and TWDESK is its

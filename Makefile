@@ -505,7 +505,7 @@ DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 DRAWFILES3 = $(foreach f,$(DRAWINGS3),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl --cpmfile TEK.PRL/S=$(B)/tek.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(SAVERS:%=$(B)/%.fts) $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS3:%=$(B)/%.DRW)
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(SAVERS:%=$(B)/%.fts) $(B)/gsx.sys $(B)/ddc128.prl $(B)/ddc400.prl $(DRAWINGS3:%=$(B)/%.DRW)
 $(DRAWINGS3:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
 	$(PYTHON) tools/mkdrw.py $@
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
@@ -525,7 +525,9 @@ SYSFILES += --cpmfile 2:SX.COM=$(SXDIR)/SX.COM \
 	--cpmfile 2:PROFILE.SX=src/samarux/profile.sx --cpmfile 2:PROFCPM.SX=src/samarux/profcpm.sx --cpmfile 2:FORTUNES.TXT=$(SXDIR)/fortunes.txt
 endif
 # the test disks are without these: the tests write 50K, and ZSDOS's disk is nearly full
-NOTTEST = $(FREEFILES) $(CLOCKFILES) $(DRAWFILES)
+# 640 x 400 for GSXDRAW's View menu: where 18K are free (not on ZSDOS's disk, nor CP/M 3's)
+TALLFILE = $(if $(filter 1,$(ZSYS)),,--cpmfile DDC400.PRL/S=$(B)/ddc400.prl)
+NOTTEST = $(FREEFILES) $(CLOCKFILES) $(DRAWFILES) $(TALLFILE)
 SYSFILES += $(NOTTEST) $(DEMOFILES)
 SYSDISK = --boot $(B)/loader.bin $(SYSFILES)
 # the Z80 build's disk also gets ZSDOS's programs that need no clock
@@ -1321,7 +1323,7 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/help.hlp \
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
-	--cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
+	--cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(FTMFILE) $(PLOTFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \

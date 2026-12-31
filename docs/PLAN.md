@@ -106,9 +106,13 @@ What helps most people first, and what other work rests on before that work. Det
 "add saving .GEM, selecting several elements and zoom first, in the spirit of GEMdraw. maybe .gem should actually be it's default format?", "wmf as well, perhaps".
 
 1. Saving `.GEM`: done (2026-12-31), the default, as nothing is lost.
-2. Selecting several elements: a frame drawn around them, SHIFT adds one; move, copy, delete, colour for all. Grouping.
+2. Selecting several elements, groups: done (2026-12-31; docs/GRAPHICS.md "GSXDRAW").
 3. Zoom, and a picture larger than the screen.
 4. Saving `.WMF`, by a translator that is loaded for it, as reading is. **`.SVG`** the same way, writing only ("yes", the user). Perhaps HPGL, reading too.
+5. **Colours as halftones in View > Monochrome** (the user, 2026-12-31: "we should do that, in a reasonable manner"): now every colour is white there. Fillings
+   get a pattern by the colour's brightness (yellow light, blue dark), lines and text stay solid; a filling that has a pattern already keeps it. The
+   classic Mac's QuickDraw did not do it for programs either: on a black and white screen its eight old colours are black, but for white; the fine greys were
+   patterns that the programs chose (docs/REFERENCES.md). For PRINT and PLOT the same table would do.
 
 **GPLOT later** (the user, 2026-12-31: "later we'll want to make it a twin/gsx progam perhaps"): the plotter is built (docs/GPLOT.md), Tektronix codes only. What it draws with
 is five routines (move, to, text, line_type, new_page), so a version for GSX, in colour and with menus, needs those and a file dialog. Its numbers and
@@ -306,7 +310,8 @@ a real monitor, and VICE does not show it exactly (docs/VDCMODES.md). So: TWIN a
 knowing 25, first tried in cpm128; an optional mode on the C128 then, as 132 columns. Text and colours for 50 rows take 8000 bytes: only on a 64K VDC.
 640 x 400 in 16 colours: 32,000 bytes of points and, at 8 x 2, 16,000 of colours; that is all but 16K of the VDC's memory. With two colours
 640 x 400 is 32,000 bytes and 640 x 480 38,400. What it is for (the user): "a wonderful draw app" and "a nice tektronix terminal", whose 1024 x 780 points are much
-better off in 400 lines than in 200. Both begin at 640 x 200; the GSX driver could offer the high picture as workstation 3 (1 is colour, 2 two colours).
+better off in 400 lines than in 200. **In GSXDRAW** (the user, 2026-12-31): switched on in its View menu; the menus are
+8 lines a row there for now, half as high as they look otherwise, and get their proper size in a later release. Both begin at 640 x 200; the GSX driver could offer the high picture as workstation 3 (1 is colour, 2 two colours).
 
 **80 x 30 and 80 x 60, for PAL** (the user, 2026-12-31: "these could probably actually run on VDC", "and the corresponding bitmap modes"): 240 lines, 480 interlaced; with
 bitmaps 640 x 240 and 640 x 480. Numbers 15 to 20 in docs/VDCMODES.md. **80 x 30 and 640 x 240 are right in VICE, PAL and NTSC** (CKHIRES, 2026-12-31); those with 480 lines are not. TWIN and the console driver

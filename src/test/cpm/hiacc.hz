@@ -97,7 +97,7 @@ proc acc_bar() {
     if acc_fill == ' ' {
         var a = hi_colours()
         hi_fresh.end = 0
-        hi_fills(hi_attrs_at(c.row, c.col), a, c.cols, c.rows << 2)
+        hi_paint(c.row, c.col, a, c.cols, c.rows)
         hi_fills(hi_bitmap_at(c.row, c.col), hi_other, c.cols, c.rows << 3)
         return
     }

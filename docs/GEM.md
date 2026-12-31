@@ -254,6 +254,7 @@ A drawing holds more than that says: its y has 1.6 times as many steps, arcs hav
 | --- | --- |
 | 5847h, `GSXDRAW1`, a word | first in the file: it is ours; 1: black and white |
 | 5848h, words | before a call: a bit for each of its points, 1: y is one more than 8/5 of the file's |
+| 5900h + n | the elements from here on are in group n; 0: in none |
 | 5848h, a bit, x, y, radius, x, y ... | before a circle or an arc: the middle and radius as in the call, then its other points as they were |
 
 GEM.FTS reads such a file back exactly. If there is a call in it that it never writes, or a note does not fit its circle (another program changed the file), GEM.FTD reads

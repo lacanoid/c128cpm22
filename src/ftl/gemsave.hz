@@ -6,6 +6,7 @@
 // notes of our own: GEM's call 5, 99, for which each program has numbers above 100. Others skip them.
 //     5847h, "GSXDRAW1", 1 if it is black and white:       the first call. The file is ours
 //     5848h, a bit for each point of the next call:        1: its y is one more than what comes from the file's
+//     5900h + n:                                           the next elements are in group n (0: in none)
 //            and for circles and arcs: middle, radius, the other points as they were (GEM has angles)
 // If the file was changed by another program, so that a note does not fit or a call is there that we never write, it is "not such a
 // file", and the program tries GEM.FTD.
@@ -32,6 +33,7 @@ const RECORD = 128
 const NONE   = 0xFFFF
 const OUR_FILE   = 0x5847
 const OUR_NOTE   = 0x5848
+const OUR_GROUP  = 0x5900
 const WIDE   = 32767
 const TALL   = 20480
 const LETTER = 819              // a letter of size 1: 8 rows of 200
@@ -43,7 +45,9 @@ var wrong:   bool               // reading: this is not ours
 // GEM's numbers for our colours and hatches
 data colours: byte[] = { 0, 2, 3, 4, 5, 6, 7, 1 }
 data hatches: byte[] = { 4, 5, 1, 2, 6, 3 }
-data first_words: word[] = { NONE, 24, 101, 2, 0, 0, WIDE, TALL, 2560, 1600, 0, TALL, WIDE, 0 }
+// the head, and the first call as far as our name
+data first_words: word[] = { NONE, 24, 101, 2, 0, 0, WIDE, TALL, 2560, 1600, 0, TALL, WIDE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 6, 99, OUR_FILE }
+const FIRST = 29
 data name: byte[] = "GSXDRAW1"
 
 /// Our y as the file's; `odd`: it is one more than ours() makes of that
@@ -85,12 +89,14 @@ proc call(opcode: byte, points: byte, ints: word, sub: byte) {
     put(ints)
     put(word(sub))
 }
-var was: word[11]               // what the attributes are: only what changes is written
+var was: word[12]               // what the attributes are: only what changes is written
 /// An attribute: `slot` is its place in `was`
 proc attribute(opcode: byte, slot: byte, v: word) {
     if was[slot] == v { return }
     was[slot] = v
-    call(opcode, 0, 1, 0)
+    var sub: byte = 0
+    if opcode == 5 { sub = 99 }
+    call(opcode, 0, 1, sub)
     put(v)
 }
 /// 0, 0
@@ -191,6 +197,7 @@ proc save_piece(e: *Element) {
             }
         }
     }
+    attribute(5, 11, OUR_GROUP + word(e.group))
     note(e, round)
     var n = e.n
     var letters: word = 0
@@ -236,10 +243,8 @@ proc save_piece(e: *Element) {
 proc save() {
     at_byte = 0
     fill(&was, 0xFF, 22)
-    for i in 0..14 { put(first_words[i]) }
-    repeat 10 { put(0) }
-    call(5, 0, 6, 99)
-    put(OUR_FILE)
+    was[11] = OUR_GROUP
+    for i in 0..FIRST { put(first_words[i]) }
     for i in 0..8 { put_byte(name[i]) }
     put(word(job.plain))
     loop {
@@ -359,6 +364,7 @@ proc read_calls() {
         if n == 0 && m == 1 {                       // an attribute
             var v = next_word()
             switch lo(opcode) {
+                5 { out.group = lo(v) }
                 15 { line_style = lo(v) }
                 17 { line_colour = colour_of(v) }
                 18 { mark_style = lo(v) }
@@ -438,9 +444,7 @@ proc read_calls() {
 }
 proc read_back() {
     at_byte = RECORD
-    for i in 0..14 { if next_word() != first_words[i] { wrong = true } }
-    repeat 10 { next_word() }
-    if next_word() != 5 || next_word() != 0 || next_word() != 6 || next_word() != 99 || next_word() != OUR_FILE { wrong = true }
+    for i in 0..FIRST { if next_word() != first_words[i] { wrong = true } }
     if wrong { return }
     for i in 0..8 { if next_byte() != name[i] { wrong = true } }
     job.plain = lo(next_word())

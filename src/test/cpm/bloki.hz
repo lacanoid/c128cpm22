@@ -4,18 +4,31 @@
 // The first version ran on an Elektronika 60, whose terminal had letters only: a block is [], the walls are <! and !>, the
 // words are Russian. So is this one, played by the same keys, and by the cursor keys too. E changes to English.
 //
+// The other look (the user, the same day: "an option to make it look like DOS version, BW and color, 40 and 80 cols", then
+// "EXACTLY like dos versions"): the screen of the PC version 3.12 of 1988, cell by cell after its author's own picture of it
+// (docs/REFERENCES.md): 40 columns, one cell a block, the PC's letters, its keys (4 drop, 6 faster, F1) and its way to turn.
+// Only the name is ours. On 80 columns all is twice as many cells, but the texts. BLOKI [E] [DOS] [BW] [40|80], or L, C, W.
+//
 // That terminal's code had 7 bits: the Russian capitals were in the place of the small letters, a for A, w for V. The
-// texts here are written so, and the 32 glyphs go to the codes 80-9F while it runs; what was there comes back.
+// texts here are written so, and the 32 glyphs go to the codes 80-9F while it runs, a block and the wall to A0-A2; what was
+// there comes back.
 
 program bloki
 stack 100
-limit 6000
+limit 10000
 
 const WIDE = 10
 const HIGH = 20
-const WELL_COL = 26             // "<!", then 20 columns
 const WELL_ROW = 1
-const HELP_COL = 53
+const BLOCK = 0xA0              // a full cell
+const WALL  = 0xA1              // the PC's wall; its two halves for 80 columns
+const DOT   = 0xA4              // the same of the dots in the well
+const GLYPHS = 39               // 80-A6
+const GREY  = 14
+const YELLOW = 13
+const RED   = 8
+const WALLS = 3
+const DOTS  = 2
 const ESC = 27
 const S_OOPS  = 24              // sounds (docs/CONSOLE.md)
 const S_READY = 25
@@ -65,13 +78,40 @@ asm proc play(slot: byte in E) trusted {
         LD    C,9
         JP    CMCALL
 }
+/// F1 is no character: is it down? (its line and column of the keyboard: 0 and 4)
+asm proc f1_line() -> byte in A trusted {
+        DI
+        LD    BC,0DC00h
+        LD    A,0FEh
+        OUT   (C),A
+        INC   C
+        IN    A,(C)
+        DEC   C
+        PUSH  AF
+        LD    A,0FFh
+        OUT   (C),A
+        POP   AF
+        EI
+        RET
+}
 proc say(s: *byte) {
     var p = s
     while *p != 0 {
         var c = *p++
-        if c >= 0x60 { c += 0x20 }              // Russian
+        if c >= 0x60 && !dos { c += 0x20 }      // Russian
         conout(c)
     }
+}
+var ink: byte
+/// The colour of what is printed next. Without colours it is white, or bright white for the light ones; the terminal has one colour only
+proc colour(n: byte) {
+    var c = n
+    if !dos { return }
+    if no_colours { c = GREY | n & 1 }
+    if ink == c { return }
+    ink = c
+    repeat 3 { conout(ESC) }
+    conout(0x20 + c)
 }
 proc go(row: byte, col: byte) {
     conout(ESC)
@@ -79,7 +119,8 @@ proc go(row: byte, col: byte) {
     conout(row + 32)
     conout(col + 32)
 }
-proc number(n: word) {
+/// In so many places, or more if it needs them
+proc number(n: word, places: byte) {
     var digits: byte[5]
     var many: byte = 0
     var rest = n
@@ -98,7 +139,7 @@ proc number(n: word) {
         rest = tens
         if rest == 0 { break }
     }
-    for i in many..6 { conout(' ') }
+    for i in many..places { conout(' ') }
     while many != 0 {
         many -= 1
         conout(digits[many])
@@ -187,7 +228,9 @@ data shapes: word[] = {         // 4 x 4 cells, the highest bit the first; each 
 }
 data pace: byte[] = { 60, 50, 42, 34, 27, 21, 16, 12, 8, 5 }    // a row takes so long at each level
 
-var field: byte[200]            // 1: a block lies there
+data colours: byte[] = { 8, 2, 12, 4, 6, 10, 14 }       // of each piece on the PC: red blue brown green cyan purple grey
+
+var field: byte[200]            // a piece's number + 1: a block of it lies there
 var goal:  byte[200]            // the same with the piece
 var seen:  byte[200]            // what the screen shows
 var piece: byte
@@ -202,6 +245,18 @@ var best:  word
 var next_shown: bool
 var help_shown: bool
 var english:    bool
+var dos:        bool            // the look of the PC's
+var no_colours: bool            //   without colours
+var narrow:     bool            //   on 40 columns
+var many_of:    word[7]         // how many of each piece came
+var pieces:     word
+// where things are on this screen
+var well_col:   byte            // the first cell
+var left:       byte            // the texts on the left
+var stat_col:   byte            // the pieces on the right, their numbers
+var stat_num:   byte
+var next_row:   byte
+var next_col:   byte
 
 proc shape(which: byte, turn: byte) -> word { return shapes[(which << 2) + turn] }
 proc cell(row: byte, col: byte) -> byte { return (row << 3) + row + row + col }
@@ -225,10 +280,53 @@ proc stamp(to: *byte) {
     var bits = shape(piece, turned)
     for r in 0..4 {
         for k in 0..4 {
-            if bits >= 0x8000 { *(to + word(cell(py + r, px + k))) = 1 }
+            if bits >= 0x8000 { *(to + word(cell(py + r, px + k))) = piece + 1 }
             bits = bits << 1
         }
     }
+}
+/// The PC's sign as one cell, or on 80 columns as two
+proc sign(c: byte) {
+    if narrow {
+        conout(c)
+        return
+    }
+    conout(c + 1)
+    conout(c + 2)
+}
+proc blank() {
+    conout(' ')
+    if !dos || !narrow { conout(' ') }
+}
+/// A block of piece n - 1
+proc put_block(n: byte) {
+    if dos {
+        colour(colours[n - 1])
+        conout(BLOCK)
+        if !narrow { conout(BLOCK) }
+        return
+    }
+    conout('[')
+    conout(']')
+}
+/// An empty cell of the well
+proc put_empty(col: byte) {
+    if !dos {
+        conout(' ')
+        conout('.')
+        return
+    }
+    if col & 1 == 0 {
+        blank()
+        return
+    }
+    colour(DOTS)
+    sign(DOT)
+}
+/// So many cells are how many columns
+proc cells(n: byte) -> byte {
+    if dos && narrow { return n }
+    return n + n
 }
 /// The screen as `goal`: only the cells that are not so yet
 proc draw_goal() {
@@ -239,14 +337,8 @@ proc draw_goal() {
             var want = goal[i]
             if seen[i] != want {
                 seen[i] = want
-                if at != k { go(WELL_ROW + r, WELL_COL + 2 + k + k) }
-                if want != 0 {
-                    conout('[')
-                    conout(']')
-                } else {
-                    conout(' ')
-                    conout('.')
-                }
+                if at != k { go(WELL_ROW + r, well_col + cells(k)) }
+                if want == 0 { put_empty(k) } else { put_block(want) }
                 at = k + 1
             }
             i += 1
@@ -269,6 +361,26 @@ data e_lines: byte[] = "FULL LINES:  "
 data e_level: byte[] = "LEVEL:       "
 data e_score: byte[] = "  SCORE:     "
 data e_best:  byte[] = "  BEST:      "
+// the PC's texts: row, column, the text; 0xFF ends
+data pc_texts: byte[] =
+    "\x01\x00Your level:\0" +
+    "\x02\x00Full lines:\0" +
+    "\x04\x01Score\0" +
+    "\x13\x03Next:\0" +
+    "\xFF"
+data pc_help: byte[] =
+    "\x07\x03H E L P\0" +
+    "\x09\x00F1:Pause\0" +
+    "\x0A\x017:Left\0" +
+    "\x0B\x019:Right\0" +
+    "\x0C\x018:Rotate\0" +
+    "\x0D\x011:Draw next\0" +
+    "\x0E\x016:Speed up\0" +
+    "\x0F\x014:Drop\0" +
+    "\x10\x02SPACE:Drop\0" +
+    "\xFF"
+data stat_piece: byte[] = { 5, 0, 2, 3, 4, 1, 6 }       // from the top down, two rows each
+data stat_at:    byte[] = { 0, 2, 0, 3, 0, 3, 0 }       // so many cells in
 data r_help: byte[] =
     "7: nalewo   9: naprawo  \0" +
     "     8: poworot         \0" +
@@ -276,7 +388,8 @@ data r_help: byte[] =
     "1: pokazatx sledu`}u`   \0" +
     "0: steretx |tot tekst   \0" +
     "  probel - sbrositx     \0" +
-    "E: ENGLISH   Q: konec   \0"
+    "E: ENGLISH   Q: konec   \0" +
+    "L: kak na PC            \0"
 data e_help: byte[] =
     "7: LEFT     9: RIGHT    \0" +
     "     8: TURN            \0" +
@@ -284,84 +397,234 @@ data e_help: byte[] =
     "1: SHOW THE NEXT        \0" +
     "0: ERASE THIS TEXT      \0" +
     "  SPACE - DROP          \0" +
-    "E: RUSSIAN   Q: QUIT    \0"
+    "E: RUSSIAN   Q: QUIT    \0" +
+    "L: AS ON A PC           \0"
 data empty_line: byte[] = "                        "
 
 proc either(russian: *byte, other: *byte) -> *byte {
     if english { return other }
     return russian
 }
+/// Texts of the PC's; not shown: blanks over them
+proc texts(list: *byte, shown: bool) {
+    var p = list
+    colour(GREY)
+    while *p != 0xFF {
+        go(*p, left + *(p + 1))
+        p += 2
+        while *p != 0 {
+            if shown { conout(*p) } else { conout(' ') }
+            p += 1
+        }
+        p += 1
+    }
+}
+/// The four rows of a piece, without going where it has none
+proc picture(which: byte, row: byte, col: byte) {
+    var bits = shape(which, 0)
+    for r in 0..4 {
+        for k in 0..4 {
+            if bits >= 0x8000 {
+                go(row + r, col + cells(k))
+                put_block(which + 1)
+            }
+            bits = bits << 1
+        }
+    }
+}
+/// The number in line i of the PC's statistics
+proc stat_line(i: byte) {
+    var which = stat_piece[i]
+    colour(colours[which])
+    go(5 + i + i, stat_num)
+    number(many_of[which], 3)
+}
+proc stat_sum() {
+    colour(GREY)
+    go(20, stat_num)
+    number(pieces, 3)
+}
+proc statistics() {
+    colour(GREY)
+    go(3, stat_col + cells(6) - 5)
+    say("STATISTICS")
+    go(19, stat_col)
+    repeat cells(12) { conout('-') }
+    go(20, stat_col)
+    say("Sum")
+    go(20, stat_num - 2)
+    conout(':')
+    stat_sum()
+    for i in 0..7 {
+        picture(stat_piece[i], 4 + i + i, stat_col + cells(stat_at[i]))
+        go(5 + i + i, stat_num - 2)
+        conout('-')
+        stat_line(i)
+    }
+}
 proc counts() {
+    if dos {
+        colour(GREY)
+        go(1, left + 11)
+        number(word(level), 2)
+        go(2, left + 11)
+        number(lines, 2)
+        colour(YELLOW)
+        go(4, left + 6)
+        number(score, 6)
+        return
+    }
     go(1, 1)
     say(either(&r_lines[0], &e_lines[0]))
-    number(lines)
+    number(lines, 6)
     go(2, 1)
     say(either(&r_level[0], &e_level[0]))
-    number(word(level))
+    number(word(level), 6)
     go(3, 1)
     say(either(&r_score[0], &e_score[0]))
-    number(score)
+    number(score, 6)
     if best != 0 {
         go(4, 1)
         say(either(&r_best[0], &e_best[0]))
-        number(best)
+        number(best, 6)
     }
 }
 proc help() {
+    if dos {
+        texts(&pc_help[0], help_shown)
+        return
+    }
     var p = either(&r_help[0], &e_help[0])
-    for i in 0..7 {
-        go(2 + i, HELP_COL)
+    for i in 0..8 {
+        go(2 + i, 53)
         if help_shown { say(p) } else { say(&empty_line[0]) }
         p += 25
     }
 }
 /// The next piece, if it is to be shown
 proc show_next() {
-    var bits = shape(next, 0)
-    for r in 0..4 {
-        go(10 + r, 9)
-        for k in 0..4 {
-            if bits >= 0x8000 && next_shown {
-                conout('[')
-                conout(']')
-            } else {
-                conout(' ')
-                conout(' ')
-            }
-            bits = bits << 1
-        }
+    for r in 1..3 {
+        go(next_row + r, next_col)
+        repeat 4 { blank() }
     }
+    if next_shown { picture(next, next_row, next_col) }
 }
 proc draw_all() {
     conout(26)
+    fill(&seen, 0, 200)
+    if dos {
+        colour(WALLS)
+        for r in 0..HIGH {
+            go(WELL_ROW + r, well_col - cells(1))
+            sign(WALL)
+            go(WELL_ROW + r, well_col + cells(WIDE))
+            sign(WALL)
+        }
+        go(WELL_ROW + HIGH, well_col - cells(1))
+        repeat WIDE + 2 { sign(WALL) }
+        colour(DOTS)
+        for r in 0..HIGH {
+            for k in 0..5 {
+                go(WELL_ROW + r, well_col + cells(k + k + 1))
+                sign(DOT)
+            }
+        }
+        go(WELL_ROW + HIGH + 2, well_col + cells(5) - 6)
+        colour(RED)
+        say("Play BLOKI !")
+        texts(&pc_texts[0], true)
+        counts()
+        help()
+        statistics()
+        return
+    }
     for r in 0..HIGH {
-        go(WELL_ROW + r, WELL_COL)
+        go(WELL_ROW + r, well_col - 2)
         say("<!")
         repeat WIDE { say(" .") }
         say("!>")
     }
-    go(WELL_ROW + HIGH, WELL_COL)
+    go(WELL_ROW + HIGH, well_col - 2)
     say("<!====================!>")
-    go(WELL_ROW + HIGH + 1, WELL_COL)
+    go(WELL_ROW + HIGH + 1, well_col - 2)
     say("  \\/\\/\\/\\/\\/\\/\\/\\/\\/\\/")
-    fill(&seen, 0, 200)
     counts()
     help()
 }
 
+// ------------------------------------------------------------- the two looks
+
+var set: *byte                  // the console's settings: 0 colours or not, 1 columns, 2 cursor, 3 colour
+/// The screen for this look, cleared
+proc open_screen() {
+    var columns: byte = 80
+    well_col = 28
+    next_row = 10
+    next_col = 9
+    *(set + 3) = 5                              // green
+    if dos {
+        *(set + 3) = GREY
+        well_col = 30
+        left = 8
+        stat_col = 56
+        stat_num = 77
+        next_row = 20
+        next_col = 14
+        if narrow {
+            columns = 40
+            well_col = 15
+            left = 0
+            stat_col = 28
+            stat_num = 37
+            next_col = 4
+        }
+    }
+    *(set + 1) = columns
+    ink = 0xFF
+    set_screen()
+    if dos { set_glyphs(&pc_letters[0], 96, 0x20, 0) } else { set_glyphs(&old_letters[0], 96, 0x20, 0) }
+}
+/// L, C, W, E: true if the screen is to be drawn again
+proc other_look(k: byte) -> bool {
+    switch k {
+        'L' { dos = !dos }
+        'C' {
+            if !dos { return false }
+            no_colours = !no_colours
+        }
+        'W' {
+            if !dos { return false }
+            narrow = !narrow
+        }
+        else { return false }
+    }
+    open_screen()
+    return true
+}
+
 // ------------------------------------------------------------- the game
 
+var f1_was: bool
 /// A key as the game's own: '7' left, '9' right, '8' turn, '5' drop, '2' a row down; 0 none
 proc key() -> byte {
+    var f1 = f1_line() & 0x10 == 0
+    if f1 != f1_was {
+        f1_was = f1
+        if f1 { return 'P' }
+    }
     var k = bdos(6, 0xFF)
     if k >= 'a' && k <= 'z' { k -= 32 }
     switch k {
         0x13, 8 { return '7' }                  // the cursor keys send ^S ^D ^E ^X
         4, 12 { return '9' }
-        5, 11 { return '8' }
-        0x18, 10 { return '2' }
+        5, 11, 0x18, 10 { return '8' }          // (down turns too, as on the PC: the user)
         ' ' { return '5' }
         3, ESC { return 'Q' }
+    }
+    if dos {                                    // the PC's keys
+        if k == '4' { return '5' }
+        if k == '6' { return '4' }
+        if k == 'E' { return 0 }                // (it is in English)
     }
     return k
 }
@@ -380,8 +643,15 @@ proc new_piece() -> bool {
     }
     turned = 0
     px = 3
+    if dos { px = 4 }
     py = 0xFF                                   // (no piece has a block in its first row then)
     show_next()
+    many_of[piece] += 1
+    pieces += 1
+    if dos {
+        for i in 0..7 { if stat_piece[i] == piece { stat_line(i) } }
+        stat_sum()
+    }
     return fits(0, px, py)
 }
 /// Row r, if it is full, goes: what is above it comes down
@@ -421,23 +691,35 @@ proc game() -> bool {
     fill(&field, 0, 200)
     lines = 0
     score = 0
+    pieces = 0
+    for i in 0..7 { many_of[i] = 0 }
     next_shown = false
     draw_all()
     next = 7
     while next == 7 { next = random() & 7 }
     while new_piece() {
         var worth = word(level + (level << 1)) + 27         // 24 and 3 for each level, less what it falls by itself
+        if dos { worth -= 8 }                               // 19
         if !next_shown { worth += 5 }
         draw()
         var since = now()
         loop {
             var k = key()
             var falls = false
+            if other_look(k) {
+                draw_all()
+                show_next()
+                since = now()
+            }
             var alone = now() - since >= word(pace[level])
             switch k {
                 '7' { if fits(turned, px - 1, py) { px -= 1 } }
                 '9' { if fits(turned, px + 1, py) { px += 1 } }
-                '8' { if fits(turned + 1 & 3, px, py) { turned = turned + 1 & 3 } }
+                '8' {
+                    var turn = turned + 1 & 3
+                    if dos { turn = turned + 3 & 3 }    // the PC's turned to the left
+                    if fits(turn, px, py) { turned = turn }
+                }
                 '5' {
                     while fits(turned, px, py + 1) { py += 1 }
                     draw()
@@ -487,10 +769,12 @@ proc game() -> bool {
 proc ask_level() -> bool {
     conout(26)
     loop {
-        go(10, 28)
-        say(either("wa{ urowenx? (0-9) - ", "YOUR LEVEL? (0-9) - "))
+        go(10, well_col - 8)
+        colour(GREY)
+        if dos { say("Your level? (0-9) - ") } else { say(either("wa{ urowenx? (0-9) - ", "YOUR LEVEL? (0-9) - ")) }
         var k = wait_key()
         if k == 'Q' { return false }
+        other_look(k)
         if k == 13 { k = '0' }
         if k == 'E' { english = !english }
         if k >= '0' && k <= '9' {
@@ -502,8 +786,14 @@ proc ask_level() -> bool {
 proc once_more() -> bool {
     if score > best { best = score }
     counts()
-    go(WELL_ROW + HIGH + 2, WELL_COL)
-    say(either(" e}e raz? (d/n) - ", " ONCE MORE? (Y/N) - "))
+    if dos {
+        go(WELL_ROW + HIGH + 2, well_col + cells(5) - 8)
+        colour(RED)
+        say("Once more? (Y/N)")
+    } else {
+        go(WELL_ROW + HIGH + 2, well_col - 2)
+        say(either(" e}e raz? (d/n) - ", " ONCE MORE? (Y/N) - "))
+    }
     loop {
         var k = wait_key()
         if k == 'Y' || k == 'D' || k == 13 { return true }
@@ -511,28 +801,69 @@ proc once_more() -> bool {
     }
 }
 
-var old_glyphs: byte[256]
+var old_glyphs:  byte[312]
+var old_letters: byte[768]
+data signs: byte[] = {
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x99, 0x5A, 0x3C, 0xE7, 0xE7, 0x3C, 0x5A, 0x99,
+    0xC3, 0x33, 0x0F, 0xFC, 0xFC, 0x0F, 0x33, 0xC3,
+    0xC3, 0xCC, 0xF0, 0x3F, 0x3F, 0xF0, 0xCC, 0xC3,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0x0F, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+}
+/// The words behind BLOKI: by their first letters
+proc options() {
+    var p = 0x80 as *byte
+    var n = *p
+    var before: byte = ' '
+    while n != 0 {
+        n -= 1
+        p += 1
+        if before == ' ' {
+            switch *p {
+                'E' { english = true }
+                'D' { dos = true }
+                'B' {
+                    dos = true
+                    no_colours = true
+                }
+                '4' {
+                    dos = true
+                    narrow = true
+                }
+                '8' {
+                    dos = true
+                    narrow = false
+                }
+            }
+        }
+        before = *p
+    }
+}
 data no_bios: byte[] = "BLOKI needs the C128's console\r\n$"
-data no_room: byte[] = "BLOKI needs 80 columns: MODE CO80 or MODE MONO first\r\n$"
 
 proc main() {
     if !find_bios() {
         bdos(9, (&no_bios[0]) as word)
         return
     }
-    var set = settings()
-    if *(set + 1) != 80 {
-        bdos(9, (&no_room[0]) as word)
-        return
-    }
-    get_glyphs(&old_glyphs[0], 32, 0x80)
+    set = settings()
+    english = false
+    dos = false
+    no_colours = *set == 0
+    narrow = *(set + 1) != 80
+    options()
+    get_glyphs(&old_glyphs[0], GLYPHS, 0x80)
+    get_glyphs(&old_letters[0], 96, 0x20)
     set_glyphs(&letters[0], 32, 0x80, 0)
+    set_glyphs(&signs[0], 7, BLOCK, 0)
+    var columns = *(set + 1)
     var cursor = *(set + 2)
     *(set + 2) = cursor & 0x9F | 0x20           // no cursor
-    var colour = *(set + 3)
-    *(set + 3) = 5                              // green
-    set_screen()
-    english = *(0x82 as *byte) == 'E'
+    var its_colour = *(set + 3)
+    if narrow { dos = true }                    // (the terminal had 80 columns)
+    open_screen()
     help_shown = true
     start_clock()
     while ask_level() {
@@ -540,10 +871,12 @@ proc main() {
         if !once_more() { break }
     }
     *(set + 2) = cursor
-    *(set + 3) = colour
+    *(set + 1) = columns
+    *(set + 3) = its_colour
     set_screen()
     conout(26)
-    set_glyphs(&old_glyphs[0], 32, 0x80, 0)
+    set_glyphs(&old_glyphs[0], GLYPHS, 0x80, 0)
+    set_glyphs(&old_letters[0], 96, 0x20, 0)
 }
 
 // 60-7F: 8 x 8 points each, from the set CYRILLIC.FN1 (tools/mkfn1.py; kbd's console font, GPL), a row higher: as
@@ -581,6 +914,58 @@ data letters: byte[] = {
     0xD6, 0xD6, 0xD6, 0xD6, 0xD6, 0xFE, 0x06, 0x00,   // 7D Щ
     0xC6, 0xC6, 0xC6, 0x7E, 0x06, 0x06, 0x06, 0x00,   // 7E Ч
     0xF0, 0x30, 0x38, 0x3C, 0x36, 0x36, 0x3C, 0x00    // 7F Ъ
+}
+
+// The PC's letters, 20-7F (font8x8, public domain; the same points as in the pictures)
+data pc_letters: byte[] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  0x30, 0x78, 0x78, 0x30, 0x30, 0x00, 0x30, 0x00,
+    0x6C, 0x6C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  0x6C, 0x6C, 0xFE, 0x6C, 0xFE, 0x6C, 0x6C, 0x00,
+    0x30, 0x7C, 0xC0, 0x78, 0x0C, 0xF8, 0x30, 0x00,  0x00, 0xC6, 0xCC, 0x18, 0x30, 0x66, 0xC6, 0x00,
+    0x38, 0x6C, 0x38, 0x76, 0xDC, 0xCC, 0x76, 0x00,  0x60, 0x60, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x18, 0x30, 0x60, 0x60, 0x60, 0x30, 0x18, 0x00,  0x60, 0x30, 0x18, 0x18, 0x18, 0x30, 0x60, 0x00,
+    0x00, 0x66, 0x3C, 0xFF, 0x3C, 0x66, 0x00, 0x00,  0x00, 0x30, 0x30, 0xFC, 0x30, 0x30, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x60,  0x00, 0x00, 0x00, 0xFC, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x00,  0x06, 0x0C, 0x18, 0x30, 0x60, 0xC0, 0x80, 0x00,
+    0x7C, 0xC6, 0xCE, 0xDE, 0xF6, 0xE6, 0x7C, 0x00,  0x30, 0x70, 0x30, 0x30, 0x30, 0x30, 0xFC, 0x00,
+    0x78, 0xCC, 0x0C, 0x38, 0x60, 0xCC, 0xFC, 0x00,  0x78, 0xCC, 0x0C, 0x38, 0x0C, 0xCC, 0x78, 0x00,
+    0x1C, 0x3C, 0x6C, 0xCC, 0xFE, 0x0C, 0x1E, 0x00,  0xFC, 0xC0, 0xF8, 0x0C, 0x0C, 0xCC, 0x78, 0x00,
+    0x38, 0x60, 0xC0, 0xF8, 0xCC, 0xCC, 0x78, 0x00,  0xFC, 0xCC, 0x0C, 0x18, 0x30, 0x30, 0x30, 0x00,
+    0x78, 0xCC, 0xCC, 0x78, 0xCC, 0xCC, 0x78, 0x00,  0x78, 0xCC, 0xCC, 0x7C, 0x0C, 0x18, 0x70, 0x00,
+    0x00, 0x30, 0x30, 0x00, 0x00, 0x30, 0x30, 0x00,  0x00, 0x30, 0x30, 0x00, 0x00, 0x30, 0x30, 0x60,
+    0x18, 0x30, 0x60, 0xC0, 0x60, 0x30, 0x18, 0x00,  0x00, 0x00, 0xFC, 0x00, 0x00, 0xFC, 0x00, 0x00,
+    0x60, 0x30, 0x18, 0x0C, 0x18, 0x30, 0x60, 0x00,  0x78, 0xCC, 0x0C, 0x18, 0x30, 0x00, 0x30, 0x00,
+    0x7C, 0xC6, 0xDE, 0xDE, 0xDE, 0xC0, 0x78, 0x00,  0x30, 0x78, 0xCC, 0xCC, 0xFC, 0xCC, 0xCC, 0x00,
+    0xFC, 0x66, 0x66, 0x7C, 0x66, 0x66, 0xFC, 0x00,  0x3C, 0x66, 0xC0, 0xC0, 0xC0, 0x66, 0x3C, 0x00,
+    0xF8, 0x6C, 0x66, 0x66, 0x66, 0x6C, 0xF8, 0x00,  0xFE, 0x62, 0x68, 0x78, 0x68, 0x62, 0xFE, 0x00,
+    0xFE, 0x62, 0x68, 0x78, 0x68, 0x60, 0xF0, 0x00,  0x3C, 0x66, 0xC0, 0xC0, 0xCE, 0x66, 0x3E, 0x00,
+    0xCC, 0xCC, 0xCC, 0xFC, 0xCC, 0xCC, 0xCC, 0x00,  0x78, 0x30, 0x30, 0x30, 0x30, 0x30, 0x78, 0x00,
+    0x1E, 0x0C, 0x0C, 0x0C, 0xCC, 0xCC, 0x78, 0x00,  0xE6, 0x66, 0x6C, 0x78, 0x6C, 0x66, 0xE6, 0x00,
+    0xF0, 0x60, 0x60, 0x60, 0x62, 0x66, 0xFE, 0x00,  0xC6, 0xEE, 0xFE, 0xFE, 0xD6, 0xC6, 0xC6, 0x00,
+    0xC6, 0xE6, 0xF6, 0xDE, 0xCE, 0xC6, 0xC6, 0x00,  0x38, 0x6C, 0xC6, 0xC6, 0xC6, 0x6C, 0x38, 0x00,
+    0xFC, 0x66, 0x66, 0x7C, 0x60, 0x60, 0xF0, 0x00,  0x78, 0xCC, 0xCC, 0xCC, 0xDC, 0x78, 0x1C, 0x00,
+    0xFC, 0x66, 0x66, 0x7C, 0x6C, 0x66, 0xE6, 0x00,  0x78, 0xCC, 0xE0, 0x70, 0x1C, 0xCC, 0x78, 0x00,
+    0xFC, 0xB4, 0x30, 0x30, 0x30, 0x30, 0x78, 0x00,  0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xFC, 0x00,
+    0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x78, 0x30, 0x00,  0xC6, 0xC6, 0xC6, 0xD6, 0xFE, 0xEE, 0xC6, 0x00,
+    0xC6, 0xC6, 0x6C, 0x38, 0x38, 0x6C, 0xC6, 0x00,  0xCC, 0xCC, 0xCC, 0x78, 0x30, 0x30, 0x78, 0x00,
+    0xFE, 0xC6, 0x8C, 0x18, 0x32, 0x66, 0xFE, 0x00,  0x78, 0x60, 0x60, 0x60, 0x60, 0x60, 0x78, 0x00,
+    0xC0, 0x60, 0x30, 0x18, 0x0C, 0x06, 0x02, 0x00,  0x78, 0x18, 0x18, 0x18, 0x18, 0x18, 0x78, 0x00,
+    0x10, 0x38, 0x6C, 0xC6, 0x00, 0x00, 0x00, 0x00,  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF,
+    0x30, 0x30, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00,  0x00, 0x00, 0x78, 0x0C, 0x7C, 0xCC, 0x76, 0x00,
+    0xE0, 0x60, 0x60, 0x7C, 0x66, 0x66, 0xDC, 0x00,  0x00, 0x00, 0x78, 0xCC, 0xC0, 0xCC, 0x78, 0x00,
+    0x1C, 0x0C, 0x0C, 0x7C, 0xCC, 0xCC, 0x76, 0x00,  0x00, 0x00, 0x78, 0xCC, 0xFC, 0xC0, 0x78, 0x00,
+    0x38, 0x6C, 0x60, 0xF0, 0x60, 0x60, 0xF0, 0x00,  0x00, 0x00, 0x76, 0xCC, 0xCC, 0x7C, 0x0C, 0xF8,
+    0xE0, 0x60, 0x6C, 0x76, 0x66, 0x66, 0xE6, 0x00,  0x30, 0x00, 0x70, 0x30, 0x30, 0x30, 0x78, 0x00,
+    0x0C, 0x00, 0x0C, 0x0C, 0x0C, 0xCC, 0xCC, 0x78,  0xE0, 0x60, 0x66, 0x6C, 0x78, 0x6C, 0xE6, 0x00,
+    0x70, 0x30, 0x30, 0x30, 0x30, 0x30, 0x78, 0x00,  0x00, 0x00, 0xCC, 0xFE, 0xFE, 0xD6, 0xC6, 0x00,
+    0x00, 0x00, 0xF8, 0xCC, 0xCC, 0xCC, 0xCC, 0x00,  0x00, 0x00, 0x78, 0xCC, 0xCC, 0xCC, 0x78, 0x00,
+    0x00, 0x00, 0xDC, 0x66, 0x66, 0x7C, 0x60, 0xF0,  0x00, 0x00, 0x76, 0xCC, 0xCC, 0x7C, 0x0C, 0x1E,
+    0x00, 0x00, 0xDC, 0x76, 0x66, 0x60, 0xF0, 0x00,  0x00, 0x00, 0x7C, 0xC0, 0x78, 0x0C, 0xF8, 0x00,
+    0x10, 0x30, 0x7C, 0x30, 0x30, 0x34, 0x18, 0x00,  0x00, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0x76, 0x00,
+    0x00, 0x00, 0xCC, 0xCC, 0xCC, 0x78, 0x30, 0x00,  0x00, 0x00, 0xC6, 0xD6, 0xFE, 0xFE, 0x6C, 0x00,
+    0x00, 0x00, 0xC6, 0x6C, 0x38, 0x6C, 0xC6, 0x00,  0x00, 0x00, 0xCC, 0xCC, 0xCC, 0x7C, 0x0C, 0xF8,
+    0x00, 0x00, 0xFC, 0x98, 0x30, 0x64, 0xFC, 0x00,  0x1C, 0x30, 0x30, 0xE0, 0x30, 0x30, 0x1C, 0x00,
+    0x18, 0x18, 0x18, 0x00, 0x18, 0x18, 0x18, 0x00,  0xE0, 0x30, 0x30, 0x1C, 0x30, 0x30, 0xE0, 0x00,
+    0x76, 0xDC, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 }
 
 // ------------------------------------------------------------- tests (tools/hzm.py --test; tests/test_hzm.py)

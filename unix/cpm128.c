@@ -117,7 +117,7 @@ static void todset(struct cia *c, int r, u8 v) {
 }
 
 /* ------------------------------------------------------------------ keyboard, mouse */
-static u8 kdown[11], kpa = 255, kext = 255, pot[2]; static int buttons;
+static u8 kdown[11], kpa = 255, kext = 255, pot[2]; static int buttons, holds;
 static struct { u8 key, mods; } kq[65536]; static unsigned kqh, kqt; static int kheld;
 static int mtx = -1, mty, mleft; static u64 ktouched;
 static u8 krows(void) {
@@ -164,7 +164,7 @@ static void tick(void) {
     static u8 h0, t0;                           /* the BIOS's buffer when the key went down: it is held until the scan has
                                                    seen it, but not long enough to repeat (some keys put nothing there) */
     if (kheld && ++kheld < 8 && khead >= 0 && ram[kbb][khead] == h0 && ram[kbb][ktail] == t0) return;
-    memset(kdown, 0, sizeof kdown);
+    memset(kdown, 0, sizeof kdown); if (holds & 1) kdown[1] |= 0x80; if (holds & 2) kdown[6] |= 0x10;
     if (kheld) { kheld = 0; ktouched = cyc; }
     else if (kqh != kqt && (khead < 0 || ram[kbb][khead] == ram[kbb][ktail])) {        /* the last one was read */
         int k = kq[kqt & 65535].key, m = kq[kqt & 65535].mods; kqt++; kheld = 1; ktouched = cyc; if (khead >= 0) { h0 = ram[kbb][khead]; t0 = ram[kbb][ktail]; }
@@ -626,6 +626,7 @@ static int script(FILE *f) {
             settle(300);
         }
         else if (!strcmp(w, "down")) { buttons = 1; seconds(.1); } else if (!strcmp(w, "up")) { buttons = 0; settle(300); }
+        else if (!strcmp(w, "hold")) { holds = !strcmp(a, "SHIFT") ? 1 : !strcmp(a, "RSHIFT") ? 2 : 0; seconds(.1); }     /* a SHIFT key while the mouse does something */
         else if (!strcmp(w, "text")) { FILE *o = *a ? fopen(a, "w") : stdout; if (!o) { perror(a); return 1; } text(o); if (*a) fclose(o); }
         else if (!strcmp(w, "png")) { if (!png(a)) bad = 1; }
         else if (!strcmp(w, "disk")) { char p[900]; if (sscanf(a, "%d %899s", &c, p) != 2 || c < 4 || c > 30 || !insert(c, p)) fail("disk DEVICE IMAGE: ", a); }
@@ -727,7 +728,8 @@ static void mousegoes(void) {
     static int x = -1, y = -1;
     if (mqh == mqt || mtx >= 0 || cyc < mqat) return;
     if (mq[mqt & 255].x != x || mq[mqt & 255].y != y) { learn(); mtx = x = mq[mqt & 255].x; mty = y = mq[mqt & 255].y; mleft = 200; return; }
-    if (mq[mqt & 255].b != buttons) { buttons = mq[mqt & 255].b; mqat = cyc + SEC / 7; }
+    holds = mq[mqt & 255].b >> 2;
+    if ((mq[mqt & 255].b & 3) != buttons) { buttons = mq[mqt & 255].b & 3; mqat = cyc + SEC / 7; }
     mqt++;
 }
 /* Where the mouse is, in the C128's 320 x 200. A terminal says the cell; asked for it (mode 1016), many say the pixel, but some
@@ -769,7 +771,7 @@ static int keys(void) {                 /* 0: the end */
             i += 3 + m;
             if (!(a & 96)) { int w = (a & 3) == 2 ? 2 : 1; if (e == 'M') { held |= w; calm = now() + .45; } else held &= ~w; }
             if (a & 64) continue;
-            mouseat(c, r, &x, &y); if (x < 320 && y < 200) mousesaid(x, y, held);
+            mouseat(c, r, &x, &y); if (x < 320 && y < 200) mousesaid(x, y, held | (a & 4));        /* 4: with SHIFT */
             continue;
         }
         if (k == 27 && (b[i + 1] == '[' || b[i + 1] == 'O')) {

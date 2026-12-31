@@ -172,11 +172,15 @@ BLOKI - falling blocks (user area 3)
 
   USER 3, then BLOKI     7 left   9 right   8 turn   5 or SPACE drop
                          4 faster   1 show the next one   0 this text away
-                         the cursor keys too (down: one row)
+                         the cursor keys too (up, down: turn); 2 one row
                          E English   P wait   Q, ESC or RUN/STOP end
+                         L the other look, there C color, W width
 
 As the game first was, in 1984 on a Soviet copy of the PDP-11 whose terminal
-had only letters: in Russian. BLOKI E begins in English. It takes 80 columns.
+had only letters: in Russian. BLOKI E begins in English.
+  BLOKI DOS      as on a PC in 1988, with its keys: 4 drop, 6 faster, F1 wait;
+                 DOS BW: in white; DOS 40, DOS 80: columns. On 40 columns
+                 it is always so
 @CPMTRIS
 CPMTRIS - falling blocks (user area 3, by Russell Marks)
 
@@ -907,8 +911,8 @@ The menus are at the top: click a title, or press its first letter
 last one again.
 
   PICK   the left button, or space. The mouse or the cursor keys move
-         the cross. On an element: it becomes the current one, with a
-         dashed frame; again: the one behind it. TAB: the next one
+         the cross. On an element: it is selected, with a dashed frame;
+         again: the one behind it. TAB: the next one
   DONE   the right button, or RETURN: finished
 
 Desk: the desk accessories (calculator, notepad ...), in a window over the
@@ -921,9 +925,12 @@ too, and nothing of them is lost. NAME.DRW saves in our own, shorter
 format; what was a .DRW stays one. .WMF is only read.
 Add: what to draw. Then PICK its points; DONE ends lines, polygons and
 markers.
-Edit (Move, Copy, Scale, Front, Back, Delete), Color and Style are for the
-current element; with none, Color and Style are for the next new one.
-Undelete brings the last deleted one back. View: the grid, on or off.
+Several elements: SHIFT with PICK, or +, adds one or takes it out; the
+mouse moved with the button held (or X, by keys) draws a box round some;
+^A takes all. ^G makes them a group, ^U takes it apart.
+Edit (Move, Copy, Scale, Front, Back, Delete), Color and Style are for all
+that is selected; with nothing, Color and Style are for the next new one.
+Undelete brings back what was deleted last. View: the grid, on or off.
 It needs a VDC with 64K.
 @CKGSX
 CKGSX - pictures drawn with GSX

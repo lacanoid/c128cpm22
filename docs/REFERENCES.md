@@ -106,3 +106,13 @@ What we could use of it: docs/GEM.md.
 - The .GEM file: https://www.seasip.info/Gem/ff_gem.html, https://www.fileformat.info/format/gemvector/egff.htm; the calls in it:
   https://www.seasip.info/Gem/vdi.html and, for curves and what is newer, https://www.seasip.info/Gem/vdi5.html
 - The desktop's source (GPL): https://www.seasip.info/Gem/desktops.html
+
+## Colours on a black and white screen
+
+- The classic Mac's QuickDraw: https://developer.apple.com/library/archive/documentation/mac/pdf/ImagingWithQuickDraw.pdf; its eight old colours in black and white:
+  https://github.com/darlinghq/darling/pull/4528
+
+## BLOKI's second look
+
+- The PC version 3.12, by one of its authors, with pictures: https://vadim.oversigma.com/Tetris.htm; its screen on CGA to VGA cards: https://www.classicdosgames.com/game/Tetris.html
+- How its pieces turn and what they count: https://tetris.fandom.com/wiki/Tetris_(IBM_PC)

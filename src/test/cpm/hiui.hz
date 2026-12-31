@@ -10,6 +10,9 @@
 // 4000h, colours for cells of 8 x 2 points at 8000h). GSX takes 20 ms for a letter, this 0.3. What a dialog covers is copied to
 // C000h, spare memory of the VDC, so it comes back to the point; the driver need not know. (Pictures of the screen, C= P, are
 // kept there too: one that SCREEN has not saved yet is gone then.)
+// With 640 x 400 points (DDC400.PRL; hi_screen(3)) the rows of points are in two halves, the even ones first, and there are
+// no colours. A line of text still has 8 of them, so there are 50 lines, half as high (the user: "for now"); the mouse, the
+// pointer and hi_turn go on in 200 rows, each of them two there.
 // Between them GSX's locator has the mouse; a click in the bar is the program's to see: gsxdraw.hz.
 
 const EVKEY  = 1                // as twin.hzi has them
@@ -30,6 +33,7 @@ struct Event {
 }
 var event: Event
 var hi_plain: bool              // the driver was opened as workstation 2: two colours, none for cells (the program sets it)
+var hi_tall:  bool              // it was opened as workstation 3: 640 x 400 (hi_screen)
 var hi_other: byte              // FFh there where letters are dark on a colour: their points are turned round
 var TWNC:  byte = 80
 var TWAT:  byte
@@ -42,6 +46,24 @@ const HI_SPARE  = 0xC000
 include "c128.inc"
 extern var CMV3: byte
 
+const HI_HALF = 16000           // hi_tall: the odd rows of points are so far behind the even ones
+var UI_ROWS: byte = 25          // lines of text (twui.hz)
+var hi_step:  word = 80         // from a row of points to the next, and from that one
+var hi_step2: word = 80
+
+/// The workstation that was opened: 1 colours, 2 none, 3 none and 400 rows
+proc hi_screen(number: byte) {
+    hi_plain = number != 1
+    hi_tall = number == 3
+    UI_ROWS = 25
+    hi_step = 80
+    hi_step2 = 80
+    if hi_tall {
+        UI_ROWS = 50
+        hi_step = HI_HALF
+        hi_step2 = 80 - HI_HALF
+    }
+}
 asm proc hi_find() -> bool in Z trusted {
         JP    CMFIND
 }
@@ -81,10 +103,17 @@ HIF1:   PUSH  BC
         LD    A,D
         DEC   A
         OUT   (C),A
-HIF2:   LD    BC,80
-        ADD   HL,BC
+HIF2:   CALL  HINXT
         POP   BC
         DJNZ  HIF1
+        RET
+HINXT:  LD    BC,(HI_STEP)      ; HL = the next row (an even number of them: then the steps are as they were)
+        ADD   HL,BC
+        PUSH  HL
+        LD    HL,(HI_STEP2)
+        LD    (HI_STEP),HL
+        LD    (HI_STEP2),BC
+        POP   HL
         RET
 HISEL:  LD    BC,0D600h         ; register A; BC = its data
         OUT   (C),A
@@ -195,8 +224,7 @@ HLT1:   PUSH  BC
         LD    B,C
         CALL  HLT5
         POP   HL
-        LD    DE,80
-        ADD   HL,DE
+        CALL  HINXT
         POP   DE
         POP   BC
         INC   C
@@ -289,8 +317,7 @@ HSD3:   LD    A,0               ; patched: HI_OTHER
         LD    A,31              ; (the address has gone on)
         CALL  HISEL
         OUT   (C),E
-        LD    BC,80
-        ADD   HL,BC
+        CALL  HINXT
         POP   BC
         DJNZ  HSD1
         RET
@@ -308,8 +335,16 @@ data hi_glyphs: byte[] = {
 }
 var hi_one: byte[2]
 
-proc hi_bitmap_at(row: byte, col: byte) -> word { return HI_BITMAP + word(row) * 640 + word(col) }
 proc hi_attrs_at(row: byte, col: byte) -> word { return HI_ATTRS + word(row) * 320 + word(col) }
+proc hi_bitmap_at(row: byte, col: byte) -> word {
+    var at = hi_attrs_at(row, col) - HI_ATTRS
+    if !hi_tall { at += at - word(col) }
+    return at + HI_BITMAP
+}
+/// A cell's colours, in so many lines
+proc hi_paint(row: byte, col: byte, a: byte, cols: byte, lines: byte) {
+    if !hi_plain { hi_fills(hi_attrs_at(row, col), a, cols, lines << 2) }
+}
 
 /// TWIN's attribute as this screen has colours: the letters' on black, or black on it
 proc hi_colours() -> byte {
@@ -343,7 +378,7 @@ proc VTEXT(s: *byte, row: byte, col: byte) {
         if a == f.colour && col >= f.col && col - f.col + n <= f.cols { blank = true }
         f.row = row + 1
     }
-    if !blank { hi_fills(hi_attrs_at(row, col), a, n, 4) }
+    if !blank { hi_paint(row, col, a, n, 1) }
     var at = hi_bitmap_at(row, col)
     p = s
     while *p != 0 {
@@ -402,7 +437,7 @@ proc hi_box_row(row: byte, col: byte, cols: byte, left: byte, right: byte) {
 proc VBOX(row: byte, col: byte, rows: byte, cols: byte) {
     hi_box_row(row, col, cols, 6, 8)
     var n = rows - 2
-    hi_fills(hi_attrs_at(row + 1, col), hi_colours(), cols, n << 2)
+    hi_paint(row + 1, col, hi_colours(), cols, n)
     hi_sides(hi_bitmap_at(row + 1, col), hi_font[2], cols - 2, n << 3)
     hi_box_row(row + n + 1, col, cols, 7, 9)
     var f = &hi_fresh
@@ -429,6 +464,7 @@ proc hi_move(k: *Kept, back: bool) {
     var at = k.at
     var from = hi_bitmap_at(k.row, k.col)
     var lines = k.rows << 3
+    if hi_tall { lines = k.rows << 2 }              // the even ones; then the odd ones
     hi_from_by = 80
     hi_to_by = word(k.cols)
     if back {
@@ -438,9 +474,11 @@ proc hi_move(k: *Kept, back: bool) {
     repeat 2 {
         if back { hi_copies(at, from, k.cols, lines) } else { hi_copies(from, at, k.cols, lines) }
         repeat lines { at += word(k.cols) }
-        from = hi_attrs_at(k.row, k.col)
-        lines = k.rows << 2
-        if hi_plain { break }
+        if hi_tall { from += HI_HALF } else {
+            if hi_plain { break }
+            from = hi_attrs_at(k.row, k.col)
+            lines = k.rows << 2
+        }
     }
     if !back { hi_free = at }
     hi_fresh.end = 0
@@ -488,10 +526,15 @@ var hi_held:    byte            // the buttons, the last time
 var hi_lock:    byte
 var hi_shown:   bool
 
+/// These points of a byte turned round, in one of 200 rows
 proc hi_turn(row: byte, col: byte, bits: byte) {
     if row >= 200 || col >= 80 { return }
     var at = HI_BITMAP + word(row) * 80 + word(col)
-    hi_fills(at, hi_read(at) ^ bits, 1, 1)
+    repeat 2 {
+        hi_fills(at, hi_read(at) ^ bits, 1, 1)
+        if !hi_tall { return }
+        at += HI_HALF
+    }
 }
 proc hi_pointer() {
     var x = hi_spot.x << 1
@@ -580,6 +623,7 @@ proc wait_event() -> byte {
             var now = hi_buttons()
             hi_follow()
             var row = hi_spot.y >> 3
+            if hi_tall { row = hi_spot.y >> 2 }
             var col = lo(hi_spot.x >> 2)
             var moved = row != event.row || col != event.col
             event.row = row

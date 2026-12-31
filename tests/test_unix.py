@@ -409,12 +409,94 @@ without []
         """the C128's own cursor keys move the piece: 6 times left, then dropped, it lies at the wall"""
         for key in "LEFT", "RIGHT":
             r = self.script("wait 60\ntype MODE CO80\\r\ntype USER 3\\r\ntype BLOKI E\\r\nsend 0\nuntil LEVEL:\n" +
-                            "key %s\nrun 0.2\n" % key * 7 + "key DOWN\nrun 0.2\nsend 5\nrun 0.5\ntext\n",
+                            "key %s\nrun 0.2\n" % key * 7 + "send 2\nrun 0.2\nsend 5\nrun 0.5\ntext\n",
                             image("cpm22.d81", "cpm22.d81"))
             rows = [x[x.index("<!") + 2:x.index("!>")] for x in r.split("\n") if "<!" in x and "!>" in x and "[]" in x]
             # (a bent piece touches the wall with its upper row only)
             at = [i // 2 for x in rows[-2:] for i in range(0, 20, 2) if x[i:i + 2] == "[]"]
             self.assertTrue(at and (0 in at if key == "LEFT" else 9 in at), (key, rows))
+
+    def test_gsxdraw_400(self):
+        """GSXDRAW with 640 x 400 points (View): menus, dialogs, handles leave no trace; and back to the colours"""
+        img = os.path.join(self.dir, "tall.d81")
+        shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
+        shots = [os.path.join(self.dir, "s%d.png" % i) for i in range(6)]
+        view = "key V\nrun .5\nkey UP\nrun .3\nkey RETURN\nrun 12\n"
+        self.script("""wait 60
+type MODE CO80\\r
+wait
+type USER 2\\r
+wait
+type GSXDRAW HOUSE\\r
+run 12
+png %s
+""" % shots[0] + view + "png %s\n" % shots[1] +
+"""key E
+run 1.5
+png %s
+key ESC
+run 1
+send \\x0f
+run 5
+key ESC
+run 2
+png %s
+""" % (shots[2], shots[3]) + view.replace("key UP\n", "") + "png %s\n" % shots[4] + "key D\nrun 4\nkey ESC\nrun 1\npng %s\nrom\n" % shots[5], img)
+        p = [read(x) for x in shots]
+        self.assertNotEqual(p[0], p[1])
+        self.assertNotEqual(p[1], p[2])
+        self.assertEqual(p[1], p[3])
+        self.assertEqual(p[0], p[4])
+        self.assertEqual(p[0], p[5])
+
+    def test_bloki_turns(self):
+        """cursor down turns a piece as up does (the user), it does not move it down"""
+        def rows(key):
+            r = self.script("wait 60\ntype MODE CO80\\r\ntype USER 3\\r\ntype BLOKI E\\r\nsend 0\nuntil LEVEL:\nsend 22\nrun .3\n" + key +
+                            "run 0.2\nsend 5\nrun 0.5\ntext\n", image("cpm22.d81", "cpm22.d81"))
+            return [x[x.index("<!") + 2:x.index("!>")] for x in r.split("\n") if "<!" in x and "!>" in x][10:]
+        self.assertEqual(rows("key DOWN\n"), rows("key UP\n"))
+        self.assertNotEqual(rows("key DOWN\n"), rows(""))
+
+    def test_bloki_looks(self):
+        """the PC's look: 80 and 40 columns, in colours and white, and the terminal's; the console is as it was afterwards"""
+        for mode, words, columns in ("CO80", "DOS E", 80), ("CO80", "E DOS 40", 40), ("CO40", "E", 40), ("MONO", "E BW 80", 80):
+            r = self.script("""wait 60
+type MODE %s\\r
+wait
+type MODE COLOR 6\\r
+wait
+type USER 3\\r
+type BLOKI %s\\r
+run 2
+expect Your level?
+send 0
+until STATISTICS
+expect 1:Draw next
+without <!
+text
+send c
+run 1
+until SPACE:Drop
+send l
+until FULL LINES
+expect <!==
+send l
+until SPACE:Drop
+send w
+run 1
+until SPACE:Drop
+send 4444444444444444
+until Once more?
+send n
+run 2
+type MODE\\r
+wait
+expect %s
+expect characters 6
+rom
+""" % (mode, words, {"CO80": "80 columns, colour", "CO40": "40 columns, colour", "MONO": "80 columns, mono"}[mode]), image("cpm22.d81", "cpm22.d81"))
+            self.assertEqual(max(len(x.rstrip()) for x in r.split("\n")) > 40, columns == 80, (mode, words))
 
     def accessories(self, img):
         """GSXDRAW's Desk menu: the picture is the same to the dot after accessories were over it (Control changes all it has
