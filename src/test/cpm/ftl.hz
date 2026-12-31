@@ -6,6 +6,8 @@
 //     ftl_top = ...                            to here
 //     switch ftl_run(&file, "FTD", take_it) { ... }
 //
+// Saving: ftl_ready(&file, "FTS", 0), then the file is made, then ftl_save(give_it, 0).
+//
 // The translator is named after the file's type: GEM.FTD reads .GEM. It is looked for as the system's data files are: the
 // file's own user area, user area 4, 0.
 
@@ -32,6 +34,10 @@ asm proc ftl_enter() trusted {
 proc ftl_read() {
     bdos(26, ftl_job.record as word)
     if bdos(20, ftl_from as word) != 0 { ftl_job.ended = 1 }
+}
+proc ftl_write() {
+    bdos(26, ftl_job.record as word)
+    if bdos(21, ftl_from as word) != 0 { ftl_job.stop = 1 }
 }
 proc ftl_byte() -> byte {
     if at_byte == RECORD {
@@ -93,26 +99,45 @@ proc ftl_load(kind: *byte, floor: word, top: word) -> word {
 var ftl_floor: word
 var ftl_top:   word
 var ftl_limit: word
-proc ftl_run(f: *Fcb, kind: *byte, take: proc()) -> byte {
+/// The translator for f's type is loaded, with so much memory below it for its use. FTL_DONE: it is ready
+proc ftl_ready(f: *Fcb, kind: *byte, room: word) -> byte {
     var user = bdos(32, 0xFF)
     ftl_from = f
-    var base = ftl_load(kind, ftl_floor, ftl_top - FTL_ROOM)
+    if ftl_top - ftl_floor < room { return FTL_NO_ROOM }
+    var base = ftl_load(kind, ftl_floor, ftl_top - room)
+    bdos(26, 0x80)
     set_user(user)
     if base == 0 { return FTL_NONE }
     if base == 1 { return FTL_NO_ROOM }
-    if bdos(15, f as word) == 0xFF { return FTL_NO_FILE }
-    f.cr = 0
     ftl_code = base
-    ftl_limit = base - FTL_ROOM
+    ftl_limit = base - room
+    return FTL_DONE
+}
+proc ftl_call(what: byte, plain: byte, take: proc()) {
     fill(&ftl_job, 0, size(ftl_job))
     ftl_job.version = 1
-    ftl_job.what = 1
+    ftl_job.what = what
+    ftl_job.plain = plain
     ftl_job.read = ftl_read
+    if what == 2 { ftl_job.read = ftl_write }
     ftl_job.record = &buffer[0]
     ftl_job.take = take
     ftl_job.room = ftl_limit
     var go: proc() = ftl_enter
     go()                                        // (called so, as it calls us back: the compiler must know)
     bdos(26, 0x80)
+}
+proc ftl_run(f: *Fcb, kind: *byte, take: proc()) -> byte {
+    var how = ftl_ready(f, kind, FTL_ROOM)
+    if how != FTL_DONE { return how }
+    f.ex[0] = 0
+    if bdos(15, f as word) == 0xFF { return FTL_NO_FILE }
+    f.cr = 0
+    ftl_call(1, 0, take)
     return ftl_job.result
+}
+/// Writes the file, which is made already, after ftl_ready; `next` puts the next piece in ftl_job.item. False: the disk is full
+proc ftl_save(next_piece: proc(), plain: byte) -> bool {
+    ftl_call(2, plain, next_piece)
+    return ftl_job.stop == 0
 }

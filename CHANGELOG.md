@@ -23,6 +23,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Tektronix graphics**: `TERM TEK PROGRAM` is a Tektronix 4010 in green on 640 x 200 points: lines, points, line types, text, and cross hairs moved by the
   cursor keys or the mouse. `TERM TEK PIP CON:=FILE` shows a drawing from a file (docs/CONSOLE.md "Tektronix"). **TEKDEMO** in user area 6 shows it, and has a
   page to draw on.
+- **GSXDRAW saves .GEM files**, and does so if nothing else is said: GEM Draw and other programs can read them, and every element comes back exactly as it was. `.DRW` is still there,
+  shorter; a .DRW stays one. `GSXDRAW NAME` and Open find NAME.GEM or NAME.DRW. If the disk is full, the old file is still there.
+- KCALC is no longer on the CP/M 2.2 disk, to make room (44K); `kcalc.com` is in images/free-src.zip. The picture TRAIN is on CP/M 3's disk only.
 - **TERM TEK checked with the real gnuplot**: its plots come out point for point. The escape sequences around them (`set term vttek`, `xterm`) are no longer printed.
 - **GPLOT, a small plotter after gnuplot** (CP/M 3 disk, user area 2; docs/GPLOT.md): `plot sin(x)/x, x**2`, data files, own functions, titles, grid, surfaces with hidden lines
   left out, script files. It draws on a Tektronix terminal and starts one by itself. `GPLOT HILLS` is an example.

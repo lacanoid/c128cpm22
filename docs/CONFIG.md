@@ -139,7 +139,7 @@ USER=2
   one itself (deskccp.inc).
 - From GEM: name, icon, types, graphics or text, "takes parameters" are what its desktop keeps of a program (docs/GEM.md). Not
   there: a picture of one's own (font 2's places for emblems are full), the memory it wants.
-- TE.APP and KCALC.APP are in user area 2 as examples.
+- TE.APP is in user area 2 as an example; src/app has KCALC's as well.
 
 ## COMPILE
 

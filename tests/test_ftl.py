@@ -21,9 +21,9 @@ class Reader(unittest.TestCase):
         d = test_gsxdraw.GsxDraw("draw")
         with open(os.path.join(FTDS, self.kind.lower() + ".ftd"), "rb") as f:
             files = [("P." + self.kind, data)] + ([(self.kind + ".FTD", f.read())] if ftd else [])
-        out = d.draw(keys + "FS\x15A\r", files=files, args=["P." + self.kind])
+        out = d.draw(keys + "FS\x15A.DRW\r", files=files, args=["P." + self.kind])
         self.picture = d.picture
-        self.assertEqual(sorted(out), ["A.DRW"])
+        self.assertEqual([n for n in sorted(out) if n != "P.GEM"], ["A.DRW"])
         return elements(out["A.DRW"])
 
     def near(self, points, want, by=80):

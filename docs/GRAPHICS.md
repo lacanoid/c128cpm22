@@ -287,7 +287,13 @@ Not as DR Draw, besides the menus: Select took a rectangle round a corner; Front
 there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes. An element has 75 points at most, a text 70 letters.
 
 **Pictures from GEM** (`.GEM`; 2026-12-31): Open and TWDESK take them as they take .DRW. The translator, GEM.FTD in user area 4, is loaded for it ([FTL.md](FTL.md),
-[GEM.md](GEM.md) "The .GEM file"). Save then writes a .DRW beside it.
+[GEM.md](GEM.md) "The .GEM file").
+
+**Saving as .GEM** (the user, 2026-12-31: "maybe .gem should actually be it's default format?"): it is, since nothing is lost by it. A new picture and one that was
+a .GEM or .WMF is saved as .GEM, one that was a .DRW as .DRW; another type can be typed. GEM.FTS (4K, user area 4) does it, and reads such files back to the last bit
+([GEM.md](GEM.md) "Ours"). They are up to twice as long as a .DRW. A name without a type is NAME.GEM, or else NAME.DRW. If GEM.FTS is missing or there is no
+room for it beside a large picture, GSXDRAW says so before it touches the old file, and .DRW works. A picture is written as NAME.$$$ first: on a full disk the old
+file stays as it was (since v0.11).
 
 The buttons are looked at between drawing, so a click shorter than a redraw (1-3 s with the grid) is missed. Seen in VICE on 2.2 (a
 faked mouse) and CP/M 3 (keys); a real mouse has not been tried.

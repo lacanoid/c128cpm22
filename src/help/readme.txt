@@ -120,15 +120,14 @@ SAMPLE.ASM           an example for ASM: ASM SAMPLE, LOAD SAMPLE, SAMPLE
 
 User 2:
 TE.COM, TE.TXT       TE 1.73, a text editor with menus
-KCALC.COM, KCALC.TXT a scientific calculator (not on ZSDOS's disk)
 CAL.COM, CAL.TXT     a calendar: CAL 12 2026
 COPYING.TXT, GPL3.TXT
                      the GNU GPL, versions 2 and 3
 TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
 GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
                      are the graphics system it uses)
-*.DRW                pictures for it: GSXDRAW HOUSE. It opens .GEM and
-                     .WMF files too (GEM's, Windows')
+*.DRW                pictures for it: GSXDRAW HOUSE. It saves GEM's
+                     .GEM files, and opens Windows' .WMF too
 
 User 3:
 BLOKI.COM            falling blocks as they first were, on a Soviet PDP-11
@@ -174,8 +173,8 @@ Licences
   (http://www.cpm.z80.de/license.html).
 - TE 1.73: Miguel Garcia / FloppySoftware, GPL v2 or later
   (COPYING.TXT in user 2; https://github.com/MiguelVis/te).
-- KCALC, CAL: Kevin Boone, GPL v3 (GPL3.TXT in user 2;
-  https://github.com/kevinboone: KCalc-CPM, cpm-cal).
+- CAL: Kevin Boone, GPL v3 (GPL3.TXT in user 2;
+  https://github.com/kevinboone: cpm-cal).
 - BBC BASIC (Z80): (c) R. T. Russell, zlib licence; BBCBASIC.COM is his
   file unchanged (https://github.com/rtrussell/BBCZ80), BASIC.COM ours.
 - CPMTRIS: (c) 1996, 1999 Russell Marks, GPL v2 or later (COPYING.TXT

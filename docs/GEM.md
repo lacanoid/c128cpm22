@@ -14,7 +14,7 @@ its documents (40-55). Below 8 are the hard disk, the diskette, the folder and t
 | | Kind | Of ours |
 | ---: | --- | --- |
 | 0 | generic | any other |
-| 1 | spreadsheet | TWCALC (planned), KCALC |
+| 1 | spreadsheet | TWCALC (planned) |
 | 2 | word processor | VI, TE, TWWRITE (planned) |
 | 3 | database | |
 | 4 | drawing | GSXDRAW |
@@ -239,6 +239,23 @@ All in words of 16 bits, low byte first.
 
 - **Black and white change places**, as paper is white in GEM and our screen is black.
 - The extent fills the drawing surface, the shape is kept. An element has 75 points at most: longer lines are cut up, areas lose points evenly.
-- It is saved as .DRW; we do not write .GEM.
 - **Not tried with a file made by GEM itself**: we found none that can be had alone, only whole program disks. The tests write their own. What the
   pages did not say is from memory: the colours' order, the flags of Bezier points, what holds when a file sets nothing.
+
+### Ours
+
+What GSXDRAW saves (src/ftl/gemsave.hz, 2026-12-31). The page is 256 x 160 mm, 32767 x 20480 units, y downwards: units as high as wide, which other programs can be expected to
+handle best. Lines, bars, polygons, markers, circles, arcs and text are GEM's calls of that name, black and white change places.
+
+A drawing holds more than that says: its y has 1.6 times as many steps, arcs have points and not angles. So there are notes, by the call that GEM has for a program's own
+(opcode 5, sub-opcode 99, the first integer says what; those above 100 are free), which others skip:
+
+| Integers | |
+| --- | --- |
+| 5847h, `GSXDRAW1`, a word | first in the file: it is ours; 1: black and white |
+| 5848h, words | before a call: a bit for each of its points, 1: y is one more than 8/5 of the file's |
+| 5848h, a bit, x, y, radius, x, y ... | before a circle or an arc: the middle and radius as in the call, then its other points as they were |
+
+GEM.FTS reads such a file back exactly. If there is a call in it that it never writes, or a note does not fit its circle (another program changed the file), GEM.FTD reads
+it as any other. GEM has no hatch that falls to the right: that one is GEM's wider hatch (2), so another program shows it rising.
+**Not tried** in GEM or another program: only our own GEM.FTD has read them as a stranger (tests/test_gemsave.py).

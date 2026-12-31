@@ -5,6 +5,7 @@ A program can read files of other programs through a small library that is loade
 one: `GEM.FTD` reads `.GEM`, the pictures of GEM Draw and Ventura's clip art; `WMF.FTD` reads `.WMF`, those of 16-bit Windows.
 
 - **Named by the file's type**: `GEM.FTD` reads `.GEM`. A new translator needs no change in the programs' loader.
+- **`.FTS`** saves a drawing (`GEM.FTS`), and may read back what it saved: GSXDRAW asks it first, then the .FTD.
 - **`.FTD`** is a translator for drawings. Other kinds get a type of their own (texts, tables), as what they hand over is something else.
 - **Where**: user area 4, with the system's other data; it is looked for in the file's user area, 4, 0, then the same on A:.
 - **In memory** it is at the top of what is free, with 4K to work with, and gone after the call.
@@ -17,7 +18,7 @@ word at 4 is their size, and the loader clears them. `tools/mkprl.py -b` makes i
 | Offset | |
 | --- | --- |
 | 0 | `JP` to the start |
-| 3 | `FTD1`: a translator for drawings, version 1 |
+| 3 | `FTD1`: a translator for drawings, version 1; `FTS1`: one that saves them |
 | 7 | its name, a 0 at the end |
 
 ## The call
@@ -26,10 +27,11 @@ The program calls its first byte with DE = a job (src/test/cpm/ftlcall.hz). The 
 
 | Field | Who | |
 | --- | --- | --- |
-| version, what | program | 1, 1: read the file |
-| read() | program | the next 128 bytes to `record`; `ended` = 1 at the end |
-| take() | program | here is `item`, one finished piece. For a drawing: an element (src/test/cpm/drawing.hz) |
-| room | program | 4K, to be used as it likes |
+| version, what | program | 1; 1: read the file, 2: write it |
+| read() | program | the next 128 bytes to `record`; `ended` = 1 at the end. Writing: `record` to the file; `stop` = 1 if the disk is full |
+| take() | program | here is `item`, one finished piece. For a drawing: an element (src/test/cpm/drawing.hz). Writing: the next one to `item`, please; 0: that was all |
+| room | program | 4K, to be used as it likes; writing: nothing |
+| plain | both | a drawing: 1, it is in black and white |
 | stop | program | 1: memory is full, no more |
 | result | translator | 0 done, 1 not such a file, 2 it ends too soon |
 | left | translator | 1: something could not be shown, such as a bitmap. The program says so |
@@ -46,11 +48,13 @@ ftl_top = ...                           // to here
 switch ftl_run(&file, "FTD", take_piece) { FTL_DONE { ... } ... }
 ```
 
+Saving: `ftl_ready(&file, "FTS", 0)` loads the translator, then the program makes the file, then `ftl_save(next_piece, 0)`.
+
 `ftl_limit` says what is left to the program meanwhile.
 
 ## Writing one
 
-src/ftl/NAME.hz, a `driver` in HZ/M; add NAME to `TRANSLATORS` in the Makefile. gem.hz and wmf.hz are the examples, 7K each. shapes.hz has what both
+src/ftl/NAME.hz, a `driver` in HZ/M; add NAME to `TRANSLATORS` in the Makefile. gem.hz and wmf.hz are the examples, 7K each. One that saves is src/ftl/NAMEsave.hz, in `SAVERS`: gemsave.hz, 4K. shapes.hz has what both readers
 need: the file byte by byte, the picture's place on the surface, thick lines, curves, circles, letters as elements. Up to 8192 bytes the file takes 8K on
 the disk. tests/gemfile.py and tests/wmffile.py write files for tests/test_ftl.py and tests/test_wmf.py, which open them with GSXDRAW on the host.
 

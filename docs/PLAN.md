@@ -105,8 +105,7 @@ What helps most people first, and what other work rests on before that work. Det
 
 "add saving .GEM, selecting several elements and zoom first, in the spirit of GEMdraw. maybe .gem should actually be it's default format?", "wmf as well, perhaps".
 
-1. Saving `.GEM`. The default if all that ours stores survives it (fillings, styles of lines and markers, letters' sizes, black and white): to be checked first. Else .DRW
-   stays a choice.
+1. Saving `.GEM`: done (2026-12-31), the default, as nothing is lost.
 2. Selecting several elements: a frame drawn around them, SHIFT adds one; move, copy, delete, colour for all. Grouping.
 3. Zoom, and a picture larger than the screen.
 4. Saving `.WMF`, by a translator that is loaded for it, as reading is. **`.SVG`** the same way, writing only ("yes", the user). Perhaps HPGL, reading too.

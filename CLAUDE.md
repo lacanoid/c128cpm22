@@ -803,7 +803,8 @@ CP/M 3 (add_waiting). shell.hz's open_data never tried user 4 from user 0 (FONT 
 **TEKDEMO, XI Strength, new examples** (the user, 2026-12-31): tekdemo.hz (user 6) hands `TERM TEK TEKDEMO -` to the CCP. The desktop disk's shell (deskccp.inc) now keeps the drive and
 user area of a program that chains (BDOS 47 with FF: SCB 3Eh, 44h). v0.11's pictures: tools/pictures/v0_11.py. A .DRW whose 11th byte is 1 opens in black and white; colour 0 is black.
 **A build overwrote the user's open desktop-gem.d81**: gate on `lsof` BEFORE make, never print it and go on; trial builds of that disk go to desktop-test.d81.
-**GSXDRAW next** (the user): saving .GEM (the default, if all survives it), .WMF and .SVG by loaded translators, several elements at once, zoom (docs/PLAN.md).
+**GSXDRAW saves .GEM** (the default; 2026-12-31): GEM.FTS (src/ftl/gemsave.hz; 4096 bytes, not one free) writes and reads ours exactly, by notes in GEM's call 5, 99 (docs/GEM.md "Ours");
+GEM.FTD (5 bytes free) reads others'. tests/test_gemsave.py. **Next** (the user): several elements at once, zoom, .WMF and .SVG by .FTS files (docs/PLAN.md). KCALC is on no disk any more (the user), only in images/free-src.zip.
 **GPLOT, numbers with a point, more screen modes** (the user, 2026-12-31): gplot.hz (docs/GPLOT.md; user area 2 of CP/M 3's and the desktop disk), a small plotter after gnuplot,
 Tektronix codes only ("it will test tektronix. later we'll want to make it a twin/gsx progam perhaps"); float.hz, float.inc, expr.hz (docs/LANGUAGE.md) are for others too. Real gnuplot
 (6.0.6, built from source in the scratchpad, 7.6 MB with the user's OK) draws right on `TERM TEK`, point for point (tests/gnuplot.tek, test_tek_gnuplot); `ESC [ ...` is skipped since. CKHIRES has a menu, 19 modes, MODES.TXT:

@@ -364,7 +364,7 @@ expect A>
         """a file is written, copied to M: and back; the image changes with -w only"""
         img = os.path.join(self.dir, "t.d81")
         shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
-        subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "era", "3:CPMTRIS.COM"], check=True, stdout=subprocess.DEVNULL)   # (the disk is nearly full)
+        self.make_room(img)
         before = read(img)
         text = """wait 60
 type SAVE 16 NEW.BIN\\r
@@ -485,6 +485,10 @@ type DIR\\r
 expect CKGSX
 """, img)
 
+    def make_room(self, img):
+        """the CP/M 2.2 disk is nearly full: a big program less on this copy"""
+        subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "era", "2:TE.COM"], check=True, stdout=subprocess.DEVNULL)
+
     def tek(self, data, script, tail=b"\xc9"):
         """a program that prints `data` under TERM TEK; the script begins when it is running"""
         code = bytes.fromhex("2A0100 110900 19 221901 210202 ED5B0002 7AB3 280C E5D54E CD0000 D1E1 231B 18F0") + tail
@@ -493,6 +497,7 @@ expect CKGSX
             f.write(code.ljust(0x100, b"\0") + len(data).to_bytes(2, "little") + data)
         img = os.path.join(self.dir, "t.d81")
         shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
+        self.make_room(img)
         subprocess.run([os.path.join(TOP, "build", "cpmimg"), img, "put", com + "=P.COM"], check=True, capture_output=True)
         return self.script("wait 60\ntype MODE CO80\\r\ntype MODE MOUSE ON\\r\nsend TERM TEK P\\r\nrun 15\n" + script, img)
 

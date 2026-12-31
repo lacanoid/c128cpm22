@@ -85,7 +85,7 @@ or starts from BASIC as one program.
   Internet), a calendar and the real moon.
 - **TWWW**, a web browser for today's pages, as text in colour, with a WiC64 and a proxy
   on another computer ([how](docs/WWW.md)).
-- **GSXDRAW** draws with the mouse: lines, circles, polygons, text, to move, copy and colour. It opens GEM's `.GEM` and Windows' `.WMF` pictures too, and has the desk accessories.
+- **GSXDRAW** draws with the mouse: lines, circles, polygons, text, to move, copy and colour. It saves GEM's `.GEM` pictures, opens Windows' `.WMF` too, and has the desk accessories.
 - **DUP** copies, formats, checks and compares whole disks, with one drive, too.
 - **TERM** runs programs made for an Amstrad's, MSX's, Heath's, VT52's or VT100's screen, and Tektronix 4010 drawings.
 - **OPEN** starts the right program for a file, **COMPILE** makes a program from its source,

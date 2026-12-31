@@ -23,6 +23,7 @@ uses "twui.hz"
 uses "filebox.hz"
 uses "hiacc.hz"
 uses "drawing.hz"
+uses "measure.hz"
 uses "ftl.hz"
 
 const ESC  = 27
@@ -137,71 +138,6 @@ proc take_out(e: *Element, to: *Element) {
     current = 0 as *Element
     changed = true
 }
-
-// ------------------------------------------------------------- how far, and in which direction
-
-data quarter: byte[] = {        // the sine, 256 steps to a turn, 127 is 1
-    0, 3, 6, 9, 12, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 49, 51, 54, 57, 60, 63, 65, 68, 71, 73, 76, 78, 81, 83,
-    85, 88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 107, 109, 111, 112, 113, 115, 116, 117, 118, 120, 121, 122, 122,
-    123, 124, 125, 125, 126, 126, 126, 127, 127, 127, 127
-}
-/// a * b
-asm proc product(a: byte in E, b: byte in A) -> word in HL {
-        LD    HL,0
-        LD    D,H
-        LD    B,8
-PRO1:   ADD   HL,HL
-        RLCA
-        JR    NC,PRO2
-        ADD   HL,DE
-PRO2:   DJNZ  PRO1
-        RET
-}
-proc apart(a: word, b: word) -> word {
-    if a > b { return a - b }
-    return b - a
-}
-var radius: word                // measured across; upwards the same is 1.6 times as many units
-var angle:  byte                // 256 to a turn, 0 to the right, 64 up
-
-/// From one point to another. (The direction where the point is farthest out is the right one.)
-proc measure(from: *word, to: *word) {
-    var x = apart(*from, *to)
-    var y = apart(*(from + 1), *(to + 1))
-    y = (y >> 1) + (y >> 3)
-    var halves: byte = 0
-    while x > 127 || y > 127 {
-        x = x >> 1
-        y = y >> 1
-        halves += 1
-    }
-    var best: word = 0
-    var at: byte = 0
-    for a in 0..65 {
-        var far = product(lo(x), quarter[64 - a]) + product(lo(y), quarter[a])
-        if far > best {
-            best = far
-            at = a
-        }
-    }
-    best += best >> 7
-    while halves < 7 {
-        best = best >> 1
-        halves += 1
-    }
-    while halves > 7 {
-        best = best << 1
-        halves -= 1
-    }
-    radius = best
-    var left = *to < *from
-    var down = *(to + 1) < *(from + 1)
-    if left { at = 128 - at }
-    if down { at = 0 - at }
-    angle = at
-}
-/// 256ths of a turn in tenths of a degree
-proc tenths(a: byte) -> word { return (word(a) * 225) >> 4 }
 
 // ------------------------------------------------------------- drawing it
 
@@ -1057,8 +993,13 @@ proc order(front: bool) {
 }
 // ------------------------------------------------------------- files
 
+// GEM's files are what is saved, if nothing else is said: nothing of a drawing is lost in them (GEM.FTS, src/ftl/gemsave.hz). A
+// picture that was a .DRW stays one. The first type is what a name without one gets
 data its_type:    byte[] = "DRW"
-data open_types:  byte[] = "DRWGEMWMF"           // what Open shows: ours, and those there are translators for
+data open_types:  byte[] = "GEMDRWWMF"           // what Open shows: ours, and those there are translators for
+data save_types:  byte[] = "GEMDRW"
+data keep_types:  byte[] = "DRWGEM"
+var as_drw:       bool                          // the picture is a .DRW
 data ok_only:     byte[] = "OK\0"
 
 /// An alert over the picture
@@ -1145,14 +1086,17 @@ data say_reading: byte[] = "Reading the picture ..."
 data say_parts:   byte[] = "Some parts of it cannot be shown here.\0"
 data say_short:   byte[] = "The file ends too soon: this is\0what could be read of it.\0"
 
-/// A picture that is not ours, by a translator. What is wrong, as read_file says it; the rest is said here
+/// A picture that is not a .DRW, by a translator: if we saved it, by that for saving. What is wrong, as read_file says it; the rest is
+/// said here
 proc translate() -> byte {
-    empty()
     var all = ceiling
     full = false
-    ftl_floor = picture as word + 1024
     ftl_top = all
-    var how = ftl_run(&file, "FTD", take_piece)
+    var how = by_translator("FTS")
+    if how == FTL_NOT || how == FTL_NONE {
+        ceiling = all
+        how = by_translator("FTD")
+    }
     file_leave()
     ceiling = all
     current = 0 as *Element
@@ -1165,14 +1109,22 @@ proc translate() -> byte {
         else { if full { too_much() } else if ftl_job.left != 0 { alert(&say_parts, &ok_only) } }
     }
     full = false
-    copy(&file.name[8], &its_type, 3)               // it is saved as ours
-    file_from(&file)
+    picture.plain = ftl_job.plain
     return 0
+}
+proc by_translator(kind: *byte) -> byte {
+    empty()
+    ftl_floor = picture as word + 1024
+    return ftl_run(&file, kind, take_piece)
 }
 proc recall() -> bool {
     prompt(&say_reading)
     var wrong: byte = 0
-    if is_type(&file.name[8], &its_type) { wrong = read_file() } else { wrong = translate() }
+    as_drw = false
+    if is_type(&file.name[8], &its_type) {
+        as_drw = true
+        wrong = read_file()
+    } else { wrong = translate() }
     file_leave()
     if wrong == 1 {                                 // the picture we have stays
         alert("There is no such file.\0", &ok_only)
@@ -1184,6 +1136,10 @@ proc recall() -> bool {
     its_name[0] = 0
     if wrong == 0 {
         has_name()
+        if !can_save() {                            // it is saved as ours
+            copy(&file.name[8], &save_types, 3)
+            file_from(&file)
+        }
         if first.bytes != 0 { current = first }
         as_drawn()
         return true
@@ -1191,26 +1147,24 @@ proc recall() -> bool {
     alert("This is not a picture, or it is too big.\0", &ok_only)
     return false
 }
-/// False: it is not saved, by choice or as it did not work.
-proc save() -> bool {
-    if !ask_file("Save the picture", "Save", &its_type) { return false }
-    var ok = bdos(17, (&file) as word) == 0xFF
-    if !ok {
-        ok = alert("There is a file with this name.\0", "Replace\0Cancel\0") == 1
-        if ok { bdos(19, (&file) as word) }
-    }
-    if !ok {
-        file_leave()
-        return false
-    }
-    prompt("Saving ...")
-    file.ex[0] = 0
-    file.cr = 0
+/// Is `file` of a type that we write?
+proc can_save() -> bool { return is_type(&file.name[8], &its_type) || is_type(&file.name[8], &save_types) }
+
+/// The next element for the translator that saves; 0: that was all
+var walker: *Element
+proc give_piece() {
+    ftl_job.item = 0 as *byte
+    if walker.bytes == 0 { return }
+    ftl_job.item = walker as *byte
+    walker = next(walker)
+}
+/// Our own file, as the picture is in memory
+proc write_file() -> bool {
     picture.bytes = last as word + 2 - first as word
     picture.plain = 0
     if hi_plain { picture.plain = 1 }
     var from = picture as word
-    ok = bdos(22, (&file) as word) != 0xFF
+    var ok = true
     var end = last as word + 2
     while ok && from < end {
         bdos(26, from)
@@ -1218,10 +1172,77 @@ proc save() -> bool {
         from += RECORD
     }
     bdos(26, 0x80)
-    if ok { ok = bdos(16, (&file) as word) != 0xFF }
+    return ok
+}
+var renaming:      byte[36]
+var file_type_was: byte[3]
+/// False: it is not saved, by choice or as it did not work.
+proc save() -> bool {
+    var types = &save_types[0]
+    if as_drw { types = &keep_types[0] }
+    if !ask_file("Save the picture", "Save", types) { return false }
+    if !can_save() {
+        file_leave()
+        alert("Pictures are saved as .GEM or .DRW.\0", &ok_only)
+        return false
+    }
+    var as_ours = is_type(&file.name[8], &its_type)
+    if !as_ours {                                   // before the old file is gone
+        prompt("Saving ...")
+        ftl_floor = last as word + 2
+        ftl_top = ceiling
+        var how = ftl_ready(&file, "FTS", 0)
+        if how != FTL_DONE {
+            file_leave()
+            if how == FTL_NONE { alert("GEM.FTS is not on the disk. The\0picture can be saved as .DRW.\0", &ok_only) } else {
+                alert("No room for the translator. The\0picture can be saved as .DRW.\0", &ok_only)
+            }
+            return false
+        }
+    }
+    var ok = bdos(17, (&file) as word) == 0xFF
+    if !ok {
+        ok = alert("There is a file with this name.\0", "Replace\0Cancel\0") == 1
+    }
+    if !ok {
+        file_leave()
+        return false
+    }
+    prompt("Saving ...")
+    // NAME.$$$ first: the old file goes when the new one is whole
+    copy(&file_type_was, &file.name[8], 3)
+    copy(&file.name[8], "$$$", 3)
+    file.ex[0] = 0
+    file.cr = 0
+    bdos(19, (&file) as word)
+    file.ex[0] = 0
+    ok = bdos(22, (&file) as word) != 0xFF
+    if ok {
+        if as_ours { ok = write_file() } else {
+            walker = first
+            var plain: byte = 0
+            if hi_plain { plain = 1 }
+            ok = ftl_save(give_piece, plain)
+        }
+    }
+    if ok { ok = bdos(16, (&file) as word) != 0xFF } else {
+        bdos(16, (&file) as word)                   // (so that what it took is free again)
+        file.ex[0] = 0
+        bdos(19, (&file) as word)
+    }
+    copy(&renaming, &file, 12)
+    fill(&renaming[12], 0, 24)
+    copy(&file.name[8], &file_type_was, 3)
+    if ok {
+        file.ex[0] = 0
+        bdos(19, (&file) as word)
+        copy(&renaming[17], &file.name[0], 11)
+        ok = bdos(23, (&renaming) as word) != 0xFF
+    }
     file_leave()
     if ok {
         changed = false
+        as_drw = as_ours
         has_name()
         menu_bar()
     } else { alert("The picture is not saved: the disk\0is full, or cannot be written.\0", &ok_only) }
@@ -1278,10 +1299,15 @@ proc command(k: byte) -> bool {
                 changed = false
                 gone.bytes = 0
                 its_name[0] = 0
+                as_drw = false
                 redraw()
             }
         }
-        DO_OPEN { if may_go() && ask_file("Open a picture", "Open", &open_types) { if recall() { redraw() } } }
+        DO_OPEN { if may_go() && ask_file("Open a picture", "Open", &open_types) {
+                find_it()
+                if recall() { redraw() }
+            }
+        }
         DO_SAVE { save() }
         DO_EXIT { return !may_go() }
         'U' {
@@ -1322,6 +1348,16 @@ proc command(k: byte) -> bool {
     return true
 }
 
+/// Is `file` on the disk?
+proc there() -> bool { return bdos(17, (&file) as word) != 0xFF }
+/// NAME.GEM, or else NAME.DRW
+proc find_it() {
+    if !is_type(&file.name[8], &save_types) || there() { return }
+    copy(&file.name[8], &its_type, 3)
+    if !there() { copy(&file.name[8], &save_types, 3) }
+    file_from(&file)
+}
+
 proc main() {
     // a name behind the program's: before the disk's buffer is used
     var tail = 0x80 as *byte
@@ -1329,7 +1365,7 @@ proc main() {
     if *tail != 0 {
         *(tail + 1 + *tail) = 0
         parse_name(tail + 1, (&file) as *byte)
-        if file.name[8] == ' ' { copy(&file.name[8], &its_type, 3) }
+        if file.name[8] == ' ' { copy(&file.name[8], &save_types, 3) }          // (NAME.GEM, or else NAME.DRW)
         named = file.name[0] != ' '
     }
     block[0] = (&control[0]) as word
@@ -1353,6 +1389,7 @@ proc main() {
     file_start()
     if named {
         if file.drive == 0 { file.drive = bdos(25, 0) + 1 }
+        find_it()
         file_from(&file)
         recall()
     }

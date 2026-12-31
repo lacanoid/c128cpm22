@@ -286,7 +286,7 @@ $(B)/sound.z80: src/test/cpm/words.hz
 $(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
 $(B)/twclock.z80: src/test/cpm/scr.hz
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
-$(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz ftl.hz ftlcall.hz)
+$(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz measure.hz ftl.hz ftlcall.hz)
 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/cktwin.z80 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,twtime.hz timing.hz)
 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz)
@@ -414,6 +414,17 @@ $(TRANSLATORS:%=$(B)/%.ftd): $(B)/%.ftd: $(B)/%ftd.z80 tools/mkprl.py tools/mksp
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/$*ftd-2.cp $(B)/$*ftd-2.bin
 	$(PYTHON) tools/hzm.py --check $< $(B)/$*ftd-1.bin $(B)/$*ftd-1.lst
 	$(PYTHON) tools/mkprl.py -b $@ $(B)/$*ftd-1.bin $(B)/$*ftd-2.bin $(B)/$*ftd-1.lst
+# NAME.FTS saves drawings as .NAME, from src/ftl/NAMEsave.hz
+SAVERS = gem
+$(SAVERS:%=$(B)/%fts.z80): $(B)/%fts.z80: src/ftl/%save.hz src/test/cpm/measure.hz src/test/cpm/drawing.hz src/test/cpm/ftlcall.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py -I src/test/cpm $< -o $@
+$(SAVERS:%=$(B)/%.fts): $(B)/%.fts: $(B)/%fts.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/$*fts-1.lst -D HZORG=0100h -o $(B)/$*fts-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/$*fts-2.lst -D HZORG=0200h -o $(B)/$*fts-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*fts-1.cp $(B)/$*fts-1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/$*fts-2.cp $(B)/$*fts-2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/$*fts-1.bin $(B)/$*fts-1.lst
+	$(PYTHON) tools/mkprl.py -b $@ $(B)/$*fts-1.bin $(B)/$*fts-2.bin $(B)/$*fts-1.lst
 # DDC400.PRL: the same sources with TALL = 1 (src/gsx/tall/shape.hz): 640 x 400 points, interlaced, two colours
 T400 = $(B)/tall
 $(T400)/ddcfast.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg | $(B)
@@ -450,7 +461,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #   0  everyday programs, HELP, README; the CK* tests with the SYS
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
-#   2  applications: TE, KCALC, CAL; SamaruX (config.mk SAMARUX)
+#   2  applications: TE, CAL; SamaruX (config.mk SAMARUX)
 #   3  games: BLOKI, ours; CPMTRIS; FTM on the CP/M 3 disks only, CWORDLE on our CP/M 3's
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
@@ -486,15 +497,15 @@ DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) 
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
 GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
 # example pictures for GSXDRAW, beside it (not on ZPM3's disk, nor on the test disks, which have to leave room)
-DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT TRAIN WAVE
+DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT WAVE
 # more of them where there is room: CP/M 3's disk, the desktop disk
-DRAWINGS3 = $(DRAWINGS) DESERT TOUCAN CUBES PLAN
-FTLFILES = $(foreach f,$(TRANSLATORS),--cpmfile 4:$(call uc,$(f)).FTD=$(B)/$(f).ftd)
+DRAWINGS3 = $(DRAWINGS) TRAIN DESERT TOUCAN CUBES PLAN
+FTLFILES = $(foreach f,$(TRANSLATORS),--cpmfile 4:$(call uc,$(f)).FTD=$(B)/$(f).ftd) $(foreach f,$(SAVERS),--cpmfile 4:$(call uc,$(f)).FTS=$(B)/$(f).fts)
 DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 DRAWFILES3 = $(foreach f,$(DRAWINGS3),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl --cpmfile TEK.PRL/S=$(B)/tek.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS3:%=$(B)/%.DRW)
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(SAVERS:%=$(B)/%.fts) $(B)/gsx.sys $(B)/ddc128.prl $(DRAWINGS3:%=$(B)/%.DRW)
 $(DRAWINGS3:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
 	$(PYTHON) tools/mkdrw.py $@
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
@@ -536,7 +547,7 @@ $(B)/config.ini: src/help/config.ini $(CFG) | $(B)
 	sed '$(if $(filter 0,$(LIGHTS)),s/^LIGHTS=/; &/)' $< > $@.tmp
 	$(crlf) $@.tmp $@
 # free programs (tools/fetch-refs.sh; all GPL: their source goes beside
-# the image, images/free-src.zip): user 2 TE, KCALC, CAL; user 3 games
+# the image, images/free-src.zip): user 2 TE, CAL; user 3 games
 TEDIR = refs/te/te-95d1d33be82513825bd7d455f0f5af06539a6b9f
 KCDIR = refs/kcalc/KCalc-CPM-dd486707b43e14a4a7ded2f2c3b62a4c2b6bbe6c
 CALDIR = refs/cpmcal/cpm-cal-62615a6b1fc05aeb181ba7001ff7bd441dba2333
@@ -563,8 +574,6 @@ PLOTFILES = --cpmfile 2:GPLOT.COM=$(B)/gplot.com --cpmfile 2:GPLOT.APP=$(B)/gplo
 crlf = $(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\r',b'').replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')"
 $(B)/te.txt: $(TEDIR)/README.MD | $(B)
 	$(crlf) $< $@
-$(B)/kcalc.txt: $(KCDIR)/KCALC.TXT | $(B)
-	$(crlf) $< $@
 $(B)/cal.txt: $(CALDIR)/CAL.TXT | $(B)
 	$(crlf) $< $@
 $(B)/cwordle.txt: $(CWDIR)/CWORDLE.TXT | $(B)
@@ -573,18 +582,17 @@ $(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
 	$(crlf) $< $@
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
-FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
+FREEDEPS = $(TEDIR)/TE_C128.COM $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
 	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/ftm.com \
-	$(addprefix $(B)/,te.app kcalc.app te.txt kcalc.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
+	$(addprefix $(B)/,te.app te.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
-	--cpmfile 2:TE.APP=$(B)/te.app $(KCFILES) \
+	--cpmfile 2:TE.APP=$(B)/te.app \
 	--cpmfile 2:CAL.COM=$(CALDIR)/cal.com --cpmfile 2:CAL.TXT=$(B)/cal.txt \
 	--cpmfile 2:COPYING.TXT=$(B)/gpl2.txt --cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
 	$(BBCFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
 	$(BLOKIFILE)
-# (40K each: CWORDLE on CP/M 3's disk only, KCALC not on ZSDOS's)
-KCFILES = $(if $(filter 1,$(ZSYS)),,--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt --cpmfile 2:KCALC.APP=$(B)/kcalc.app)
+# (40K: on CP/M 3's disk only. KCALC, as large, is on no disk since 2026-12-31; it is in images/free-src.zip)
 CWFILES = --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
 BLOKIFILE = --cpmfile 3:BLOKI.COM=$(B)/bloki.com

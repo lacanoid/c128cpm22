@@ -1,0 +1,456 @@
+// gemsave.hz - GEM.FTS: a file translator (docs/FTL.md) that saves a drawing (drawing.hz) as a .GEM file, and reads those it saved
+// back as they were. In HZ/M (docs/LANGUAGE.md). Files of other programs are GEM.FTD's (gem.hz).
+//
+// docs/GEM.md has the format. Ours: a page of 256 x 160 mm, 32767 x 20480 units, y grows downwards, so a unit is as high as wide, as
+// other programs expect it. A drawing's own are 1.6 to one upwards; what is lost by that, and what GEM has no words for, is in
+// notes of our own: GEM's call 5, 99, for which each program has numbers above 100. Others skip them.
+//     5847h, "GSXDRAW1", 1 if it is black and white:       the first call. The file is ours
+//     5848h, a bit for each point of the next call:        1: its y is one more than what comes from the file's
+//            and for circles and arcs: middle, radius, the other points as they were (GEM has angles)
+// If the file was changed by another program, so that a note does not fit or a call is there that we never write, it is "not such a
+// file", and the program tries GEM.FTD.
+//
+// Black and white change places: GEM draws black on white.
+
+program gemsave
+driver
+stack 100
+limit 6144
+
+uses "drawing.hz"
+uses "measure.hz"
+uses "ftlcall.hz"
+
+asm head {
+        JP    FTSGO
+        DB    "FTS1"            ; +3: a translator that saves drawings, version 1
+        DB    "GEM",0
+FTSGO:
+}
+
+const RECORD = 128
+const NONE   = 0xFFFF
+const OUR_FILE   = 0x5847
+const OUR_NOTE   = 0x5848
+const WIDE   = 32767
+const TALL   = 20480
+const LETTER = 819              // a letter of size 1: 8 rows of 200
+
+var job:     *Job
+var at_byte: byte
+var wrong:   bool               // reading: this is not ours
+
+// GEM's numbers for our colours and hatches
+data colours: byte[] = { 0, 2, 3, 4, 5, 6, 7, 1 }
+data hatches: byte[] = { 4, 5, 1, 2, 6, 3 }
+data first_words: word[] = { NONE, 24, 101, 2, 0, 0, WIDE, TALL, 2560, 1600, 0, TALL, WIDE, 0 }
+data name: byte[] = "GSXDRAW1"
+
+/// Our y as the file's; `odd`: it is one more than ours() makes of that
+var odd: bool
+proc theirs(y: word) -> word {
+    var g = portion(y, 5, 8)
+    if (lo(y) + (lo(y) << 2)) & 7 >= 4 { g += 1 }
+    odd = y != portion(g, 8, 5)
+    return TALL - g
+}
+proc ours(v: word) -> word { return portion(TALL - v, 8, 5) }
+
+/// Where n is in a list of bytes
+proc place_of(n: word, list: *byte, count: byte) -> byte {
+    for i in 0..count { if *(list + i) == lo(n) && hi(n) == 0 { return i } }
+    wrong = true
+    return 0
+}
+
+// ------------------------------------------------------------- saving
+
+proc put_byte(b: byte) {
+    var p = job.record + at_byte
+    *p = b
+    at_byte += 1
+    if at_byte == RECORD {
+        at_byte = 0
+        if job.stop == 0 { job.read() }
+    }
+}
+proc put(v: word) {
+    put_byte(lo(v))
+    put_byte(hi(v))
+}
+/// A call: its number, points, integers, and what kind of it
+proc call(opcode: byte, points: byte, ints: word, sub: byte) {
+    put(word(opcode))
+    put(word(points))
+    put(ints)
+    put(word(sub))
+}
+var was: word[11]               // what the attributes are: only what changes is written
+/// An attribute: `slot` is its place in `was`
+proc attribute(opcode: byte, slot: byte, v: word) {
+    if was[slot] == v { return }
+    was[slot] = v
+    call(opcode, 0, 1, 0)
+    put(v)
+}
+/// 0, 0
+proc no_point() {
+    put(0)
+    put(0)
+}
+/// The note before a call, if there is something to say
+proc note(e: *Element, round: bool) {
+    var bits: word[5]
+    fill(&bits, 0, 10)
+    var any = false
+    var i: byte = 0
+    var p = (&e.at[1]) as *word
+    var bit: word = 1
+    while i != e.n {
+        if !round || i == 0 {
+            theirs(*p)
+            if odd {
+                bits[i >> 4] |= bit
+                any = true
+            }
+        }
+        p += 2
+        i += 1
+        bit = bit << 1
+        if bit == 0 { bit = 1 }
+    }
+    if round {
+        var more = word(e.n) << 1
+        call(5, 0, 3 + more, 99)
+        put(OUR_NOTE)
+        put(bits[0])
+        put(e.at[0])
+        put(theirs(e.at[1]))
+        put(radius)
+        for k in 2..e.n << 1 { put(e.at[k]) }
+    } else if any {
+        var n = (e.n + 15) >> 4
+        call(5, 0, word(n) + 1, 99)
+        put(OUR_NOTE)
+        for k in 0..n { put(bits[k]) }
+    }
+}
+proc save_piece(e: *Element) {
+    var colour = word(colours[e.colour & 7])
+    var style = word(e.style)
+    var from: byte = 0
+    var round = false
+    switch e.kind {
+        ARC, PIE, CIRCLE, DISC {
+            round = true
+            measure(&e.at[0], &e.at[2])
+            from = angle
+            if e.kind <= PIE {
+                var r = radius
+                measure(&e.at[0], &e.at[4])
+                radius = r
+            }
+        }
+    }
+    switch e.kind {
+        ARC, CIRCLE, LINES {
+            attribute(15, 0, style)
+            attribute(17, 1, colour)
+        }
+        MARKERS {
+            attribute(18, 2, style)
+            attribute(20, 3, colour)
+        }
+        LETTERING {
+            attribute(22, 4, colour)
+            if was[5] != style {
+                was[5] = style
+                call(12, 1, 0, 0)
+                put(0)
+                put(portion(style, LETTER, 1))
+            }
+        }
+        else {
+            // hollow is an edge with nothing in it, all others have no edge
+            var hollow = style == 0
+            var inside: word = 1
+            if style >= 8 {
+                inside = 3
+                style = word(hatches[lo(style) - 8])
+            } else if style != 1 { inside = 2 }
+            if hollow { inside = 0 }
+            attribute(23, 6, inside)
+            if inside >= 2 { attribute(24, 7, style) }
+            attribute(25, 8, colour)
+            if hollow {
+                attribute(32, 9, 2)
+                attribute(104, 10, 1)
+            } else {
+                attribute(32, 9, 1)
+                attribute(104, 10, 0)
+            }
+        }
+    }
+    note(e, round)
+    var n = e.n
+    var letters: word = 0
+    switch e.kind {
+        LINES { call(6, n, 0, 0) }
+        MARKERS { call(7, n, 0, 0) }
+        POLYGON { call(9, n, 0, 0) }
+        BAR { call(11, 2, 0, 1) }
+        LETTERING {
+            var c = (&e.at[2]) as *byte
+            while *c++ != 0 { letters += 1 }
+            call(8, 1, letters, 0)
+        }
+        DISC { call(11, 3, 0, 4) }
+        PIE { call(11, 4, 2, 3) }
+        else { call(11, 4, 2, 2) }
+    }
+    if round { n = 1 }
+    var p = &e.at[0]
+    repeat n {
+        put(*p)
+        put(theirs(*(p + 1)))
+        p += 2
+    }
+    if round {
+        no_point()
+        if e.kind != DISC { no_point() }
+        put(radius)
+        put(0)
+        if e.kind == CIRCLE {
+            put(0)
+            put(3600)
+        } else if e.kind != DISC {
+            put(tenths(from))
+            put(tenths(angle))
+        }
+    }
+    if e.kind == LETTERING {
+        var c = (&e.at[2]) as *byte
+        while *c != 0 { put(word(*c++)) }
+    }
+}
+proc save() {
+    at_byte = 0
+    fill(&was, 0xFF, 22)
+    for i in 0..14 { put(first_words[i]) }
+    repeat 10 { put(0) }
+    call(5, 0, 6, 99)
+    put(OUR_FILE)
+    for i in 0..8 { put_byte(name[i]) }
+    put(word(job.plain))
+    loop {
+        job.take()
+        if job.item as word == 0 || job.stop != 0 { break }
+        save_piece(job.item as *Element)
+    }
+    put(NONE)
+    while at_byte != 0 { put_byte(0x1A) }
+}
+
+// ------------------------------------------------------------- reading what we saved
+
+var out:    Element
+var hints:  word[9]
+var hinted: bool
+
+proc next_byte() -> byte {
+    if at_byte == RECORD {
+        if job.ended == 0 { job.read() }
+        if job.ended != 0 {
+            wrong = true
+            return 0
+        }
+        at_byte = 0
+    }
+    var p = job.record + at_byte
+    at_byte += 1
+    return *p
+}
+proc next_word() -> word {
+    var low = next_byte()
+    return word(low) | word(next_byte()) << 8
+}
+/// n words to `to`; more than `most` are none of ours
+proc words(to: *word, n: word, most: byte) {
+    if n > word(most) {
+        wrong = true
+        return
+    }
+    var p = to
+    repeat lo(n) { *p++ = next_word() }
+}
+proc give(kind: byte, n: byte) {
+    out.kind = kind
+    out.n = n
+    if kind != LETTERING { out.bytes = HEAD + (word(n) << 2) }
+    job.item = (&out) as *byte
+    if !wrong && job.stop == 0 { job.take() }
+    hinted = false
+}
+/// n points to `out`, with their notes
+proc places(n: word) {
+    words(&out.at[0], n << 1, MOST << 1)
+    if wrong { return }
+    var p = &out.at[1]
+    var i: byte = 0
+    var bits: word = 0
+    while i != lo(n) {
+        if i & 15 == 0 && hinted { bits = hints[i >> 4] }
+        *p = ours(*p) + (bits & 1)
+        bits = bits >> 1
+        p += 2
+        i += 1
+    }
+}
+/// A circle, a disc, an arc or a wedge: all from its note, if that is this one's
+proc round_piece(sub: word, n: word, m: word) {
+    var its: word[10]
+    if n < 3 || n > 4 || m > 2 {
+        wrong = true
+        return
+    }
+    words(&its[0], n << 1, 8)
+    var kind: byte = DISC
+    if sub != 4 {
+        words(&its[8], m, 2)
+        kind = lo(sub) - 1
+        if its[8] == 0 && its[9] == 3600 { kind = CIRCLE }
+    }
+    if !hinted || its[0] != hints[1] || its[1] != hints[2] || its[lo(n) + lo(n) - 2] != hints[3] {
+        wrong = true
+        return
+    }
+    out.at[0] = its[0]
+    out.at[1] = ours(its[1]) + (hints[0] & 1)
+    copy(&out.at[2], &hints[4], 8)
+    var points: byte = 2
+    if kind <= PIE { points = 3 }
+    give(kind, points)
+}
+var line_style:  byte
+var line_colour: byte
+var mark_style:  byte
+var mark_colour: byte
+var text_size:   byte
+var text_colour: byte
+var fill_kind:   byte
+var fill_index:  byte
+var fill_colour: byte
+
+proc filled() {
+    out.colour = fill_colour
+    out.style = fill_kind
+    if fill_kind == 2 { out.style = fill_index } else if fill_kind == 3 { out.style = place_of(word(fill_index), &hatches[0], 6) + 8 }
+}
+proc colour_of(v: word) -> byte { return place_of(v, &colours[0], 8) }
+
+proc read_calls() {
+    while !wrong && job.stop == 0 {
+        var opcode = next_word()
+        if opcode == NONE { return }
+        var n = next_word()
+        var m = next_word()
+        var sub = next_word()
+        if wrong { return }
+        if n == 0 && m == 1 {                       // an attribute
+            var v = next_word()
+            switch lo(opcode) {
+                15 { line_style = lo(v) }
+                17 { line_colour = colour_of(v) }
+                18 { mark_style = lo(v) }
+                20 { mark_colour = colour_of(v) }
+                22 { text_colour = colour_of(v) }
+                23 { fill_kind = lo(v) }
+                24 { fill_index = lo(v) }
+                25 { fill_colour = colour_of(v) }
+                32, 104 { }
+                else { wrong = true }
+            }
+            continue
+        }
+        if n == 0 && opcode != 5 {
+            wrong = true
+            return
+        }
+        switch lo(opcode) {
+            5 {
+                if next_word() != OUR_NOTE { wrong = true }
+                words(&hints[0], m - 1, 9)
+                hinted = true
+            }
+            6 {
+                places(n)
+                out.colour = line_colour
+                out.style = line_style
+                give(LINES, lo(n))
+            }
+            7 {
+                places(n)
+                out.colour = mark_colour
+                out.style = mark_style
+                give(MARKERS, lo(n))
+            }
+            9 {
+                places(n)
+                filled()
+                give(POLYGON, lo(n))
+            }
+            8 {
+                places(n)
+                if n != 1 || m > 280 { wrong = true }
+                if wrong { return }
+                out.colour = text_colour
+                out.style = text_size
+                var c = (&out.at[2]) as *byte
+                var left = m
+                while left != 0 {
+                    *c++ = lo(next_word())
+                    left -= 1
+                }
+                *c++ = 0
+                out.bytes = c as word - (&out) as word
+                give(LETTERING, 1)
+            }
+            11 {
+                if sub == 1 {
+                    places(n)
+                    filled()
+                    give(BAR, 2)
+                } else if sub >= 2 && sub <= 4 {
+                    if sub == 2 {
+                        out.colour = line_colour
+                        out.style = line_style
+                    } else { filled() }
+                    round_piece(sub, n, m)
+                } else { wrong = true }
+            }
+            12 {
+                next_word()
+                text_size = lo(portion(next_word(), 1, LETTER))
+            }
+            else { wrong = true }
+        }
+    }
+}
+proc read_back() {
+    at_byte = RECORD
+    for i in 0..14 { if next_word() != first_words[i] { wrong = true } }
+    repeat 10 { next_word() }
+    if next_word() != 5 || next_word() != 0 || next_word() != 6 || next_word() != 99 || next_word() != OUR_FILE { wrong = true }
+    if wrong { return }
+    for i in 0..8 { if next_byte() != name[i] { wrong = true } }
+    job.plain = lo(next_word())
+    read_calls()
+}
+
+proc main(block: *word) {
+    job = block as *Job
+    wrong = false
+    hinted = false
+    if job.what == 2 { save() } else { read_back() }
+    if wrong { job.result = 1 }
+}
