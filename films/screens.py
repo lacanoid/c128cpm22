@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""screens.py: the first screen of each film and the common last one, with
+"""screens.py [FILM...]: the first screen of each film (or those named) and the common last one, with
 their tunes, in build/film/screens/. Behind the text runs take CA's low-res
 page. The letters are the C128 fonts' source font8x8 (refs/fonts)."""
 import array
@@ -19,7 +19,7 @@ import films  # noqa: E402
 W, H, RATE = 1440, 1080, 48000
 OUT = os.path.join(cut.WORK, "screens")
 CYAN, WHITE, YELLOW = (85, 255, 255), (255, 255, 255), (255, 255, 85)
-BEHIND = 95.9                   # take CA: the picture is there
+BEHIND = 97.6                   # take CA: the picture is there
 
 
 def font():
@@ -108,6 +108,8 @@ if __name__ == "__main__":
     tune(OUT + "/close.wav", CLOSE, 8)
     name = "New CP/M for Commodore 128"
     for k, t in films.TITLES.items():
+        if sys.argv[1:] and k not in sys.argv[1:]:
+            continue
         layer(g, [(name, 6, WHITE, 705), (t, 6, CYAN, 785)], (660, 865), f"{OUT}/{k}.png")
         film(BEHIND, 4.6, f"{OUT}/{k}.png", OUT + "/open.wav", f"{OUT}/first_{k}.mp4", .4)
     layer(g, [(name, 6, WHITE, 545), ("Free and open source,", 4, CYAN, 635),

@@ -14,6 +14,7 @@ be made again when the programs have changed.
 | [record.py](record.py) | records takes: x128 at real speed, driven through VICE's monitor |
 | [narrate.py](narrate.py) | speaks the lines, with Kokoro's voices or the Mac's |
 | [paper.py](paper.py) | what the printer printed, as photographs of the paper on a desk: the takes UP, UQ, UR (the dots are real, the desk is not) |
+| [mac.py](mac.py) | the takes M*: cpm128 (docs/UNIX.md) by its scripts, each picture in a drawn window. What is in it is cpm128's own; the window is not a photograph of a Mac |
 | [screens.py](screens.py) | the first and the last screen, and their tunes |
 | [cut.py](cut.py) | puts a film together |
 | [describe.py](describe.py) | writes the text for YouTube beside a film: title, description, chapters, links |
@@ -37,6 +38,8 @@ python3 films/screens.py
 python3 films/cut.py copy-and-paste
 ```
 
+The takes M* are made with `mac.py`, not record.py (Python with numpy; `make unix` before).
+
 Take CA is always needed: its low-res picture is behind the first and last
 screens. `cut.py -n FILM` only prints the scenes, with those marked that are too
 short for their lines. The takes and all that is in between go to `build/film/`,
@@ -55,6 +58,7 @@ for YouTube, from `ABOUT` in films.py; one that is there already is not changed.
 - UD and UF print on VICE's MPS-801; `paper.py` makes the paper of it.
 - Takes N*, and TG and XC use a WiC64 in VICE, so they show the Internet of that day.
   Look at them before showing them: some boards print the caller's address.
+- The takes QA to QE have programs for other terminals on drive 9: from refs/ (`make refs`), as they came.
 - C64 is take KA's disk in a C64, so record KA first.
 - The speed comparison (`race`) needs Commodore's CP/M disk, which is not ours to
   give away: put it in `disks/28may87-1.d64`. Both systems run the same program (data/race.asm)

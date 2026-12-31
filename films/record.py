@@ -6,6 +6,7 @@ Of each take there is then build/film/TAKE/: f/NNNNN.png, the pictures; times,
 when each was taken (seconds of the C128's time, so a slow Mac does no harm);
 s.wav, the sound, and woff, the time it starts at. Needs `make images` (and the
 listings in build/), VICE and free time: a take is as long as it says."""
+import glob
 import os
 import re
 import shutil
@@ -42,6 +43,28 @@ def data(name):
     return os.path.join(HERE, "data", name)
 
 
+def amstrad():
+    """windows and colours with the codes of Amstrad's CP/M Plus; zeros are the pauses"""
+    blue, red, green, black = 3, 12, 48, 0
+    white, yellow = blue + red + green, red + green
+
+    def e(*v):
+        return b"\x1b" + bytes(ord(x) if isinstance(x, str) else x + 32 for x in v)
+
+    def window(top, left, rows, cols, ink, *text):              # inverse letters: a box in their colour
+        r = e("X", top, left, rows - 1, cols - 1) + e("b", ink) + b"\x1bp\x1bE"
+        for i, t in enumerate(text):
+            r += e("Y", i + 1, 2)
+            for c in t.encode():
+                r += bytes([c]) + bytes(12)
+        return r + b"\x1bq" + bytes(500)
+    r = e("X", 0, 0, 23, 79) + e("c", black) + b"\x1bE" + e("b", white) + e("Y", 0, 2) + b"Amstrad CP/M Plus"
+    r += window(3, 5, 7, 34, yellow, "This is a window.", "", "The Amstrad had them", "in its CP/M, in 1985.")
+    r += window(8, 30, 7, 40, red, "And another, on top.", "", "Each has its own size,", "and its own colour.")
+    r += window(14, 12, 6, 44, green, "The codes are Amstrad's.", "", "The computer is a Commodore.")
+    return r + bytes(2500) + e("X", 0, 0, 23, 79) + e("b", white) + e("c", 0) + e("Y", 22, 0) + b"\x1a"
+
+
 class Take:
     def __init__(self, name):
         self.name, self.dir = name, os.path.join(WORK, name)
@@ -64,6 +87,21 @@ class Take:
         b = self.dir + "/b.d81"
         subprocess.run([os.path.join(BUILD, "cpmimg"), b, "format"], check=True, stdout=subprocess.DEVNULL)
         self.put(b, *[data("b/" + f) for f in ("CAT.SCR", "LETTER.TXT", "SUNSET.SCR", "TODO.TXT")])
+        self.opts += ["-drive9type", "1581", "-9", b]
+
+    def others(self):
+        """drive 9: programs as they came, for a VT100 and an Amstrad (refs/, `make refs`), and a text with its codes"""
+        def ref(name):
+            return glob.glob(os.path.join(ROOT, "refs/*/**", name), recursive=True)[0]
+        b, d = self.dir + "/b.d81", self.dir + "/q/"
+        os.makedirs(d)
+        for f, to in (("cpmtris.com", "TRIS.COM"), ("TE_CPC3.COM", "CPCEDIT.COM"), ("TE_ANSI.COM", "VTEDIT.COM")):
+            shutil.copy(ref(f), d + to)
+        shutil.copy(data("AMSTRAD.TXT"), d)
+        with open(d + "WINDOWS.CPC", "wb") as f:
+            f.write(amstrad())
+        subprocess.run([os.path.join(BUILD, "cpmimg"), b, "format"], check=True, stdout=subprocess.DEVNULL)
+        self.put(b, *[d + f for f in sorted(os.listdir(d))])
         self.opts += ["-drive9type", "1581", "-9", b]
 
     def commodore(self, disk):
@@ -109,6 +147,8 @@ class Take:
             self.sys, img = "cpm3", "cpm3/cpm3.d81"
         if n[0] == "F":
             img = "bdsc.d81"
+        if n == "XR":
+            img = "diag.d81"
         shutil.copy(os.path.join(BUILD, img), self.disk)
         if n == "RN":
             self.put(self.disk, self.dir + "/race.com")
@@ -143,6 +183,8 @@ class Take:
             self.opts += ["-drive9type", "1581", "-9", b]
         if n[0] == "D" or n == "CB":
             self.drive9()
+        if n[0] == "Q":
+            self.others()
         if n in ("XA", "XC"):                   # straight to the desktop; the clock from the Internet
             f = self.dir + "/CONFIG.INI"
             with open(f, "w", newline="") as o:

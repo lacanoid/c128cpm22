@@ -60,7 +60,7 @@ def describe(path, release=None):
         text += ["%d:%02d %s" % (*divmod(int(t), 60), name) for t, name in marks] + [""]
     text += ["Free and open source, with disk images to download:", REPO, "",
              f"This is release {release}: {REPO}/releases/tag/{release}",
-             "Filmed in VICE, the Commodore emulator: https://vice-emu.sourceforge.io", "", TAGS, ""]
+             films.SEEN.get(film, "Filmed in VICE, the Commodore emulator: https://vice-emu.sourceforge.io"), "", TAGS, ""]
     text = "\n".join(text)
     assert "<" not in text and ">" not in text and len(text) < 5000 and len(text.split("\n")[0]) <= 100
     with open(out, "w") as f:

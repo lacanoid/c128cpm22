@@ -6,7 +6,7 @@ many seconds of the scene. Options: fast=n, that many times as fast (then
 without the C128's sound); crop, the part of the picture (cut.py CROP); vol,
 the C128's volume."""
 
-RELEASE = "v0.9"                # the CP/M in the films, for their names and texts
+RELEASE = "v0.10"               # the CP/M in the films, for their names and texts
 
 TITLES = {
     'desk-accessories': 'The desk accessories',
@@ -26,12 +26,15 @@ TITLES = {
     'short-ways': 'Less typing',
     'disks-and-paper': 'Copy a disk, print a picture',
     'whats-new-0.9': 'What is new in 0.9',
+    'whats-new-0.10': 'What is new in 0.10',
+    'other-programs': "Other people's programs",
+    'on-a-mac': 'The same disk, on a Mac',
 }
 
 # As one would watch them (playlist.py): what it is, using it, disks, pictures, the net, programming, fun.
-ORDER = ['introduction', 'whats-new-0.9', 'power-on', 'the-desktop', 'desk-accessories', 'copy-and-paste', 'short-ways',
+ORDER = ['introduction', 'whats-new-0.10', 'whats-new-0.9', 'power-on', 'the-desktop', 'desk-accessories', 'copy-and-paste', 'short-ways',
          'commodore-disk', 'disks-and-paper', 'the-console', 'drawing', 'calling-a-bbs', 'the-web', 'c-compiler',
-         'bbc-basic', 'games-and-music', 'the-clock']
+         'bbc-basic', 'other-programs', 'games-and-music', 'the-clock', 'on-a-mac']
 
 FILMS = {
     'introduction': [                           # renewed with each release
@@ -46,7 +49,8 @@ FILMS = {
         ('PA', 37, 46.5, ['j7']),
         ('SA', 76, 95, ['j8'], {'fast': 2.5}),
         ('GB', 97, 121, ['j9'], {'crop': 'f', 'fast': 4}),
-        ('GC', 86, 90.5, [], {'crop': 'f'}),
+        ('GG', 48, 50.5, ['j23'], {'crop': 'f'}),
+        ('GG', 99, 101.5, [], {'crop': 'f'}),
         ('GD', 110, 126, ['j10'], {'crop': 'f', 'fast': 2.5}),
         ('KA', 71, 97, ['j11', 'j12'], {'fast': 2.3}),
         ('UB', 184, 235, ['j13'], {'fast': 9}),
@@ -58,7 +62,10 @@ FILMS = {
         ('SD', 143, 162, [], {'fast': 4}),
         ('YA', 36, 50, ['j19'], {'fast': 2.5}),
         ('YB', 44, 54, [], {'fast': 2.5}),
-        ('TC', 38, 56, ['j20'], {'crop': 'f', 'fast': 2}),
+        ('QD', 43, 49.5, ['j24']),
+        ('MA', 3, 9.8, ['j25'], {'crop': 'p'}),
+        ('TH', 36, 40, ['j20'], {'crop': 'f'}),
+        ('TI', 37, 41, [], {'crop': 'f'}),
         ('OB', 5, 21, ['j21', 'j22']),
     ],
     'the-console': [
@@ -270,6 +277,48 @@ FILMS = {
         ('XC', 23, 33, ['x11'], {'fast': 1.5}),
         ('GA', 88.6, 96, ['x12'], {'crop': 'f'}),
     ],
+    'whats-new-0.10': [
+        ('CA', 98.5, 105.5, ['v1'], {'crop': 'f'}),
+        ('QD', 42.5, 52.7, ['v2']),
+        ('GF', 86, 98, ['v3'], {'crop': 'f', 'fast': 1.6}),
+        ('GG', 48, 51, ['v4'], {'crop': 'f'}),
+        ('GG', 99, 102, [], {'crop': 'f'}),
+        ('GG', 150, 153, [], {'crop': 'f'}),
+        ('GG', 217, 220, [], {'crop': 'f'}),
+        ('GF', 149, 156, ['v5'], {'crop': 'f'}),
+        ('MA', 1, 9.8, ['v6'], {'crop': 'p'}),
+        ('KA', 62, 75, ['v7'], {'fast': 1.8}),
+        ('TH', 36, 41.5, ['v8'], {'crop': 'f'}),
+        ('TI', 37, 43, [], {'crop': 'f'}),
+        ('XR', 29, 60, ['v9'], {'fast': 3.5}),
+        ('XR', 109, 116, ['v10']),
+    ],
+    'other-programs': [
+        ('QG', 29, 37.5, ['t1']),
+        ('QA', 32.5, 48, [('t2', 4.8), 't3']),
+        ('QB', 32, 42.5, ['t4'], {'fast': 1.3}),
+        ('QB', 42.5, 61, ['t5'], {'fast': 1.5}),
+        ('QC', 32, 46.5, [('t6', 5.6)], {'fast': 1.3}),
+        ('QD', 32, 42.5, [], {'fast': 2}),
+        ('QD', 42.5, 52.8, ['t7']),
+        ('QE', 46, 58, ['t8']),
+        ('QF', 29.8, 44, ['t9', 't10']),
+        ('QB', 61, 70, ['t11']),
+        ('QG', 32.5, 39, ['t12']),
+    ],
+    'on-a-mac': [
+        ('MA', 1, 9.8, ['n1', 'n2'], {'crop': 'p'}),
+        ('MB', 1, 11.9, ['n3'], {'crop': 'p', 'fast': 1.4}),
+        ('MB', 11.9, 23.5, ['n4'], {'crop': 'p'}),
+        ('MC', 1, 8.7, ['n5'], {'crop': 'p', 'fast': 1.2}),
+        ('MC', 8.7, 17.5, ['n6'], {'crop': 'p'}),
+        ('MD', 1, 12.5, ['n7'], {'crop': 'p'}),
+        ('ME', 1, 11.8, ['n8'], {'crop': 'p'}),
+        ('MF', 1, 9.7, [('n9', 2)], {'crop': 'p'}),
+        ('MG', 1, 13.3, ['n10'], {'crop': 'p', 'fast': 1.3}),
+        ('MG', 13.3, 22.6, ['n11'], {'crop': 'p'}),
+        ('MA', 4, 9.5, ['n12'], {'crop': 'p'}),
+    ],
 }
 
 # For YouTube (describe.py): what the film is about, and its chapters: the
@@ -279,8 +328,8 @@ ABOUT = {
         "A Commodore 128 from 1985, and a new CP/M for it: five times as fast on the screen as Commodore's own, "
         "with colour, a desktop, copy and paste, Commodore disks as drives, the Internet, C and BASIC.",
         [(0, "A new CP/M"), (2, "Speed and colour"), (5, "The desktop, copy and paste"), (10, "Drawing and charts"),
-         (13, "Commodore disks, copies, paper"), (16, "The Internet"), (18, "C, BASIC, assembler"), (21, "Games and a clock"),
-         (24, "How to start it")]),
+         (14, "Commodore disks, copies, paper"), (17, "The Internet"), (19, "C, BASIC, assembler"), (22, "Games, and other computers' programs"),
+         (25, "On a Mac, and a clock"), (28, "How to start it")]),
     'the-console': (
         "The 80-column screen of the Commodore 128 under CP/M: more than 1300 characters a second, sixteen colours, "
         "smooth scrolling, four character sets, pictures, and one clipboard for all programs.",
@@ -353,11 +402,31 @@ ABOUT = {
         "Copying whole disks with one drive or two, and printing the screen on a Commodore printer, under CP/M on a "
         "Commodore 128.",
         [(0, "Two drives"), (4, "One drive"), (7, "Print the screen"), (11, "As text")]),
+    'whats-new-0.10': (
+        "New in version 0.10 of CP/M for the Commodore 128: programs made for other computers' screens, a drawing program with "
+        "file dialogs and pictures, the same disks on a Mac or on Linux, and more.",
+        [(0, "The wheel has turned"), (1, "Speaking Amstrad"), (2, "Drawing"), (8, "On a Mac; Commodore files"), (10, "A new clock"),
+         (12, "Do you have a real 128?")]),
+    'other-programs': (
+        "CP/M programs for other computers show stray letters on a Commodore 128, as each screen had its own codes. TERM translates "
+        "them: for the Amstrad CPC and PCW, MSX, Heathkit H19, VT52, VT100 and ANSI. Seen here: cpmtris by Russell Marks and the "
+        "editor TE by Miguel I. Garcia Lopez, both free software.",
+        [(0, "Same programs, other screens"), (2, "TERM"), (4, "An editor for the Amstrad"), (7, "Windows and colours"),
+         (8, "The others, and how it works")]),
+    'on-a-mac': (
+        "No Commodore 128 at hand? cpm128 starts the same disks on a Mac or on Linux, in a terminal window, with colours, "
+        "pictures and a mouse. We test our programs with it.",
+        [(0, "Not a Commodore 128"), (1, "One command builds it"), (3, "A program in C"), (5, "Drawing"),
+         (6, "Programs tested by a script"), (8, "Your own files on the disk")]),
     'whats-new-0.9': (
         "New in version 0.9 of CP/M for the Commodore 128: a web browser, drawing with a mouse, function keys, disk "
         "copies, printing, and more.",
         [(0, "The desktop"), (1, "The web"), (3, "Graphics"), (6, "Shorter ways"), (8, "Disks and paper"), (11, "Icons and demos")]),
 }
+
+# How a film was made, if not in VICE (for the YouTube text)
+SEEN = {'on-a-mac': "What is in the window is cpm128's own picture. How to build it: "
+                    "https://github.com/lacanoid/c128cpm22/blob/main/docs/UNIX.md"}
 
 # The speed comparison: (take, when its text begins), ours and Commodore's.
 # RC needs Commodore's CP/M disk (README.md).
