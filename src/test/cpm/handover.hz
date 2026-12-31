@@ -22,10 +22,10 @@ asm proc to_ccp(p: *byte in HL) trusted {
         PUSH  HL                ; where the CCP starts: with the buffer's command
         LD    DE,6
         ADD   HL,DE
-        LD    A,(BC)
-        DEC   A
+        LD    A,(BC)            ; (0: an empty line, just back to the CCP)
         CP    (HL)
         JR    C,TOC0
+        JR    Z,TOC0
         POP   HL
         RET
 TOC0:   LD    A,(HL)

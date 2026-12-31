@@ -772,12 +772,16 @@ room: larger letters by the 8502, instead of DRAW_GLYPH (374 bytes). z80run's 85
 **TWIN's menus over a picture** (2026-12-31; docs/TWIN.md "Menus and dialogs on the hi-res screen"): hiui.hz has them, GSXDRAW uses them (row 0 the bar, row 1 the prompts,
 function 129 keeps drawing out). `choose` in gsxdraw.hz is the example. README's and the films' pictures of GSXDRAW (docs/pictures, films/takes.py GC, GD: keys)
 still show the old menus: make them again for the release. **CKDRAW, CKTWIN** (diag disk; timing.hz, twtime.hz; docs/SPEED.md "Drawing"): the host's cycle counts leave out the
-VDC's waits, which are half or more of drawing: quote VICE's times only. Next: a menu over a picture opens in 0.44 s, VBOX fills what the items write again.
+VDC's waits, which are half or more of drawing: quote VICE's times only. A menu there opens in 0.25 s (hiui.hz: runs of a letter are fills, `hi_fresh`).
+Compare the driver with the one before by random calls (one ink): after an upright line the pen's cell was wrong, no test had seen it. ddcfast.s: 3-4 bytes free in each piece.
+The user runs build/cpm22.d81 in VICE at times (`ps`): make no disk over it then.
 **ZCPR's line buffer is 80 bytes, the word COM behind it**: handover.hz copied 122, so SET, SHOW, SHELL= broke ZSDOS's disk (v0.9; fixed 2026-12-31).
 Try new commands on all four systems in cpm128: it takes seconds.
 **v0.10's films** (2026-12-31): whats-new-0.10, other-programs, on-a-mac, introduction again; films/mac.py makes takes from cpm128. Filming showed: a
 button of ui_alert has room for 8 letters (GSXDRAW's "Forget it" was blank in v0.10, fixed after it); the VDC has one background for all cells, so
 TERM CPC gives a window its own colour only by inverse letters. Real programs tried with TERM: TE (CPC, ANSI), cpmtris. Try keys in cpm128 before a take.
+**TWDESK** (the user, 2026-12-31): menu Special (was Options) with Restart (the user's word; reboot.inc), Desk > Setup, DEL up a folder, SHIFT D the trash, no pointer when a
+program starts (twshell.inc PTROFF: CONMODE 10 E = 4). cpm128's scripts go on after a REBOOT as if nothing was: see one in VICE.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

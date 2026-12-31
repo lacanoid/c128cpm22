@@ -777,9 +777,9 @@ windows.
 Drag a file to a drive, a folder or another window to copy it (it asks
 first, then shows how far it is), or to the trash. Drop it on a program
 to open it with that program, or on the desktop to have it at hand there
-(8 at most; DEL takes such an icon away, the file stays).
+(8 at most; SHIFT D takes such an icon away, the file stays).
 Several files: click each with the right button, or draw a frame around
-them from an empty place; keys: + one, * all. Then drag them, or DEL.
+them from an empty place; keys: + one, * all. Then drag them, or SHIFT D.
 Info (I) changes a file's name and attributes, and a folder's name.
 The trash is user area 13 of the file's drive: a deleted file is moved
 there without asking and still takes up room. Open the trash to see
@@ -788,22 +788,23 @@ good (it asks).
 A window: drag its title bar to move it, its bottom right corner to
 size it; the top corners close it and make it full size and back.
 Keys: A-P open a drive, SPACE the menus, the cursor keys choose a file,
-RETURN opens it, V views it (the first 11K), I details and name, DEL
-deletes it, 0-9 the user area, T icons or text, S system files, R read
-again, F full size, TAB the next window, X close, Q quit. The View menu
-also sorts by name, type or size. ESC and RUN/STOP leave a menu, a
+RETURN opens it, V views it (the first 11K), I details and name,
+SHIFT D puts it in the trash (small d is drive D:), DEL goes up a folder,
+0-9 the user area, T icons or text, S system files, R read again, F full
+size, TAB the next window, X close, Q quit. The View menu also sorts by
+name, type or size. ESC and RUN/STOP leave a menu, a
 question, an accessory.
 Without a mouse: U goes to the icons on the desktop (then the cursor
 keys, RETURN). Y takes the chosen files: the cursor keys carry them to a
 drive, a folder, a window, the trash, a program or the desktop, RETURN
 drops them, ESC does not. W moves the window with the cursor keys, Z
 sizes it: RETURN when done, ESC as it was.
-Options > Preferences: the trash or deleting at once (it asks), sounds, the
+Special > Preferences: the trash or deleting at once (it asks), sounds, the
 desktop's pattern and colour, the clock (on CP/M 2.2 it counts from the
-first start of TWDESK; on CP/M 3 it is the system's time). Options > Save
+first start of TWDESK; on CP/M 3 it is the system's time). Special > Save
 desktop keeps these, the View settings, the open windows, the folders'
 names and the files on the desktop in DESKTOP.INI on A:, user 14, a text
-file.
+file. Special > Restart starts the C128 again, as REBOOT does.
 The Desk menu has small programs that run over the desktop, the .ACC
 files in user 4 or 0 (12 at most) on A:, else on the drive TWDESK was
 started from, else on M:. Opening an .ACC file in a window runs it, too.
@@ -814,7 +815,7 @@ Calendar     a month, and a line to write for each day (CALENDAR.TXT,
              user 14). Cursor keys: the day; TAB, ^P: the month; ^T today
 Charmap      the fonts on the screen now, with codes; TAB: the other set
 Control      pointer, volume, key click and repeat, lights, scrolling, the
-             time, until the power is off; Desk > Settings keeps them
+             time, until the power is off; Desk > Setup keeps them
 Keycaps      what each key types; hold SHIFT or CONTROL
 Notepad      8 pages that stay as you left them (NOTEPAD.TXT, user 14).
              TAB next page, ^P the one before, ^Y cuts a line; ^B marks

@@ -227,7 +227,7 @@ colours. Around menus and dialogs the program calls `hi_begin` and `hi_end`: a c
   and keeps the driver's drawing out of it by function 129 (clipping).
 - **Outside of menus GSX's locator has the mouse.** The program looks whether a click was in the bar (`ui_title_at`) and calls `ui_menu(n, false)`; for a key
   `ui_menu(n, true)`. The next place for the locator is where the mouse went meanwhile: `choose` in gsxdraw.hz does all of this.
-- **Speed**: a menu over a picture takes 5 times as long as in text, 0.44 s to open (docs/SPEED.md "Drawing").
+- **Speed**: a menu over a picture takes 3 times as long as in text, 0.25 s to open (docs/SPEED.md "Drawing").
 - It writes into the VDC itself, not through GSX, whose text takes 20 ms a letter: a dialog would need several seconds. So it is for our driver only.
 - What a dialog covers goes to C000 in the VDC's memory and comes back to the point, 1365 cells in all. A picture of the screen
   (C= P) that was not saved yet is gone then.
@@ -302,7 +302,7 @@ whole numbers, decimal and hex side by side.
   desktop). calendar. puzzle. key caps. sound board"), each its own source:
   - CONTROL.ACC: the pointer, volume, key click, key repeat, drive lights,
     smooth scrolling, the time. They change at once and until the power is off;
-    CONFIG.INI is SETUP's (Desk > Settings).
+    CONFIG.INI is SETUP's (Desk > Setup).
   - CALENDAR.ACC: a month and a line for each day, in CALENDAR.TXT on A:,
     user 14: 64 bytes a line, "2027-01-01 text", so TYPE and VI read it; 254
     notes. The first line is the day shown last, where CP/M 2.2 (no date)
@@ -372,7 +372,12 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   (docs/SCREENS.md).
 - **Preferences** (the user: only the more obscure options; how files are
   shown is in the View menu): trash or not, sounds, pattern, colour,
-  the clock.
+  the clock. It is in the menu Special (the user; Options until 2026-12-31), with Save desktop and **Restart**, which asks, then does
+  what REBOOT.COM does (reboot.inc).
+- **DEL goes up a folder**, back to user area 0; **SHIFT D** puts files in the trash (the user, 2026-12-31: DEL did it, too easily hit; ^D is the
+  cursor key right). A small d opens drive D:, so with CAPS LOCK down D is the trash.
+- **No pointer when a program starts** (the user): PTROFF in twshell.inc, CONMODE 10 with E = 4; the mouse stays on if it was on, and the
+  pointer comes back when it moves.
 - **The clock** (TWDEMO's too) is CIA1's time of day, started at 00:00:00
   only if it was stopped: until 2026-12-26 TWTOD set it to 1:00 each time,
   which also set CP/M 3's system time.

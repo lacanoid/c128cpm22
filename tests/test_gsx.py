@@ -59,6 +59,13 @@ class Gsx(unittest.TestCase):
                      ((77, 0), (77, 199)), ((0, 5), (15, 5))):
             self.assertEqual(self.lit(self.run_((6, [a, b], []))), set(line(a, b)), (a, b))
 
+    def test_upright_and_on(self):
+        """an upright line in a figure, down and up: the next one goes on from its end (2026-12-31)"""
+        for p in (((77, 150), (77, 100), (120, 90)), ((77, 100), (77, 150), (20, 160), (20, 159), (9, 3)),
+                  ((8, 9), (8, 10), (8, 5), (15, 5), (15, 60), (17, 20))):
+            want = {q for a, b in zip(p, p[1:]) for q in line(a, b)}
+            self.assertEqual(self.lit(self.run_((6, p, []))), want, p)
+
     def test_styles(self):
         for n, bits in enumerate((0xFFFF, 0xFE00, 0xE0E0, 0xFE38, 0xFFF0), 1):
             r = self.run_((15, [], [n]), (6, [(5, 50), (105, 90), (105, 20)], []))

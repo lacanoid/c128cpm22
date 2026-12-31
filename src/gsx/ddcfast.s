@@ -21,6 +21,7 @@ what    = z
 col     = z+1
 row     = z+2
 cur     = z+3
+n       = cur                   ; a box's rows
 on      = z+4
 off     = z+5
 maj     = z+6
@@ -86,31 +87,56 @@ m1:     dex
         lsr
         bne     m1
 m2:     sta     cur
-        lda     dir             ; the two steps
+        lda     dir             ; the two steps: all four begin in one page
         ldx     #<left
-        ldy     #>left
         lsr
         bcc     d1
         ldx     #<right
-        ldy     #>right
 d1:     stx     s1+1
-        sty     s1+2
         ldx     #<up
-        ldy     #>up
         lsr
         bcc     d2
         ldx     #<down
-        ldy     #>down
 d2:     stx     s2+1
-        sty     s2+2
         lsr
         bcs     d3              ; mostly across: s1 is the long way
-        lda     s1+1
+        lda     min
+        ora     min+1
+        bne     d4
+        lda     what
+        cmp     #$30
+        bcs     d4
+        lda     dash
+        and     dash+1
+        cmp     #$FF
+        bne     d4
+        jsr     flush           ; upright and solid: as a box's edge, which looks at a cell's colours once for two rows
+        lda     cur
+        sta     on
+        lda     row             ; where it ends: the next line begins there
+        clc
+        adc     maj
+        pha
+        lda     dir
+        and     #2
+        bne     d5
+        pla
+        lda     row
+        sec
+        sbc     maj
+        sta     row
+        pha
+d5:     ldx     maj
+        inx
+        stx     n
+        jsr     edge
+        pla
+        sta     row
+        jsr     f0
+        beq     cpout
+d4:     lda     s1+1
         stx     s1+1
         sta     s2+1
-        lda     s1+2
-        sty     s1+2
-        sta     s2+2
 d3:     lda     maj+1           ; err = maj / 2 - maj, cnt = -maj
         lsr
         sta     err+1
@@ -137,7 +163,7 @@ loop:   clc
         adc     min+1
         sta     err+1
         bcc     s1
-s2:     jsr     loop
+s2:     jsr     right           ; (or another)
         sec
         lda     err
         sbc     maj
@@ -145,7 +171,7 @@ s2:     jsr     loop
         lda     err+1
         sbc     maj+1
         sta     err+1
-s1:     jsr     loop
+s1:     jsr     right           ; (or another)
         ldx     #off-on         ; which of the two
         asl     dash
         rol     dash+1
@@ -159,13 +185,14 @@ pap:    lda     on,x
         bne     loop
         inc     cnt+1
         bne     loop
-        ldx     #N-1
-cpout:  lda     z,x
+cpout:  ldx     #N-1
+cpo1:  lda     z,x
         sta     P,x
         dex
-        bpl     cpout
+        bpl     cpo1
         rts
 
+        .assert >right = >left && >right = >up && >right = >down, error, "the steps are in two pages"
 right:  lsr     cur
         bcc     ret
         ror     cur
@@ -275,7 +302,7 @@ p1:     bit     VR
         bpl     p1
         lda     z+1,y
         sta     VD
-        lda     #19
+pntl:   lda     #19
         sta     VR
 p2:     bit     VR
         bpl     p2
@@ -391,7 +418,6 @@ f4:     lda     off
 ; as their first colour. It begins with an even row, and ends with an odd one: the Z80 does what is over.
         .segment "BOX"           ; 0B00
 wide    = maj
-n       = cur
 pat     = maj+1
 box:    lda     on
         beq     b1
@@ -452,28 +478,6 @@ pb4:    jsr     next
         dec     n
         bne     pbox
         rts
-; its edges: `flush` puts the points there, as a line's
-pedge:  lda     off             ; (the other edge)
-        pha
-        lda     on
-        sta     flag
-pe1:    lda     row
-        and     #3
-        tax
-        lda     pat,x
-        and     flag
-        sta     on
-        eor     flag
-        sta     off
-        jsr     flush
-        jsr     next
-        dec     n
-        bne     pe1
-        pla
-        sta     off
-        jmp     e6
-        .segment "BOX"
-
 ; A in all of the box's cells from z + Y on: the VDC repeats a byte itself
 many:   pha
         jsr     pnt
@@ -481,62 +485,80 @@ many:   pha
         sta     VD
         ldx     wide
         dex
-        beq     bret
+        beq     mret
         lda     #30
         sta     VR
 q1:     bit     VR
         bpl     q1
         stx     VD
-        rts
+mret:   rts
 
-; the points `on` of cell col, n rows from row on: a cell's colours are looked at once for its two rows
+        .segment "BOX"
+
+; the points `on` of cell col, n rows from row on: a cell's colours are looked at once for its two rows. With a pattern
+; the points it leaves out get the paper; a box, or an upright line, has none
 edge:   lda     row
         pha
         lda     n
         pha
         jsr     addr
-        lda     what
-        and     #4
-        beq     e1
-        jmp     pedge
 e1:     ldy     #ca-z
         jsr     pnt
         lda     VD
         sta     old
+        ldx     #$FF            ; its first colour is the ink: the ink's points become 0s
         and     #$F0
-        ldx     #$FF            ; its first colour: they become 0s
         cmp     inkhi
         beq     e2
         inx
-        ora     ink
-        cmp     old
-        beq     e2
+        ora     ink             ; else the ink is the second one
+        jmp     e3
+e2:     lda     what
+        and     #4
+        beq     e4
+        lda     inkhi
+        ora     paper
+e3:     cmp     old
+        beq     e4
         sta     old
         jsr     pnt
         lda     old
         sta     VD
-e2:     stx     flag
-e3:     ldy     #at-z
+e4:     stx     flag
+e5:     lda     what            ; a row's points
+        and     #4
+        beq     e7
+        lda     row
+        and     #3
+        tax
+        lda     pat,x
+        jmp     e8
+e7:     lda     #$FF
+e8:     eor     flag
+        and     on
+        sta     fg
+        ldy     #at-z
         jsr     pnt
-        lda     VD
-        ora     on
-        bit     flag
-        bpl     e4
-        eor     on
-e4:     sta     fg
-        jsr     pnt
-        lda     fg
+        lda     on
+        eor     #$FF
+        and     VD
+        ora     fg
+        sta     fg
+        ldx     at              ; the same address again; its high half too if it went on to the next page
+        inx
+        beq     e9
+        jsr     pntl
+        bmi     e10
+e9:     jsr     pnt
+e10:    lda     fg
         sta     VD
         jsr     next
-        php
         dec     n
-        beq     e5
-        plp
+        beq     e6
         lda     row
         lsr
-        bcs     e3
+        bcs     e5
         bcc     e1
-e5:     plp
 e6:     pla
         sta     n
         pla

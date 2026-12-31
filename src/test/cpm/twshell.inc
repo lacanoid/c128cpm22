@@ -1319,7 +1319,8 @@ FOSEP:  CP    '='               ; Z: a separator (or a control code)
         CP    A
         RET
 
-RUNF:   LD    HL,HFCB+12        ; where TWDESK is: the drive it was
+RUNF:   CALL  PTROFF            ; (the user: no pointer when a program starts)
+        LD    HL,HFCB+12        ; where TWDESK is: the drive it was
         CALL  FZERO             ; started from, user 0 or the program's,
         LD    A,(OLDDRV)        ; else A:
         INC   A
@@ -1695,6 +1696,10 @@ CMDEND: XOR   A
 ;---------------------------------------------------------------------
 ; the end
 ;---------------------------------------------------------------------
+; PTROFF - the mouse on, its pointer hidden until it moves
+PTROFF: LD    C,10
+        LD    E,4
+        JP    TWCM
 QUIT:   LD    A,(OLDUSR)        ; the user area and drive as they were
         LD    B,A
         LD    A,(OLDDRV)
@@ -1738,6 +1743,9 @@ QU1:    LD    HL,OLDMD          ; the mode
         LDIR
         LD    C,1
         CALL  TWCM
+        LD    A,(OLDMS)         ; the mouse stays on, but no pointer until it moves
+        INC   A
+        CALL  NZ,PTROFF
         LD    E,1Ah
         LD    C,2
         CALL  BDOS

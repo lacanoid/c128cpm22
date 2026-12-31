@@ -7,11 +7,15 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
+- **TWDESK**: its menu Options is called Special now and has **Restart** (it asks first); Settings in the Desk menu is called Setup, as the program is.
+  When it starts a program the mouse pointer goes away until the mouse moves.
+  DEL goes up a folder now; SHIFT D puts files in the trash.
+- **Menus and dialogs over a picture open in half the time** they took at first: a menu in 0.25 s.
 - **GSXDRAW has pull-down menus** at the top of the picture: File, Edit, Add, Color, Style, View, for mouse and keys, with shortcuts, check marks,
   and grey for what cannot be done now. A click on an element makes it the current one, TAB goes to the next. DR Draw's two lines of menus are gone.
 - **TWIN's menus work over a GSX picture**, from the same source as on the text screen (docs/TWIN.md).
 - **Nearly all drawing in GSX programs is the 8502's now** (DR Graph, GSXDRAW, CKGSX). Against v0.10, in VICE: text 4 to 6 times as fast (upright, of the
-  smallest size), lines in XOR 1.5 times, filled areas and circles 1.2 to 1.3, cell arrays 14. A halftone box and an upright line became some 10 and 17% slower.
+  smallest size), lines in XOR 1.5 times, filled areas and circles 1.2 to 1.3, upright lines and boxes with a pattern too, cell arrays 14.
 - **How fast all this is**, with graphs: docs/SPEED.md "Drawing"; measured by CKDRAW and CKTWIN, new on the diagnostics disk.
 - **The GSX driver copies blocks of the screen**, also to the video chip's spare memory and back (function 109), for windows and menus over a picture.
 - **The GSX driver can keep drawing inside a rectangle** (function 129, GEM's `vs_clip`): the first step to windows over a picture.
@@ -22,6 +26,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Fixed
 
+- **An unneeded warm boot at start** on CP/M 2.2, with `SET=NET` in CONFIG.INI and no NET.COM on the disk. In v0.10.
 - **In GSX programs, text, dashed lines and XOR over a box in the same colour** did not show, or lost their background; a line over a cell array's
   black cells lit whole cells; a dashed level line spoiled the row beside it in a box.
 - **GSXDRAW's question before a changed picture is lost** had an empty button in the middle ("forget the picture"), and drawing it wrote

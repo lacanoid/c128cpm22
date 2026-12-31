@@ -235,6 +235,7 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 $(B)/twdesk.cp: src/test/cpm/twaes.inc
 $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp: src/test/cpm/kdrive.inc
+$(B)/twdesk.cp: src/test/cpm/reboot.inc
 $(addprefix $(B)/,$(addsuffix .cp,cbm net cklores ckmouse ckterm reboot reu xdir twdesk vi)): src/test/cpm/c128.inc
 # the clock's pictures and sprites
 PICSRC = tools/mkpic.py tools/scr.py $(wildcard tools/pictures/*.py)

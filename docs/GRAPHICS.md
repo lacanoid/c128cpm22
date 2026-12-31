@@ -94,7 +94,7 @@ needs, as VICE has it, is in docs/SPEED.md "Drawing"; the gains are smaller ther
 | | the Z80 alone (v0.9) | v0.10 | now |
 | --- | --- | --- | --- |
 | slanted line, 600 x 100 points | 198 | about 85 | 75 |
-| upright line, 150 points | 65 | 64 | 50 |
+| upright line, 150 points | 65 | 64 | 30 |
 | level line, 600 points, dashed; in XOR | 76; 103 | 83; 95 | 45; 51 |
 | slanted line in XOR | | 193 | 75 |
 | filled box, 400 x 150 | 475 | 92 | 92 |
@@ -141,11 +141,12 @@ What the Z80 still does: GSX's calls, clipping of lines, the corners of circles,
 - **Letters** of size 1, upright, are written up to 31 at a time, their shapes out of the VDC's own font (so a font loaded by FONT shows). At a multiple
   of 8 points, in the replace mode, a row of points of all of them goes out in one go; anywhere else their rows are first moved by 1-7 points, then
   written cell by cell.
+- **Upright lines**, solid, are drawn as a box's side is: a cell's colours are looked at once for its two rows. A pattern's box has two of them, its outline.
 - **Boxes** give the 8502 whole pairs of rows only: a row alone at the top or bottom shares its cells with a row that is not the box's, and its cells' colours
   are looked at first (`careful`), as for level lines. All patterns repeat after 4 rows, so 4 bytes say them. Cell arrays are boxes too.
 
 So the driver needs a BIOS8502 of build 98 or later; with an older one it says it cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c,
-each instruction counted as 4 cycles, so its times are rough). Free: 20 bytes in the driver's bank 0 part, 5 at 0800, 10 at 0B00, about 25 at 0D00.
+each instruction counted as 4 cycles, so its times are rough). Free: 20 bytes in the driver's bank 0 part, 4 at 0800, 4 at 0B00, 3 at 0D00.
 
 **The same picture, but for three old faults** (some 200 random sequences of calls were compared point by point with the driver before; tests/test_gsx.py has the faults now):
 text, dashes and XOR over a box *in their own colour* lost their paper or did not show at all; a line over a cell array's cells of colour 0

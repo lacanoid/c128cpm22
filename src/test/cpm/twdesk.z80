@@ -259,6 +259,8 @@ ONTIME: CALL  BARCLK
 KEYS:   LD    HL,MAIN           ; (all come back there)
         PUSH  HL
         LD    A,C
+        CP    'D'               ; SHIFT D: to the trash (the user); d is drive D:
+        JP    Z,DELI
         CALL  UPPER
         LD    C,A
         SUB   'A'
@@ -315,10 +317,10 @@ KTAB:   DB    '+'
         DW    INFO
         DB    'V'
         DW    VIEWI
-        DB    7Fh
-        DW    DELI
+        DB    7Fh               ; (the user: DEL up a folder)
+        DW    KUPDIR
         DB    08h
-        DW    DELI
+        DW    KUPDIR
         DB    'R'
         DW    REREAD
         DB    'F'
@@ -1672,6 +1674,15 @@ OPI2:   CALL  SELREC            ; HL -> its flags
         JR    Z,OPI3
         INC   HL
         LD    A,(HL)
+; KUPDIR - DEL: the front window from a folder back to user area 0, as ".."
+KUPDIR: CALL  GETTOP
+        CP    0FFh
+        JP    Z,BOING
+        CALL  CWSET
+        LD    A,(IY+1)
+        OR    A
+        JP    Z,BOING
+        XOR   A
 ; TOUSER - the front window to user area A
 TOUSER: LD    B,A
         CALL  GETTOP
@@ -4379,7 +4390,7 @@ MACTS:  DW    0,MACT1,MACT2,MACT3
 MACT1:  DW    OPENI,INFO,VIEWI,KTAKE,DELI,KALL,EMPTYT,NOACT,REREAD,FULLT
         DW    KMOVE,KSIZE,NEXTWN,CLOSET,KICON
 MACT2:  DW    SETVW,SETVW,NOACT,ASORT,ASORT,ASORT,NOACT,TOGSYS
-MACT3:  DW    PREFS,SAVDSK
+MACT3:  DW    PREFS,SAVDSK,NOACT,REBOOT
 NOACT:  RET
 ABOUT:  LD    A,1
         LD    (TWFRM),A
@@ -4387,7 +4398,7 @@ ABOUT:  LD    A,1
         LD    A,1
         JP    ALERT
 ; DODESK - item C of the Desk menu (MKDESK): About, -, the accessories and
-; a line if there are any, Settings, -, Quit
+; a line if there are any, Setup, -, Quit
 DODESK: LD    A,C
         OR    A
         JR    Z,ABOUT
@@ -5040,6 +5051,18 @@ QUITQ:  LD    A,1
         RET   NZ
         JP    QUIT
 
+; REBOOT - ask, then start the C128 again (reboot.inc): the disk in drive 8 boots
+REBOOT: LD    A,1
+        LD    (TWFRM),A
+        LD    HL,AREBT
+        LD    A,2
+        CALL  ALERT
+        OR    A
+        RET   NZ
+        LD    HL,MREBT
+        CALL  HINT
+        INCLUDE "reboot.inc"
+
 ; MMARK - Z if item A of menu MCUR has a check mark
 MMARK:  LD    B,A
         LD    A,(MCUR)
@@ -5208,16 +5231,16 @@ MTAB:   DB    1,10,16
         DW    MITM1
         DB    13,8,19
         DW    MITM2
-        DB    19,2,16
+        DB    19,4,16
         DW    MITM3
 MTLEN:  DB    6,6,6,9
-MTITS:  DB    " Desk ",0," File ",0," View ",0," Options ",0
+MTITS:  DB    " Desk ",0," File ",0," View ",0," Special ",0
 MITMA:  DB    "About TWDESK",0
 MITML:  DB    "-",0
-MITMB:  DB    "Settings...",0,"-",0,"Quit...     Q",0
+MITMB:  DB    "Setup...",0,"-",0,"Quit...     Q",0
 MITME:
 MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
-        DB    "View           V",0,"Copy to...     Y",0,"Delete       DEL",0
+        DB    "View           V",0,"Copy to...     Y",0,"Delete   SHIFT D",0
         DB    "Choose all     *",0
         DB    "Empty trash...",0,"-",0
         DB    "Read again     R",0,"Full size      F",0
@@ -5227,7 +5250,7 @@ MITM1:  DB    "Open      RETURN",0,"Info, name...  I",0
 MITM2:  DB    "As icons",0,"As text        T",0,"-",0
         DB    "Sort by name",0,"Sort by type",0,"Sort by size",0,"-",0
         DB    "System files   S",0
-MITM3:  DB    "Preferences...",0,"Save desktop",0
+MITM3:  DB    "Preferences...",0,"Save desktop",0,"-",0,"Restart...",0
 MACC:   DB    1,"????????ACC",0,0,0,0
 MSETUP: DB    "SETUP   COM"
 
@@ -5280,7 +5303,7 @@ DTAB:   DB    "TRASH",0,"OFF",0,"ON",0,0
         DB    "SORT",0,"NAME",0,"TYPE",0,"SIZE",0,0
         DB    "SYSTEM",0,"OFF",0,"ON",0,0
         DB    0
-MINI1:  DB    "; DESKTOP.INI - TWDESK's desktop (Options > Save desktop)",0Dh,0Ah
+MINI1:  DB    "; DESKTOP.INI - TWDESK's desktop (Special > Save desktop)",0Dh,0Ah
         DB    "[DESKTOP]",0Dh,0Ah,0
 MINI2:  DB    0Dh,0Ah,"[WINDOWS]",0Dh,0Ah
         DB    "; drive,user,row,column,height,width; full size",0Dh,0Ah,0
@@ -5305,6 +5328,9 @@ AABOUT: DB    "TWDESK ",TDVER,0
         DB    0
 AQUIT:  DB    "Leave the desktop?",0
         DB    0
+AREBT:  DB    "Restart the C128?",0
+        DB    0
+MREBT:  DB    "Restarting...",0
 BOK:    DB    "[  OK  ]",0
 BCANC:  DB    "[Cancel]",0
 MCOPY:  DB    "Copy ",0

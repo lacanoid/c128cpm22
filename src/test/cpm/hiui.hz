@@ -63,22 +63,26 @@ asm proc hi_mouse_place() -> word in HL trusted {
 
 // ------------------------------------------------------------- the VDC
 
-/// n bytes of this value, by the VDC itself
-asm proc hi_fill(at: word in HL, value: byte in E, n: byte in D) keeps HL trusted {
+/// n bytes of this value, by the VDC itself, in each of so many rows of the bitmap or the colours. The VDC's R24 is always
+/// left at "fill" (its bit 7 = 0), here and by the GSX driver, so nobody sets it first.
+asm proc hi_fills(at: word in HL, value: byte in E, n: byte in D, rows: byte in B) trusted {
+HIF1:   PUSH  BC
         CALL  HIADR
         LD    A,31
         CALL  HISEL
         OUT   (C),E
-        DEC   D
-        RET   Z
-        LD    A,24              ; its bit 7 = 0: fill
-        CALL  HISEL
-        IN    A,(C)
-        AND   7Fh
-        OUT   (C),A
+        LD    A,D
+        DEC   A
+        JR    Z,HIF2
         LD    A,30
         CALL  HISEL
-        OUT   (C),D
+        LD    A,D
+        DEC   A
+        OUT   (C),A
+HIF2:   LD    BC,80
+        ADD   HL,BC
+        POP   BC
+        DJNZ  HIF1
         RET
 HISEL:  LD    BC,0D600h         ; register A; BC = its data
         OUT   (C),A
@@ -95,15 +99,15 @@ HIADR:  LD    A,18              ; its memory's address: HL
         OUT   (C),L
         RET
 }
-/// n bytes from one place to another, by the VDC itself
-asm proc hi_copy(from: word in DE, to: word in HL, n: byte in A) keeps DE, HL trusted {
-        PUSH  AF
+var hi_from_by: word            // from one row to the next
+var hi_to_by:   word
+/// So many rows of n bytes from one place to another, by the VDC itself
+asm proc hi_copies(from: word in DE, to: word in HL, n: byte in A, rows: byte in B) trusted {
+        LD    (HIC2+1),A
+        LD    C,80h
+        CALL  HIC24
+HIC1:   PUSH  BC
         CALL  HIADR
-        LD    A,24              ; bit 7 = 1: copy
-        CALL  HISEL
-        IN    A,(C)
-        OR    80h
-        OUT   (C),A
         LD    A,32
         CALL  HISEL
         OUT   (C),D
@@ -112,17 +116,27 @@ asm proc hi_copy(from: word in DE, to: word in HL, n: byte in A) keeps DE, HL tr
         OUT   (C),E
         LD    A,30
         CALL  HISEL
-        POP   AF
+HIC2:   LD    A,0               ; patched: n
         OUT   (C),A
-        RET
-}
-/// R24 as the GSX driver left it and wants it: fills, no copies
-asm proc hi_fills_again() trusted {
+        LD    BC,(HI_TO_BY)
+        ADD   HL,BC
+        EX    DE,HL
+        LD    BC,(HI_FROM_BY)
+        ADD   HL,BC
+        EX    DE,HL
+        POP   BC
+        DJNZ  HIC1
+        LD    C,0
+HIC24:  PUSH  BC                ; R24's bit 7 = 1: copies, 0: fills
         LD    A,24
         CALL  HISEL
         IN    A,(C)
         AND   7Fh
+        EX    (SP),HL
+        OR    L
         OUT   (C),A
+        EX    (SP),HL
+        POP   BC
         RET
 }
 asm proc hi_read(at: word in HL) -> byte in A keeps DE, HL trusted {
@@ -215,6 +229,60 @@ HLT8:   IN    A,(C)
         JR    HLT6
 }
 
+/// n times the letter c, two or more: each of its rows of points is a fill
+asm proc hi_run(at: word in HL, c: byte in E, n: byte in D) trusted {
+        PUSH  HL
+        LD    HL,HI_FONT
+        LD    A,L
+        OR    E
+        LD    L,A
+        LD    (HRN2+1),HL
+        POP   HL
+        LD    B,8
+HRN1:   PUSH  BC
+HRN2:   LD    A,(0)             ; patched: this row of the letter
+        LD    E,A
+        LD    B,1
+        CALL  HIF1
+        PUSH  HL
+        LD    HL,(HRN2+1)       ; 128 further the next one
+        LD    BC,128
+        ADD   HL,BC
+        LD    (HRN2+1),HL
+        POP   HL
+        POP   BC
+        DJNZ  HRN1
+        RET
+}
+/// So many rows of points of a box: its left side's (from `at` on), n blank bytes (two or more), its right side's
+asm proc hi_sides(at: word in HL, side: byte in E, n: byte in D, rows: byte in B) trusted {
+HSD1:   PUSH  BC
+        CALL  HIADR
+        LD    A,31
+        CALL  HISEL
+        OUT   (C),E
+        DEC   C
+HSD2:   IN    A,(C)
+        RLA
+        JR    NC,HSD2
+        INC   C
+        XOR   A
+        OUT   (C),A
+        LD    A,30
+        CALL  HISEL
+        LD    A,D
+        DEC   A
+        OUT   (C),A
+        LD    A,31              ; (the address has gone on)
+        CALL  HISEL
+        OUT   (C),E
+        LD    BC,80
+        ADD   HL,BC
+        POP   BC
+        DJNZ  HSD1
+        RET
+}
+
 // ------------------------------------------------------------- what twui.hz calls
 
 // glyphs of the second set that it uses, at our letters 0C-10: boxed arrows, a shade, solid, a check mark
@@ -230,19 +298,68 @@ var hi_one: byte[2]
 proc hi_bitmap_at(row: byte, col: byte) -> word { return HI_BITMAP + word(row) * 640 + word(col) }
 proc hi_attrs_at(row: byte, col: byte) -> word { return HI_ATTRS + word(row) * 320 + word(col) }
 
+/// TWIN's attribute as this screen has colours: the letters' on black, or black on it
+proc hi_colours() -> byte {
+    if TWAT & 0x40 != 0 { return TWAT << 4 }
+    return TWAT & 15
+}
+// The box drawn last: from this row on it is still blank, in these colours, so blanks need not be written again
+struct Fresh {
+    row:    byte
+    end:    byte                // before this row; 0: none is
+    col:    byte
+    cols:   byte
+    colour: byte
+}
+var hi_fresh: Fresh
+
+/// Letters, a row of points at a time; four of the same and more are the VDC's own fills, much faster
 proc VTEXT(s: *byte, row: byte, col: byte) {
     var n: byte = 0
     var p = s
     while *p++ != 0 { n++ }
     if n == 0 { return }
-    var a = TWAT & 15                               // the letters' colour on black, or black on it
-    if TWAT & 0x40 != 0 { a = TWAT << 4 }
-    var at = hi_attrs_at(row, col)
-    repeat 4 {
-        hi_fill(at, a, n)
-        at += 80
+    var a = hi_colours()
+    var f = &hi_fresh
+    var blank = false
+    if row >= f.row && row < f.end {
+        if a == f.colour && col >= f.col && col - f.col + n <= f.cols { blank = true }
+        f.row = row + 1
     }
-    hi_letters(s, hi_bitmap_at(row, col))
+    if !blank { hi_fills(hi_attrs_at(row, col), a, n, 4) }
+    var at = hi_bitmap_at(row, col)
+    p = s
+    while *p != 0 {
+        var from = p
+        var c = *p
+        n = 0
+        while *p == c {
+            p++
+            n++
+        }
+        if n >= 4 {
+            if c != ' ' || !blank { hi_run(at, c, n) }
+        } else {
+            loop {                                  // the letters up to the next four or to the end
+                if *p == 0 { break }
+                if *p != c {
+                    c = *p
+                    n = 0
+                }
+                n++
+                p++
+                if n == 4 {
+                    p -= 4
+                    break
+                }
+            }
+            var behind = *p
+            *p = 0
+            hi_letters(from, at)
+            *p = behind
+        }
+        at += p - from
+    }
 }
 proc VCELL(c: byte, row: byte, col: byte) {
     if TWAT & 0x80 != 0 && c == 0x44 { c = 0x10 }
@@ -257,9 +374,8 @@ proc VCELL(c: byte, row: byte, col: byte) {
     VTEXT(&hi_one[0], row, col)
 }
 var hi_row:    byte[81]
-var hi_middle: byte
 proc hi_box_row(row: byte, col: byte, cols: byte, left: byte, right: byte) {
-    fill(&hi_row[0], hi_middle, 80)
+    fill(&hi_row[0], 1, 80)
     hi_row[0] = left
     hi_row[cols - 1] = right
     hi_row[cols] = 0
@@ -267,15 +383,17 @@ proc hi_box_row(row: byte, col: byte, cols: byte, left: byte, right: byte) {
 }
 /// A frame of the line glyphs (01-0B), blanks in it
 proc VBOX(row: byte, col: byte, rows: byte, cols: byte) {
-    hi_middle = 1
     hi_box_row(row, col, cols, 6, 8)
-    hi_middle = ' '
-    repeat rows - 2 {
-        row++
-        hi_box_row(row, col, cols, 2, 2)
-    }
-    hi_middle = 1
-    hi_box_row(row + 1, col, cols, 7, 9)
+    var n = rows - 2
+    hi_fills(hi_attrs_at(row + 1, col), hi_colours(), cols, n << 2)
+    hi_sides(hi_bitmap_at(row + 1, col), hi_font[2], cols - 2, n << 3)
+    hi_box_row(row + n + 1, col, cols, 7, 9)
+    var f = &hi_fresh
+    f.row = row + 1
+    f.end = row + n + 1
+    f.col = col + 1
+    f.cols = cols - 2
+    f.colour = hi_colours()
 }
 
 struct Kept {
@@ -294,17 +412,20 @@ proc hi_move(k: *Kept, back: bool) {
     var at = k.at
     var from = hi_bitmap_at(k.row, k.col)
     var lines = k.rows << 3
+    hi_from_by = 80
+    hi_to_by = word(k.cols)
+    if back {
+        hi_from_by = hi_to_by
+        hi_to_by = 80
+    }
     repeat 2 {
-        repeat lines {
-            if back { hi_copy(at, from, k.cols) } else { hi_copy(from, at, k.cols) }
-            from += 80
-            at += word(k.cols)
-        }
+        if back { hi_copies(at, from, k.cols, lines) } else { hi_copies(from, at, k.cols, lines) }
+        repeat lines { at += word(k.cols) }
         from = hi_attrs_at(k.row, k.col)
         lines = k.rows << 2
     }
-    hi_fills_again()
     if !back { hi_free = at }
+    hi_fresh.end = 0
 }
 /// True: there is no room, 1365 cells in all
 proc VSAVE(row: byte, col: byte, rows: byte, cols: byte) -> bool {
@@ -352,7 +473,7 @@ var hi_shown:   bool
 proc hi_turn(row: byte, col: byte, bits: byte) {
     if row >= 200 || col >= 80 { return }
     var at = HI_BITMAP + word(row) * 80 + word(col)
-    hi_fill(at, hi_read(at) ^ bits, 1)
+    hi_fills(at, hi_read(at) ^ bits, 1, 1)
 }
 proc hi_pointer() {
     var x = hi_spot.x << 1
