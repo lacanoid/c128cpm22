@@ -817,6 +817,9 @@ Tektronix codes only ("it will test tektronix. later we'll want to make it a twi
 **80 x 30 and 640 x 240 are right in VICE**, PAL and NTSC, 480 lines are not (docs/VDCMODES.md 15-21). TWWRITE: rich and plain modes as TextEdit, Markdown between them (docs/PLAN.md).
 In an `asm proc` of HZ/M the RET is yours: without it the next routine runs. HZ/M: names ignore case, no routine may call itself, not even through others. Two of my VICE takes (films/record.py) must
 not start at the same moment. The CP/M 2.2 disk has 6K free, CP/M 3's 16K.
+**`.WMF`, `.SVG` saved; TWMINES** (the user, 2026-12-31): src/ftl/wmfsave.hz, svgsave.hz (page.hz is shared; SVG.FTS has no byte left in its 4K), docs/FTL.md, tests/test_saveothers.py;
+the picture stays "not saved" after them. No Windows program has opened the .WMF yet. twmines.hz (docs/TWIN.md, tests/test_twmines.py) took the place of FTM, whose sources are out of
+fetch-refs.sh and free-src.zip too; `UI_FULL` = 0 leaves lists and fields out of twui.hz. ED is off all disks for the room (2.2 had 0K left); TWMINES is not on ZSDOS's.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

@@ -6,6 +6,7 @@ program ckdraw
 stack 160
 limit 12000
 
+const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
 uses "hiui.hz"
 uses "twui.hz"
 uses "twtime.hz"

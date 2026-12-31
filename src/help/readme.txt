@@ -54,7 +54,7 @@ HELP USERS lists them.
 
 User 0:
 HELP.COM, HELP.HLP   HELP lists the topics, HELP PIP shows one
-PIP, STAT, ED, SUBMIT, XSUB
+PIP, STAT, SUBMIT, XSUB
                      Digital Research's CP/M 2.2 programs
 VI.COM               a small vi, the Unix text editor: VI name, HELP VI
 DUMP.COM             a file in hex and characters: DUMP name
@@ -127,10 +127,12 @@ TWCLOCK.COM          a clock with a picture: TWCLOCK 14:30 27.12.2026
 GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
                      are the graphics system it uses)
 *.DRW                pictures for it: GSXDRAW HOUSE. It saves GEM's
-                     .GEM files, and opens Windows' .WMF too
+                     .GEM files, for other programs Windows' .WMF and
+                     .SVG too, and opens .WMF
 
 User 3:
 BLOKI.COM            falling blocks as they first were, on a Soviet PDP-11
+TWMINES.COM          find the mines, with the mouse or keys (not on zsdos.d81)
 CPMTRIS.COM          falling blocks; the cursor keys
 
 User 5:

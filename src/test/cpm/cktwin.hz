@@ -6,6 +6,7 @@ stack 160
 limit 12000
 
 uses "twin.hzi"
+const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
 uses "twui.hz"
 uses "twtime.hz"
 uses "timing.hz"

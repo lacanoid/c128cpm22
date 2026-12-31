@@ -38,7 +38,7 @@ def elements(data):
             return out
         kind, colour, style, points = data[at + 2:at + 6]
         p = list(struct.unpack_from("<%dH" % (2 * points), data, at + 8))
-        text = data[at + 8 + 4 * points:at + n].rstrip(b"\0").decode() if kind == TEXT else ""
+        text = data[at + 8 + 4 * points:at + n].rstrip(b"\0").decode("latin1") if kind == TEXT else ""
         out.append((kind, colour, style, list(zip(p[::2], p[1::2])), text))
         at += n
 
@@ -69,7 +69,7 @@ class GsxDraw(unittest.TestCase):
             self.picture = p
             self.files = {}
             for n in os.listdir(d):
-                if n.endswith((".DRW", ".GEM")):
+                if n.endswith((".DRW", ".GEM", ".WMF", ".SVG")):
                     with open(os.path.join(d, n), "rb") as f:
                         self.files[n] = f.read()
         return self.files

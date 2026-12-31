@@ -16,6 +16,8 @@
 //   TAB, cursor keys: the next part. SPACE: presses, checks. RETURN: the chosen button, else the first one. A letter: the
 //   part that begins with it (not while a field is chosen). ESC: 0. The mouse: a button works when it is let go.
 
+// The program has  const UI_FULL = 1,  or 0 if its dialogs have no lists and no fields: 1K less.
+
 const UI_CHECKED = 1
 const UI_OFF     = 2
 
@@ -444,13 +446,15 @@ proc ui_draw_part(n: byte) {
     var focus = n == ui_focus
     var row = ui_top + p.row
     var col = ui_left + p.col
-    if p.kind == UI_LIST {
-        ui_draw_list(p, focus)
-        return
-    }
-    if p.kind == UI_EDIT {
-        ui_draw_edit(p, focus)
-        return
+    if UI_FULL != 0 {
+        if p.kind == UI_LIST {
+            ui_draw_list(p, focus)
+            return
+        }
+        if p.kind == UI_EDIT {
+            ui_draw_edit(p, focus)
+            return
+        }
     }
     var a: byte = UI_DIM
     if focus { a = UI_HIGH }
@@ -489,7 +493,7 @@ proc ui_choose(n: byte) {
     var old = ui_focus
     ui_focus = n
     var p = &ui_dialog.parts[n]
-    if p.kind == UI_EDIT { ui_at = ui_length(p.value) }
+    if UI_FULL != 0 { if p.kind == UI_EDIT { ui_at = ui_length(p.value) } }
     TWBEG()
     ui_draw_part(old)
     ui_draw_part(n)
@@ -507,9 +511,12 @@ proc ui_next(by: byte) -> byte {
     }
     ui_choose(n)
     var p = &ui_dialog.parts[n]
-    if p.kind != UI_LIST { return 0 }
-    if ui_its_list(p).chosen != UI_NONE { return 0 }
-    return ui_pick(0)
+    if UI_FULL != 0 {
+        if p.kind != UI_LIST { return 0 }
+        if ui_its_list(p).chosen != UI_NONE { return 0 }
+        return ui_pick(0)
+    }
+    return 0
 }
 /// The dialog on the screen, part `focus` chosen (or the first one behind it that takes keys).
 /// What is under it is kept if it has room: at most 1968 cells, with all that is open.
@@ -520,7 +527,7 @@ proc ui_open(d: *Dialog, focus: byte) {
     ui_focus = focus
     while d.parts[ui_focus].kind == UI_TEXT { ui_focus++ }
     var p = &d.parts[ui_focus]
-    if p.kind == UI_EDIT { ui_at = ui_length(p.value) }
+    if UI_FULL != 0 { if p.kind == UI_EDIT { ui_at = ui_length(p.value) } }
     TWBEG()
     VSAVE(ui_top, ui_left, d.rows, d.cols)
     TWAT = UI_DIM
@@ -640,7 +647,7 @@ proc ui_part_there() -> byte {
     for i in 0..ui_dialog.count {
         var p = &ui_dialog.parts[i]
         var rows: byte = 1
-        if p.kind == UI_LIST { rows = p.most }
+        if UI_FULL != 0 { if p.kind == UI_LIST { rows = p.most } }
         if p.kind != UI_TEXT && row - p.row < rows && col - p.col < p.width { return i }
     }
     return UI_NONE
@@ -686,19 +693,21 @@ proc ui_click(what: byte) -> byte {
     var again = n == ui_focus
     if !again { ui_choose(n) }
     var p = &ui_dialog.parts[n]
-    if p.kind == UI_LIST { return ui_list_click() }
-    if p.kind == UI_EDIT {
-        var at = event.col - ui_left - p.col
-        if ui_at >= p.width { at += ui_at - p.width + 1 }       // (as it is shown)
-        if at < ui_at || again {
-            var n2 = ui_length(p.value)
-            if at > n2 { at = n2 }
-            ui_at = at
-            TWBEG()
-            ui_draw_part(n)
-            TWEND()
+    if UI_FULL != 0 {
+        if p.kind == UI_LIST { return ui_list_click() }
+        if p.kind == UI_EDIT {
+            var at = event.col - ui_left - p.col
+            if ui_at >= p.width { at += ui_at - p.width + 1 }       // (as it is shown)
+            if at < ui_at || again {
+                var n2 = ui_length(p.value)
+                if at > n2 { at = n2 }
+                ui_at = at
+                TWBEG()
+                ui_draw_part(n)
+                TWEND()
+            }
+            return 0
         }
-        return 0
     }
     ui_held = true
     return 0
@@ -720,7 +729,14 @@ proc ui_ask() -> byte {
                 TWSND(S_CLICK)
                 return ui_default()
             }
-            if k == K_TAB { key = ui_next(1) } else if kind == UI_LIST && k != K_LEFT && k != K_RIGHT {
+            if UI_FULL == 0 {
+                switch k {
+                    K_TAB, K_DOWN, K_RIGHT { key = ui_next(1) }
+                    K_UP, K_LEFT { key = ui_next(0xFF) }
+                    ' ' { key = ui_use() }
+                    else { key = ui_letter(ui_upper(k)) }
+                }
+            } else if k == K_TAB { key = ui_next(1) } else if kind == UI_LIST && k != K_LEFT && k != K_RIGHT {
                 key = ui_list_key(ui_upper(k))
             } else if k == K_DOWN { key = ui_next(1) } else if k == K_UP { key = ui_next(0xFF) } else if kind == UI_EDIT {
                 ui_edit_key(k)

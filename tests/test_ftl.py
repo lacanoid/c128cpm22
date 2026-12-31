@@ -23,7 +23,7 @@ class Reader(unittest.TestCase):
             files = [("P." + self.kind, data)] + ([(self.kind + ".FTD", f.read())] if ftd else [])
         out = d.draw(keys + "FS\x15A.DRW\r", files=files, args=["P." + self.kind])
         self.picture = d.picture
-        self.assertEqual([n for n in sorted(out) if n != "P.GEM"], ["A.DRW"])
+        self.assertEqual([n for n in sorted(out) if n != "P." + self.kind], ["A.DRW"])
         return elements(out["A.DRW"])
 
     def near(self, points, want, by=80):

@@ -19,6 +19,7 @@ stack 200
 limit 26112
 
 uses "shell.hz"
+const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
 uses "hiui.hz"
 uses "twui.hz"
 uses "filebox.hz"
@@ -1725,7 +1726,9 @@ proc select_all() {
 data its_type:    byte[] = "DRW"
 data open_types:  byte[] = "GEMDRWWMF"           // what Open shows: ours, and those there are translators for
 data save_types:  byte[] = "GEMDRW"
-data keep_types:  byte[] = "DRWGEM"
+// ... and for other programs (WMF.FTS, SVG.FTS; the user, 2026-12-31): something is lost in them, so the picture stays what it was
+data all_types:   byte[] = "GEMDRWWMFSVG"
+data drw_types:   byte[] = "DRWGEMWMFSVG"
 var as_drw:       bool                          // the picture is a .DRW
 data ok_only:     byte[] = "OK\0"
 
@@ -1761,7 +1764,7 @@ proc as_drawn() {
 proc may_go() -> bool {
     if !changed { return true }
     switch alert("This picture is not saved.\0", "Save\0Forget\0Cancel\0") {
-        1 { return save() }
+        1 { return save() && !changed }             // (saved for another program only: it still is not)
         2 { return true }
     }
     return false
@@ -1886,7 +1889,10 @@ proc can_save() -> bool { return is_type(&file.name[8], &its_type) || is_type(&f
 var walker: *Element
 proc give_piece() {
     ftl_job.item = 0 as *byte
-    if walker.bytes == 0 { return }
+    if walker.bytes == 0 {                          // (once more from the first, if it asks again)
+        walker = first
+        return
+    }
     ftl_job.item = walker as *byte
     walker = next(walker)
 }
@@ -1910,14 +1916,10 @@ var renaming:      byte[36]
 var file_type_was: byte[3]
 /// False: it is not saved, by choice or as it did not work.
 proc save() -> bool {
-    var types = &save_types[0]
-    if as_drw { types = &keep_types[0] }
+    var types = &all_types[0]
+    if as_drw { types = &drw_types[0] }
     if !ask_file("Save the picture", "Save", types) { return false }
-    if !can_save() {
-        file_leave()
-        alert("Pictures are saved as .GEM or .DRW.\0", &ok_only)
-        return false
-    }
+    var for_others = !can_save()
     var as_ours = is_type(&file.name[8], &its_type)
     if !as_ours {                                   // before the old file is gone
         prompt("Saving ...")
@@ -1931,7 +1933,9 @@ proc save() -> bool {
         }
         if how != FTL_DONE {
             file_leave()
-            if how == FTL_NONE { alert("GEM.FTS is not on the disk. The\0picture can be saved as .DRW.\0", &ok_only) } else {
+            if how == FTL_NONE {
+                alert("Pictures are saved as .GEM, .DRW, .WMF\0or .SVG. All but .DRW need a translator\0on the disk (its type and .FTS).\0", &ok_only)
+            } else {
                 alert("No room for the translator. The\0picture can be saved as .DRW.\0", &ok_only)
             }
             return false
@@ -1977,7 +1981,10 @@ proc save() -> bool {
         ok = bdos(23, (&renaming) as word) != 0xFF
     }
     file_leave()
-    if ok {
+    if ok && for_others {                           // the picture itself is still to be saved, with its own type
+        copy(&file.name[8], types, 3)
+        file_from(&file)
+    } else if ok {
         changed = false
         as_drw = as_ours
         has_name()

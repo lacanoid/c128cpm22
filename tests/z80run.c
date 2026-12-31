@@ -168,6 +168,7 @@ static void step(void) {
         }
         if (op >> 6 == 1 && z == 0) { v = ioin(BC); if (y != 6) r[y] = v; F = (F & CF) | sz(v) | par(v); return; }
         if (op >> 6 == 1 && z == 1) { ioout(BC, r[y]); return; }
+        if (op == 0x5F) { r[7] = cyc >> 2 & 127; F = (F & CF) | sz(r[7]); return; }     /* LD A,R: about right, and the same each time */
         PC -= 2; die("ED");
         return;
     case 6: alu(y, M[PC++]); return;

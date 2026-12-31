@@ -2,13 +2,12 @@ CP/M 2.2 for the Commodore 128
 
 HELP topic     shows help on a topic, for example HELP PIP.
 Commands the CCP knows itself: DIR ERA REN SAVE TYPE USER.
-Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
+Programs on the system disk, user area 0: VI PIP STAT SUBMIT XSUB DUMP
 SET SHOW MODE CLS FONT REU REBOOT SOUND SCREEN XDIR CBM DUP TERM NET TWWW
 TWDESK OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE CAL
-TWCLOCK GSXDRAW; 3: BLOKI CPMTRIS;
+TWCLOCK GSXDRAW; 3: BLOKI TWMINES CPMTRIS;
 {CWD}also there: CWORDLE;
-{FTM}also there: FTM;
 6: TWDEMO CKTERM CKHIRES CKGSX TEKDEMO.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
@@ -86,7 +85,7 @@ area of the system disk holds: HELP USERS.
 @USERS
 USERS - what is in each user area of the system disk
 
-  0  everyday programs: VI PIP STAT ED SUBMIT XSUB DUMP SET SHOW MODE CLS
+  0  everyday programs: VI PIP STAT SUBMIT XSUB DUMP SET SHOW MODE CLS
      FONT REU REBOOT SOUND SCREEN XDIR CBM DUP TERM NET TWWW TWDESK OPEN
      COMPILE SETUP CONFIG, HELP.COM, HELP.HLP, README.TXT.
      On the ZSDOS disk also COPY ZXD ZSCONFIG FILEATTR RELOG.
@@ -99,9 +98,9 @@ USERS - what is in each user area of the system disk
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
 {GP}     GPLOT, a plotter: HELP GPLOT.
   3  games: BLOKI, falling blocks as on the PDP-11: HELP BLOKI;
-     CPMTRIS, falling blocks: HELP CPMTRIS.
+     CPMTRIS, falling blocks: HELP CPMTRIS; TWMINES, find the mines:
+     HELP TWMINES.
 {CWD}     CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE.
-{FTM}     FTM, find the mines: HELP FTM.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
      TWCLOCK.SCR, the clock's pictures; BBS.LST, the boards for NET BBS;
@@ -190,19 +189,22 @@ CPMTRIS - falling blocks (user area 3, by Russell Marks)
 CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
 
   USER 3, then CWORDLE    !X!: right letter and place. ^C stops
-{FTM}@FTM
-FTM - Find That Mine! (user area 3, by Miguel Garcia)
+@TWMINES
+TWMINES - find the mines (user area 3; not on ZSDOS's disk)
 
-  USER 3, then FTM       1, 2 or 3: a board of 8 x 8, 8 x 12 or 8 x 16
+  USER 3, then TWMINES   a small field, 10 mines. TWMINES 2: 40, TWMINES 3: 99
 
-Uncover all squares but the mines. Type the row and the column, then RETURN:
+Uncover all squares but the mines. A number says how many of the squares
+round it have one. The first square is never a mine.
 
-  2C                     uncovers row 2, column C: a number says how many
-                         mines are around it
-  3DF                    puts a flag there, or takes it away
-  Q                      ends the board, then the game
+  left button    uncovers. On a number with as many flags round it: all
+                 others round it
+  right button   puts a flag, or takes it away
+  the face       a new game
+  keys           cursor keys; SPACE uncovers, F: a flag, N: a new game,
+                 1 2 3: how large; G and D: the menus; Q ends
 
-FTM VT52 and so on are for other screens: TERM VT52 FTM VT52.
+It takes 80 columns and colours by itself, and puts back what was.
 {SX}@SX
 SX - SamaruX, a Unix-like shell (user area 2)
 
@@ -246,21 +248,6 @@ STAT - disk space, file sizes, attributes
                    read-write, $SYS hidden from DIR, $DIR shown
   STAT B:=R/O      make a drive read-only until the next ^C
   STAT DEV:        the logical devices (CON: RDR: PUN: LST:)
-@ED
-ED - the line editor
-
-  ED NAME.TXT      edit (creates the file if it isn't there)
-
-ED works on a buffer in memory: append lines from the file into it
-(nA, or #A for all), change them, write them out. Its prompt is *.
-  nA append n lines   I insert text, ^Z ends   nL move n lines
-  nT type n lines     nK kill n lines          B, -B top, bottom
-  nC move n characters   nD delete n characters
-  Ffind^Z   find        Sold^Znew^Z  substitute
-  E end: save and quit (the old file becomes NAME.BAK)
-  Q quit without saving   H save, go on editing   0V line numbers on
-n can be # (all) and negative (backwards). Commands can be joined:
-B#T types the whole buffer.
 @ASM
 ASM - the 8080 assembler
 
@@ -347,7 +334,7 @@ started from A:. USER in NAME.SUB works
 XSUB - feed program input from a SUBMIT file
 
 Put XSUB first in a .SUB file: then the lines after a program's name
-are typed into that program (for example ED or DDT commands) instead
+are typed into that program (for example DDT commands) instead
 of being read from the keyboard. It stays in memory until the SUBMIT
 file ends.
 @DUMP
@@ -922,7 +909,8 @@ dialog: type a name, or click one in the list (twice: open it); other
 drives and user areas are beside it. TAB goes on, RETURN is OK, ESC
 Cancel. Pictures are saved as .GEM, which GEM Draw and others can read,
 too, and nothing of them is lost. NAME.DRW saves in our own, shorter
-format; what was a .DRW stays one. .WMF is only read.
+format; what was a .DRW stays one. NAME.WMF (Windows) and NAME.SVG (web
+browsers) are for other programs: the picture itself is still to be saved.
 Add: what to draw. Then PICK its points; DONE ends lines, polygons and
 markers.
 Several elements: SHIFT with PICK, or *, adds one or takes it out; the

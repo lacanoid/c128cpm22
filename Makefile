@@ -195,8 +195,7 @@ images: src/help/readme.txt src/help/readme3.txt
 	$(MAKE) STOCK=1 B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
 	rm -rf images/free-src.zip $(B)/free-src && mkdir -p $(B)/free-src
-	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(BBDIR) refs/cpmtris refs/ftm refs/ks/ks-570dcee9db8665d337bf5d5f584afc771acfc8c8 $(B)/free-src/
-	cp tools/mkftm.py $(B)/free-src/ftm/
+	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(BBDIR) refs/cpmtris $(B)/free-src/
 	cp tools/mktris.py $(B)/free-src/cpmtris/ && cp src/test/cpm/basic.z80 src/test/cpm/c128.inc $(B)/free-src/$(notdir $(BBDIR))/
 	cd $(B)/free-src && zip -qrX ../../images/free-src.zip . -x '*.png' '*.jpg'
 	rm -f images/fonts-src.zip
@@ -212,7 +211,8 @@ $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))): tools/mkfn1.py tools/aplfont.py
 
 # DRI's CP/M 2.2 programs for the system disk (make refs: refs/cpm22bin)
 DRIBIN  := refs/cpm22bin
-DRIUTIL0 := PIP.COM STAT.COM ED.COM SUBMIT.COM XSUB.COM
+# (without ED.COM since 2026-12-31: VI is there, and the disks are full)
+DRIUTIL0 := PIP.COM STAT.COM SUBMIT.COM XSUB.COM
 DRIDEV  := ASM.COM LOAD.COM DDT.COM
 DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 # (not the zip's DUMP.ASM: a record of it is lost, all E5h; SAMPLE.ASM
@@ -280,24 +280,24 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 HZAPPS = help font sound screen twclock bloki tekdemo gplot
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(B)/twmines.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/sound.z80: src/test/cpm/words.hz
 $(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
 $(B)/twclock.z80: src/test/cpm/scr.hz
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
 $(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz measure.hz ftl.hz ftlcall.hz)
-$(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
+$(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80 $(B)/twmines.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/cktwin.z80 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,twtime.hz timing.hz)
 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz)
-$(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz acclist.hz)
-$(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com: src/test/cpm/twin.z80
-$(B)/twdemo.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
+$(B)/twdemo.z80 $(B)/twmines.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz acclist.hz)
+$(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(B)/twmines.com: src/test/cpm/twin.z80
+$(B)/twdemo.com $(B)/twmines.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/tekdemo.z80 $(B)/gplot.z80: src/test/cpm/handover.hz
 $(B)/gplot.z80: $(addprefix src/test/cpm/,float.hz expr.hz)
 $(B)/gplot.com: src/test/cpm/float.inc
-$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(B)/twmines.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
@@ -415,8 +415,8 @@ $(TRANSLATORS:%=$(B)/%.ftd): $(B)/%.ftd: $(B)/%ftd.z80 tools/mkprl.py tools/mksp
 	$(PYTHON) tools/hzm.py --check $< $(B)/$*ftd-1.bin $(B)/$*ftd-1.lst
 	$(PYTHON) tools/mkprl.py -b $@ $(B)/$*ftd-1.bin $(B)/$*ftd-2.bin $(B)/$*ftd-1.lst
 # NAME.FTS saves drawings as .NAME, from src/ftl/NAMEsave.hz
-SAVERS = gem
-$(SAVERS:%=$(B)/%fts.z80): $(B)/%fts.z80: src/ftl/%save.hz src/test/cpm/measure.hz src/test/cpm/drawing.hz src/test/cpm/ftlcall.hz tools/hzm.py tools/hzmgen.py | $(B)
+SAVERS = gem wmf svg
+$(SAVERS:%=$(B)/%fts.z80): $(B)/%fts.z80: src/ftl/%save.hz src/ftl/page.hz src/test/cpm/measure.hz src/test/cpm/drawing.hz src/test/cpm/ftlcall.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py -I src/test/cpm $< -o $@
 $(SAVERS:%=$(B)/%.fts): $(B)/%.fts: $(B)/%fts.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*fts-1.lst -D HZORG=0100h -o $(B)/$*fts-1.cp $<
@@ -462,7 +462,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
 #   2  applications: TE, CAL; SamaruX (config.mk SAMARUX)
-#   3  games: BLOKI, ours; CPMTRIS; FTM on the CP/M 3 disks only, CWORDLE on our CP/M 3's
+#   3  games: BLOKI and TWMINES, ours (TWMINES not on ZSDOS's disk, which is full); CPMTRIS; CWORDLE on our CP/M 3's
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
@@ -564,10 +564,8 @@ $(B)/cpmtris.p: $(B)/cpmtris.z80
 	$(ASL) -q -L -OLIST $(B)/cpmtris.lst -o $@ $<
 $(B)/cpmtris.com: $(B)/cpmtris.p
 	$(P2BIN) -q -r '$$0100-$$' $< $@
-# Find That Mine! (GPL v3+): KAYPRO when no terminal is named (tools/mkftm.py); on the CP/M 3 disks only, the others are nearly full
-$(B)/ftm.com: refs/ftm/FTM.COM tools/mkftm.py | $(B)
-	$(PYTHON) tools/mkftm.py $< $@
-FTMFILE = --cpmfile 3:FTM.COM=$(B)/ftm.com
+# TWMINES, ours, took the place of Find That Mine! (2026-12-31)
+MINESFILE = --cpmfile 3:TWMINES.COM=$(B)/twmines.com
 # GPLOT, the small plotter, with an example (docs/GPLOT.md): on CP/M 3's disk and the desktop disk only, for the same reason
 $(B)/hills.plt $(B)/days.dat: $(B)/%: src/gplot/% | $(B)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -585,7 +583,7 @@ $(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
-	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/ftm.com \
+	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/twmines.com \
 	$(addprefix $(B)/,te.app te.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:TE.APP=$(B)/te.app \
@@ -593,7 +591,7 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 2:COPYING.TXT=$(B)/gpl2.txt --cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
 	$(BBCFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
-	$(BLOKIFILE)
+	$(BLOKIFILE) $(if $(filter 1,$(ZSYS)),,$(MINESFILE))
 # (40K: on CP/M 3's disk only. KCALC, as large, is on no disk since 2026-12-31; it is in images/free-src.zip)
 CWFILES = --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
@@ -1113,7 +1111,8 @@ test: $(B)/z80run $(B)/cpm128 $(B)/cpm22.d81 $(B)/term.com $(B)/open.com $(B)/co
 B3 = $(B)/cpm3
 C3DRI = refs/c128cpm/cpm
 C3UTIL = refs/c128cpm/releases/cpmfast
-C3FILES = DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE
+# (without ED: VI is there, and the room was needed)
+C3FILES = DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE GET PUT SAVE
 # DRI's SET and SHOW, which ours hand over to
 C3SETSHOW = --cpmfile DRISET.COM=$(C3UTIL)/SET.COM --cpmfile DRISHOW.COM=$(C3UTIL)/SHOW.COM
 # our programs, as on the 2.2 disk
@@ -1160,7 +1159,7 @@ C3NAME = CPM3
 C3HELP = $(B3)/help.hlp
 C3README = $(B3)/readme.txt
 # (its licence with it; ZPM3's disk has no room for that and is given to nobody)
-C3GAMES = $(BLOKIFILE) $(FTMFILE) $(CWFILES) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
+C3GAMES = $(BLOKIFILE) $(MINESFILE) $(CWFILES) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) $(C3SETSHOW) \
@@ -1168,12 +1167,12 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
-C3DEPS = $(CFG) $(PLOTDEPS) $(B)/ftm.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CFG) $(PLOTDEPS) $(B)/twmines.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG) | $(B3)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o FTM -o GP -o CWD src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o GP -o CWD src/help/help.hlp src/help/help3.hlp $@
 # CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
 $(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
 	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
@@ -1253,13 +1252,13 @@ $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 # (the disk is full: only the demo people look at)
 $(B)/zpm3/zpm3.d81: DEMOS = ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
-# (full: without ED, as VI is there, SETDEF, as ZPM3 has its own path, PUZZLE.ACC; and without BBC BASIC and its samples, the user)
-$(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED SETDEF,$(C3FILES))
+# (full: without SETDEF, as ZPM3 has its own path, PUZZLE.ACC; and without BBC BASIC and its samples, the user)
+$(B)/zpm3/zpm3.d81: C3FILES := $(filter-out SETDEF,$(C3FILES))
 $(B)/zpm3/zpm3.d81: GSXFILES :=
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW DUP,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
 $(B)/zpm3/zpm3.d81: BBCFILES :=
-$(B)/zpm3/zpm3.d81: C3GAMES = $(BLOKIFILE) $(FTMFILE)
+$(B)/zpm3/zpm3.d81: C3GAMES = $(BLOKIFILE) $(MINESFILE)
 $(B)/zpm3/zpm3.d81: C3HELP = $(B)/zpm3/help.hlp
 $(B)/zpm3/zpm3.d81: C3README = $(B)/zpm3/readme.txt
 $(B)/zpm3/readme.txt: $(B3)/readme.txt
@@ -1267,7 +1266,7 @@ $(B)/zpm3/readme.txt: $(B3)/readme.txt
 	LC_ALL=C sed 's/5 BBC BASIC (the command BASIC), //' $< > $@
 $(B)/zpm3/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG)
 	mkdir -p $(@D)
-	$(PYTHON) tools/mkhelp3.py -o SX -o FTM src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py -o SX src/help/help.hlp src/help/help3.hlp $@
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
@@ -1324,7 +1323,7 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
 	--cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
-	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(FTMFILE) $(PLOTFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(PLOTFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
 	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \

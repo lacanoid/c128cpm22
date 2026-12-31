@@ -1,0 +1,310 @@
+// wmfsave.hz - WMF.FTS: a file translator (docs/FTL.md) that saves a drawing (drawing.hz) as a .WMF file, the 16-bit metafile of
+// Windows, for other programs. In HZ/M (docs/LANGUAGE.md). It reads none: WMF.FTD does (wmf.hz has the format).
+//
+// - Ink on paper: white becomes black, the background white, as with .GEM. Halftones become pale colours, those that WMF.FTD makes
+//   the same halftones of. Hatches are Windows' own.
+// - Four objects at most: the pen, the brush and the font in use, and the next one, before the old one is deleted. A new
+//   object gets the first free number.
+// - The head says how long the file is, so the drawing is gone through twice; the first time nothing is written.
+// - Groups are lost, and a marker is some lines.
+
+program wmfsave
+driver
+stack 100
+limit 6144
+
+uses "drawing.hz"
+uses "measure.hz"
+uses "ftlcall.hz"
+uses "page.hz"
+
+asm head {
+        JP    FTSGO
+        DB    "FTS1"            ; +3: a translator that saves drawings, version 1
+        DB    "WMF",0
+FTSGO:
+}
+
+const PEN = 0
+const BRUSH = 1
+const FONT = 2
+
+var counting: bool
+var total:    word              // words, and the high word
+var total_high: word
+var longest:  word
+var made:     byte[3]           // the numbers of the pen, the brush, the font; FFh: none yet
+var its:      word[3]           // what they are
+var used:     byte[4]
+var letters_in: word            // the text's colour
+var behind:   word              // 1: what is between a line's dashes stays; 2: it is paper
+
+// a placeable head: its number, 0, the box, units to an inch (so the picture is 256 mm wide), 0, 0, the XOR of these
+data placeable: word[] = { 0xCDD7, 0x9AC6, 0, 0, 0, WIDE, TALL, 813, 0, 0, 0x603C }
+data settings: word[] = {
+    4, 0, 0x0103, 8,            // each direction has a scale of its own
+    5, 0, 0x020B, 0, 0,         // the window
+    5, 0, 0x020C, TALL, WIDE,
+    4, 0, 0x012E, 8             // a text's place is its lower left corner
+}
+
+proc put(v: word) {
+    if counting { return }
+    put_byte(lo(v))
+    put_byte(hi(v))
+}
+/// A record with n parameters, which are to follow
+proc call(function: word, n: word) {
+    var words = n + 3
+    if words > longest { longest = words }
+    total += words
+    if total < words { total_high += 1 }
+    put(words)
+    put(0)
+    put(function)
+}
+
+data parts: byte[] = { 0, 1, 2, 4, 6, 3, 5, 0 }     // red 1, green 2, blue 4; white is black
+/// Our colour with so much ink, 255: all
+proc colour(c: word, ink: byte) {
+    var bits = parts[lo(c) & 7]
+    var i = ink
+    if lo(c) == 0 { i = 0 }
+    var part: byte[3]
+    for k in 0..3 {
+        part[k] = 255 - i
+        if bits & 1 != 0 { part[k] = 255 }
+        bits = bits >> 1
+    }
+    put(word(part[0]) | word(part[1]) << 8)
+    put(word(part[2]))
+}
+/// A pen, brush or font is made: it is chosen, the one before is deleted
+proc choose(which: byte) {
+    var n: byte = 0
+    while used[n] != 0 { n += 1 }
+    used[n] = 1
+    call(0x012D, 1)
+    put(word(n))
+    var old = made[which]
+    made[which] = n
+    if old == 0xFF { return }
+    call(0x01F0, 1)
+    put(word(old))
+    used[old] = 0
+}
+data pens: byte[] = { 5, 0, 1, 2, 3, 1 }
+/// Style 0: none
+proc use_pen(style: byte, c: byte) {
+    var v = word(style) << 8 | word(c)
+    if style == 0 { v = 0 }
+    if its[PEN] == v { return }
+    its[PEN] = v
+    call(0x02FA, 5)
+    put(word(pens[style]))
+    if style == 1 { put(THIN) } else { put(0) }     // (dashes: only with the thinnest)
+    put(0)
+    colour(word(c), 255)
+    choose(PEN)
+}
+data hatches: byte[] = { 1, 0, 3, 2, 4, 5 }
+/// Style 0: none
+proc use_brush(style: byte, c: byte) {
+    var v = word(style) << 8 | word(c)
+    if style == 0 { v = 0 }
+    if its[BRUSH] == v { return }
+    its[BRUSH] = v
+    var ink: byte = 255
+    var kind: word = 0
+    var hatch: byte = 0
+    if style == 0 { kind = 1 } else if style >= 8 {
+        kind = 2
+        hatch = hatches[style - 8]
+    } else if style != 1 { ink = ((style - 1) << 5) + 16 }
+    call(0x02FC, 4)
+    put(kind)
+    colour(word(c), ink)
+    put(word(hatch))
+    choose(BRUSH)
+}
+data face: word[] = { 0, 0, 400, 0, 0, 0, 0x3100, 0x6F43, 0x7275, 0x6569, 0x2072, 0x654E, 0x0077 }  // upright, fixed: "Courier New"
+proc use_font(size_: byte) {
+    if its[FONT] == word(size_) { return }
+    its[FONT] = word(size_)
+    call(0x02FB, 15)
+    put(portion(word(size_), LETTER_TALL, 1))
+    put(portion(word(size_), LETTER_WIDE, 1))
+    for i in 0..13 { put(face[i]) }
+    choose(FONT)
+}
+proc between(how: word) {
+    if behind == how { return }
+    behind = how
+    call(0x0102, 1)
+    put(how)
+}
+/// A filled one: with a brush and no pen; hollow: the other way round
+proc filled(e: *Element) {
+    use_brush(e.style, e.colour)
+    if e.style == 0 { use_pen(1, e.colour) } else { use_pen(0, 0) }
+    between(2)
+}
+proc outlined(style: byte, c: byte) {
+    use_pen(style, c)
+    between(1)
+}
+/// All of the element's points behind a record's head, x first
+proc points(e: *Element, function: word) {
+    var n = word(e.n)
+    call(function, n + n + 1)
+    put(n)
+    var p = &e.at[0]
+    repeat e.n {
+        put(across(*p++))
+        put(down(*p++))
+    }
+}
+/// The circle's box; `more` parameters were before
+proc part_of(function: word, more: word) {
+    call(function, more + 4)
+    if more != 0 {                                  // where it ends, where it begins
+        end_of(to)
+        put(end_y)
+        put(end_x)
+        end_of(from)
+        put(end_y)
+        put(end_x)
+    }
+    put(middle_y + reach)
+    put(middle_x + reach)
+    put(middle_y - reach)
+    put(middle_x - reach)
+}
+proc marks(e: *Element) {
+    outlined(1, e.colour)
+    var p = &e.at[0]
+    repeat e.n {
+        var x = across(*p++)
+        var y = down(*p++)
+        var s = marker(e.style)
+        loop {
+            var n: word = 0                         // the points of a stroke
+            var q = s
+            while *q < 0xFE {
+                n += 1
+                q += 2
+            }
+            call(0x0325, n + n + 1)
+            put(n)
+            while *s < 0xFE {
+                put(mark_x(x, *s++))
+                put(mark_y(y, *s++))
+            }
+            if *s++ == 0xFE { break }
+        }
+    }
+}
+proc text(e: *Element) {
+    var s = (&e.at[2]) as *byte
+    var n: word = 0
+    while *(s + n) != 0 { n += 1 }
+    if n == 0 { return }
+    use_font(e.style)
+    if letters_in != word(e.colour) {
+        letters_in = word(e.colour)
+        call(0x0209, 2)
+        colour(letters_in, 255)
+    }
+    between(1)
+    call(0x0A32, 4 + ((n + 1) >> 1) + n)
+    put(down(e.at[1]))
+    put(across(e.at[0]))
+    put(n)
+    put(0)
+    var i: word = 0
+    while i < n {                                   // (the last one's neighbour is the 0)
+        put(word(*(s + i)) | word(*(s + i + 1)) << 8)
+        i += 2
+    }
+    i = n
+    while i != 0 {                                  // how far each is from the next, whatever font there is
+        put(portion(word(e.style), LETTER_WIDE, 1))
+        i -= 1
+    }
+}
+proc save_piece(e: *Element) {
+    switch e.kind {
+        LINES {
+            outlined(e.style, e.colour)
+            points(e, 0x0325)
+        }
+        POLYGON {
+            filled(e)
+            points(e, 0x0324)
+        }
+        BAR {
+            filled(e)
+            call(0x041B, 4)
+            put(down(e.at[3]))
+            put(across(e.at[2]))
+            put(down(e.at[1]))
+            put(across(e.at[0]))
+        }
+        MARKERS { marks(e) }
+        LETTERING { text(e) }
+        else {
+            round(e)
+            if e.kind == ARC || e.kind == CIRCLE {
+                outlined(e.style, e.colour)
+                if e.kind == CIRCLE { use_brush(0, 0) }
+            } else { filled(e) }
+            switch e.kind {
+                ARC { part_of(0x0817, 4) }
+                PIE { part_of(0x081A, 4) }
+                else { part_of(0x0418, 0) }
+            }
+        }
+    }
+}
+/// All of it, from the first element to the last
+proc all() {
+    fill(&its, 0xFF, 6)
+    fill(&made, 0xFF, 3)
+    fill(&used, 0, 4)
+    letters_in = NONE
+    behind = NONE
+    for i in 0..len(settings) { put(settings[i]) }
+    loop {
+        job.take()
+        if job.item as word == 0 || job.stop != 0 { break }
+        save_piece(job.item as *Element)
+    }
+    call(0, 0)
+}
+
+proc main(block: *word) {
+    job = block as *Job
+    if job.what != 2 {                              // WMF.FTD reads
+        job.result = 1
+        return
+    }
+    at_byte = 0
+    longest = 5
+    total = 9 + len(settings)
+    total_high = 0
+    counting = true
+    all()
+    counting = false
+    for i in 0..len(placeable) { put(placeable[i]) }
+    put(1)
+    put(9)
+    put(0x0300)
+    put(total)
+    put(total_high)
+    put(4)
+    put(longest)
+    put(0)
+    put(0)
+    all()
+    put_end(0x1A)
+}

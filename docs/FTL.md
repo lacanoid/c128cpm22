@@ -29,7 +29,7 @@ The program calls its first byte with DE = a job (src/test/cpm/ftlcall.hz). The 
 | --- | --- | --- |
 | version, what | program | 1; 1: read the file, 2: write it |
 | read() | program | the next 128 bytes to `record`; `ended` = 1 at the end. Writing: `record` to the file; `stop` = 1 if the disk is full |
-| take() | program | here is `item`, one finished piece. For a drawing: an element (src/test/cpm/drawing.hz). Writing: the next one to `item`, please; 0: that was all |
+| take() | program | here is `item`, one finished piece. For a drawing: an element (src/test/cpm/drawing.hz). Writing: the next one to `item`, please; 0: that was all, and the next call begins again with the first |
 | room | program | 4K, to be used as it likes; writing: nothing |
 | plain | both | a drawing: 1, it is in black and white |
 | stop | program | 1: memory is full, no more |
@@ -54,7 +54,7 @@ Saving: `ftl_ready(&file, "FTS", 0)` loads the translator, then the program make
 
 ## Writing one
 
-src/ftl/NAME.hz, a `driver` in HZ/M; add NAME to `TRANSLATORS` in the Makefile. gem.hz and wmf.hz are the examples, 7K each. One that saves is src/ftl/NAMEsave.hz, in `SAVERS`: gemsave.hz, 4K. shapes.hz has what both readers
+src/ftl/NAME.hz, a `driver` in HZ/M; add NAME to `TRANSLATORS` in the Makefile. gem.hz and wmf.hz are the examples, 7K each. One that saves is src/ftl/NAMEsave.hz, in `SAVERS`: gemsave.hz, wmfsave.hz, svgsave.hz, 4K each; page.hz has what the last two share: the page of 8192 x 5120 units, circles, markers. shapes.hz has what both readers
 need: the file byte by byte, the picture's place on the surface, thick lines, curves, circles, letters as elements. Up to 8192 bytes the file takes 8K on
 the disk. tests/gemfile.py and tests/wmffile.py write files for tests/test_ftl.py and tests/test_wmf.py, which open them with GSXDRAW on the host.
 
@@ -75,3 +75,23 @@ What WMF.FTD makes of it:
 - Lines, polygons (with holes), boxes, round boxes, ellipses, arcs, pies, chords, single points, text (its size, colour, place, turned by 90 degrees).
 - **Left out**: bitmaps, clipping, regions. GSXDRAW says so if there were any bitmaps.
 - **32-bit files** (`.EMF`, or one of these named .WMF) are "not such a file".
+
+**WMF.FTS** saves one (2026-12-31; src/ftl/wmfsave.hz):
+
+- Colours are ink as above, so a halftone becomes the pale colour that WMF.FTD makes the same halftone of. Hatches are Windows' own.
+- The head has the file's length, the longest record and the number of objects, so the drawing is gone through twice; the first time nothing is written.
+- Never more than four objects: a new pen, brush or font is made and chosen, then the one before is deleted.
+- Letters are Courier New, with the distance from each to the next, so a text is as wide as here whatever font there is.
+- Lost: groups, and markers are lines. Dashes: Windows has one length of them.
+
+## SVG
+
+SVG.FTS only saves (2026-12-31, the user: ".svg save, yes"; src/ftl/svgsave.hz). The file is XML with a line for each element, for web browsers and drawing programs:
+
+- **It looks as on the screen**, colours on black, unlike .GEM and .WMF, which are for paper.
+- A halftone is its colour, as dark as it looks from afar (an eighth of the points: 63h of FFh). A hatch is a `<pattern>`, written before its first use.
+- Elements of a group that follow each other are in a `<g>`. Characters above 7Eh are written by number, as Latin-1.
+- What is left of the last 128 bytes is filled with line ends, not 1Ah, which XML forbids.
+
+Both are checked in tests/test_saveothers.py: every number in the file against the drawing's, and the .WMF opened again. The .SVG files were looked at with librsvg; **no other
+program has opened the .WMF files yet**.

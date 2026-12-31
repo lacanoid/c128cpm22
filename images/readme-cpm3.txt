@@ -22,7 +22,7 @@ What is different from our CP/M 2.2 (cpm22.d81)
 -----------------------------------------------
 - 60K for programs (2.2: 52K).
 - Digital Research's CP/M 3 programs: DIR TYPE ERASE RENAME PIP SHOW SET
-  SETDEF SUBMIT DATE DEVICE ED GET PUT SAVE. HELP shows how to use them.
+  SETDEF SUBMIT DATE DEVICE GET PUT SAVE. HELP shows how to use them.
 - A clock: DATE, DATE 12/25/95 20:15:00. A reset sets it to 1978.
 - CBM MOUNT [D9] makes the Commodore disk in drive 9 K:, to read and
   write (HELP MOUNT).
@@ -37,7 +37,7 @@ CBM DUP TERM NET TWWW VI TWDESK OPEN COMPILE SET SHOW SETUP CONFIG HELP DUMP. (T
 helps TWDESK; DRISET and DRISHOW are Digital Research's SET and SHOW, which
 ours start.) User areas: 2 TWCLOCK, a clock with a picture, and GSXDRAW,
 to draw (these two, TWWW, DUP and TERM are not on the ZPM3 disk), 3 games,
-BLOKI, CWORDLE and FTM, 4 fonts, sounds and desk accessories,
+BLOKI, CWORDLE and TWMINES, 4 fonts, sounds and desk accessories,
 5 BBC BASIC (the command BASIC), 6 demos, 13 TWDESK's trash, 14 settings
 (CONFIG.INI, DESKTOP.INI).
 M: is shared: files put there by one system are seen by the other after a
@@ -50,11 +50,9 @@ Keys typed while a program runs are kept, up to 15, as with CP/M 2.2
 (CP/M 3's own BDOS keeps only the last; ours is patched). ^S stops the
 output only when no other key is waiting.
 
-FTM (Find That Mine!) is (c) 2012-2020 Miguel Garcia / FloppySoftware,
-GPL v3 or later (GPL3.TXT beside it); changed here to start without the
-name of a terminal. Its source: free-src.zip beside the disk images
-(from https://github.com/MiguelVis/ftm).
-CWORDLE is (c) Kevin Boone, GPL v3 (https://github.com/kevinboone/cwordle).
+CWORDLE is (c) Kevin Boone, GPL v3 (GPL3.TXT beside it; its source:
+free-src.zip beside the disk images, from
+https://github.com/kevinboone/cwordle).
 
 Digital Research's programs are used under DRDOS, Inc.'s permission of
 2022 to use, change and pass on CP/M. The rest: see the repository.

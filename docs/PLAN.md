@@ -109,7 +109,7 @@ What helps most people first, and what other work rests on before that work. Det
 2. Selecting several elements, groups: done (2026-12-31; docs/GRAPHICS.md "GSXDRAW").
 3. Zoom: done (2026-12-31; docs/GRAPHICS.md "GSXDRAW"). At four times the picture is 2560 x 800 points, larger than the screen. Later perhaps: the view
    moves along when the cursor comes to its edge.
-4. Saving `.WMF`, by a translator that is loaded for it, as reading is. **`.SVG`** the same way, writing only ("yes", the user). Perhaps HPGL, reading too.
+4. Saving `.WMF` and `.SVG`: done (2026-12-31; docs/FTL.md), by translators as with `.GEM`. Later perhaps HPGL, reading too.
 5. **Colours as halftones in View > Monochrome** (the user, 2026-12-31: "we should do that, in a reasonable manner"): done (same day, docs/GRAPHICS.md). The
    classic Mac's QuickDraw did not do it for programs either: on a black and white screen its eight old colours are black, but for white; the fine greys were
    patterns that the programs chose (docs/REFERENCES.md). For PRINT and PLOT the same table would do.
@@ -269,8 +269,7 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
   5. Later: **other CP/M formats** (Kaypro, Osborne, ... on a 1571). They need the BIOS's sector reads and disk
      tables, below what an RSX sees, so more likely a build option.
 - **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW and COMPILE: done (docs/CONFIG.md, docs/CONSOLE.md).
-- **A minesweeper for TWIN** (the user, 2026-12-31), our own in HZ/M: the mouse uncovers, the right button puts a flag, tiles from
-  the application's glyphs. It then takes the place of FTM (Find That Mine!, user area 3), which goes.
+- **A minesweeper for TWIN** (the user, 2026-12-31): done, TWMINES (docs/TWIN.md). It took the place of Find That Mine!. Best times are kept only while it runs.
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
 

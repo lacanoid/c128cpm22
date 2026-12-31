@@ -71,7 +71,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The GSX driver can keep drawing inside a rectangle** (function 129, GEM's `vs_clip`): the first step to windows over a picture.
 - **The pointer in GSX programs and their dialogs** is a cross everywhere, and is drawn in half the time.
 - **The front window's title bar** is white down to its last row again, not only under the title (TWDESK, TWDEMO, the accessories).
-- **Find That Mine!** by Miguel Garcia (GPL), a minesweeper, in user area 3: `FTM`. On the CP/M 3 disks.
+- **TWMINES** finds mines, in a TWIN window: three sizes, the mouse (left uncovers, right flags) or keys, a clock, the desk accessories. User area 3, not on ZSDOS's
+  disk, which has no room.
+- **GSXDRAW saves `.WMF` and `.SVG`** for other programs: Windows' clip art, and web browsers and drawing programs of today. Type the name with it: `HOUSE.SVG`. The picture
+  itself stays what it was, and is still to be saved. (By WMF.FTS and SVG.FTS; not on ZPM3's disk.)
+- **`ED` is no longer on the disks**, to make room: `VI` is there.
 - **ZSDOS's disk** has all eleven pictures for GSXDRAW now; CWORDLE and its word list made room for them.
 - **ZPM3's disk is without BBC BASIC and its samples**, to have some room again.
 

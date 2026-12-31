@@ -17,6 +17,7 @@ limit 16384
 
 uses "shell.hz"
 uses "twin.hzi"
+const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
 uses "twui.hz"
 uses "twwin.hz"
 uses "twacc.hz"

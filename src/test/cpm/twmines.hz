@@ -1,0 +1,623 @@
+// twmines.hz - TWMINES.COM: find the mines, for TWIN (the user, 2026-12-31: "twin minesweeper"; docs/TWIN.md "TWMINES"). In HZ/M
+// (docs/LANGUAGE.md); user area 3.
+//
+// A field of covered squares, some with a mine. An uncovered one says how many of its neighbours have one; if none has, they are
+// uncovered too. All that is left are the mines: won.
+//   mouse: the left button uncovers, the right one puts a flag or takes it away; the face begins again; the title moves the window.
+//          The left button on a number with as many flags round it uncovers its other neighbours
+//   keys:  the cursor keys, SPACE as the left button, F as the right one; N again, 1 2 3 the size, G and D the menus, Q ends
+// The first square is never a mine, nor are its neighbours: the mines are laid after it is chosen.
+//
+// A cell has one colour, so a flag is cut out of a red square. The squares are two cells wide, glyphs of our own (font 2's
+// 60-79, font 3's E0-E5).
+
+program twmines
+stack 256
+limit 16384
+
+uses "shell.hz"
+uses "twin.hzi"
+const UI_FULL = 0                // dialogs without lists and fields (twui.hz)
+uses "twui.hz"
+uses "twwin.hz"
+uses "twacc.hz"
+
+extern proc TWAPPG(from: *byte in HL, n: byte in C, code: byte in E)
+
+const DO_ABOUT     = 0x80
+const DO_SOUNDS    = 0x81
+const DO_ACCESSORY = 0xC0
+
+const A_STATUS = 0x06
+const S_OOPS   = 24             // the system's sounds (docs/CONSOLE.md "Sounds")
+const S_READY  = 25
+const S_DING   = 26
+
+// ------------------------------------------------------------- the field
+
+// A square's byte. A row has 32 of them, those at the edge are EDGE: no neighbour has to be looked for
+const MINE  = 0x80
+const SEEN  = 0x40              // uncovered
+const FLAG  = 0x20
+const EDGE  = 0x10
+const COUNT = 0x0F              // mines round it
+const ROW   = 32
+const MOST_ROWS = 16
+const ALL   = 576               // ROW * (MOST_ROWS + 2)
+
+struct Level {
+    rows:  byte
+    cols:  byte
+    mines: byte
+}
+data levels: Level[] = { { 9, 9, 10 }, { 16, 16, 40 }, { 16, 30, 99 } }
+
+var field:   byte[ALL]
+var queue:   word[480]          // uncovered, its neighbours are still to be looked at
+var level:   byte
+var rows:    byte
+var cols:    byte
+var mines:   byte
+var flags:   byte
+var covered: word               // squares not uncovered
+var state:   byte               // which face
+const PLAYING = 0
+const LOST    = 1
+const WON     = 2
+var laid:    bool               // the first square is chosen
+var burst:   *byte              // the mine that was stepped on
+var seconds: word
+var best:    word[3]            // since the program was started; 0: none
+var here_row: byte              // the cursor, from 1 on
+var here_col: byte
+var by_keys: bool               // it is shown
+
+data round: word[] = { 0xFFDF, 0xFFE0, 0xFFE1, 0xFFFF, 1, 31, 32, 33 }
+
+proc square(row: byte, col: byte) -> *byte { return &field[0] + (word(row) << 5) + col }
+
+/// An empty field; the mines come with the first square.
+proc clear_field() {
+    rows = levels[level].rows
+    cols = levels[level].cols
+    mines = levels[level].mines
+    fill(&field, EDGE, ALL)
+    for r in 1..rows + 1 { for c in 1..cols + 1 { *square(r, c) = 0 } }
+    flags = 0
+    covered = 0
+    repeat rows { covered += word(cols) }
+    state = PLAYING
+    laid = false
+    burst = 0 as *byte
+    seconds = 0
+}
+var seed: word = 1
+asm proc random() -> byte in A trusted {
+        LD    HL,(SEED)
+        LD    A,H               ; xorshift
+        RRA
+        LD    A,L
+        RRA
+        XOR   H
+        LD    H,A
+        LD    A,L
+        RRA
+        LD    A,H
+        RRA
+        XOR   L
+        LD    L,A
+        XOR   H
+        LD    H,A
+        LD    (SEED),HL
+        LD    A,R               ; and when it is asked
+        XOR   L
+        RET
+}
+/// 1 to n
+proc one_of(n: byte) -> byte {
+    loop {
+        var r = random() & 31
+        if r < n { return r + 1 }
+    }
+}
+proc lay_mines(row: byte, col: byte) {
+    laid = true
+    var left = mines
+    while left != 0 {
+        var r = one_of(rows)
+        var c = one_of(cols)
+        var p = square(r, c)
+        var near = r + 1 - row < 3 && c + 1 - col < 3
+        if !near && *p & MINE == 0 {
+            *p |= MINE
+            for i in 0..8 { *(p + round[i]) = *(p + round[i]) + 1 }     // (at the edge nobody looks)
+            left -= 1
+        }
+    }
+}
+
+// ------------------------------------------------------------- drawing it
+
+const T_COVERED = 0x60          // glyphs, two each
+const T_FLAG    = 0x62
+const T_MINE    = 0x64
+const T_WRONG   = 0x66
+const T_OPEN    = 0x68          // and the numbers behind it
+const T_FACE    = 0xE0
+data tiles: byte[] = {
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,     // closed
+    0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0x00,
+    0xFF, 0xF0, 0xF0, 0xF0, 0xF3, 0xF3, 0xC0, 0x00,     // flag
+    0xFE, 0x3E, 0x0E, 0x3E, 0xFE, 0xFE, 0xFE, 0x00,
+    0x01, 0x37, 0x1F, 0x79, 0x1F, 0x37, 0x01, 0x00,     // mine
+    0x80, 0xEC, 0xF8, 0xFE, 0xF8, 0xEC, 0x80, 0x00,
+    0xFF, 0xCF, 0xF3, 0xFC, 0xF3, 0xCF, 0xFF, 0x00,     // wrong
+    0xFE, 0xF2, 0xCE, 0x3E, 0xCE, 0xF2, 0xFE, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,     // open
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+    0x01, 0x07, 0x01, 0x01, 0x01, 0x01, 0x07, 0x00,     // 1
+    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0xE0, 0x00,
+    0x07, 0x18, 0x00, 0x00, 0x01, 0x06, 0x1F, 0x00,     // 2
+    0xE0, 0x18, 0x18, 0x60, 0x80, 0x00, 0xF8, 0x00,
+    0x07, 0x18, 0x00, 0x01, 0x00, 0x18, 0x07, 0x00,     // 3
+    0xE0, 0x18, 0x18, 0xE0, 0x18, 0x18, 0xE0, 0x00,
+    0x00, 0x01, 0x06, 0x18, 0x1F, 0x00, 0x00, 0x00,     // 4
+    0x60, 0xE0, 0x60, 0x60, 0xF8, 0x60, 0x60, 0x00,
+    0x1F, 0x18, 0x1F, 0x00, 0x00, 0x18, 0x07, 0x00,     // 5
+    0xF8, 0x00, 0xE0, 0x18, 0x18, 0x18, 0xE0, 0x00,
+    0x07, 0x18, 0x18, 0x1F, 0x18, 0x18, 0x07, 0x00,     // 6
+    0xE0, 0x00, 0x00, 0xE0, 0x18, 0x18, 0xE0, 0x00,
+    0x1F, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00,     // 7
+    0xF8, 0x18, 0x60, 0x80, 0x80, 0x80, 0x80, 0x00,
+    0x07, 0x18, 0x18, 0x07, 0x18, 0x18, 0x07, 0x00,     // 8
+    0xE0, 0x18, 0x18, 0xE0, 0x18, 0x18, 0xE0, 0x00
+}
+data faces: byte[] = {
+    0x0F, 0x3F, 0xF3, 0xFF, 0xF3, 0x38, 0x0F, 0x00,     // well
+    0xF0, 0xFC, 0xCF, 0xFF, 0xCF, 0x1C, 0xF0, 0x00,
+    0x0F, 0x3F, 0xEB, 0xF7, 0xEB, 0x3C, 0x0C, 0x00,     // dead
+    0xF0, 0xFC, 0xD7, 0xEF, 0xD7, 0x3C, 0x30, 0x00,
+    0x0F, 0x3F, 0x80, 0xE1, 0xF3, 0x38, 0x0F, 0x00,     // cool
+    0xF0, 0xFC, 0x01, 0x87, 0xCF, 0x1C, 0xF0, 0x00
+}
+data inks: byte[] = { 1, 3, 5, 9, 10, 13, 7, 15, 14 }       // nothing, 1 blue, 2 green, 3 red, 4 purple ...
+
+const NWINDOWS = 2              // (the second one is never open: twwin.hz wants an order)
+var windows: Window[NWINDOWS]
+const BOARD = 3                 // the field's first row in the window, its first column is 2
+
+proc tile(glyph: byte, row: byte, col: byte, a: byte) {
+    TWAT = a | 0x80
+    VCELL(glyph, row, col)
+    VCELL(glyph + 1, row, col + 1)
+}
+proc draw_square(row: byte, col: byte) {
+    var p = square(row, col)
+    var v = *p
+    var glyph: byte = T_COVERED
+    var a: byte = 14
+    if v & SEEN != 0 {
+        glyph = T_OPEN + ((v & COUNT) << 1)
+        a = inks[v & COUNT]
+    } else if v & FLAG != 0 {
+        glyph = T_FLAG
+        a = 9
+        if state == LOST && v & MINE == 0 { glyph = T_WRONG }
+    } else if state == LOST && v & MINE != 0 {
+        glyph = T_MINE
+        a = 15
+        if p == burst { a = 0x49 }
+    }
+    if by_keys && row == here_row && col == here_col { a = a ^ 0x40 }
+    tile(glyph, windows[0].row + BOARD - 1 + row, windows[0].col + (col << 1), a)
+}
+/// n in three places, red as on a clock radio
+proc figure(n: word, row: byte, col: byte) {
+    var rest = under(n, 999)
+    TWAT = 0x09
+    for i in 0..3 {
+        var d: byte = '0'
+        var tens: word = 1
+        if i == 0 { tens = 100 }
+        if i == 1 { tens = 10 }
+        while rest >= tens {
+            rest -= tens
+            d++
+        }
+        VCELL(d, row, col + i)
+    }
+}
+proc under(a: word, b: word) -> word {
+    if a < b { return a }
+    return b
+}
+/// Mines without a flag, the face, the time
+proc draw_figures() {
+    var w = &windows[0]
+    TWBEG()
+    var left: byte = 0
+    if flags < mines { left = mines - flags }
+    figure(word(left), w.row + 1, w.col + 2)
+    tile(T_FACE + (state << 1), w.row + 1, face_col(), 13)
+    figure(seconds, w.row + 1, w.col + w.cols - 5)
+    TWEND()
+}
+proc face_col() -> byte { return windows[0].col + (windows[0].cols >> 1) - 1 }
+proc window_inside(n: byte) {
+    draw_figures()
+    for r in 1..rows + 1 {
+        for c in 1..cols + 1 { draw_square(r, c) }
+    }
+}
+proc desktop(row: byte, col: byte, high: byte, wide: byte) {
+    TWCH = 0x56                                     // MouseText's checkerboard
+    TWAT = 0x84
+    VBAR(row, col, high, wide)
+}
+proc say(s: *byte) {
+    ui_start()
+    ui_put(" ")
+    ui_put(s)
+    TWBEG()
+    ui_write(24, 0, 80, A_STATUS)
+    TWEND()
+}
+data the_keys: byte[] = "Mouse: left uncovers, right: a flag. Keys: cursor, SPACE, F; N again; G menu"
+proc draw_all() {
+    TWBEG()
+    TWCH = ' '
+    TWAT = UI_PLAIN
+    VBAR(0, 0, 1, 80)
+    ui_bar(&menus[0], len(menus), 1)
+    win_all()
+    say(&the_keys[0])
+    TWEND()
+}
+/// The window as large as the field, in the middle
+proc set_window() {
+    var w = &windows[0]
+    w.rows = rows + BOARD + 1
+    w.cols = (cols << 1) + 4
+    w.row = 1 + ((23 - w.rows) >> 1)
+    w.col = (80 - w.cols) >> 1
+}
+
+// ------------------------------------------------------------- playing
+
+proc begin(new: byte) {
+    var same = new == level
+    if !same { win_close(0) }
+    level = new
+    clear_field()
+    if !same || here_row == 0 {
+        here_row = (rows + 1) >> 1
+        here_col = (cols + 1) >> 1
+    }
+    if same {
+        TWBEG()
+        window_inside(0)
+        TWEND()
+    } else {
+        set_window()
+        win_open(0)
+    }
+    say(&the_keys[0])
+}
+proc place_of(p: *byte) -> word { return p as word - (&field[0]) as word }
+proc draw_at(p: *byte) {
+    var at = place_of(p)
+    draw_square(lo(at >> 5), lo(at) & 31)
+}
+/// This square and, if there is no mine round it, all that follows from that. True: it was a mine
+proc uncover(first: *byte) -> bool {
+    if *first & (SEEN | FLAG | EDGE) != 0 { return false }
+    if *first & MINE != 0 {
+        burst = first
+        return true
+    }
+    *first |= SEEN
+    covered -= 1
+    draw_at(first)
+    queue[0] = first as word
+    var n: word = 1
+    while n != 0 {
+        n -= 1
+        var p = queue[n] as *byte
+        if *p & COUNT == 0 {
+            for i in 0..8 {
+                var q = p + round[i]
+                if *q & (SEEN | FLAG | EDGE) == 0 {
+                    *q |= SEEN
+                    covered -= 1
+                    draw_at(q)
+                    queue[n] = q as word
+                    n += 1
+                }
+            }
+        }
+    }
+    return false
+}
+proc put_number(n: word) {
+    var rest = n
+    var begun = false
+    for i in 0..5 {
+        var d: byte = '0'
+        while rest >= powers[i] {
+            rest -= powers[i]
+            d++
+        }
+        if d != '0' || i == 4 { begun = true }
+        if begun {
+            *ui_end = d
+            ui_end++
+        }
+    }
+}
+data powers: word[] = { 10000, 1000, 100, 10, 1 }
+
+proc over(lost: bool) {
+    if lost { state = LOST } else {
+        state = WON
+        for r in 1..rows + 1 {                      // the rest can only be mines
+            for c in 1..cols + 1 {
+                var p = square(r, c)
+                if *p & SEEN == 0 { *p |= FLAG }
+            }
+        }
+        flags = mines
+    }
+    TWBEG()
+    window_inside(0)
+    TWEND()
+    if lost {
+        TWSND(S_OOPS)
+        say("A mine! N, or the face: once more")
+        return
+    }
+    TWSND(S_READY)
+    var before = best[level]
+    if before == 0 || seconds < before { best[level] = seconds }
+    ui_start()
+    ui_put(" All found, in ")
+    put_number(seconds)
+    ui_put(" seconds")
+    if before == 0 { ui_put(".") } else if seconds < before { ui_put(": your best today.") } else {
+        ui_put("; your best today is ")
+        put_number(before)
+        ui_put(".")
+    }
+    ui_put(" N, or the face: once more")
+    TWBEG()
+    ui_write(24, 0, 80, A_STATUS)
+    TWEND()
+}
+proc step_on(row: byte, col: byte) {
+    if state != PLAYING { return }
+    var p = square(row, col)
+    if *p & FLAG != 0 { return }
+    if !laid { lay_mines(row, col) }
+    var lost = false
+    TWBEG()
+    if *p & SEEN == 0 { lost = uncover(p) } else {
+        var n: byte = 0                             // a number: are all its mines flagged?
+        for i in 0..8 { if *(p + round[i]) & (FLAG | EDGE) == FLAG { n++ } }
+        if n == *p & COUNT {
+            for i in 0..8 { if uncover(p + round[i]) { lost = true } }
+        }
+    }
+    TWEND()
+    if lost || covered == word(mines) { over(lost) } else { TWSND(S_TICK) }
+}
+proc put_flag(row: byte, col: byte) {
+    var p = square(row, col)
+    if state != PLAYING || *p & SEEN != 0 { return }
+    *p = *p ^ FLAG
+    if *p & FLAG != 0 { flags++ } else { flags-- }
+    TWBEG()
+    draw_square(row, col)
+    TWEND()
+    draw_figures()
+    TWSND(S_CLICK)
+}
+/// The cursor elsewhere, or seen (keys) or not (the mouse)
+proc go(row: byte, col: byte, shown: bool) {
+    var r = here_row
+    var c = here_col
+    here_row = row
+    here_col = col
+    var was = by_keys
+    by_keys = shown
+    TWBEG()
+    if was { draw_square(r, c) }
+    if shown { draw_square(row, col) }
+    TWEND()
+}
+proc move(down: byte, right: byte) {
+    var r = here_row + down
+    var c = here_col + right
+    if !by_keys {                                   // the first key only shows it
+        r = here_row
+        c = here_col
+    }
+    if r == 0 { r = rows }
+    if r > rows { r = 1 }
+    if c == 0 { c = cols }
+    if c > cols { c = 1 }
+    go(r, c, true)
+}
+
+// ------------------------------------------------------------- the menus
+
+var desk_items: Item[15]
+data game_items: Item[] = {
+    { "New", 'N' },
+    { "", 0 },
+    { "Small, 10 mines", '1' },
+    { "Middle, 40", '2' },
+    { "Large, 99", '3' },
+    { "", 0 },
+    { "Sounds", DO_SOUNDS },
+    { "", 0 },
+    { "Quit", 'Q' },
+}
+var menus: Menu[2]
+
+proc make_menus() {
+    desk_items[0].label = "About TWMINES..."
+    desk_items[0].key = DO_ABOUT
+    desk_items[1].label = ""
+    menus[0].title = " Desk "
+    menus[0].items = &desk_items[0]
+    menus[0].count = 1
+    if acc_count != 0 { menus[0].count = acc_count + 2 }
+    menus[1].title = " Game "
+    menus[1].items = &game_items[0]
+    menus[1].count = len(game_items)
+}
+proc item_state(key: byte) -> byte {
+    if key == DO_SOUNDS && TWSNDF != 0 || key == level + '1' { return UI_CHECKED }
+    return 0
+}
+proc accessory(n: byte) {
+    say("Its window: ESC closes it, ^W moves it with the cursor keys")
+    win_focus(false)
+    var ran = acc_run(n)
+    win_focus(true)
+    if !ran { ui_alert("This accessory is not there any more,\0or there is no room for it.\0", "OK\0") }
+    say(&the_keys[0])
+}
+proc quit() {
+    TWSOFF(&old_sounds[0])
+    close_screen()
+    bdos(2, 0x1A)
+    exit()
+}
+var old_sounds: byte[240]
+var opened: byte
+
+proc do_key(k: byte) {
+    switch k {
+        K_UP    { move(0xFF, 0) }
+        K_DOWN  { move(1, 0) }
+        K_LEFT  { move(0, 0xFF) }
+        K_RIGHT { move(0, 1) }
+        ' ', K_RETURN {
+            go(here_row, here_col, true)
+            step_on(here_row, here_col)
+        }
+        'F' {
+            go(here_row, here_col, true)
+            put_flag(here_row, here_col)
+        }
+        'N' { begin(level) }
+        '1', '2', '3' { begin(k - '1') }
+        'D' { opened = ui_menu(0, true) }
+        'G', K_ESC { opened = ui_menu(1, true) }
+        'Q' { if !laid || state != PLAYING || ui_alert("Give up this game?\0", "Yes\0No\0") == 1 { quit() } }
+        DO_SOUNDS {
+            TWSNDF = TWSNDF ^ 1
+            TWSND(S_CLICK)
+        }
+        DO_ABOUT {
+            ui_alert("TWMINES 1.0\0Find the mines, for TWIN\0on the Commodore 128\0github.com/lacanoid/c128cpm22\0", "OK\0")
+        }
+        else { if k >= DO_ACCESSORY { accessory(k - DO_ACCESSORY) } }
+    }
+}
+proc press() {
+    var t = ui_title_at(event.row, event.col)
+    if t != UI_NONE {
+        opened = ui_menu(t, false)
+        return
+    }
+    if win_at(event.row, event.col) == UI_NONE { return }
+    var w = &windows[0]
+    if event.row == w.row {
+        win_drag(0)
+        return
+    }
+    var row = event.row - w.row - BOARD + 1
+    var col = (event.col - w.col) >> 1
+    if event.row == w.row + 1 {
+        if event.col - face_col() < 2 { begin(level) }
+        return
+    }
+    if row == 0 || row > rows || col == 0 || col > cols { return }
+    go(row, col, false)
+    if event.button & 2 != 0 { put_flag(row, col) } else { step_on(row, col) }
+}
+
+// ------------------------------------------------------------- the clock
+
+/// The time of day's seconds; reading the hours holds them until the tenths are read.
+asm proc clock_seconds() -> byte in A {
+        LD    BC,0DC0Bh
+        IN    A,(C)
+        LD    BC,0DC09h
+        IN    L,(C)
+        DEC   C
+        IN    A,(C)
+        LD    A,L
+        RET
+}
+var second: byte
+/// A second went by while we were playing (not in a menu or an accessory)
+proc tick() {
+    var s = clock_seconds()
+    if s == second { return }
+    second = s
+    if !laid || state != PLAYING || seconds == 999 { return }
+    seconds++
+    TWBEG()
+    figure(seconds, windows[0].row + 1, windows[0].col + windows[0].cols - 5)
+    TWEND()
+}
+
+proc main() {
+    if TWINIT() { fail("TWMINES needs this C128 BIOS, CONMODE version 9.\r\n$") }
+    var option = *(0x5D as *byte)
+    open_screen()
+    get_mode().columns = 80
+    set_mode()
+    TWCOLS(80)
+    mouse(1)
+    TWSON(&old_sounds[0])
+    TWAPPG(&tiles[0], len(tiles) >> 3, T_COVERED)
+    TWAPPG(&faces[0], len(faces) >> 3, T_FACE)
+    TWTOD()
+    TWTIME = 1
+    seed = word(clock_seconds()) << 7 | 1
+    if option == '2' || option == '3' { level = option - '1' }
+    clear_field()
+    here_row = (rows + 1) >> 1
+    here_col = (cols + 1) >> 1
+    set_window()
+    windows[0].kind = WK_TITLE | WK_MOVE
+    windows[0].colour = 0x0E
+    windows[0].title = " Mines "
+    windows[0].open = true
+    win_start()
+    make_menus()
+    draw_all()
+    say("Looking for desk accessories ...")
+    acc_find(&desk_items[2], DO_ACCESSORY)
+    make_menus()
+    say(&the_keys[0])
+    loop {
+        switch wait_event() {
+            EVTIME { tick() }
+            EVKEY {
+                seed += word(event.key) + 1
+                do_key(ui_upper(event.key))
+            }
+            EVDOWN { press() }
+        }
+        while opened != 0 {
+            var k = opened
+            opened = 0
+            do_key(k)
+        }
+    }
+}
+include "twin.z80"

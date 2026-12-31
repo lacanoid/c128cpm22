@@ -1,0 +1,90 @@
+// page.hz - what the translators need that save a drawing for other programs (wmfsave.hz, svgsave.hz; docs/FTL.md): the file byte
+// by byte, the page, circles, markers.
+//
+// The page is 8192 x 5120 units, y downwards, as wide as high each: a point of 640 x 200 is 12.8 x 25.6 of them. A circle that
+// is as large as can be still has all its corners in 16 bits with a sign.
+
+const RECORD = 128
+const NONE   = 0xFFFF
+const WIDE   = 8192
+const TALL   = 5120
+const LETTER_WIDE = 102         // a letter of size 1
+const LETTER_TALL = 205
+const THIN   = 13               // a line
+
+var job:     *Job
+var at_byte: byte
+
+proc put_byte(b: byte) {
+    var p = job.record + at_byte
+    *p = b
+    at_byte += 1
+    if at_byte == RECORD {
+        at_byte = 0
+        if job.stop == 0 { job.read() }
+    }
+}
+/// What is left of the last 128 bytes
+proc put_end(b: byte) { while at_byte != 0 { put_byte(b) } }
+
+/// A place on the page
+proc across(x: word) -> word { return (x + 2) >> 2 }
+proc down(y: word) -> word { return TALL - portion(y, 5, 32) }
+
+// a circle, or a part of it
+var middle_x: word
+var middle_y: word
+var reach:    word              // its radius
+var from:     byte              // 256 to a turn, counterclockwise
+var to:       byte
+var end_x:    word
+var end_y:    word
+
+/// Where the circle is in direction a: end_x, end_y (with a sign)
+proc end_of(a: byte) {
+    var b = a & 63
+    var x = sines[64 - b]
+    var y = sines[b]
+    if a & 64 != 0 {                                // (a quarter on)
+        x = y
+        y = sines[64 - b]
+    }
+    var dx = portion(reach, word(x), 127)
+    var dy = portion(reach, word(y), 127)
+    if a >= 64 && a < 192 { dx = 0 - dx }
+    if a >= 128 { dy = 0 - dy }
+    end_x = middle_x + dx
+    end_y = middle_y - dy
+}
+proc round(e: *Element) {
+    measure(&e.at[0], &e.at[2])
+    middle_x = across(e.at[0])
+    middle_y = down(e.at[1])
+    reach = across(radius)
+    from = angle
+    to = angle
+    if e.kind <= PIE {
+        measure(&e.at[0], &e.at[4])
+        to = angle
+    }
+}
+
+// Markers as lines: so many times 13 across and 26 down from the upper left corner. FFh lifts the pen, FEh ends. (GSX's: ddcdraw.hz)
+data plus:     byte[] = { 0, 2, 8, 2, 0xFF, 4, 0, 4, 4, 0xFE }
+data star:     byte[] = { 0, 2, 8, 2, 0xFF, 1, 0, 7, 4, 0xFF, 1, 4, 7, 0, 0xFE }
+data ring:     byte[] = { 2, 0, 6, 0, 8, 1, 8, 3, 6, 4, 2, 4, 0, 3, 0, 1, 2, 0, 0xFE }
+data diagonal: byte[] = { 0, 0, 8, 4, 0xFF, 0, 4, 8, 0, 0xFE }
+data a_dot:    byte[] = { 4, 2, 5, 2, 0xFE }
+
+proc marker(style: byte) -> *byte {
+    switch style {
+        1 { return &a_dot[0] }
+        2 { return &plus[0] }
+        4 { return &ring[0] }
+        5 { return &diagonal[0] }
+    }
+    return &star[0]
+}
+/// A place in the marker at x, y, which are on the page
+proc mark_x(x: word, n: byte) -> word { return x - 52 + product(n, 13) }
+proc mark_y(y: word, n: byte) -> word { return y - 52 + product(n, 26) }

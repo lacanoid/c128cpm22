@@ -1,0 +1,287 @@
+// svgsave.hz - SVG.FTS: a file translator (docs/FTL.md) that saves a drawing (drawing.hz) as a .SVG file, for web browsers and
+// drawing programs of today. In HZ/M (docs/LANGUAGE.md). Nothing reads one here.
+//
+// It looks as on the screen: colours on black. A halftone is its colour, as dark as it looks from afar; a hatch is a pattern, written
+// before the first element that has it. Elements of a group are in a <g>, as long as they follow each other.
+
+program svgsave
+driver
+stack 100
+limit 6144
+
+uses "drawing.hz"
+uses "measure.hz"
+uses "ftlcall.hz"
+uses "page.hz"
+
+asm head {
+        JP    FTSGO
+        DB    "FTS1"            ; +3: a translator that saves drawings, version 1
+        DB    "SVG",0
+FTSGO:
+}
+
+data begin: byte[] = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8192 5120\" fill=\"none\"" +
+    " stroke-width=\"13\" stroke-linejoin=\"round\" font-family=\"monospace\" xml:space=\"preserve\">\r\n" +
+    "<rect width=\"8192\" height=\"5120\" fill=\"#000\"/>\r\n\0"
+
+var patterns: byte[6]           // for each hatch, a bit for each colour: it is written
+var group:    byte
+
+proc put(s: *byte) {
+    var p = s
+    while *p != 0 { put_byte(*p++) }
+}
+data tens: word[] = { 10000, 1000, 100, 10, 1 }
+/// A number with a sign
+proc number(v: word) {
+    var n = v
+    if n >= 0x8000 {
+        put_byte('-')
+        n = 0 - n
+    }
+    var seen = false
+    for i in 0..5 {
+        var d: byte = '0'
+        while n >= tens[i] {
+            n -= tens[i]
+            d += 1
+        }
+        if d != '0' || i == 4 { seen = true }
+        if seen { put_byte(d) }
+    }
+}
+/// ` name="number"`; the name comes with its blank and ="
+proc is(name: *byte, v: word) {
+    put(name)
+    number(v)
+    put_byte('"')
+}
+proc pair(x: word, y: word) {
+    number(x)
+    put_byte(',')
+    number(y)
+}
+proc hex(b: byte) {
+    for i in 0..2 {
+        var d = b & 15
+        if i == 0 { d = b >> 4 }
+        d += '0'
+        if d > '9' { d += 39 }
+        put_byte(d)
+    }
+}
+data parts: byte[] = { 0, 1, 2, 4, 6, 3, 5, 7 }     // red 1, green 2, blue 4
+data lights: byte[] = { 0x63, 0x88, 0xA3, 0xBA, 0xE0, 0xF0 }    // halftones: an eighth, a quarter ... of the points, as an eye sees it
+/// #rrggbb
+proc colour(c: byte, light: byte) {
+    put_byte('#')
+    var bits = parts[c & 7]
+    repeat 3 {
+        if bits & 1 != 0 { hex(light) } else { hex(0) }
+        bits = bits >> 1
+    }
+}
+data ways: byte[] = "M51 0V205\0M0 51H205\0M-9 214L214 -9\0M-9 -9L214 214\0M51 0V205M0 51H205\0M-9 214L214 -9M-9 -9L214 214\0"
+/// url(#a7): hatch a in colour 7
+proc hatch_name(style: byte, c: byte) {
+    put_byte('a' + style - 8)
+    put_byte('0' + (c & 7))
+}
+/// Before an element that is filled so: the pattern, if it is new. It is 16 x 8 points
+proc pattern(e: *Element) {
+    if e.style < 8 || e.kind == LINES || e.kind == MARKERS || e.kind == LETTERING || e.kind == ARC || e.kind == CIRCLE { return }
+    var bit: byte = 1
+    repeat e.colour & 7 { bit = bit << 1 }
+    var h = e.style - 8
+    if patterns[h] & bit != 0 { return }
+    patterns[h] |= bit
+    put("<pattern id=\"")
+    hatch_name(e.style, e.colour)
+    put("\" width=\"205\" height=\"205\" patternUnits=\"userSpaceOnUse\"><path d=\"M0 0H205V205H0z\" fill=\"#000\"/><path stroke=\"")
+    colour(e.colour, 255)
+    put("\" d=\"")
+    var s = &ways[0]
+    while h != 0 {
+        while *s++ != 0 { }
+        h -= 1
+    }
+    put(s)
+    put("\"/></pattern>\r\n")
+}
+proc close() { put("\"/>\r\n") }
+/// What it is filled with, or its edge; the element's end
+proc filled(e: *Element) {
+    if e.style == 0 {
+        outlined(1, e.colour)
+        return
+    }
+    put(" fill=\"")
+    if e.style >= 8 {
+        put("url(#")
+        hatch_name(e.style, e.colour)
+        put_byte(')')
+    } else if e.style == 1 { colour(e.colour, 255) } else { colour(e.colour, lights[e.style - 2]) }
+    close()
+}
+proc outlined(style: byte, c: byte) {
+    put(" stroke=\"")
+    colour(c, 255)
+    if style >= 2 {
+        put("\" stroke-dasharray=\"")
+        switch style {
+            2 { put("90 115") }
+            3 { put("38 64") }
+            4 { put("90 38 38 38") }
+            else { put("154 51") }
+        }
+    }
+    close()
+}
+proc points(e: *Element, name: *byte) {
+    put(name)
+    var p = &e.at[0]
+    repeat e.n {
+        put_byte(' ')
+        var x = across(*p++)
+        pair(x, down(*p++))
+    }
+    put_byte('"')
+}
+/// From `from` to `to`, counterclockwise
+proc bow() {
+    end_of(from)
+    pair(end_x, end_y)
+    put_byte('A')
+    pair(reach, reach)
+    if to - from > 128 { put(" 0 1 0 ") } else { put(" 0 0 0 ") }
+    end_of(to)
+    pair(end_x, end_y)
+}
+proc round_piece(e: *Element) {
+    round(e)
+    var whole = e.kind > PIE || from == to          // (an arc that ends where it begins would be nothing)
+    if whole {
+        is("<circle cx=\"", middle_x)
+        is(" cy=\"", middle_y)
+        is(" r=\"", reach)
+    } else {
+        put("<path d=\"M")
+        if e.kind == PIE {
+            pair(middle_x, middle_y)
+            put_byte('L')
+        }
+        bow()
+        if e.kind == PIE { put_byte('z') }
+        put_byte('"')
+    }
+    if e.kind == ARC || e.kind == CIRCLE { outlined(e.style, e.colour) } else { filled(e) }
+}
+proc marks(e: *Element) {
+    put("<path d=\"")
+    var p = &e.at[0]
+    repeat e.n {
+        var x = across(*p++)
+        var y = down(*p++)
+        var s = marker(e.style)
+        var how: byte = 'M'
+        while *s != 0xFE {
+            if *s == 0xFF {
+                how = 'M'
+                s += 1
+            } else {
+                put_byte(how)
+                how = 'L'
+                var there = mark_x(x, *s++)
+                pair(there, mark_y(y, *s++))
+            }
+        }
+    }
+    put_byte('"')
+    outlined(1, e.colour)
+}
+proc text(e: *Element) {
+    var s = (&e.at[2]) as *byte
+    var n: word = 0
+    while *(s + n) != 0 { n += 1 }
+    var tall = portion(word(e.style), LETTER_TALL, 1)
+    is("<text x=\"", across(e.at[0]))
+    is(" y=\"", down(e.at[1]) - (tall >> 3))        // the line they stand on is a row up
+    is(" font-size=\"", portion(word(e.style), 170, 1))     // (most fonts of one width: 0.6 of that wide)
+    is(" textLength=\"", portion(n, word(e.style) * LETTER_WIDE, 1))
+    put(" fill=\"")
+    colour(e.colour, 255)
+    put("\">")
+    while *s != 0 {
+        var c = *s++
+        if c < ' ' || c == '<' || c == '&' || c == '>' || c >= 0x7F {
+            if c < ' ' { c = ' ' }
+            put("&#")
+            number(word(c))
+            put_byte(';')
+        } else { put_byte(c) }
+    }
+    put("</text>\r\n")
+}
+proc save_piece(e: *Element) {
+    if e.group != group {
+        if group != 0 { put("</g>\r\n") }
+        group = e.group
+        if group != 0 { put("<g>\r\n") }
+    }
+    pattern(e)
+    switch e.kind {
+        LINES {
+            points(e, "<polyline points=\"")
+            outlined(e.style, e.colour)
+        }
+        POLYGON {
+            points(e, "<polygon points=\"")
+            filled(e)
+        }
+        BAR {
+            var x = e.at[0]
+            var x1 = e.at[2]
+            if x > x1 {
+                x = x1
+                x1 = e.at[0]
+            }
+            var y = e.at[1]
+            var y1 = e.at[3]
+            if y > y1 {
+                y = y1
+                y1 = e.at[1]
+            }
+            x = across(x)
+            y1 = down(y1)
+            is("<rect x=\"", x)
+            is(" y=\"", y1)
+            is(" width=\"", across(x1) - x)
+            is(" height=\"", down(y) - y1)
+            filled(e)
+        }
+        MARKERS { marks(e) }
+        LETTERING { text(e) }
+        else { round_piece(e) }
+    }
+}
+
+proc main(block: *word) {
+    job = block as *Job
+    if job.what != 2 {
+        job.result = 1
+        return
+    }
+    at_byte = 0
+    group = 0
+    fill(&patterns, 0, 6)
+    put(&begin[0])
+    loop {
+        job.take()
+        if job.item as word == 0 || job.stop != 0 { break }
+        save_piece(job.item as *Element)
+    }
+    if group != 0 { put("</g>\r\n") }
+    put("</svg>\r\n")
+    put_end(10)                                     // (no 1Ah: that is no character of XML)
+}

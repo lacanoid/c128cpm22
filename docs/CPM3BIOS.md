@@ -26,7 +26,7 @@ What works, checked in VICE:
   Cold boot runs CONFIG BOOT before the CCP starts (BOOT in bios3.z80).
 - **K:** a Commodore disk as a drive, through an RSX (CBMDISK.md).
 - DRI's: DIR TYPE ERASE PIP SHOW DATE DEVICE SET (the last three words of ours: SHOW and SET start
-  DRISHOW and DRISET). SETDEF SUBMIT RENAME ED GET PUT SAVE are on the disk, not tried.
+  DRISHOW and DRISET). SETDEF SUBMIT RENAME GET PUT SAVE are on the disk, not tried.
 - CKSPEED: BDOS 743 characters a second (Commodore's 263, our 2.2 1236),
   CONOUT 2152; the timer interrupt 3.2%.
 
@@ -48,7 +48,7 @@ environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
 full, so it lacks TWWW, DUP, TERM, TWCLOCK, TWDEMO, CKHIRES, GSX with GSXDRAW and its
-pictures, ED, SETDEF, PUZZLE.ACC and BBC BASIC with its samples (the user, 2026-12-31).
+pictures, SETDEF, PUZZLE.ACC and BBC BASIC with its samples (the user, 2026-12-31).
 
 `make desktop` puts the same BDOS and BIOS on a disk for the mouse, with TWDESK as the shell: docs/TWIN.md "The desktop disk".
 

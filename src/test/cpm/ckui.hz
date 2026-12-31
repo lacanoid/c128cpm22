@@ -7,6 +7,7 @@ stack 160
 limit 10240
 
 uses "twin.hzi"
+const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
 uses "twui.hz"
 
 const ALL   = 0x80              // items without a key

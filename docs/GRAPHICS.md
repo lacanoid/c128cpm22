@@ -310,6 +310,9 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
 Not as DR Draw, besides the menus: Select took a rectangle round a corner; Front is ours. Not
 there: layouts and output, stroke fonts, scaling text, grid sizes. An element has 75 points at most, a text 70 letters.
 
+**For other programs: `.WMF` and `.SVG`** (2026-12-31, the user): Save takes these types too, typed behind the name. WMF.FTS and SVG.FTS write them ([FTL.md](FTL.md)). Something is lost in
+each, so the picture keeps its own type and name and is still "not saved": Exit asks.
+
 **Pictures from GEM** (`.GEM`; 2026-12-31): Open and TWDESK take them as they take .DRW. The translator, GEM.FTD in user area 4, is loaded for it ([FTL.md](FTL.md),
 [GEM.md](GEM.md) "The .GEM file").
 

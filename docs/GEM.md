@@ -27,7 +27,7 @@ its documents (40-55). Below 8 are the hard disk, the diskette, the folder and t
 | 11 | education | |
 | 12 | communication | NET, TWWW, TERM |
 | 13 | tools | DUP, REU, SETUP |
-| 14 | games | BLOKI, CPMTRIS |
+| 14 | games | BLOKI, CPMTRIS, TWMINES |
 | 15 | output | printing |
 
 The pictures were in two files of the released GEM (`DESKLO.ICN`, `DESKHI.ICN`), not in this archive. At 48 points wide

@@ -2049,6 +2049,7 @@ ASK3:   LD    DE,ABUF           ; "Arguments for PIP.COM:"
         RET
 ; each after a byte that says nothing
 NOASK:  DB    1,"TWCLOCK ",0
+        DB    1,"TWMINES ",0
         DB    1,"TWWW ",0
         DB    1,"TWDEMO ",0
         DB    1,"TEKDEMO ",0
@@ -3583,7 +3584,7 @@ PKAPP:  DB    009h,"SCREEN ",0
         DB    059h,"GRAPH ",0
         DB    069h,"BASIC ",0
         DB    069h,"BBCBASIC ",0
-        DB    079h,"KCALC ",0
+        DB    079h,"TWMINES ",0
         DB    089h,"CAL ",0
         DB    099h,"CWORDLE ",0
         DB    0A9h,"CPMTRIS ",0
@@ -6072,9 +6073,9 @@ APEMB:
         ; 6 an owl
         DB    030h,03Fh,033h,03Dh,00Fh,0FFh,000h,000h   ; ..##.... ..###### ..##..## ..####.# ....####
         DB    00Ch,0FCh,0CCh,0BCh,0F0h,0FFh,000h,000h   ; ....##.. ######.. ##..##.. #.####.. ####....
-        ; 7 plus, equals
-        DB    018h,018h,07Eh,018h,018h,0FFh,000h,000h   ; ...##... ...##... .######. ...##... ...##...
-        DB    000h,03Eh,000h,03Eh,000h,0FFh,000h,000h   ; ........ ..#####. ........ ..#####. ........
+        ; 7 a mine
+        DB    019h,00Fh,03Eh,00Fh,019h,0FFh,000h,000h   ; ...##..# ....#### ..#####. ....#### ...##..#
+        DB    098h,0F0h,0FCh,0F0h,098h,0FFh,000h,000h   ; #..##... ####.... ######.. ####.... #..##...
         ; 8 a calendar
         DB    07Fh,07Fh,066h,000h,066h,0FFh,000h,000h   ; .####### .####### .##..##. ........ .##..##.
         DB    0FEh,0FEh,066h,000h,060h,0FFh,000h,000h   ; #######. #######. .##..##. ........ .##.....

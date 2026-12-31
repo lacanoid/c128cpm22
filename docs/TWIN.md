@@ -259,6 +259,18 @@ that is write-protected, or taken out before a save.
 
 TWDEMO: 15.5K, 9K in assembler, with three dialogs, a list, the accessories and check boxes more.
 
+**A smaller one**: `const UI_FULL = 0` leaves lists and text fields out of the dialogs, 1K less, for programs that have none (TWMINES).
+
+### TWMINES (2026-12-31, the user: "twin minesweeper")
+
+src/test/cpm/twmines.hz, user area 3, 12K. A program with one window, menus, accessories and glyphs of its own, shorter than TWDEMO:
+
+- 9 x 9 squares with 10 mines, 16 x 16 with 40, 30 x 16 with 99. A square is two cells wide, as wide as high. `TWMINES 2` begins with the middle size.
+- The mines are laid after the first square is chosen, not there and not beside it. What follows from an empty square is found with a list, not by recursion.
+- A cell has one colour, so a flag is cut out of a red square. The cursor for keys is the square in reverse, and is not shown while the mouse is used.
+- The clock stands still while a menu or an accessory is open. The best times are kept until the program ends.
+- tests/test_twmines.py loses a game to see all the mines, checks each number against them, then wins the same game.
+
 ## Desk accessories (a start, 2026-12-27)
 
 The user: small programs run "from within" a TWIN program, in a window over
