@@ -34,9 +34,10 @@ Not as in gnuplot:
 - All numbers have a point: `1/2` is 0.5, not 0. Seven digits.
 - `? :`, texts as values, `fit`, polar and parametric plots, logarithmic scales, times, colours, histograms, contour lines: not there.
 - A surface always hides what is behind it, and the ground is at its lowest point.
-- `pause` waits for a key, whatever follows it.
+- `pause` waits for a key, whatever follows it. gnuplot wants a number there: `pause -1` is right in both, and HILLS.PLT runs in gnuplot too.
 
 **How it works**: expressions become a short code (operands first), done for each point. A curve is cut off at the frame's edge. For surfaces two marks for each
 of 512 columns say what is covered so far; lines are drawn from the nearest to the farthest, and only what is above or below the marks is seen.
 At real speed (VICE) `splot x*x-y*y` with 20 x 20 lines takes about 25 seconds, with `exp` or `sin` more; dots show how far it is.
+What it draws on, `TERM TEK`, was checked with the real gnuplot's output: CONSOLE.md "Tektronix".
 Tests: tests/test_gplot.py (50 expressions against Python's answers; a plotted sine compared with where it should be), tests/test_float.py.

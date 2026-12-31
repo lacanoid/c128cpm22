@@ -32,6 +32,83 @@ def read(name):
         return f.read()
 
 
+def tek_spot(x, y):
+    """our column and row for a place on the Tektronix's tube"""
+    return x * 5 >> 3, 199 - (199 if y >= 776 else (y >> 2) + (y >> 7))
+
+
+def tek_line(want, a, b, kind=0xFF):
+    (x, y), (u, v) = sorted((tek_spot(*a), tek_spot(*b)), key=lambda t: t[0])
+    if x == u and tek_spot(*a) != (x, y):
+        y, v = v, y
+    wide, rows, step = u - x, abs(v - y), 1 if v >= y else -1
+    major, minor = max(wide, rows), min(wide, rows)
+    e = major >> 1
+    for i in range(major + 1):
+        if kind >> (7 - i % 8) & 1:
+            want[y][x] = 1
+        e -= minor
+        turn = e < 0
+        if turn:
+            e += major
+        if wide >= rows:
+            x, y = x + 1, y + step * turn
+        else:
+            x, y = x + turn, y + step
+
+
+def tek_page(data):
+    """what whole places after GS, line types and text at a place draw: the lines' spots, and (column, row, letters) of each text"""
+    want, texts, kind, at = [bytearray(640) for _ in range(200)], [], 0xFF, None
+    dark, i = True, data.index(b"\x1b\x0c") + 2
+    while i < len(data):
+        c = data[i]
+        i += 1
+        if c == 29:
+            dark = True
+        elif c == 27:
+            c = data[i]
+            i += 1
+            if c == 91:
+                while data[i] < 64:
+                    i += 1
+                i += 1
+            elif c >= 96:
+                kind = (0xFF, 0xAA, 0xE4, 0xCC, 0xFC, 0xFF, 0xFF, 0xFF)[c & 7]
+        elif c == 31:
+            n = i
+            while n < len(data) and data[n] >= 32:
+                n += 1
+            texts.append(tek_spot(*at) + (n - i,))
+            i = n
+        elif c >= 32:
+            y, x = (c & 31) << 5 | data[i] & 31, (data[i + 1] & 31) << 5 | data[i + 2] & 31
+            i += 3
+            if not dark:
+                tek_line(want, at, (x, y), kind)
+            at, dark = (x, y), False
+    return want, texts
+
+
+def lit(name):
+    """cpm128's picture as 200 rows of 640 spots"""
+    png, i, idat = read(name), 8, b""
+    while i < len(png):
+        n = int.from_bytes(png[i:i + 4], "big")
+        if png[i + 4:i + 8] == b"IDAT":
+            idat += png[i + 8:i + 8 + n]
+        i += n + 12
+    rows = zlib.decompress(idat)
+    size = len(rows) // 400
+    assert size == 1 + 320                                      # two points a byte
+    out = []
+    for y in range(200):
+        row = rows[y * 2 * size:][:size]
+        assert row[0] == 0
+        out.append(bytearray(int(row[1 + (x >> 1)] >> (4 - 4 * (x & 1)) & 15 != 0) for x in range(640)))
+    return out
+
+
 class Unix(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -445,29 +522,12 @@ until TEKDEMO  COM
         r = random.Random(5)
         want = [bytearray(640) for _ in range(200)]
 
-        def ours(x, y):
-            return x * 5 >> 3, 199 - (199 if y >= 776 else (y >> 2) + (y >> 7))
-
         def place(x, y):
             return bytes([0x20 | y >> 5, 0x60 | y & 31, 0x20 | x >> 5, 0x40 | x & 31])
 
         def line(a, b):
-            (x, y), (u, v) = sorted((ours(*a), ours(*b)), key=lambda t: t[0])
-            if x == u and ours(*a) != (x, y):
-                y, v = v, y
-            wide, rows, step = u - x, abs(v - y), 1 if v >= y else -1
-            major, minor = max(wide, rows), min(wide, rows)
-            e = major >> 1
-            for _ in range(major + 1):
-                want[y][x] = 1
-                e -= minor
-                turn = e < 0
-                if turn:
-                    e += major
-                if wide >= rows:
-                    x, y = x + 1, y + step * turn
-                else:
-                    x, y = x + turn, y + step
+            tek_line(want, a, b)
+        ours = tek_spot
         data = b"\x1b\x0c"
         for i in range(60):
             at = [(r.randrange(1024), r.randrange(780)) for _ in range(r.randrange(2, 5))]
@@ -499,21 +559,23 @@ until TEKDEMO  COM
             want[v][u] = 1
         name = os.path.join(self.dir, "t.png")
         self.tek(data, "png " + name + "\nsend x\nuntil A>\nwait\nrom\n")
-        png = read(name)
-        i, idat = 8, b""
-        while i < len(png):
-            n = int.from_bytes(png[i:i + 4], "big")
-            if png[i + 4:i + 8] == b"IDAT":
-                idat += png[i + 8:i + 8 + n]
-            i += n + 12
-        rows = zlib.decompress(idat)
-        size = len(rows) // 400
-        self.assertEqual(size, 1 + 320)                     # two points a byte
-        for y in range(200):
-            row = rows[y * 2 * size:][:size]
-            self.assertEqual(row[0], 0)
-            got = bytes(int(row[1 + (x >> 1)] >> (4 - 4 * (x & 1)) & 15 != 0) for x in range(640))
+        for y, got in enumerate(lit(name)):
             self.assertEqual([x for x in range(640) if got[x] != want[y][x]], [], "row %d" % y)
+
+    def test_tek_gnuplot(self):
+        """a plot by the real gnuplot (6.0.6, `set term vttek`; tests/gnuplot.tek): every line where it should be, and nothing else but its text"""
+        data = read(os.path.join(TOP, "tests", "gnuplot.tek"))
+        name = os.path.join(self.dir, "t.png")
+        self.tek(data, "run 20\npng " + name + "\nsend x\nuntil A>\nwait\nrom\n")
+        want, texts = tek_page(data)
+        got = lit(name)
+        self.assertGreater(sum(map(sum, want)), 4000)
+        self.assertEqual([(x, y) for y in range(200) for x in range(640) if want[y][x] and not got[y][x]], [])
+        for x, y, n in texts:
+            for v in range(max(0, y - 7), y + 1):
+                self.assertTrue(n == 0 or any(any(got[u][x:x + n * 9]) for u in range(max(0, y - 7), y + 1)))
+                want[v][x:x + n * 9] = got[v][x:x + n * 9]
+        self.assertEqual([(x, y) for y in range(200) for x in range(640) if want[y][x] != got[y][x]], [])
 
     def test_tek_answers(self):
         """the cross hairs by cursor keys and by the mouse: what the program is told; and ENQ"""

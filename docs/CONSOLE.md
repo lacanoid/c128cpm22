@@ -358,8 +358,14 @@ src/term/tek.hz; 2.6K). `TERM TEK PIP CON:=FILE` shows a drawing kept in a file.
 - **At the program's end** the drawing stays until a key is pressed. Then the text screen is there as it was.
 - **It has its own drawing code** in the program's memory and does not need GSX. A line of average length across the page takes 0.07 s, short ones as much less (cpm128).
 - **Not there**: the 4014's letter sizes and its finer points (4096 x 3120), colours, hard copies (C= P does not take it), 640 x 400. A 64K VDC is needed.
-- **Checked** on cpm128 by random drawings, compared point for point with a model of the tube, and the cross hairs by keys and mouse (tests/test_unix.py). No
-  program made for a Tektronix has been tried, nor a line to a host: NET's terminal does not know these codes.
+- **Checked** on cpm128 by random drawings, compared point for point with a model of the tube, and the cross hairs by keys and mouse (tests/test_unix.py).
+- **Against the real [gnuplot](http://www.gnuplot.info/)** (6.0.6 on a Mac, 2026-12-31): six kinds of plots (curves, points, impulses, boxes, surfaces, contours, four on
+  a page) by its terminals `tek40xx`, `vttek` and `xterm`, 18 files shown by `TERM TEK PIP CON:=FILE` on cpm128: the lines are point for point where a model of the tube has them,
+  and look as in gnuplot's own SVG pictures. One thing was wrong: `vttek` and `xterm` begin and end with VT escape sequences (`ESC [ ? 38 l`),
+  which were printed; they are skipped now. gnuplot's `tek410x` is for later, colour terminals and is not understood. gnuplot counts on letters 25 of the
+  tube's points high, ours are 31, so its lines of text stand closer together.
+- To make such a file: `set term vttek`, `set output "plot.tek"`, `plot sin(x)`, `set output`. `cpmimg DISK put plot.tek=PLOT.TEK` puts it on a disk.
+- No line to a host has been tried: NET's terminal does not know these codes.
 
 ## Sounds
 

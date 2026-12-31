@@ -23,6 +23,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **Tektronix graphics**: `TERM TEK PROGRAM` is a Tektronix 4010 in green on 640 x 200 points: lines, points, line types, text, and cross hairs moved by the
   cursor keys or the mouse. `TERM TEK PIP CON:=FILE` shows a drawing from a file (docs/CONSOLE.md "Tektronix"). **TEKDEMO** in user area 6 shows it, and has a
   page to draw on.
+- **TERM TEK checked with the real gnuplot**: its plots come out point for point. The escape sequences around them (`set term vttek`, `xterm`) are no longer printed.
 - **GPLOT, a small plotter after gnuplot** (CP/M 3 disk, user area 2; docs/GPLOT.md): `plot sin(x)/x, x**2`, data files, own functions, titles, grid, surfaces with hidden lines
   left out, script files. It draws on a Tektronix terminal and starts one by itself. `GPLOT HILLS` is an example.
 - **CKHIRES has a menu**: pick any of 19 screen modes and say whether it looks right; `W` writes the answers to MODES.TXT. New are text in 80 x 30, 80 x 50 and 80 x 60, and

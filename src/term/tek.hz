@@ -42,6 +42,7 @@ var on:      bool               // the picture is there
 var drawn:   bool               //   something is in it
 var mode:    byte
 var escaped: bool
+var ansi:    bool               // ESC [ was there: up to a letter it is for another terminal
 var x:       word               // where we are, in the tube's points
 var y:       word = HOME
 var margin:  word               // text begins at 0, on a full page in the middle, and so on
@@ -561,11 +562,16 @@ proc main(what: *word) {
     }
     if escaped {
         escaped = false
-        after_escape(c)
+        if c == '[' { ansi = true } else { after_escape(c) }
         return
     }
     if c < 32 {
+        ansi = false
         control(c)
+        return
+    }
+    if ansi {                                       // (gnuplot's vttek begins with ESC [ ? 38 h, xterm's way into this mode)
+        if c >= 0x40 { ansi = false }
         return
     }
     switch mode {

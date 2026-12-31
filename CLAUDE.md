@@ -805,8 +805,8 @@ user area of a program that chains (BDOS 47 with FF: SCB 3Eh, 44h). v0.11's pict
 **A build overwrote the user's open desktop-gem.d81**: gate on `lsof` BEFORE make, never print it and go on; trial builds of that disk go to desktop-test.d81.
 **GSXDRAW next** (the user): saving .GEM (the default, if all survives it), .WMF and .SVG by loaded translators, several elements at once, zoom (docs/PLAN.md).
 **GPLOT, numbers with a point, more screen modes** (the user, 2026-12-31): gplot.hz (docs/GPLOT.md; user area 2 of CP/M 3's and the desktop disk), a small plotter after gnuplot,
-Tektronix codes only ("it will test tektronix. later we'll want to make it a twin/gsx progam perhaps"); float.hz, float.inc, expr.hz (docs/LANGUAGE.md) are for others too. Still to do:
-real gnuplot's Tektronix output against `TERM TEK` ("use unix gnuplot as a reference"): gnuplot is not on this Mac, its source is 7.6 MB, ask first. CKHIRES has a menu, 19 modes, MODES.TXT:
+Tektronix codes only ("it will test tektronix. later we'll want to make it a twin/gsx progam perhaps"); float.hz, float.inc, expr.hz (docs/LANGUAGE.md) are for others too. Real gnuplot
+(6.0.6, built from source in the scratchpad, 7.6 MB with the user's OK) draws right on `TERM TEK`, point for point (tests/gnuplot.tek, test_tek_gnuplot); `ESC [ ...` is skipped since. CKHIRES has a menu, 19 modes, MODES.TXT:
 **80 x 30 and 640 x 240 are right in VICE**, PAL and NTSC, 480 lines are not (docs/VDCMODES.md 15-21). TWWRITE: rich and plain modes as TextEdit, Markdown between them (docs/PLAN.md).
 In an `asm proc` of HZ/M the RET is yours: without it the next routine runs. HZ/M: names ignore case, no routine may call itself, not even through others. Two of my VICE takes (films/record.py) must
 not start at the same moment. The CP/M 2.2 disk has 6K free, CP/M 3's 16K.
