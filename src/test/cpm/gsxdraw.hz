@@ -3,12 +3,12 @@
 //
 //   GSXDRAW [NAME]     NAME.DRW is read first
 //
-// It works as Digital Research's DR Draw does (its manual, 1984; no code of theirs): a Main Menu for the files, an Edit
-// Menu for the picture, submenus and prompts in the second line. A picture is a list of elements; one of them is the
-// current element, with a dashed frame round it (its extent), and that one is changed, moved, copied, deleted.
+// It began as a likeness of Digital Research's DR Draw (its manual, 1984; no code of theirs). Since 2026-12-31 it has TWIN's menu
+// bar over the picture (twui.hz, hiui.hz). A picture is a list of elements; one of them is the current element, with a dashed
+// frame round it (its extent), and that one is changed, moved, copied, deleted.
 //
-//   PICK    the space bar, the left button     in a menu TAB, the first letter or 1-9 too
-//   DONE    RETURN, the right button           ends an element; in a menu: back
+//   PICK    the space bar, the left button     on an element: it is the current one
+//   DONE    RETURN, the right button           ends an element; else the menus, as the letters F E A C S V
 //
 // It needs GSX.SYS and DDC128.PRL. The loader is in front of it already (GSX /A, Makefile).
 // GSX measures from 0 to 32767 both ways, from the bottom left corner: 1024 are 20 points across, 1638 are 10 up.
@@ -118,8 +118,7 @@ var first:   *Element
 var last:    *Element           // the end of the list
 var current: *Element           // the current element; 0: none
 var ceiling: word               // memory ends here
-var there_is: bool              // a picture is being worked on
-var changed: bool               // and not saved
+var changed: bool               // the picture is not saved
 var full:    bool               // memory was
 var new:     Element            // one that is being made
 var gone:    Element            // the last one deleted; bytes 0: none
@@ -408,12 +407,10 @@ proc unframe() { if framed { frame() } }
 
 // ------------------------------------------------------------- the screen
 
-const SURFACE = 28400           // the drawing surface ends below this
-const TOP     = 28830           //   its frame
-const LINE_1  = 31200           // the menus' lines
-const LINE_2  = 29330
-const EDGE_1  = 30800           // where they begin
-const EDGE_2  = 29000
+// the menu bar and the prompts are the text's rows 0 and 1, 16 rows of points
+const SURFACE = 29720           // the drawing surface ends below this
+const TOP     = 30130           //   its frame
+const BAR_Y   = 31450           // from here up it is the bar
 
 const ACROSS = 1024             // the grid
 const UP     = 1638
@@ -454,7 +451,7 @@ proc surface_frame() {
 proc redraw() {
     framed = false
     gsx(3, 0, 0)
-    if !there_is { return }
+    menu_bar()
     draw_grid()
     var e = first
     while e.bytes != 0 {
@@ -464,18 +461,15 @@ proc redraw() {
     surface_frame()
 }
 
-/// The menus' line 1 or 2, empty.
-proc clear_line(n: byte) {
-    box_x0 = 0
-    box_x1 = 32767
-    if n == 1 { area(0, EDGE_1, 32767) } else { area(0, EDGE_2, EDGE_1 - 164) }
+/// Row 1: what to do now, and what is being typed behind it
+proc prompt_and(s: *byte, more: *byte) {
+    ui_start()
+    ui_put(" ")
+    ui_put(s)
+    ui_put(more)
+    ui_write(1, 0, 80, 0x07)
 }
-proc prompt(s: *byte) {
-    clear_line(2)
-    set(22, 5)
-    letters(1)
-    text(410, LINE_2, s)
-}
+proc prompt(s: *byte) { prompt_and(s, "") }
 
 // ------------------------------------------------------------- pointing
 
@@ -599,145 +593,194 @@ proc point(how: byte) -> byte {
 
 // ------------------------------------------------------------- menus
 
-var items: *byte                // the menu's words, two spaces between them, a 0 at the end
-var item_x: word                // a word's place
-var item_end: word
+// an item is its key; those without one have a number
+const DO_NEW   = 0x0E           // ^N
+const DO_OPEN  = 0x0F           // ^O
+const DO_SAVE  = 0x17           // ^W
+const DO_EXIT  = 0x11           // ^Q
+const DO_COPY  = 0x80
+const DO_SCALE = 0x81
+const DO_FRONT = 0x82
+const DO_BACK  = 0x83
+const DO_ADD   = 0x90           // + the kind
+const DO_STYLE = 0xA0           // + the style
+const DO_COLOUR = 0xB0          // + the colour
 
-/// Word n of the menu, 0 if there is none; it is in `line`.
-proc item(n: byte) -> bool {
-    var p = items
-    var left = n
-    item_x = 0
-    loop {
-        var q = &line[0]
-        var at = item_x + 820
-        while *p > ' ' {
-            *q++ = *p++
-            at += 410
+data file_items: Item[] = {
+    { "New", DO_NEW },
+    { "Open...", DO_OPEN },
+    { "Save...", DO_SAVE },
+    { "", 0 },
+    { "Exit", DO_EXIT },
+}
+data edit_items: Item[] = {
+    { "Undelete", 'U' },
+    { "", 0 },
+    { "Move", 'M' },
+    { "Copy", DO_COPY },
+    { "Scale", DO_SCALE },
+    { "Front", DO_FRONT },
+    { "Back", DO_BACK },
+    { "", 0 },
+    { "Delete", 0x7F },
+    { "Next element", K_TAB },
+}
+data add_items: Item[] = {
+    { "Arc", DO_ADD + ARC },
+    { "Bar", DO_ADD + BAR },
+    { "Circle", DO_ADD + CIRCLE },
+    { "Disc", DO_ADD + DISC },
+    { "Lines", DO_ADD + LINES },
+    { "Markers", DO_ADD + MARKERS },
+    { "Polygon", DO_ADD + POLYGON },
+    { "Text", DO_ADD + LETTERING },
+    { "Wedge", DO_ADD + PIE },
+}
+data colour_items: Item[] = {
+    { "Red", DO_COLOUR + 1 },
+    { "Green", DO_COLOUR + 2 },
+    { "Blue", DO_COLOUR + 3 },
+    { "Cyan", DO_COLOUR + 4 },
+    { "Yellow", DO_COLOUR + 5 },
+    { "Magenta", DO_COLOUR + 6 },
+    { "White", DO_COLOUR + 7 },
+}
+data view_items: Item[] = {
+    { "Grid", 'G' },
+    { "Redraw", 'R' },
+}
+// the Style menu is one of these, by the current element
+data line_items: Item[] = {
+    { "1 solid", DO_STYLE + 1 },
+    { "2 long", DO_STYLE + 2 },
+    { "3 dots", DO_STYLE + 3 },
+    { "4 dash-dot", DO_STYLE + 4 },
+    { "5 dash", DO_STYLE + 5 },
+}
+data fill_items: Item[] = {
+    { "Hollow", DO_STYLE },
+    { "Solid", DO_STYLE + 1 },
+    { "1 halftone", DO_STYLE + 2 },
+    { "2", DO_STYLE + 3 },
+    { "3", DO_STYLE + 4 },
+    { "4", DO_STYLE + 5 },
+    { "5", DO_STYLE + 6 },
+    { "6", DO_STYLE + 7 },
+    { "A hatch", DO_STYLE + 8 },
+    { "B", DO_STYLE + 9 },
+    { "C", DO_STYLE + 10 },
+    { "D", DO_STYLE + 11 },
+    { "E", DO_STYLE + 12 },
+    { "F", DO_STYLE + 13 },
+}
+data marker_items: Item[] = {
+    { "1 dot", DO_STYLE + 1 },
+    { "2 plus", DO_STYLE + 2 },
+    { "3 star", DO_STYLE + 3 },
+    { "4 circle", DO_STYLE + 4 },
+    { "5 cross", DO_STYLE + 5 },
+}
+data text_items: Item[] = {
+    { "1 small", DO_STYLE + 1 },
+    { "2", DO_STYLE + 2 },
+    { "3", DO_STYLE + 3 },
+    { "4", DO_STYLE + 4 },
+    { "5", DO_STYLE + 5 },
+    { "6", DO_STYLE + 6 },
+    { "7", DO_STYLE + 7 },
+    { "8 large", DO_STYLE + 8 },
+}
+const M_STYLE = 4
+var menus: Menu[6]
+data titles: byte[] = "FEACSV"
+var its_name: byte[9]           // the picture's
+
+proc set_menu(n: byte, title: *byte, items: *Item, count: byte) {
+    var m = &menus[n]
+    m.title = title
+    m.items = items
+    m.count = count
+}
+/// The Style menu for what is the current element, or was made last
+proc style_menu() {
+    var m = &menus[M_STYLE]
+    switch style_kind() {
+        ARC, CIRCLE, LINES {
+            m.items = &line_items[0]
+            m.count = len(line_items)
         }
-        *q = 0
-        item_end = at
-        if left == 0 { return true }
-        if *p == 0 { return false }
-        p += 2
-        left -= 1
-        item_x = at
+        MARKERS {
+            m.items = &marker_items[0]
+            m.count = len(marker_items)
+        }
+        LETTERING {
+            m.items = &text_items[0]
+            m.count = len(text_items)
+        }
+        else {
+            m.items = &fill_items[0]
+            m.count = len(fill_items)
+        }
     }
 }
-proc show_item(n: byte, row: byte, chosen: bool) {
-    if !item(n) { return }
-    var from: word = EDGE_1
-    var to: word = 32767
-    var base: word = LINE_1
-    if row == 2 {
-        from = EDGE_2
-        to = EDGE_1 - 164
-        base = LINE_2
-    }
-    box_x0 = item_x
-    box_x1 = item_end - 60
-    if chosen {
-        area(4, from, to)
-        set(22, 0)
-        set(32, 2)                      // (only the letters' points)
-    } else {
-        area(0, from, to)
-        set(22, 7)
-    }
-    letters(1)
-    text(item_x + 410, base, &line[0])
-    set(32, 1)
+/// The bar, with the picture's name at its right end
+proc menu_bar() {
+    ui_start()
+    ui_write(0, 0, 80, UI_PLAIN)
+    ui_bar(&menus[0], len(menus), 1)
+    ui_start()
+    ui_put(&its_name[0])
+    ui_write(0, 71, ui_length(&its_name[0]), UI_PLAIN)
 }
-/// The menu `words` in line `row`, word `begin` chosen first: the one that is picked, FFh for DONE.
-proc menu(words: *byte, row: byte, begin: byte) -> byte {
-    items = words
-    clear_line(row)
-    if row == 1 { clear_line(2) }
-    set(22, 7)
-    letters(1)
-    if row == 1 { text(410, LINE_1, words) } else { text(410, LINE_2, words) }
-    var n: byte = 0
-    while item(n) { n += 1 }
-    var now = begin
-    if now >= n { now = 0 }
-    show_item(now, row, true)
-    var k: byte
-    input_mode(2)
-    item(now)
-    var begin_x = item_x + 700
-    loop {
-        points[0] = begin_x
-        points[1] = y
-        ints[0] = 1
-        control[2] = 0
-        control[4] = 0
-        gsx(28, 1, 1)
-        var to = now
-        if control[2] != 0 {
-            to = 0
-            while to < n - 1 && item(to) && item_end <= points_out[0] { to += 1 }
-        }
-        if control[4] != 0 {
-            k = its_key(lo(ints_out[0]))
-            if k == DONE {
-                now = 0xFF
-                break
-            }
-            if k == PICK { break }
-            if k == 9 {
-                to = now + 1
-                if to == n { to = 0 }
-                item(to)
-                begin_x = item_x + 700 ^ (begin_x & 1 ^ 1)      // (another place: the mouse goes there)
-            } else {
-                to = 0                          // by its first letter, or its number
-                while to < n {
-                    if item(to) && upper(line[0]) == upper(k) { break }
-                    to += 1
-                }
-                if to == n && k > '0' && k - '1' < n { to = k - '1' }
-                if to < n {
-                    show_item(now, row, false)
-                    show_item(to, row, true)
-                    input_mode(1)
-                    return to
-                }
-                to = now
-            }
-        }
-        if to != now {
-            show_item(now, row, false)
-            show_item(to, row, true)
-            now = to
-        }
+proc has_name() {
+    for i in 0..8 {
+        its_name[i] = file.name[i]
+        if its_name[i] == ' ' { its_name[i] = 0 }
     }
-    input_mode(1)
-    return now
+    its_name[8] = 0
 }
-/// A message; it stays until a key or a button.
-proc message(s: *byte) {
-    prompt(s)
-    points[0] = x
-    points[1] = y
-    ints[0] = 1
-    gsx(28, 1, 1)
+/// Menu n: what was chosen, 0 nothing. The cursor is where the mouse went meanwhile.
+proc choose(n: byte, by_key: bool) -> byte {
+    style_menu()
+    hi_begin()
+    var was_x = hi_spot.x
+    var was_y = hi_spot.y
+    var did = ui_menu(n, by_key)
+    if hi_mouse != 0 && (hi_spot.x != was_x || hi_spot.y != was_y) {
+        x = portion(hi_spot.x, 32767, 320)
+        y = 32767 - portion(word(hi_spot.y), 32767, 200)
+    }
+    hi_end()
+    return did
+}
+proc item_state(key: byte) -> byte {
+    var none = current as word == 0
+    switch key {
+        'M', DO_COPY, DO_FRONT, DO_BACK, 0x7F { if none { return UI_OFF } }
+        DO_SCALE {
+            if none { return UI_OFF }
+            if current.kind == LETTERING { return UI_OFF }      // (text has sizes: Style)
+        }
+        'U' { if gone.bytes == 0 { return UI_OFF } }
+        K_TAB { if first.bytes == 0 { return UI_OFF } }
+        'G' { if grid { return UI_CHECKED } }
+    }
+    var style = its_style(style_kind())
+    var c = colour
+    if !none {
+        style = current.style
+        c = current.colour
+    }
+    if key == DO_STYLE + style || key == DO_COLOUR + c { return UI_CHECKED }
+    return 0
 }
 /// What is typed, behind a prompt: at most `most` characters, a 0 after them. False: nothing.
 proc ask(s: *byte, to: *byte, most: byte) -> bool {
-    prompt(s)
-    var from: word = 820
-    var p = s
-    while *p++ != 0 { from += 410 }
     var n: byte = 0
     loop {
         *(to + n) = '_'
         *(to + n + 1) = 0
-        box_x0 = from
-        box_x1 = 32767
-        area(0, EDGE_2, EDGE_1 - 164)
-        set(22, 7)
-        letters(1)
-        text(from, LINE_2, to)
+        prompt_and(s, to)
         *(to + n) = 0
         var k: byte
         loop {
@@ -758,12 +801,6 @@ proc ask(s: *byte, to: *byte, most: byte) -> bool {
 
 // ------------------------------------------------------------- styles
 
-data line_styles:   byte[] = "Solid  Long  Dots  Dash-dot  Dash"
-data fill_styles:   byte[] = "Hollow  Solid  1  2  3  4  5  6  A  B  C  D  E  F"
-data marker_styles: byte[] = "Dot  Plus  *  O  X"
-data text_styles:   byte[] = "1  2  3  4  5  6  7  8"
-data colours:       byte[] = "Red  Green  Blue  Cyan  Yellow  Magenta  White"
-
 var line_style:   byte = 1      // what new elements get
 var fill_style:   byte = 1
 var marker_style: byte = 3
@@ -778,43 +815,36 @@ proc its_style(kind: byte) -> byte {
     }
     return fill_style
 }
-proc change_style() {
-    var e = current
-    var words = &fill_styles[0]
-    var from: byte = 0
-    switch e.kind {
-        ARC, CIRCLE, LINES {
-            words = &line_styles[0]
-            from = 1
-        }
-        MARKERS {
-            words = &marker_styles[0]
-            from = 1
-        }
-        LETTERING {
-            words = &text_styles[0]
-            from = 1
-        }
-    }
-    var k = menu(words, 2, e.style - from)
-    if k == 0xFF { return }
-    k += from
-    e = current
-    e.style = k
-    changed = true
-    switch e.kind {
+/// What kind the Style menu is for
+proc style_kind() -> byte {
+    if current as word != 0 { return current.kind }
+    if new.kind != 0 { return new.kind }
+    return LINES
+}
+proc change_style(k: byte) {
+    switch style_kind() {
         ARC, CIRCLE, LINES { line_style = k }
         MARKERS { marker_style = k }
         LETTERING { text_size = k }
         else { fill_style = k }
     }
+    if current as word == 0 { return }
+    var e = current
+    e.style = k
+    changed = true
+    redraw()
+}
+proc change_colour(c: byte) {
+    colour = c
+    if current as word == 0 { return }
+    var e = current
+    e.colour = c
+    changed = true
     redraw()
 }
 
 // ------------------------------------------------------------- adding
 
-data add_menu: byte[] = "Arc  Bar  Circle  Lines  Markers  Polygon  Text"
-data open_menu: byte[] = "Open  Filled"
 data say_middle: byte[] = "PICK the center"
 data say_radius: byte[] = "PICK the radius"
 data say_begin:  byte[] = "PICK where the arc begins"
@@ -823,9 +853,10 @@ data say_corner: byte[] = "PICK a corner"
 data say_other:  byte[] = "PICK the opposite corner"
 data say_points: byte[] = "PICK points; DONE when finished"
 data say_start:  byte[] = "PICK where the text begins; DONE when finished"
-data say_type:   byte[] = "Text:"
-data say_full:   byte[] = "There is no more room in memory. PICK"
+data say_type:   byte[] = "Text: "
+data say_full:   byte[] = "There is no more room in memory.\0"
 
+proc too_much() { alert(&say_full, &ok_only) }
 proc begin_new(kind: byte) {
     fill(&new, 0, size(new))
     new.kind = kind
@@ -854,19 +885,11 @@ proc finish() {
     append(&new)
     if full {
         full = false
-        message(&say_full)
+        too_much()
         return
     }
     draw(current)
     surface_frame()
-}
-/// Open or filled? The kind is one more then.
-proc open_or_filled() -> bool {
-    var k = menu(&open_menu, 2, 0)
-    if k == 0xFF { return false }
-    new.kind = new.kind + k
-    new.style = its_style(new.kind)
-    return true
 }
 proc many_points() {
     var filled = new.kind == POLYGON
@@ -905,7 +928,7 @@ proc some_text() {
             append(&new)
             if full {
                 full = false
-                message(&say_full)
+                too_much()
                 return
             }
             draw(current)
@@ -916,51 +939,30 @@ proc some_text() {
         }
     }
 }
-proc add() {
-    var k = menu(&add_menu, 2, 3)
-    switch k {
-        0 {
-            begin_new(ARC)
+proc add(kind: byte) {
+    begin_new(kind)
+    switch kind {
+        ARC, PIE {
             if one_more(&say_middle, NOTHING) && one_more(&say_begin, RUBBER) {
                 x0 = new.at[0]
                 y0 = new.at[1]
-                if one_more(&say_end, RUBBER) && open_or_filled() { finish() }
+                if one_more(&say_end, RUBBER) { finish() }
             }
         }
-        1 {
-            begin_new(BAR)
-            if one_more(&say_corner, NOTHING) && one_more(&say_other, BOX) { finish() }
-        }
-        2 {
-            begin_new(CIRCLE)
-            if one_more(&say_middle, NOTHING) && one_more(&say_radius, RUBBER) && open_or_filled() { finish() }
-        }
-        3 {
-            begin_new(LINES)
-            many_points()
-        }
-        4 {
-            begin_new(MARKERS)
-            many_points()
-        }
-        5 {
-            begin_new(POLYGON)
-            many_points()
-        }
-        6 { some_text() }
+        BAR { if one_more(&say_corner, NOTHING) && one_more(&say_other, BOX) { finish() } }
+        CIRCLE, DISC { if one_more(&say_middle, NOTHING) && one_more(&say_radius, RUBBER) { finish() } }
+        LETTERING { some_text() }
+        else { many_points() }
     }
 }
 
 // ------------------------------------------------------------- changing
 
-data change_menu: byte[] = "Color  Style  Scale  Front  Back  Grid  Redraw"
-data say_which:   byte[] = "PICK an element; DONE when it is the right one"
+data say_idle:    byte[] = "PICK an element, or a menu: F E A C S V. The space bar or left button picks"
 data say_from:    byte[] = "PICK a reference point"
 data say_to:      byte[] = "PICK its new place; DONE when finished"
 data say_new:     byte[] = "PICK a corner of the new extent"
-data say_none:    byte[] = "There is no current element: SELECT one. PICK"
-data say_outside: byte[] = "It would not fit there. PICK"
-data say_text:    byte[] = "Text has sizes: CHANGE, STYLE. PICK"
+data say_outside: byte[] = "It would not fit there.\0"
 
 /// The element at x, y: the one in front, or the next one behind the current one there.
 proc element_here() -> *Element {
@@ -980,17 +982,20 @@ proc element_here() -> *Element {
     if passed && behind as word != 0 { return behind }
     return found
 }
-proc select() {
-    loop {
-        prompt(&say_which)
-        if point(NOTHING) == DONE { return }
-        var e = element_here()
-        if e as word != 0 {
-            unframe()
-            current = e
-            frame()
-        }
+proc select(e: *Element) {
+    if e as word == 0 { return }
+    unframe()
+    current = e
+    frame()
+}
+/// The element behind the current one in the list, or the first
+proc next_element() {
+    var e = first
+    if current as word != 0 {
+        e = next(current)
+        if e.bytes == 0 { e = first }
     }
+    if e.bytes != 0 { select(e) }
 }
 /// All points of e moved from x0, y0 to x, y; false: it does not fit.
 proc shift(e: *Element) -> bool {
@@ -1020,13 +1025,13 @@ proc move_or_copy(copying: bool) {
         prompt(&say_to)
         if point(BOX_THERE) == DONE { return }
         copy(&new, current as *byte, current.bytes)
-        if !shift(&new) { message(&say_outside) } else {
+        if !shift(&new) { alert(&say_outside, &ok_only) } else {
             if copying {
                 unframe()
                 append(&new)
                 if full {
                     full = false
-                    message(&say_full)
+                    too_much()
                     return
                 }
                 draw(current)
@@ -1043,10 +1048,6 @@ proc move_or_copy(copying: bool) {
     }
 }
 proc scale() {
-    if current.kind == LETTERING {
-        message(&say_text)
-        return
-    }
     prompt(&say_new)
     if point(NOTHING) == DONE { return }
     x0 = x
@@ -1093,75 +1094,6 @@ proc order(front: bool) {
     }
     redraw()
 }
-proc change() {
-    var k = menu(&change_menu, 2, 0)
-    if k == 0xFF { return }
-    if k < 5 && current as word == 0 {
-        if k != 0 {
-            message(&say_none)
-            return
-        }
-    }
-    switch k {
-        0 {
-            var c = menu(&colours, 2, colour - 1)
-            if c != 0xFF {
-                colour = c + 1
-                if current as word != 0 {
-                    current.colour = colour
-                    changed = true
-                    redraw()
-                }
-            }
-        }
-        1 { change_style() }
-        2 { scale() }
-        3 { order(true) }
-        4 { order(false) }
-        5 {
-            grid = !grid
-            redraw()
-        }
-        6 { redraw() }
-    }
-}
-
-data edit_menu: byte[] = "Add  Change  Select  Move  Copy  Undelete  Delete"
-proc edit() {
-    redraw()
-    var k: byte = 0
-    loop {
-        unframe()
-        surface_frame()
-        frame()
-        k = menu(&edit_menu, 1, k)
-        if k == 0xFF { break }
-        if k >= 3 && k != 5 && current as word == 0 { message(&say_none) } else {
-            switch k {
-                0 { add() }
-                1 { change() }
-                2 { select() }
-                3 { move_or_copy(false) }
-                4 { move_or_copy(true) }
-                5 {
-                    if gone.bytes != 0 {
-                        unframe()
-                        append(&gone)
-                        gone.bytes = 0
-                        draw(current)
-                        if full { full = false }
-                    }
-                }
-                6 {
-                    take_out(current, &gone)
-                    redraw()
-                }
-            }
-        }
-    }
-    there_is = true
-}
-
 // ------------------------------------------------------------- files
 
 data its_type:    byte[] = "DRW"
@@ -1176,8 +1108,7 @@ proc alert(lines: *byte, buttons: *byte) -> byte {
 }
 /// The file dialog; true: `file` is ready, in its user area.
 proc ask_file(title: *byte, button: *byte) -> bool {
-    clear_line(1)
-    clear_line(2)
+    prompt("")
     hi_begin()
     var ok = file_box(title, button, &its_type)
     hi_end()
@@ -1239,8 +1170,9 @@ proc recall() -> bool {
     changed = false
     gone.bytes = 0
     current = 0 as *Element
-    there_is = wrong == 0
+    its_name[0] = 0
     if wrong == 0 {
+        has_name()
         if first.bytes != 0 { current = first }
         return true
     }
@@ -1249,10 +1181,6 @@ proc recall() -> bool {
 }
 /// False: it is not saved, by choice or as it did not work.
 proc save() -> bool {
-    if !there_is {
-        alert("There is no picture yet:\0Create or Recall one.\0", &ok_only)
-        return false
-    }
     if !ask_file("Save the picture", "Save") { return false }
     var ok = bdos(17, (&file) as word) == 0xFF
     if !ok {
@@ -1278,13 +1206,62 @@ proc save() -> bool {
     bdos(26, 0x80)
     if ok { ok = bdos(16, (&file) as word) != 0xFF }
     file_leave()
-    if ok { changed = false } else { alert("The picture is not saved: the disk\0is full, or cannot be written.\0", &ok_only) }
+    if ok {
+        changed = false
+        has_name()
+        menu_bar()
+    } else { alert("The picture is not saved: the disk\0is full, or cannot be written.\0", &ok_only) }
     return ok
 }
 
-data main_menu: byte[] = "Create  Recall  Edit  Save  Exit"
 data no_gsx: byte[] = "GSXDRAW needs DDC128.PRL, and a video chip (VDC) with 64K\r\n$"
 data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
+
+/// What a key or an item does; false: the end
+proc command(k: byte) -> bool {
+    switch k {
+        DO_NEW {
+            if may_go() {
+                empty()
+                changed = false
+                gone.bytes = 0
+                its_name[0] = 0
+                redraw()
+            }
+        }
+        DO_OPEN { if may_go() && ask_file("Open a picture", "Open") { if recall() { redraw() } } }
+        DO_SAVE { save() }
+        DO_EXIT { return !may_go() }
+        'U' {
+            unframe()
+            append(&gone)
+            gone.bytes = 0
+            draw(current)
+            full = false
+        }
+        'M' { move_or_copy(false) }
+        DO_COPY { move_or_copy(true) }
+        DO_SCALE { scale() }
+        DO_FRONT { order(true) }
+        DO_BACK { order(false) }
+        0x7F {
+            take_out(current, &gone)
+            redraw()
+        }
+        K_TAB { next_element() }
+        'G' {
+            grid = !grid
+            redraw()
+        }
+        'R' { redraw() }
+        else {
+            if k >= DO_COLOUR && k < DO_COLOUR + 8 { change_colour(k - DO_COLOUR) } else if k >= DO_STYLE && k < DO_COLOUR {
+                change_style(k - DO_STYLE)
+            } else if k >= DO_ADD && k < DO_STYLE { add(k - DO_ADD) }
+        }
+    }
+    return true
+}
 
 proc main() {
     // a name behind the program's: before the disk's buffer is used
@@ -1307,50 +1284,61 @@ proc main() {
     copy(&ints, &about, 20)
     gsx(1, 0, 10)
     if ints_out[0] == 0 { fail(&no_gsx) }
-    var k: byte = 0
     if !hi_find() { fail(&no_gsx) }
+    hi_letters_ready()
+    ints[0] = 1                         // nothing is drawn over the bar (GEM's vs_clip)
+    points[0] = 0
+    points[1] = 0
+    points[2] = 32767
+    points[3] = TOP
+    gsx(129, 2, 1)
+    set_menu(0, " File ", &file_items[0], len(file_items))
+    set_menu(1, " Edit ", &edit_items[0], len(edit_items))
+    set_menu(2, " Add ", &add_items[0], len(add_items))
+    set_menu(3, " Color ", &colour_items[0], len(colour_items))
+    set_menu(M_STYLE, " Style ", &fill_items[0], len(fill_items))
+    set_menu(5, " View ", &view_items[0], len(view_items))
+    menu_bar()
     file_start()
     if named {
         if file.drive == 0 { file.drive = bdos(25, 0) + 1 }
         file_from(&file)
-        named = recall()
-    }
-    if named {
-        edit()
-        k = 3
+        recall()
     }
     redraw()
     loop {
-        k = menu(&main_menu, 1, k)
-        switch k {
-            0 {
-                if may_go() {
-                    empty()
-                    there_is = true
-                    changed = false
-                    gone.bytes = 0
-                    edit()
-                    k = 3
-                }
-            }
-            1 {
-                if may_go() && ask_file("Recall a picture", "Open") {
-                    if recall() {
-                        edit()
-                        k = 3
-                    } else { redraw() }
-                }
-            }
-            2 {
-                if there_is {
-                    edit()
-                    k = 3
-                } else { alert("There is no picture yet:\0Create or Recall one.\0", &ok_only) }
-            }
-            3 { save() }
-            4 { if may_go() { break } }
-            else { k = 0 }
+        if !framed {
+            surface_frame()
+            frame()
         }
+        prompt(&say_idle)
+        points[0] = x
+        points[1] = y
+        ints[0] = 1
+        gsx(28, 1, 1)
+        x = points_out[0]
+        y = points_out[1]
+        var k = upper(its_key(lo(ints_out[0])))
+        if k == PICK {
+            if y < TOP {
+                select(element_here())
+                k = 0
+            } else {
+                k = 0
+                var n = ui_title_at(0, lo(portion(x, 80, 32767)))
+                if y > BAR_Y && n != UI_NONE { k = choose(n, false) }
+            }
+        } else if k == DONE { k = choose(ui_now, true) } else {
+            for i in 0..6 {
+                if titles[i] == k {
+                    k = choose(i, true)
+                    break
+                }
+            }
+        }
+        if k == 8 { k = 0x7F }
+        if k == 0 || item_state(k) & UI_OFF != 0 { continue }
+        if !command(k) { break }
     }
     file_end()
     gsx(2, 0, 0)

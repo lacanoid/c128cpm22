@@ -88,7 +88,8 @@ To use it: `DDC128.PRL`, GSX.SYS and GSX.COM (below) on the disk, then `GSX PROG
   that was never drawn in gets the ink.
 - **After a program ends** without closing: a warm boot brings the text back.
 
-Times in ms, counted on the host (the Z80 and the 8502 at 2 MHz; the VDC's waits come on top):
+Times in ms, counted on the host (the Z80 and the 8502 at 2 MHz). **The VDC's waits come on top, and they are often the larger part**: what a C128
+needs, as VICE has it, is in docs/SPEED.md "Drawing"; the gains are smaller there.
 
 | | the Z80 alone (v0.9) | v0.10 | now |
 | --- | --- | --- | --- |
@@ -226,19 +227,23 @@ The table about slanted lines above was measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
-`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 14.4 KB in HZ/M (8.4 before it had dialogs). A small drawing program that works as DR Draw does ("first
-version like dr draw", the user), written from DR Draw's manual (docs/REFERENCES.md):
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 15.2 KB in HZ/M.
+A small drawing program. The first one worked as DR Draw does ("first version like dr draw", the user), from DR Draw's manual (docs/REFERENCES.md).
+Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus and dialogs on the hi-res screen"); what it can do is the same.
 
-- **PICK** is the space bar or the left button, **DONE** RETURN or the right one. In a menu also TAB, the first letter or 1-9.
-- **Main Menu**: Create, Recall, Edit, Save, Exit. Recall and Save have a file dialog, warnings are alerts (2026-12-30; docs/TWIN.md "The file
-  dialog"): DR Draw had a prompt for the name, and Directory in this menu.
-- **Edit Menu**: Add, Change, Select, Move, Copy, Undelete, Delete.
-- **Add**: Arc, Bar, Circle, Lines, Markers, Polygon, Text; arcs and circles open or filled; a rubber band shows the next line.
-- **Change**: Color, Style (lines, fillings, markers, the text's size), Scale, Front, Back, Grid, Redraw.
-- One element is the **current** one, with a dashed frame, its extent; most functions work on that one. A grid of 20 x 10 points,
-  to which points snap.
+- **PICK** is the space bar or the left button, **DONE** RETURN or the right one.
+- **A menu** opens by a click on its title or its first letter, the last one again by DONE. An item: a click, its key, its first letter.
+- **File**: New (^N), Open (^O), Save (^W), Exit (^Q), with file dialogs and alerts. The picture's name is at the bar's right end.
+- **Edit**: Undelete (U), Move (M), Copy, Scale, Front, Back, Delete (DEL), Next element (TAB). What cannot be done now is grey.
+- **Add**: arc, bar, circle, disc, lines, markers, polygon, text, wedge; a rubber band shows the next line.
+- **Color, Style**: a check mark shows the one in use. They change the current element; if there is none, they are for the next new one. The
+  Style menu is the lines', fillings', markers' or letters', by the current element, or else by what was added last.
+- **View**: Grid (G), Redraw (R).
+- One element is the **current** one, with a dashed frame, its extent. PICK on an element makes it the current one, again: the one
+  behind it. A grid of 20 x 10 points, to which points snap.
+- Nothing is drawn over the bar: the driver clips (function 129).
 
-Not as DR Draw: Select takes a point on the element (again: the one behind it), not a rectangle round a corner; Front is ours. Not
+Not as DR Draw, besides the menus: Select took a rectangle round a corner; Front is ours. Not
 there: zoom and pan, layouts and output, stroke fonts, scaling text, grid sizes. An element has 36 points at most, a text 70 letters.
 
 The buttons are looked at between drawing, so a click shorter than a redraw (1-3 s with the grid) is missed. Seen in VICE on 2.2 (a

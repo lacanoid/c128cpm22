@@ -1,0 +1,166 @@
+// ckdraw.hz - CKDRAW.COM: how long GSX's drawing takes, and TWIN's menus and dialogs over a picture (CKTWIN has those
+// on the text screen). On the diagnostics disk; docs/SPEED.md "Drawing" (the user, 2026-12-31). It needs GSX.SYS and
+// DDC128.PRL, which are on the system disk: in user area 0 of the current drive or of A:.
+
+program ckdraw
+stack 160
+limit 12000
+
+uses "hiui.hz"
+uses "twui.hz"
+uses "twtime.hz"
+uses "timing.hz"
+
+var control: word[12]
+var ints:    word[80]
+var points:  word[40]
+var ints_out:   word[80]
+var points_out: word[24]
+var block: word[5]
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+proc gsx(function: word, n_points: word, n_ints: word) {
+    control[0] = function
+    control[1] = n_points
+    control[3] = n_ints
+    bdos(115, (&block) as word)
+}
+proc set(function: word, value: word) {
+    ints[0] = value
+    gsx(function, 0, 1)
+}
+proc clear() { gsx(3, 0, 0) }
+// places in dots of 640 x 200, from the bottom left, as GSX wants them: 51.2 and 163.8 units
+proc across(x: word) -> word { return x * 51 + (x * 51 >> 8) + 5 }
+proc up(y: byte) -> word { return word(y) * 164 - (word(y) * 5 >> 5) + 20 }
+proc place(n: byte, x: word, y: byte) {
+    points[n << 1] = across(x)
+    points[(n << 1) + 1] = up(y)
+}
+proc line(x0: word, y0: byte, x1: word, y1: byte) {
+    place(0, x0, y0)
+    place(1, x1, y1)
+    gsx(6, 2, 0)
+}
+proc bar(x0: word, y0: byte, x1: word, y1: byte) {
+    place(0, x0, y0)
+    place(1, x1, y1)
+    control[5] = 1
+    gsx(11, 2, 0)
+}
+proc letters(x: word, y: byte) {
+    place(0, x, y)
+    for i in 0..40 { ints[i] = word(tw_line[i]) }
+    gsx(8, 1, 40)
+}
+/// Solid (0) or halftone n, in this colour
+proc paint(c: word, tone: word) {
+    set(25, c)
+    set(23, 2)
+    set(24, tone)
+    if tone == 0 { set(23, 1) }
+}
+const OVER = 3                  // XOR
+const NEW  = 1
+
+proc time_gsx() {
+    start()
+    repeat 4 { clear() }
+    took("Clear the screen", 4)
+    set(17, 7)
+    set(15, 1)
+    start()
+    for i in 0..5 { line(20, 10 + i * 8, 620, 110 + i * 8) }
+    took("A slanted line, 600 x 100 dots", 5)
+    start()
+    for i in 0..5 { line(23 + word(i) * 40, 20, 23 + word(i) * 40, 170) }
+    took("An upright line, 150 dots", 5)
+    start()
+    for i in 0..10 { line(20, 20 + i * 12, 620, 20 + i * 12) }
+    took("A level line, 600 dots", 10)
+    set(32, OVER)
+    start()
+    for i in 0..5 { line(20, 14 + i * 8, 620, 114 + i * 8) }
+    took("A slanted line in XOR", 5)
+    set(32, NEW)
+    clear()
+    paint(4, 0)
+    start()
+    for i in 0..5 { bar(40 + word(i) * 8, 20 + i * 4, 439 + word(i) * 8, 169 + i * 4) }
+    took("A solid box, 400 x 150", 5)
+    paint(5, 3)
+    start()
+    for i in 0..5 { bar(40 + word(i) * 8, 20 + i * 4, 439 + word(i) * 8, 169 + i * 4) }
+    took("A box with a halftone, 400 x 150", 5)
+    clear()
+    paint(2, 0)
+    start()
+    repeat 2 {
+        place(0, 100, 20)
+        place(1, 400, 20)
+        place(2, 250, 169)
+        gsx(9, 3, 0)
+    }
+    took("A filled triangle, 300 x 150", 2)
+    clear()
+    paint(6, 0)
+    start()
+    repeat 2 {
+        place(0, 320, 100)
+        points[2] = 0
+        points[3] = 0
+        points[4] = 4096
+        points[5] = 0
+        control[5] = 4
+        gsx(11, 3, 0)
+    }
+    took("A filled circle, radius 80", 2)
+    clear()
+    set(22, 7)
+    points[0] = 0
+    points[1] = 1200
+    gsx(12, 1, 0)
+    start()
+    for i in 0..3 { letters(80, 40 + i * 8) }
+    took("40 letters, at a multiple of 8 dots", 3)
+    start()
+    for i in 0..3 { letters(83, 91 + i * 9) }
+    took("40 letters, anywhere else", 3)
+    clear()
+    start()
+    repeat 1 {
+        place(0, 200, 50)
+        place(1, 399, 149)
+        for i in 0..4 { ints[i] = word(i) + 1 }
+        control[5] = 2
+        control[6] = 2
+        control[7] = 2
+        control[8] = 1
+        gsx(10, 2, 4)
+    }
+    took("A cell array of 4 colours, 200 x 100", 1)
+}
+
+data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
+proc main() {
+    block[0] = (&control[0]) as word
+    block[1] = (&ints[0]) as word
+    block[2] = (&points[0]) as word
+    block[3] = (&ints_out[0]) as word
+    block[4] = (&points_out[0]) as word
+    copy(&ints, &about, 20)
+    gsx(1, 0, 10)
+    if ints_out[0] == 0 || !hi_find() {
+        print("This needs GSX: GSX.SYS and DDC128.PRL, and a video chip (VDC) with 64K\r\n")
+        return
+    }
+    time_gsx()
+    hi_letters_ready()
+    time_twin()
+    gsx(2, 0, 0)
+    put(0x1A)
+    print("CKDRAW: milliseconds each\r\n\r\n")
+    show_times()
+}

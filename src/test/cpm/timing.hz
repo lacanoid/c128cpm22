@@ -1,0 +1,140 @@
+// timing.hz - how long something takes, by CIA2's timers A and B chained: for CKDRAW and CKTWIN (docs/SPEED.md
+// "Drawing"). The program has a bdos(function, de).
+
+/// CIA2's timers from FFFFFFFF down, one clock cycle each
+asm proc start() trusted {
+        LD    BC,0DD0Dh
+        LD    A,3
+        OUT   (C),A             ; no interrupts of theirs
+        XOR   A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        DEC   A
+        LD    C,4
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,15
+        LD    A,51h
+        OUT   (C),A
+        DEC   C
+        LD    A,11h
+        OUT   (C),A
+        RET
+}
+/// Stops them: the cycles since, in 64s: up to four million, else FFFFh
+asm proc stop() -> word in HL trusted {
+        LD    BC,0DD0Eh
+        XOR   A
+        OUT   (C),A
+        LD    C,6
+        IN    A,(C)
+        CPL
+        LD    D,A               ; bits 16-23
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    H,A
+        DEC   C
+        IN    A,(C)
+        CPL
+        LD    L,A
+        LD    A,D
+        CP    40h
+        JR    C,STP0
+        LD    HL,0FFFFh         ; too long
+        RET
+STP0:   LD    B,6
+STP1:   SRL   D
+        RR    H
+        RR    L
+        DJNZ  STP1
+        RET
+}
+struct Timed {
+    text:  *byte
+    times: byte                 // so often it was done
+    took:  word                 // in all, 64 cycles
+}
+var timed:   Timed[24]
+var n_timed: byte
+
+/// Notes how long `times` of this took, since start()
+proc took(text: *byte, times: byte) {
+    var n = stop()
+    var t = &timed[n_timed]
+    t.text = text
+    t.times = times
+    t.took = n
+    n_timed++
+}
+/// n * 64 cycles for `times` of them -> tenths of a millisecond each (PAL: 985.248 cycles a ms): n * 0.65 / times
+proc tenths(n: word, times: byte) -> word {
+    var high: byte = 0          // n * 13 in 24 bits, then divided by times * 20
+    var low: word = 0
+    repeat 13 {
+        low += n
+        if low < n { high++ }
+    }
+    var by = word(times) * 20
+    var rest: word = 0
+    var q: word = 0
+    repeat 24 {
+        rest = rest << 1
+        if high >= 0x80 { rest++ }
+        high = high << 1
+        if low >= 0x8000 { high++ }
+        low = low << 1
+        q = q << 1
+        if rest >= by {
+            rest -= by
+            q++
+        }
+    }
+    return q
+}
+proc put(c: byte) { bdos(2, word(c)) }
+proc print(s: *byte) {
+    var p = s
+    while *p != 0 { put(*p++) }
+}
+data tens: word[] = { 10000, 1000, 100, 10, 1 }
+/// n tenths: "1234.5", 7 wide
+proc show_ms(n: word) {
+    var left = n
+    var begun = false
+    put(' ')
+    for i in 0..5 {
+        var digit: byte = '0'
+        while left >= tens[i] {
+            left -= tens[i]
+            digit++
+        }
+        if digit != '0' || i >= 3 { begun = true }
+        if i == 4 { put('.') }
+        if begun { put(digit) } else { put(' ') }
+    }
+}
+/// All that was measured
+proc show_times() {
+    for i in 0..n_timed {
+        var t = &timed[i]
+        print(t.text)
+        var pad = 40 - text_length(t.text)
+        repeat pad { put(' ') }
+        if t.took == 0xFFFF { print("too long") } else { show_ms(tenths(t.took, t.times)) }
+        print("\r\n")
+    }
+}
+proc text_length(s: *byte) -> byte {
+    var n: byte = 0
+    var p = s
+    while *p++ != 0 { n++ }
+    return n
+}

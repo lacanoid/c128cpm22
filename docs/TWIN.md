@@ -217,12 +217,17 @@ come over an open dialog.
 - What is under menus and dialogs is kept in the VDC's spare memory: 1968 cells for all that is open.
 - Tables cost little: TWDEMO's Settings dialog is 110 bytes of parts and 20 lines. twui.hz itself is about 5K.
 
-### Dialogs on the hi-res screen
+### Menus and dialogs on the hi-res screen
 
-A GSX program can have the same dialogs and alerts (no menus): it says `uses "hiui.hz"` in place of twin.hzi. That file has the calls twui.hz draws with
-(VTEXT, VCELL, VBOX, VSAVE, VREST, `wait_event`), for the GSX driver's picture: the same 80 x 25 cells, letters and colours. Around the dialogs
-the program calls `hi_begin` and `hi_end`: a cross (the GSX driver's) is the mouse's pointer in between.
+A GSX program can have the same menus, dialogs and alerts: it says `uses "hiui.hz"` in place of twin.hzi (menus since 2026-12-31, GSXDRAW uses them). That
+file has the calls twui.hz draws with (VTEXT, VCELL, VBOX, VSAVE, VREST, `wait_event`), for the GSX driver's picture: the same 80 x 25 cells, letters and
+colours. Around menus and dialogs the program calls `hi_begin` and `hi_end`: a cross (the GSX driver's) is the mouse's pointer in between.
 
+- **The bar** is the program's row 0. It draws it with `ui_write` and `ui_bar` after each clearing of the screen (`hi_letters_ready()` once before),
+  and keeps the driver's drawing out of it by function 129 (clipping).
+- **Outside of menus GSX's locator has the mouse.** The program looks whether a click was in the bar (`ui_title_at`) and calls `ui_menu(n, false)`; for a key
+  `ui_menu(n, true)`. The next place for the locator is where the mouse went meanwhile: `choose` in gsxdraw.hz does all of this.
+- **Speed**: a menu over a picture takes 5 times as long as in text, 0.44 s to open (docs/SPEED.md "Drawing").
 - It writes into the VDC itself, not through GSX, whose text takes 20 ms a letter: a dialog would need several seconds. So it is for our driver only.
 - What a dialog covers goes to C000 in the VDC's memory and comes back to the point, 1365 cells in all. A picture of the screen
   (C= P) that was not saved yet is gone then.

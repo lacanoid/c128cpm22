@@ -1,0 +1,33 @@
+// cktwin.hz - CKTWIN.COM: how long TWIN's menus, dialogs and text take on the text screen; CKDRAW has the same over a
+// picture. On the diagnostics disk; docs/SPEED.md "Drawing". 80 columns, colour.
+
+program cktwin
+stack 160
+limit 12000
+
+uses "twin.hzi"
+uses "twui.hz"
+uses "twtime.hz"
+uses "timing.hz"
+
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A {
+        JP    5
+}
+asm proc exit() trusted {
+        JP    0
+}
+proc main() {
+    if TWINIT() {
+        print("CKTWIN needs CP/M for the C128.\r\n")
+        exit()
+    }
+    open_screen()
+    mouse(0)
+    time_twin()
+    close_screen()
+    put(0x1A)
+    print("CKTWIN: milliseconds each, TWIN on the text screen\r\n\r\n")
+    show_times()
+    exit()
+}
+include "twin.z80"

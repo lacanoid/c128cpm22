@@ -769,6 +769,10 @@ a newer cut is there; of the introduction and what-is-new only the newest (the u
 own (`CPU 6502` in its asm; hex as `$7C` there, EQUs before it), called by mailbox byte 0 = 80h; build/ddcfast.inc has ddcfast.s's addresses. Block copies: function 109, on the host only
 so far. 20 bytes free in bank 0's part; CROSS is in ROWS' page (0900). Compare pictures with one ink: with three colours in a cell the order of drawing decides. The next
 room: larger letters by the 8502, instead of DRAW_GLYPH (374 bytes). z80run's 8502 stops at instructions it does not know: add them.
+**TWIN's menus over a picture** (2026-12-31; docs/TWIN.md "Menus and dialogs on the hi-res screen"): hiui.hz has them, GSXDRAW uses them (row 0 the bar, row 1 the prompts,
+function 129 keeps drawing out). `choose` in gsxdraw.hz is the example. README's and the films' pictures of GSXDRAW (docs/pictures, films/takes.py GC, GD: keys)
+still show the old menus: make them again for the release. **CKDRAW, CKTWIN** (diag disk; timing.hz, twtime.hz; docs/SPEED.md "Drawing"): the host's cycle counts leave out the
+VDC's waits, which are half or more of drawing: quote VICE's times only. Next: a menu over a picture opens in 0.44 s, VBOX fills what the items write again.
 **ZCPR's line buffer is 80 bytes, the word COM behind it**: handover.hz copied 122, so SET, SHOW, SHELL= broke ZSDOS's disk (v0.9; fixed 2026-12-31).
 Try new commands on all four systems in cpm128: it takes seconds.
 **v0.10's films** (2026-12-31): whats-new-0.10, other-programs, on-a-mac, introduction again; films/mac.py makes takes from cpm128. Filming showed: a

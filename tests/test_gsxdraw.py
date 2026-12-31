@@ -74,14 +74,14 @@ class GsxDraw(unittest.TestCase):
         return self.files
 
     def saved(self, keys, **kw):
-        """what it saves after these keys in the Edit Menu of a new picture"""
-        return elements(self.draw("C" + keys + "\rSA\r", **kw)["A.DRW"])
+        """what it saves after these keys in a new picture (File, Save)"""
+        return elements(self.draw(keys + "FSA\r", **kw)["A.DRW"])
 
     M = (16384, 16380)
 
     def test_shapes(self):
         e = self.saved("AB " + move(2, 1) + " " +                               # a bar
-                       "AC " + move(2, 0) + " F" +                              # a disc
+                       "AD " + move(2, 0) + " " +                              # a disc
                        "AP " + move(0, -2) + " " + move(-2, 0) + " \r" +         # a triangle
                        "AM " + move(1, 0) + " \r" +
                        "AT " + "Hi, C128\r\r")
@@ -94,50 +94,50 @@ class GsxDraw(unittest.TestCase):
 
     def test_picture(self):
         """a bar is where it should be, solid, then green with a frame round it"""
-        self.draw("CAB " + move(4, 3) + " CCG")
+        self.draw("AB " + move(4, 3) + " CG")
         at = self.picture.at
-        self.assertEqual({at(x, y) for y in range(100, 129) for x in range(320, 401)}, {5})
+        self.assertEqual({at(x, y) for y in range(100, 124) for x in range(320, 390)}, {5})
         self.assertNotIn(5, {at(x, y) for y in range(96, 134) for x in list(range(300, 314)) + list(range(410, 430))})
         self.assertIn(15, {at(x, y) for x in range(320, 400) for y in (95, 96, 97)})
 
     def test_change(self):
         two = "AB " + move(2, 1) + " AB " + move(-1, 2) + " "
-        e = self.saved(two + "CCRCS4" + "CB")
+        e = self.saved(two + "CRS4" + "EB")
         self.assertEqual([x[:3] for x in e], [(BAR, 1, 5, )[:3], (BAR, 7, 1)])     # red, halftone 4, now the first
-        e = self.saved(two + "CS1D")
+        e = self.saved(two + "S1\x7f")
         self.assertEqual(len(e), 1)
-        e = self.saved(two + "DU")
+        e = self.saved(two + "\x7fU")
         self.assertEqual(len(e), 2)
-        e = self.saved(two + "D" + "5" + "\r")                                      # nothing is current: a message
+        e = self.saved(two + "ED" + "M" + "EM\x1b")                               # nothing is current: no Move
         self.assertEqual(len(e), 1)
 
     def test_move_copy_scale(self):
         bar = "AB " + move(2, 1) + " "
         e = self.saved(bar + "M " + move(3, -2) + " \r")
         self.assertEqual(e[0][3], [(19456, 13104), (21504, 14742)])
-        e = self.saved(bar + "5 " + move(3, 0) + " " + move(3, 0) + " \r")
+        e = self.saved(bar + "EC " + move(3, 0) + " " + move(3, 0) + " \r")
         self.assertEqual([x[3][0][0] for x in e], [x[3][0][0] for x in e][:1] + [e[0][3][0][0] + 3072, e[0][3][0][0] + 6144])
-        e = self.saved(bar + "C3 " + move(-4, -4) + " ")
+        e = self.saved(bar + "ES " + move(-4, -4) + " ")
         a, b = e[0][3]
         self.assertEqual((b[0] - a[0], b[1] - a[1]), (4096, 6552))
 
     def test_select(self):
         """the one in front, then the one behind it"""
         both = "AB " + move(4, 4) + " " + move(-3, -3) + "AB " + move(1, 1) + " "
-        e = self.saved(both + "S " + "\rCCR")
+        e = self.saved(both + " " + "CR")
         self.assertEqual(sorted(x[1] for x in e), [1, 7])
 
     def test_recall(self):
-        a = self.draw("CAC " + move(3, 0) + " O\rSCIRC\r")["CIRC.DRW"]
-        b = self.draw("\rS\x15B\r", files=[("CIRC.DRW", a)], args=["CIRC"])
+        a = self.draw("AC " + move(3, 0) + " FSCIRC\r")["CIRC.DRW"]
+        b = self.draw("FS\x15B\r", files=[("CIRC.DRW", a)], args=["CIRC"])
         self.assertEqual(b["B.DRW"], a)
         first = [self.picture.at(x, 100) for x in range(640)]
-        self.draw("RCIRC\r\rS\x15C\r", files=[("CIRC.DRW", a)])
+        self.draw("FOCIRC\r" + "FS\x15C\r", files=[("CIRC.DRW", a)])
         self.assertEqual(self.files["C.DRW"], a)
         self.assertEqual([self.picture.at(x, 100) for x in range(640)], first)
-        self.assertIn("A.DRW", self.draw("CAC " + move(3, 0) + " O\r" + "RF\x15NONE\r\rS\x15A\r"))   # none: ours stays
+        self.assertIn("A.DRW", self.draw("AC " + move(3, 0) + " " + "FOF\x15NONE\r\rFS\x15A\r"))   # none: ours stays
         for bad in (b"x" * 256, a[:8] + b"\xff\xff" + a[10:], a[:16] + b"\x05" + a[17:], b""):      # not ours, or damaged
-            self.draw("RBAD\r\rE\r", files=[("BAD.DRW", bad)])
+            self.draw("FOBAD\r\r", files=[("BAD.DRW", bad)])
 
     def test_examples(self):
         """the pictures on the disk (tools/mkdrw.py): read, drawn and saved again, all is the same"""
@@ -145,43 +145,64 @@ class GsxDraw(unittest.TestCase):
             with self.subTest(name):
                 data = mkdrw.make(name)
                 self.assertLessEqual(len(data), 2048)               # one block of the disk
-                files = self.draw("RP\r\rS\x15A\r", files=[("P.DRW", data)])
+                files = self.draw("FOP\r" + "FS\x15A\r", files=[("P.DRW", data)])
                 self.assertEqual(elements(files["A.DRW"]), elements(data))
 
     def test_leaves(self):
         """an unsaved picture is asked about; it ends"""
-        self.draw("CAB " + move(1, 1) + " \r5F" + "\xff" * 9)
+        self.draw("AB " + move(1, 1) + " FEF" + "\xff" * 9)
         self.assertIn("exit ", self.how)
 
     def test_dialogs(self):
         """what they cover comes back; an unsaved picture can be saved on the way out"""
-        bar = "CAB " + move(2, 1) + " \r"
-        self.draw(bar + "S\x1b")
+        bar = "AB " + move(2, 1) + " "
+        self.draw(bar + "FS\x1b")
         before = self.picture.vdc[0x4000:0xBF40]
-        self.draw(bar + "S")
+        self.draw(bar + "FS")
         self.assertNotEqual(self.picture.vdc[0x4000:0xBF40], before)
-        self.draw(bar + "SS\x1bS\x1b")
+        self.draw(bar + "FSS\x1bFS\x1b")
         self.assertEqual(self.picture.vdc[0x4000:0xBF40], before)
-        self.draw(bar + "SA?\r\r\x1b")                          # an alert over the dialog
+        self.draw(bar + "FSA?\r\r\x1b")                          # an alert over the dialog
         self.assertEqual(self.picture.vdc[0x4000:0xBF40], before)
-        self.assertIn("ONE.DRW", self.draw(bar + "5SONE\r" + "\xff" * 9))
+        self.assertIn("ONE.DRW", self.draw(bar + "FESONE\r" + "\xff" * 9))
         self.assertIn("exit ", self.how)
-        two = self.draw(bar + "SA\rS\x15A.DRW\r\t\rSB\r")          # Replace? Cancel
+        two = self.draw(bar + "FSA\rFS\x15A.DRW\r\t\rFSB\r")          # Replace? Cancel
         self.assertEqual(sorted(two), ["A.DRW"])
 
     def test_choose(self):
         """a name from the list: down into it, down, RETURN"""
-        a, b = (self.draw("CAB " + move(n, 1) + " \rSX\r")["X.DRW"] for n in (1, 3))
+        a, b = (self.draw("AB " + move(n, 1) + " FSX\r")["X.DRW"] for n in (1, 3))
         files = [("AA.DRW", a), ("BB.DRW", b), ("CC.TXT", b)]
-        d = self.draw("R" + "\x18\x18\r" + "\rS\x15NEW\r", files=files)
+        d = self.draw("FO" + "\x18\x18\r" + "FS\x15NEW\r", files=files)
         self.assertEqual(d["NEW.DRW"], b)
-        d = self.draw("R" + "\tA\r" + "\rS\x15NEW\r", files=files)
+        d = self.draw("FO" + "\tA\r" + "FS\x15NEW\r", files=files)
         self.assertEqual(d["NEW.DRW"], a)
 
     def test_mouse(self):
-        """clicks in the menus and on the drawing surface"""
-        self.draw("CA2" + "\xff" * 12, mouse="0,0,0 " * 12 + "0,0,1 0,0,0 40,-20,0 0,0,0 0,0,1 0,0,0 ")
+        """clicks on the drawing surface"""
+        self.draw("AB" + "\xff" * 12, mouse="0,0,0 " * 12 + "0,0,1 0,0,0 40,-20,0 0,0,0 0,0,1 0,0,0 ")
         self.assertTrue(any(self.picture.at(x, y) == 15 for x in range(330, 380) for y in range(104, 116)))
+
+    def test_menus(self):
+        """each menu, opened and left: the picture is as it was, to the point; the bar stays"""
+        bar = "AB " + move(4, 4) + " "
+        self.draw(bar)
+        before = self.picture.vdc[0x4000:0xBF40]
+        for keys in ("F\x1b", "E\x1b", "A\x1b", "C\x1b", "S\x1b", "V\x1b", "\r\x04\x04\x04\x04\x04\x04\x13\x1b", "\x1b\x18\x18\x05\x1b"):
+            with self.subTest(keys):
+                self.draw(bar + keys)
+                self.assertEqual(self.picture.vdc[0x4000:0xBF40], before)
+        self.assertEqual(self.picture.vdc[0x8000 + 79], 0xF0)                 # the bar's right end: black on white
+
+    def test_menu_keys(self):
+        """the shortcuts beside the items, TAB for the next element, what the menus say no to"""
+        two = "AB " + move(2, 1) + " AB " + move(-1, 2) + " "
+        self.assertEqual(elements(self.draw(two + "\x17A\r")["A.DRW"]), self.saved(two))         # ^W saves
+        self.assertEqual([x[1] for x in self.saved(two + "\tCR")], [1, 7])                        # behind the last: the first
+        self.assertEqual(len(self.saved("U" + "\x7f" + "M" + two)), 2)                            # nothing to do: nothing done
+        self.assertEqual(self.saved("CRSF" + "\x1b" + "AB " + move(1, 1) + " ")[0][1], 1)         # for the next one
+        self.assertEqual(self.saved("AW " + move(3, 0) + " " + move(-3, 3) + " ")[0][0], PIE)
+        self.assertEqual(elements(self.draw(two + "\x0eF" + "FSA\r")["A.DRW"]), [])               # New
 
 
 if __name__ == "__main__":

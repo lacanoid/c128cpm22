@@ -855,20 +855,24 @@ Pictures to look at and change (DIR *.DRW): HOUSE HARBOUR C128 SYSTEM
 STAR SPACE CITY BALLOONS BUSINESS HAT (the last five are not on ZSDOS's
 disk), and STYLES, which shows all fillings, lines, markers and colors.
 
-  PICK   the left button, or space. The mouse or the cursor keys move
-         the cross; in a menu also TAB, a first letter, or 1-9
-  DONE   the right button, or RETURN: finished, or a menu back
+The menus are at the top: click a title, or press its first letter
+(File Edit Add Color Style View). RETURN or the right button opens the
+last one again.
 
-Main Menu: Create a new picture, Recall one from the disk, Edit, Save,
-Exit (5). Recall and Save ask with a dialog: type a name, or click one in
-the list (twice: open it); other drives and user areas are beside it. By
-keys: TAB goes on, the cursor keys choose, RETURN is OK, ESC Cancel.
-Edit Menu: Add an element, Change it, Select another, Move, Copy (5),
-Undelete the last one deleted, Delete.
-The element in the dashed frame is the current one: Change, Move, Copy
-and Delete are about that one.
-Change: Color, Style, Scale to a new size, Front, Back, Grid on and
-off, Redraw.
+  PICK   the left button, or space. The mouse or the cursor keys move
+         the cross. On an element: it becomes the current one, with a
+         dashed frame; again: the one behind it. TAB: the next one
+  DONE   the right button, or RETURN: finished
+
+File: New, Open, Save, Exit; by keys ^N ^O ^W ^Q. Open and Save have a
+dialog: type a name, or click one in the list (twice: open it); other
+drives and user areas are beside it. TAB goes on, RETURN is OK, ESC
+Cancel.
+Add: what to draw. Then PICK its points; DONE ends lines, polygons and
+markers.
+Edit (Move, Copy, Scale, Front, Back, Delete), Color and Style are for the
+current element; with none, Color and Style are for the next new one.
+Undelete brings the last deleted one back. View: the grid, on or off.
 It needs a VDC with 64K.
 @CKGSX
 CKGSX - pictures drawn with GSX

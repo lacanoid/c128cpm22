@@ -1,15 +1,16 @@
-// hiui.hz - TWIN's drawing and event calls for a program on the hi-res screen (docs/TWIN.md "Dialogs on the hi-res
-// screen"): `uses "hiui.hz"` in place of twin.hzi, then `uses "twui.hz"`, and that file's dialogs and alerts come over a
+// hiui.hz - TWIN's drawing and event calls for a program on the hi-res screen (docs/TWIN.md "Menus and dialogs on the hi-res
+// screen"): `uses "hiui.hz"` in place of twin.hzi, then `uses "twui.hz"`, and that file's menus, dialogs and alerts come over a
 // GSX picture, in the text screen's 80 x 25 cells and TWIN's colours.
 //
 //     hi_find()                    once, first; false: not our BIOS
-//     hi_begin() ... hi_end()      around dialogs: the mouse's pointer is on the screen in between
+//     hi_begin() ... hi_end()      around menus and dialogs: the mouse's pointer is on the screen in between
+//     hi_letters_ready()           before text outside of them (VTEXT, ui_bar)
 //
 // It draws straight into the VDC's memory, where our GSX driver has its picture (docs/VDCMODES.md, mode 4: bitmap at
 // 4000h, colours for cells of 8 x 2 points at 8000h). GSX takes 20 ms for a letter, this 0.3. What a dialog covers is copied to
 // C000h, spare memory of the VDC, so it comes back to the point; the driver need not know. (Pictures of the screen, C= P, are
 // kept there too: one that SCREEN has not saved yet is gone then.)
-// No menus: twui.hz's ui_bar and ui_menu are not for this.
+// Between them GSX's locator has the mouse; a click in the bar is the program's to see: gsxdraw.hz.
 
 const EVKEY  = 1                // as twin.hzi has them
 const EVDOWN = 2
@@ -216,12 +217,13 @@ HLT8:   IN    A,(C)
 
 // ------------------------------------------------------------- what twui.hz calls
 
-// glyphs of the second set that it uses, at our letters 0C-0F: boxed arrows, a shade, solid
+// glyphs of the second set that it uses, at our letters 0C-10: boxed arrows, a shade, solid, a check mark
 data hi_glyphs: byte[] = {
     0xFF, 0x81, 0x99, 0xBD, 0x99, 0x99, 0x81, 0xFF,
     0xFF, 0x81, 0x99, 0x99, 0xBD, 0x99, 0x81, 0xFF,
     0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55,
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x01, 0x03, 0x06, 0x8C, 0xD8, 0x70, 0x20, 0x00,
 }
 var hi_one: byte[2]
 
@@ -243,6 +245,7 @@ proc VTEXT(s: *byte, row: byte, col: byte) {
     hi_letters(s, hi_bitmap_at(row, col))
 }
 proc VCELL(c: byte, row: byte, col: byte) {
+    if TWAT & 0x80 != 0 && c == 0x44 { c = 0x10 }
     switch c {
         0xA3 { c = 0x0C }
         0xA4 { c = 0x0D }
@@ -327,7 +330,6 @@ proc VREST() {
     hi_free = k.at
     if k.rows != 0 { hi_move(k, true) }
 }
-proc item_state(key: byte) -> byte { return 0 }     // (menus: not here)
 proc TWSND(slot: byte) { }                          // (TWIN's sounds are not loaded)
 proc TWDLY(tenths: byte) -> bool { return false }
 
@@ -376,11 +378,11 @@ proc TWEND() {
     hi_lock--
     if hi_lock == 0 && hi_mouse != 0 { hi_pointer() }
 }
-proc hi_begin() {
+proc hi_letters_ready() {
     if hi_font['A' + 128 * 2] == 0 {                // the first time (an A's third row is not empty)
         hi_get_font()
         var g = &hi_glyphs[0]
-        for i in 0x0C..0x10 {
+        for i in 0x0C..0x11 {
             var to = &hi_font[0] + word(i)
             repeat 8 {
                 *to = *g++
@@ -388,6 +390,9 @@ proc hi_begin() {
             }
         }
     }
+}
+proc hi_begin() {
+    hi_letters_ready()
     hi_held = hi_buttons()
     hi_mouse = 0
     if hi_held != 0xFF {

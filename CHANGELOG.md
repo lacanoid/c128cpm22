@@ -7,8 +7,12 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
-- **Nearly all drawing in GSX programs is the 8502's now** (DR Graph, GSXDRAW, CKGSX). Against v0.10: text 7 to 17 times as fast (upright, of the
-  smallest size), filled areas and circles 1.5 to 2 times, lines in XOR 2 to 3 times, cell arrays more than 20 times.
+- **GSXDRAW has pull-down menus** at the top of the picture: File, Edit, Add, Color, Style, View, for mouse and keys, with shortcuts, check marks,
+  and grey for what cannot be done now. A click on an element makes it the current one, TAB goes to the next. DR Draw's two lines of menus are gone.
+- **TWIN's menus work over a GSX picture**, from the same source as on the text screen (docs/TWIN.md).
+- **Nearly all drawing in GSX programs is the 8502's now** (DR Graph, GSXDRAW, CKGSX). Against v0.10, in VICE: text 4 to 6 times as fast (upright, of the
+  smallest size), lines in XOR 1.5 times, filled areas and circles 1.2 to 1.3, cell arrays 14. A halftone box and an upright line became some 10 and 17% slower.
+- **How fast all this is**, with graphs: docs/SPEED.md "Drawing"; measured by CKDRAW and CKTWIN, new on the diagnostics disk.
 - **The GSX driver copies blocks of the screen**, also to the video chip's spare memory and back (function 109), for windows and menus over a picture.
 - **The GSX driver can keep drawing inside a rectangle** (function 129, GEM's `vs_clip`): the first step to windows over a picture.
 - **The pointer in GSX programs and their dialogs** is a cross everywhere, and is drawn in half the time.

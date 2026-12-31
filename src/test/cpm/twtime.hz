@@ -1,0 +1,77 @@
+// twtime.hz - TWIN's menu, dialog and text, timed: the same for CKTWIN (the text screen) and CKDRAW (over a GSX
+// picture), so the two can be compared (the user, 2026-12-31: "text vs bitmap twin as well"). docs/SPEED.md "Drawing".
+
+data tw_items: Item[] = {
+    { "Undelete", 'U' },
+    { "", 0 },
+    { "Move", 'M' },
+    { "Copy", 0x80 },
+    { "Scale", 0x81 },
+    { "Front", 0x82 },
+    { "Back", 0x83 },
+    { "", 0 },
+    { "Delete", 0x7F },
+    { "Next element", K_TAB },
+}
+data tw_menus: Menu[] = {
+    { " File ", &tw_items[0], len(tw_items) },
+    { " Edit ", &tw_items[0], len(tw_items) },
+    { " Add ", &tw_items[0], len(tw_items) },
+    { " Color ", &tw_items[0], len(tw_items) },
+    { " Style ", &tw_items[0], len(tw_items) },
+    { " View ", &tw_items[0], len(tw_items) },
+}
+proc item_state(key: byte) -> byte { return 0 }
+
+var tw_name:   byte[31]
+var tw_loud:   byte
+var tw_colour: byte = 1
+data tw_parts: Part[] = {
+    { UI_TEXT,   2, 3, 6, "Name:", 0, "", 0 },
+    { UI_EDIT,   2, 10, 16, "", 0, &tw_name[0], 30 },
+    { UI_CHECK,  4, 3, 12, "Loud", 0, &tw_loud, 0 },
+    { UI_RADIO,  5, 3, 12, "Red", 0, &tw_colour, 1 },
+    { UI_RADIO,  6, 3, 12, "Green", 0, &tw_colour, 2 },
+    { UI_BUTTON, 8, 6, 10, "OK", 'O', "", 0 },
+    { UI_BUTTON, 8, 18, 10, "Cancel", 'C', "", 0 },
+}
+data tw_dialog: Dialog = { "A dialog", &tw_parts[0], len(tw_parts), 10, 34 }
+data tw_line: byte[] = "The quick brown fox jumps over the lazy dog, and the dog does not mind it a bit."
+
+proc time_twin() {
+    TWAT = UI_PLAIN
+    start()
+    for i in 0..10 { VTEXT(&tw_line[0], 14 + i, 0) }
+    took("A row of text, 80 letters", 10)
+    start()
+    repeat 10 { ui_bar(&tw_menus[0], len(tw_menus), 1) }
+    took("The menu bar's 6 titles", 10)
+    ui_now = 1
+    ui_lit = UI_NONE
+    start()
+    repeat 5 {
+        ui_down()
+        ui_up()
+    }
+    took("A menu of 10 lines, down and up", 5)
+    ui_down()
+    start()
+    repeat 5 {
+        ui_light(2)
+        ui_light(3)
+    }
+    took("Its bar moves by a line", 10)
+    ui_up()
+    start()
+    repeat 4 { VSAVE(1, 7, 12, 22) }
+    took("  keep what the menu will cover", 4)
+    start()
+    repeat 4 { VREST() }
+    took("  put that back", 4)
+    start()
+    repeat 5 {
+        ui_open(&tw_dialog, 1)
+        ui_close()
+    }
+    took("A dialog, 10 x 34, open and closed", 5)
+}

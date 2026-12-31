@@ -276,20 +276,22 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 HZAPPS = help font sound screen twclock
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/twdemo.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/sound.z80: src/test/cpm/words.hz
 $(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
 $(B)/twclock.z80: src/test/cpm/scr.hz
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
 $(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz filebox.hz)
-$(B)/ckui.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
+$(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
+$(B)/cktwin.z80 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,twtime.hz timing.hz)
+$(B)/ckdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz)
 $(B)/twdemo.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz)
-$(B)/ckui.com $(B)/twdemo.com: src/test/cpm/twin.z80
+$(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com: src/test/cpm/twin.z80
 $(B)/twdemo.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/compile.z80 $(B)/setshow.z80: src/test/cpm/handover.hz
-$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/twdemo.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
@@ -318,8 +320,9 @@ $(B)/report.com: $(B)/report.z80 $(B)/askdrive.inc $(B)/buildno.inc src/test/cpm
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/report.lst
 
 $(B)/gsxdraw0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc)
+$(B)/ckdraw0.com: src/test/cpm/c128.inc
 # CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
-GSXPROGS = ckgsx gsxdraw
+GSXPROGS = ckgsx gsxdraw ckdraw
 $(GSXPROGS:%=$(B)/%0.com): $(B)/%0.com: $(B)/%.z80 tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
@@ -592,10 +595,10 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # and is as good a drive B: for CP/M 3. src/help/readmed.txt
 $(B)/readmed.txt: src/help/readmed.txt | $(B)
 	$(crlf) $< $@
-$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS)))
+$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS) cktwin ckdraw) gsx.sys ddc128.prl)
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	  --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 --name DIAGNOSTICS --cpmfile README.TXT=$(B)/readmed.txt \
-	  --cpmfile REPORT.COM=$(B)/report.com $(foreach f,$(CKTESTS),--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
+	  --cpmfile REPORT.COM=$(B)/report.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(foreach f,$(CKTESTS) cktwin ckdraw,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
 	  $(foreach f,PIP STAT SUBMIT,--cpmfile $(f).COM=$(DRIBIN)/$(f).COM) \
 	  $(foreach f,mode vi xdir reu cbm dump reboot config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile 14:CONFIG.INI=$(B)/config.ini \
 	  $(foreach f,MEMORY SPEED DAYS,--cpmfile 2:$(f)=src/gsx/graphs/$(f))

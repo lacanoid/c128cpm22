@@ -583,6 +583,87 @@ What a program made for another terminal costs through TERM (`TERM H19 CKOPS H19
   after each code, moved or not. Now they know where it is; clearing to the screen's end went from 9.4 to 3.9 ms (VT52,
   colour), to the line's end from 5.0 to 2.6, deleting a line from 8.8 to 6.5, an ANSI cursor step from 2.3 to 1.6.
 
+## Drawing
+
+GSX programs draw in 640 x 200 dots (docs/GRAPHICS.md). How long that takes, and what TWIN's menus and dialogs take over such a
+picture and on the text screen (the user's questions; VICE, PAL, CP/M 2.2, 2026-12-31; CKDRAW.COM and CKTWIN.COM on the diagnostics disk).
+"Now" is what comes after v0.10. The same program ran on the released disks of v0.9 and v0.10.
+
+```mermaid
+xychart-beta horizontal
+    title "Drawing now, against v0.10 (1 = as fast)"
+    x-axis ["clear", "slanted line", "upright line", "level line", "slanted, XOR", "solid box", "halftone box", "triangle", "circle", "text, on cells", "text, elsewhere", "cell array"]
+    y-axis "times as fast" 0 --> 15
+    bar [1.0, 1.0, 0.9, 1.1, 1.5, 1.0, 0.9, 1.3, 1.2, 6.1, 4.5, 13.7]
+```
+
+```mermaid
+xychart-beta horizontal
+    title "Drawing now, milliseconds (less is better)"
+    x-axis ["clear", "slanted line", "upright line", "level line", "slanted, XOR", "solid box", "halftone box", "triangle", "circle", "text, on cells", "text, elsewhere", "cell array"]
+    y-axis "milliseconds" 0 --> 800
+    bar [40.0, 159.4, 104.0, 16.5, 180.1, 62.1, 261.6, 759.6, 668.8, 99.7, 218.6, 185.8]
+```
+
+| milliseconds | v0.9 | v0.10 | now | now, CP/M 3 |
+| --- | ---: | ---: | ---: | ---: |
+| clear the screen | 40.0 | 40.1 | 40.0 | 39.8 |
+| slanted line, 600 x 100 dots | 153.6 | 154.2 | 159.4 | 159.8 |
+| upright line, 150 dots | 88.8 | 89.1 | 104.0 | 103.7 |
+| level line, 600 dots | 12.7 | 17.4 | 16.5 | 16.5 |
+| slanted line in XOR | 266.8 | 267.6 | 180.1 | 179.9 |
+| solid box, 400 x 150 | 61.0 | 61.0 | 62.1 | 62.2 |
+| box with a halftone, 400 x 150 | 401.6 | 236.6 | 261.6 | 261.8 |
+| filled triangle, 300 x 150 | 1014.0 | 1009.0 | 759.6 | 758.5 |
+| filled circle, radius 80 | 797.8 | 793.1 | 668.8 | 669.6 |
+| 40 letters, at a multiple of 8 dots | 607.1 | 606.7 | 99.7 | 99.8 |
+| 40 letters, anywhere else | 974.8 | 976.0 | 218.6 | 218.7 |
+| cell array of 4 colours, 200 x 100 | 2542.9 | 2548.5 | 185.8 | 185.9 |
+
+- **Text gained most**: 40 letters in 0.1 s on whole cells; before, the Z80 drew each letter dot by dot. A cell array (DR Graph's
+  filled fields) went from 2.5 s to 0.2.
+- **Triangles and circles only 1.2 to 1.3 times**, lines not at all: there the VDC sets the pace, not the processor. Each cell is read and
+  written, and the VDC lets either of them wait. On the host, which does not count these waits, the gain looked twice as large.
+- **A box with a halftone is 10% slower than in v0.10, an upright line 17%**. Not looked into; probably the
+  more careful look at the cells' colours (v0.10 got some wrong) and the clipping.
+- CP/M 3 draws at the same speed: the driver does the work, the system is hardly in it.
+
+### TWIN: text and picture
+
+```mermaid
+xychart-beta horizontal
+    title "TWIN on the text screen, milliseconds"
+    x-axis ["row of text", "menu bar", "menu", "its bar moves", "keep", "put back", "dialog"]
+    y-axis "milliseconds" 0 --> 550
+    bar [5.3, 18.0, 105.6, 8.9, 16.8, 16.6, 81.9]
+```
+
+```mermaid
+xychart-beta horizontal
+    title "TWIN over a picture, milliseconds"
+    x-axis ["row of text", "menu bar", "menu", "its bar moves", "keep", "put back", "dialog"]
+    y-axis "milliseconds" 0 --> 550
+    bar [42.5, 50.8, 527.9, 29.9, 72.7, 74.8, 426.8]
+```
+
+| milliseconds | text | over a picture | |
+| --- | ---: | ---: | ---: |
+| a row of text, 80 letters | 5.3 | 42.5 | 8.0 times |
+| the menu bar's 6 titles | 18.0 | 50.8 | 2.8 times |
+| a menu of 10 lines, down and up | 105.6 | 527.9 | 5.0 times |
+| its bar moves by a line | 8.9 | 29.9 | 3.4 times |
+| keep what the menu will cover | 16.8 | 72.7 | 4.3 times |
+| put that back | 16.6 | 74.8 | 4.5 times |
+| a dialog, 10 x 34, open and closed | 81.9 | 426.8 | 5.2 times |
+
+- **The picture has 6 times as much memory for a cell**: 8 bytes of dots and 4 of colours, where text has a letter and an attribute. So 3 to 8
+  times the time is about what it must be.
+- **A menu** is there after some 0.44 s and gone after 0.09: one sees it being drawn. In text it is at once.
+- **Where a menu's 528 ms go**: 147 to keep what is under it and put it back, by the VDC's own copies; most of the rest is drawing. The box is first filled with
+  blanks, then its lines are written over them, so each cell is written twice: the first thing to improve.
+- hiui.hz writes 80 letters in 43 ms, straight into the VDC by the Z80; GSX's own text takes 100 for 40, with its call, any place, any mode.
+- CP/M 3: within 2% of these.
+
 ## The BDOS's own time
 
 Measured 2026-12-29 on the host (`python3 tests/bdosprof.py`): Z80 cycles inside the BDOS only, without the BIOS and the drives, on a

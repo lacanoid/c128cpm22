@@ -95,7 +95,8 @@ What helps most people first, and what other work rests on before that work. Det
 3. **Our programs on Unix**: a first version is built (cpm128, [UNIX.md](UNIX.md)); it found two faults on its first day.
 4. **TWIN's menus, buttons and dialogs shared, in HZ/M**: GSXDRAW's file dialogs need them.
 5. **A much better GSXDRAW** on top of those: file dialogs, desk accessories, GEM's formats. A small GEM of our own could carry it (docs/GEM.md, studied
-   2026-12-31).
+   2026-12-31). TWIN's menus over the picture: done (same day). Next: a menu there opens in 0.44 s, five times as long as in text (docs/SPEED.md
+   "Drawing"); then windows and the desk accessories.
 6. **Files that describe programs** (.PIF; the user: "could be important").
 7. **The BDOS**: measured (docs/SPEED.md "The BDOS's own time"); two small patches are worth a try.
 8. **The proxy's second way in**, for WWW64: when its agent has answered; then further up.

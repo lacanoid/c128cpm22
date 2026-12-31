@@ -165,7 +165,7 @@ hiui.hz in 640 x 200. These few calls are the seam; everything above it can be s
 | Coordinates | points, words | cells, bytes | **cells, bytes** for windows, menus, dialogs on both; points only inside a window's picture |
 | Drawing | VDI | twin.z80; hiui.hz | the seam above; hiui.hz on the VDI's quick text, clipping and copies, so no more past the driver |
 | Dialogs | object trees, 24 bytes an object, `.RSC` | tables of parts, 10 bytes each | keep ours; a host tool turns a `.RSC` into our tables when one wants to draw a dialog on a PC |
-| Menus | titles, items as objects | label and key; choosing is typing | keep ours: everything works by keys too. hiui.hz lacks only the menu bar |
+| Menus | titles, items as objects | label and key; choosing is typing | keep ours: everything works by keys too. hiui.hz has the menu bar since 2026-12-31 |
 | Events | `evnt_multi`: a list of what to wait for | `wait_event`: any of 5 | the same already; ours is the shorter one |
 | Windows | `wind_*`, handles, redraw lists | twwin.hz: a table, a callback each | twwin.hz over the seam: the VDC moves cells in hi-res too, 8 rows at a time |
 | Accessories | .ACC | .ACC | they draw by TWIN's calls: the same files could then open over GSXDRAW, with a new table of calls (accapi.inc) |
@@ -194,7 +194,7 @@ the way I would go: the shared toolkit rather than a GEM.
 
 1. **The driver**: quick text, clipping, the pointer as an XOR cross, block copies: all built 2026-12-31, most drawing by the 8502 now. 20 bytes are left in its
    bank 0 part. Left: the pointer on and off (122, 123), and hiui.hz drawing through it. GSX programs as before.
-2. **The menu bar on hi-res** (twui.hz over hiui.hz): GSXDRAW gets TWIN's menus and its dialogs from one source.
+2. **The menu bar on hi-res** (twui.hz over hiui.hz): GSXDRAW has TWIN's menus and its dialogs from one source. Built 2026-12-31.
 3. **twwin.hz over the seam**: windows in hi-res; then the desk accessories in GSXDRAW.
 4. **Measure GEM's own AES** with SDCC, if we still want its calls: three files as they are (objects, forms, windows), their size and speed in cpm128.
 5. **GEM's names for C programs**, `.RSC` files, a hi-res desktop: only after 4.
