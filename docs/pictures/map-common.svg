@@ -1,0 +1,63 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 414 590' width='414' height='590' font-family='Helvetica,Arial,sans-serif'>
+<rect width='100%' height='100%' fill='#ffffff'/>
+<text x='60' y='28' font-size='19' fill='#111' font-weight='bold'>Common memory, FC00-FFFF</text>
+<text x='225' y='58' font-size='15' fill='#111' text-anchor='middle' font-weight='bold'>Both processors, both banks</text>
+<text x='54' y='82' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FFFF</text>
+<text x='54' y='106' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FFD0</text>
+<rect x='60' y='70' width='330' height='40' fill='#ffc7c7' stroke='#888'/>
+<text x='225' y='88' font-size='14' fill='#5a1010' text-anchor='middle'>The switch between the processors</text>
+<text x='225' y='103' font-size='11' fill='#5a1010' text-anchor='middle'>enable_z80, return_z80, enable_6502, return_6502</text>
+<text x='54' y='122' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='124' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FFA0</text>
+<rect x='60' y='110' width='330' height='18' fill='#e4e4e4' stroke='#888'/>
+<text x='54' y='140' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF9F</text>
+<text x='54' y='164' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF9F</text>
+<rect x='60' y='128' width='330' height='40' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='146' font-size='14' fill='#4a3d00' text-anchor='middle'>C= P and the clipboard&#x27;s keys</text>
+<text x='225' y='161' font-size='11' fill='#4a3d00' text-anchor='middle'>a request, done by the next CONST</text>
+<text x='54' y='180' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF9E</text>
+<text x='54' y='204' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF90</text>
+<rect x='60' y='168' width='330' height='40' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='193' font-size='14' fill='#4a3d00' text-anchor='middle'>A sound&#x27;s row</text>
+<text x='54' y='220' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF8F</text>
+<text x='54' y='244' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF10</text>
+<rect x='60' y='208' width='330' height='40' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='226' font-size='14' fill='#4a3d00' text-anchor='middle'>Transfer buffer, 128 bytes</text>
+<text x='225' y='241' font-size='11' fill='#4a3d00' text-anchor='middle'>REU, bank to bank; the GSX driver&#x27;s bank switch</text>
+<text x='54' y='260' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='262' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF05</text>
+<rect x='60' y='248' width='330' height='18' fill='#e4e4e4' stroke='#888'/>
+<text x='54' y='278' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF04</text>
+<text x='54' y='302' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FF00</text>
+<rect x='60' y='266' width='330' height='40' fill='#e4e4e4' stroke='#888'/>
+<text x='225' y='284' font-size='14' fill='#555555' text-anchor='middle'>The MMU&#x27;s registers</text>
+<text x='225' y='299' font-size='11' fill='#555555' text-anchor='middle'>always there</text>
+<text x='54' y='318' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FEFF</text>
+<text x='54' y='342' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FE00</text>
+<rect x='60' y='306' width='330' height='40' fill='#c9efd0' stroke='#888'/>
+<text x='225' y='331' font-size='14' fill='#0f3d1b' text-anchor='middle'>Disk buffer, 256 bytes</text>
+<text x='54' y='358' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FDFF</text>
+<text x='54' y='382' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FDFD</text>
+<rect x='60' y='346' width='330' height='40' fill='#ffd9a8' stroke='#888'/>
+<text x='225' y='364' font-size='14' fill='#4f2f08' text-anchor='middle'>JP KINT</text>
+<text x='225' y='379' font-size='11' fill='#4f2f08' text-anchor='middle'>the timer&#x27;s interrupt: keys, cursor, mouse, sound</text>
+<text x='54' y='398' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FDFC</text>
+<text x='54' y='422' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FD20</text>
+<rect x='60' y='386' width='330' height='40' fill='#ffd9a8' stroke='#888'/>
+<text x='225' y='404' font-size='14' fill='#4f2f08' text-anchor='middle'>B85CALL, B0CALL</text>
+<text x='225' y='419' font-size='11' fill='#4f2f08' text-anchor='middle'>calls to the 8502 and to bank 0; their stack</text>
+<text x='54' y='438' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FD1F</text>
+<text x='54' y='462' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FD08</text>
+<rect x='60' y='426' width='330' height='40' fill='#e6ccff' stroke='#888'/>
+<text x='225' y='444' font-size='14' fill='#3a1259' text-anchor='middle'>Mailbox</text>
+<text x='225' y='459' font-size='11' fill='#3a1259' text-anchor='middle'>the command and 15 bytes; stack pointer, flags</text>
+<text x='54' y='478' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FD07</text>
+<text x='54' y='502' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FD01</text>
+<rect x='60' y='466' width='330' height='40' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='491' font-size='14' fill='#4a3d00' text-anchor='middle'>Mouse, cursor, key light</text>
+<text x='54' y='518' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FD00</text>
+<text x='54' y='542' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FC00</text>
+<rect x='60' y='506' width='330' height='40' fill='#ffd9a8' stroke='#888'/>
+<text x='225' y='524' font-size='14' fill='#4f2f08' text-anchor='middle'>Interrupt table (IM 2)</text>
+<text x='225' y='539' font-size='11' fill='#4f2f08' text-anchor='middle'>257 times FDh</text>
+</svg>

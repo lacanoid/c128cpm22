@@ -39,6 +39,8 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
 
 ## Memory
 
+![The video chip's memory: text, GSX (mode 4), low-res (mode 12)](pictures/map-vdc.svg)
+
 - **Bitmap**: line after line from the top, a byte is 8 points, bit 7 the left one. Line y begins at
   y x 80 (or y x 40). It is not in cells of 8 bytes as the VIC's.
 - **Colours**: a byte a cell, row after row. **Low half: the colour of the 1s; high half: of the 0s** (the

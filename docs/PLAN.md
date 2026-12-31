@@ -264,10 +264,8 @@ What could come next, most useful first: more of our tests on it instead of in V
 and `K:`; a folder of this computer as a drive; pictures as sixels, which xterm, foot, WezTerm, iTerm2 and Windows Terminal show (from
 their web pages; not tried).
 
-**132 columns on Unix** (the user, 2026-12-30: "on unix, we could support up to 132 columns", "that's still sensible for cp/m"). For cpm128 only: the C128 stays at 80 and 40 columns. Many CP/M programs can be set up for
-a 132-column terminal; wide listings and spreadsheets gain most. cpm128 draws its own picture, so VICE's limit of 81 columns (docs/CONSOLE.md) does not
-hold there. To solve: it runs the real disks, whose BIOS knows 80 or 40 columns, and 132 x 25 is 3300 characters, more than the 2K between the
-text and its attributes. So the BIOS's tables and TWIN's (a fixed + 0800h) would need another layout for this mode.
+**132 columns** (the user, 2026-12-30 and 31): a design, docs/WIDE.md: characters 5 points wide, one BIOS driver for the C128 and cpm128. Not built. First a small
+test for a real C128, CKWIDE: whether the chip can do it at all.
 
 ## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
 

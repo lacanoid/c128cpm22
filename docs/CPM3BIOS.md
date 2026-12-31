@@ -136,6 +136,8 @@ serves both systems.
 
 ## Memory map (as built)
 
+![CP/M 3 and ZPM3: bank 0 and bank 1](pictures/map-cpm3.svg)
+
 Printed by tools/cpm3sys.py. The TPA is 60 KB (Commodore's 58.25, our
 2.2 52.25).
 

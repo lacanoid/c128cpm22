@@ -116,13 +116,13 @@ processors); their sources only if they are small and get along with 54K.
 Yes, as the layer below, with GSX kept as a way in. The VDI came out of GSX: calls numbered the same way (1 open, 2 close, 5 escapes, 6 lines, 8 text,
 9 filled areas, 11 bars ...), the same five arrays. So the driver need not be a new one:
 
-- **What it lacks**, by use: clipping (`vs_clip`; now everything is cut at the screen's edge only), block copies from screen or memory
-  (`vro_cpyfm`, `vrt_cpyfm`), the pointer on and off (`v_show_c`, `v_hide_c`), quick text at whole cells, questions about the present settings
+- **What it lacks**, by use: block copies from memory
+  (`vrt_cpyfm`), the pointer on and off (`v_show_c`, `v_hide_c`), questions about the present settings
   (`vq_...`), virtual workstations (each window its own colours and styles).
 - **The difference to keep apart**: GSX counts both ways from 0 to 32767 and from the bottom up; the VDI counts points from the top. So a GSX call is
   scaled and turned, then does the VDI's. The driver does that scaling already, as its first step.
 - **GSX programs run on**: DR Graph, GSXDRAW, CKGSX, by GSX.SYS and DDC128.PRL as now. A GEM program goes in past the scaling, by a call of its own.
-- **Room** decides it: the driver's part in bank 0 has little left of its 10K, so clipping and block copies need more of the disk cache, or
+- **Room** decides it: the driver's part in bank 0 has little left of its 10K, so more calls need more of the disk cache, or
   the 8502's code. That the cache can lend 40K on CP/M 2.2 makes it possible.
 
 It is worth having without the rest of GEM: with clipping, copies and quick text GSXDRAW's dialogs would no longer have to go round the driver.
@@ -140,7 +140,7 @@ GSX has calls 1-33, the VDI those and 35-39, 100-131. The desktop's source uses 
 | 39 | text to the left, middle, right | no | yes, small |
 | 100, 101 D | virtual workstation: settings of its own | no | **a small form**: save and restore one block of settings, not many open at once |
 | 129 D | clipping | **there** since 2026-12-31 | - |
-| 109, 121 D | copy a block: screen, memory | no | **yes**, screen to screen by the VDC at whole cells; from memory for icons (121, one colour). Free places and all 16 logic operations: no |
+| 109, 121 D | copy a block: screen, memory | the screen's | **yes**, screen to screen by the VDC at whole cells: **there** since 2026-12-31, and to its spare memory and back (109, docs/GRAPHICS.md); from memory for icons (121, one colour): not yet. Free places and all 16 logic operations: no |
 | 122-124, 111 | the pointer: show, hide, shape, where | a cross, 18 and 19 | **yes**: hiui.hz has an arrow of its own already |
 | 114 D | fill a box, no outline | 11 does it | yes: another name for 11 |
 | 8 at whole cells | text quickly | **there** since 2026-12-31, 17 times as fast (docs/GRAPHICS.md) | - |
@@ -192,7 +192,8 @@ the way I would go: the shared toolkit rather than a GEM.
 
 ## The steps, each worth something alone
 
-1. **The driver**: quick text and clipping (both built 2026-12-31), the pointer, block copies (these need room: 6 bytes are left). GSX programs as before. hiui.hz then draws through it.
+1. **The driver**: quick text, clipping, the pointer as an XOR cross, block copies: all built 2026-12-31, most drawing by the 8502 now. 20 bytes are left in its
+   bank 0 part. Left: the pointer on and off (122, 123), and hiui.hz drawing through it. GSX programs as before.
 2. **The menu bar on hi-res** (twui.hz over hiui.hz): GSXDRAW gets TWIN's menus and its dialogs from one source.
 3. **twwin.hz over the seam**: windows in hi-res; then the desk accessories in GSXDRAW.
 4. **Measure GEM's own AES** with SDCC, if we still want its calls: three files as they are (objects, forms, windows), their size and speed in cpm128.

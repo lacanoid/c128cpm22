@@ -742,7 +742,7 @@ were compared: `z80run -m` models CONMODE, tests/test_mode.py keeps the old answ
 boot: look at its cycles. In zsh never leave a `$_` on a command line (it ran a source file as a script once). `make clean` keeps films (KEPT).
 **TWDEMO and TWIN's menus in HZ/M** (the user, 2026-12-30; docs/TWIN.md "Menus, dialogs and windows in HZ/M"): twui.hz, twwin.hz, twacc.hz; twdemo.hz
 is the example (accessories too), CKUI the test (diag disk); tests/test_twui.py, test_twdemo.py. TWCLOCK, FONT, SOUND, SCREEN, HELP
-followed (same day; docs/LANGUAGE.md). TWDESK still has twaes.inc. In HZ/M `+` binds tighter than `&`. 132 columns: an idea for cpm128 only, never the C128 (the user).
+followed (same day; docs/LANGUAGE.md). TWDESK still has twaes.inc. In HZ/M `+` binds tighter than `&`. 132 columns: designed (2026-12-31, docs/WIDE.md: 5-point characters, one driver for the C128 and cpm128, "something to test"); not built, CKWIDE first.
 **ANSI in TERM** (2026-12-30; src/term/ansi.hz, front.hz shared with vt52.hz): front.hz remembers where our cursor is (`at`, `on_row`): a move not needed is 1.5 ms saved.
 `TERM H19 CKOPS H19` times a terminal (docs/SPEED.md "Terminals"). z80run.c: `CLOCKRUNS=1` a running clock, V64, PRT, MONO. Converted programs are compared with the old .COM on
 the host, output, files, memory; look at how many outputs are distinct.
@@ -762,9 +762,13 @@ GSXDRAW are cpm128's (640 x 400, padded to 656 x 432). A `make -j4` runs hzm.py 
 to be had here?", "twin text mode can be nicely mapped to bitmap mode"): studied, docs/GEM.md; next release: the driver gets quick text at whole cells, clipping, the
 pointer, block copies; twui.hz and twwin.hz over hiui.hz. Downloads for it (SDCC, GEM's AES) want an OK.
 **GSX driver, quick text and clipping** (2026-12-31; docs/GRAPHICS.md): ddcfast.s has 0800-09FF too (letters, what = 8); function 129 = vs_clip; the pointer an
-XOR cross in the bitmap only (the user), in hiui.hz too. The bank 0 part has 6 bytes left (mkprl.py checks): block copies and the menu bar need room first
-(the 8502 has ~100 at 0800; polygons' tables are 1.2K, free while no polygon is drawn). ZPM3's disk: no BBC BASIC (the user), 32K free. Old films are deleted when
+XOR cross in the bitmap only (the user), in hiui.hz too. mkprl.py checks the bank 0 part's room
+(polygons' tables are 1.2K, free while no polygon is drawn). ZPM3's disk: no BBC BASIC (the user), 32K free. Old films are deleted when
 a newer cut is there; of the introduction and what-is-new only the newest (the user).
+**GSX driver: nearly all drawing by the 8502** (2026-12-31, the user: "make graphics stuff run on faster 8502 if possible"; docs/GRAPHICS.md): ddcdraw.hz has 6502 code of its
+own (`CPU 6502` in its asm; hex as `$7C` there, EQUs before it), called by mailbox byte 0 = 80h; build/ddcfast.inc has ddcfast.s's addresses. Block copies: function 109, on the host only
+so far. 20 bytes free in bank 0's part; CROSS is in ROWS' page (0900). Compare pictures with one ink: with three colours in a cell the order of drawing decides. The next
+room: larger letters by the 8502, instead of DRAW_GLYPH (374 bytes). z80run's 8502 stops at instructions it does not know: add them.
 **ZCPR's line buffer is 80 bytes, the word COM behind it**: handover.hz copied 122, so SET, SHOW, SHELL= broke ZSDOS's disk (v0.9; fixed 2026-12-31).
 Try new commands on all four systems in cpm128: it takes seconds.
 **v0.10's films** (2026-12-31): whats-new-0.10, other-programs, on-a-mac, introduction again; films/mac.py makes takes from cpm128. Filming showed: a

@@ -63,6 +63,10 @@ first. We do the same (src/bios/b85.z80).
 
 ## Memory map (config.mk)
 
+![CP/M 2.2: bank 0 and bank 1](pictures/map-cpm22.svg)
+
+(The pictures are drawn by tools/mkmaps.py. Heights are not to scale.)
+
 Bank 1, as the Z80 sees it while CP/M runs:
 
 | Range | What |
@@ -73,6 +77,8 @@ Bank 1, as the Z80 sees it while CP/M runs:
 | DA00-E7FF | BDOS (3.5 KB) |
 | E800-FBFF | BIOS (5 KB) |
 | FC00-FFFF | common page area (shared with bank 0) |
+
+![The common memory](pictures/map-common.svg)
 
 The common page area follows CP/M 3's own layout, so its BIOS8502
 techniques carry over:
@@ -211,7 +217,7 @@ with more, part of the BIOS at E800-FBFF would be bank 0's RAM.
 ### Borrowing from the disk cache (2026-12-29)
 
 A program that needs room in bank 0 can borrow the cache's last set of 40 sectors: 10 KB in one piece, A800-CFFF, on CP/M
-3 6000-87FF; all but its last page, which is the function keys' (docs/CONSOLE.md). The GSX driver does (docs/GRAPHICS.md).
+3 6000-87FF; all but its last page, which is the function keys' (docs/CONSOLE.md). The GSX driver does (docs/GRAPHICS.md, with a picture).
 
 1. NLINE, a byte at 2606 (B85ORG+6), says how many sectors the cache may keep: 159, on CP/M 3 79. Another value: an older BIOS, or it
    is lent already. Write 40 less there (CONMODE 7).

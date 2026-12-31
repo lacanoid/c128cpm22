@@ -96,6 +96,8 @@ It also shows at most 100 columns, and from 82 on its row buffer wraps
 back to column 41, so columns 41 and up come out wrong. A real VDC can
 do both, but in VICE the widest correct screen is 81 columns.
 
+A design for 132 columns of characters 5 points wide, for a real C128 to try and for cpm128: [WIDE.md](WIDE.md).
+
 ## FONT.COM
 
 `FONT name` loads a character set from a file (type `.FNT` if none

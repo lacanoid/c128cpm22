@@ -572,6 +572,7 @@ static void run8502(u16 pc) {
         case 0x10: BR(!nf) case 0x30: BR(nf) case 0x90: BR(!c) case 0xB0: BR(c) case 0xD0: BR(!zf) case 0xF0: BR(zf)
         case 0x20: PU((pc + 2) >> 8); PU((pc + 2) & 255); pc = w; depth++; continue;
         case 0x4C: pc = w; continue;
+        case 0x6C: pc = M[w] | M[(w & 0xFF00) | ((w + 1) & 255)] << 8; continue;
         case 0x60: if (!depth--) return; pc = PO(); pc |= PO() << 8; pc++; continue;
         case 0x08: PU(nf << 7 | v << 6 | zf << 1 | c); pc++; continue;
         case 0x28: t = PO(); nf = t >> 7; v = t >> 6 & 1; zf = t >> 1 & 1; c = t & 1; pc++; continue;

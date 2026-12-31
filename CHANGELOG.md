@@ -7,8 +7,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Programs
 
-- **Text in GSX programs is about 17 times as fast** (DR Graph, GSXDRAW, CKGSX), when the letters are upright, of the smallest size and begin at a
-  multiple of 8 points; the 8502 writes them.
+- **Nearly all drawing in GSX programs is the 8502's now** (DR Graph, GSXDRAW, CKGSX). Against v0.10: text 7 to 17 times as fast (upright, of the
+  smallest size), filled areas and circles 1.5 to 2 times, lines in XOR 2 to 3 times, cell arrays more than 20 times.
+- **The GSX driver copies blocks of the screen**, also to the video chip's spare memory and back (function 109), for windows and menus over a picture.
 - **The GSX driver can keep drawing inside a rectangle** (function 129, GEM's `vs_clip`): the first step to windows over a picture.
 - **The pointer in GSX programs and their dialogs** is a cross everywhere, and is drawn in half the time.
 - **The front window's title bar** is white down to its last row again, not only under the title (TWDESK, TWDEMO, the accessories).
@@ -17,6 +18,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Fixed
 
+- **In GSX programs, text, dashed lines and XOR over a box in the same colour** did not show, or lost their background; a line over a cell array's
+  black cells lit whole cells; a dashed level line spoiled the row beside it in a box.
 - **GSXDRAW's question before a changed picture is lost** had an empty button in the middle ("forget the picture"), and drawing it wrote
   over some memory. In v0.10.
 

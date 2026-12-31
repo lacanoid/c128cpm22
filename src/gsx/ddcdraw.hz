@@ -25,6 +25,7 @@ const WIDTH  = 640
 const HEIGHT = 200
 const BITMAP = 0x4000           // in the VDC, where low-res has them
 const ATTRS  = 0x8000
+const STORE  = 0xC000           // free on a 64K VDC
 const FONT   = 0x2000           // the text's: 16 bytes for a character, 8 used
 
 const BIAS   = 0x4000           // added to compare numbers that may be below 0
@@ -161,10 +162,6 @@ proc set_clip() {
 
 extern proc VDC_READ(at: word in HL) -> byte in A keeps DE, HL trusted
 extern proc VDC_FILL(at: word in HL, value: byte in E, n: byte in D) keeps DE, HL trusted   // n 0: 256
-extern proc CELL(row: byte in A, col: byte in E) trusted
-extern proc LINE() trusted
-extern proc LEVEL() trusted
-extern proc UPRIGHT() trusted
 extern proc GET_ROWS(at: word in HL) trusted
 
 /// R24's bit 7 must be 0 for that: a fill, no copy.
@@ -213,19 +210,19 @@ proc clear() {
     }
 }
 
-// ------------------------------------------------------------- eight points in a row
+// ------------------------------------------------------------- pieces of rows, for all that is drawn
 
-var fore_mask: byte             // those that get the ink
-var back_mask: byte             // those that get the paper: CELL
+// What is to be drawn is put on a list: pieces of a row, or single cells. The 8502 draws them all in one go, in the
+// ink and the writing mode of that moment (SPANS). So the list has to go out before one of these changes, and before anything else
+// draws: FAST sees to that, and draw() at the end.
+const LISTED = 16
+extern var last_row: byte       // the 8502's: the piece before was here; FFh: it does not count
+extern proc RUNS_OUT() trusted
+/// row; the first whole cell (+ SHARED) and how many; the points of the cells left and right of these
+extern proc SPAN(row: byte in A, col: byte in E, n: byte in D, left: byte in B, right: byte in C) trusted
+const SHARED = 0x80            // the other row of these cells is not ours
 
-// ------------------------------------------------------------- level runs, for all fills
-
-var pattern:  byte              // which points get the ink
-var last_row: byte = 0xFF       // the run before was here
-var last_col: byte
-var last_end: byte
-var last_ink: byte
-
+var pattern:  byte              // which points get the ink, the others the paper
 asm proc bit_of(x: byte in A) -> byte in A keeps C, DE, HL {
         AND   7
         LD    B,A
@@ -235,38 +232,10 @@ BTO1:   RRCA
         DJNZ  BTO1
         RET
 }
-proc put(row: byte, col: byte, mask: byte) {
-    fore_mask = mask & pattern
-    back_mask = mask & ~pattern
-    CELL(row, col)
-}
+proc put(row: byte, col: byte, mask: byte) { SPAN(row, col + 1, 0, mask, 0) }
 
-var careful: bool               // a line, a box's edge: the other row of its cells is not ours
+var careful: byte               // SHARED for a line, a box's edge
 
-/// Is the paper the first colour of n cells from here on? 0: of all.
-asm proc other_first(at: word in HL, n: byte in D) -> byte in A {
-        LD    A,(PAPER)
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        LD    E,A
-        PUSH  DE
-        CALL  VDC_AT
-        POP   DE
-OFI1:   IN    A,(C)
-        RLA
-        JR    NC,OFI1
-        INC   C
-        IN    A,(C)             ; (the VDC goes on to the next by itself)
-        DEC   C
-        XOR   E
-        AND   0F0h
-        RET   NZ
-        DEC   D
-        JR    NZ,OFI1
-        RET
-}
 /// The points x0 to x1 - 1 of a row.
 proc run(row: word, x0: word, x1: word) {
     if !in_high(row) { return }
@@ -283,52 +252,12 @@ proc run(row: word, x0: word, x1: word) {
         put(r, col, left & right)
         return
     }
-    if left != 0xFF {
-        put(r, col, left)
-        col += 1
-    }
-    if right != 0xFF {
-        put(r, last, right)
-    } else {
+    if left == 0xFF { left = 0 } else { col += 1 }
+    if right == 0xFF {
+        right = 0
         last += 1
     }
-    if col == last { return }
-    var n = last - col
-    var fast = mode == REPLACE
-    if mode == TRANSPARENT && pattern == 0xFF { fast = true }
-    if careful && fast {
-        // the colours of these cells are the other row's as well: a fill only where it has points in the ink alone
-        last_row = 0xFF
-        if other_first(row_at(r >> 1) + ATTRS + word(col), n) != 0 { fast = false }
-    }
-    if !fast {
-        while col != last {
-            put(r, col, 0xFF)
-            col += 1
-        }
-        return
-    }
-    VDC_FILL(row_at(r) + BITMAP + word(col), pattern, n)
-    VDC_FILL(row_at(r >> 1) + ATTRS + word(col), paper << 4 | ink, n)
-    if pattern != 0xFF || careful { return }
-    if r & 1 != 0 && last_row == r - 1 && last_ink == ink {
-        // both rows of these cells are all ink now. Then it is their second colour, and
-        // the first one is free for what comes on top.
-        if last_col > col { col = last_col }
-        if last_end < last { last = last_end }
-        if col < last {
-            n = last - col
-            VDC_FILL(row_at(r - 1) + BITMAP + word(col), 0, n)
-            VDC_FILL(row_at(r) + BITMAP + word(col), 0, n)
-            VDC_FILL(row_at(r >> 1) + ATTRS + word(col), ink << 4 | 15, n)
-        }
-        last_row = 0xFF
-        return
-    }
-    last_row = r
-    last_col = col
-    last_end = last
-    last_ink = ink
+    SPAN(r, col | careful, last - col, left, right)
 }
 
 // ------------------------------------------------------------- lines
@@ -356,15 +285,10 @@ LN_MIN: DW    0
 LN_DIR: DB    0
 FASTC:  DB    0                 ; both colours
 DASH:   DW    0
-; FAST - the 8502 does A (0 are you there? 1 a line, 2 a box, 4 a patterned one, 8 letters): BIOS8502's command 13
+; FAST - the 8502 does A (0 are you there? 1 + 16 * MODE a line, 2 a box, 4 a patterned one, 8 letters): BIOS8502's command 13
 FAST:   LD    (FASTB),A
-        LD    A,(PAPER)
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        LD    HL,INK
-        OR    (HL)
+        CALL  RUNS_OUT
+        CALL  COLOURS
         LD    (FASTC),A
         LD    HL,FASTB
         LD    DE,0FD09h
@@ -378,15 +302,26 @@ FAST:   LD    (FASTB),A
         LDIR
         LD    A,(FASTB)
         RET
+COLOURS:
+        LD    A,(PAPER)
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    HL,INK
+        OR    (HL)
+        RET
 }
 extern proc FAST(what: byte in A) -> byte in A trusted
 
 proc flush() {
-    fore_mask = held_on
-    back_mask = held_off
+    var mask = held_on | held_off
+    if mask != 0 {
+        pattern = held_on
+        put(held_row, held_col, mask)
+    }
     held_on = 0
     held_off = 0
-    CELL(held_row, held_col)
 }
 /// The next point of a line.
 proc dot(x: word, y: word) {
@@ -414,13 +349,6 @@ proc move_to(x: word, y: word) {
     pen_y = y
     fresh = true
 }
-// for LEVEL and UPRIGHT, in the cell and row held_col, held_row:
-var ln_from: word               // the first point,
-var ln_many: word               //   so many
-var ln_mask: byte               // the point in its cell,
-var ln_row:  byte               //   from this row down
-var ln_rows: byte               //   so many
-
 proc line_to(x1: word, y1: word) {
     var x = pen_x
     var y = pen_y
@@ -430,8 +358,7 @@ proc line_to(x1: word, y1: word) {
     if !in_clip(x1, y1) { inside = false }
     var right = x1 + BIAS >= x + BIAS
     var down = y1 + BIAS >= y + BIAS
-    var solid = dash == SOLID
-    if inside && y == y1 && (right || solid) {  // level: a run, or cell by cell
+    if inside && y == y1 && dash == SOLID && mode != XOR_ {     // level: a run
         flush()
         var from = x1
         var to = x + 1
@@ -445,35 +372,14 @@ proc line_to(x1: word, y1: word) {
         fresh = false
         held_row = lo(y)
         held_col = lo(x1 >> 3)
-        if solid && mode != XOR_ {
-            pattern = 0xFF
-            careful = true
-            run(y, from, to)
-            careful = false
-        } else if to > from {
-            ln_from = from
-            ln_many = to - from
-            LEVEL()
-        }
+        pattern = 0xFF
+        careful = SHARED
+        run(y, from, to)
+        careful = 0
         return
     }
-    if inside && x == x1 && solid && mode != XOR_ {     // upright
-        flush()
-        var top = y1
-        var end = y
-        if down {
-            top = y
-            end = y1
-        }
-        fresh = false                           // (its first point twice does no harm)
-        ln_mask = bit_of(lo(x))
-        ln_row = lo(top)
-        ln_rows = lo(end - top) + 1
-        held_row = lo(y1)
-        held_col = lo(x >> 3)
-        UPRIGHT()
-        return
-    }
+    var level = inside && y == y1      // (it may turn back over the points that wait)
+    if level { flush() }
     if fresh { dot(x, y) }
     fresh = false
     var dx = x - x1
@@ -494,7 +400,8 @@ proc line_to(x1: word, y1: word) {
             ln_dir = ln_dir | 4
             ln_min = dy
         }
-        if mode == REPLACE { FAST(1) } else { LINE() }
+        FAST(mode << 4 | 1)
+        if level { flush() }
         return
     }
     var ex = many >> 1
@@ -554,8 +461,6 @@ struct Edge {                   // all with BIAS
 var edges: Edge[76]
 var n_edges: byte
 var order: byte[76]             // them by their first row
-var cross: word[76]             // where a row crosses them, from left to right
-var n_cross: byte
 
 var remainder: word
 /// a / b
@@ -620,17 +525,6 @@ proc add_edge(i: byte, k: byte) {
         e.rest = rest
     }
 }
-/// The row crosses an edge at x: in its place among the others.
-proc add_cross(x: word) {
-    var i = n_cross
-    while i != 0 && cross[i - 1] > x {
-        cross[i] = cross[i - 1]
-        i -= 1
-    }
-    cross[i] = x
-    n_cross += 1
-}
-
 data halftones: byte[] = {      // 1 the lightest
     0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00,
     0x88, 0x22, 0x88, 0x22, 0x88, 0x22, 0x88, 0x22,
@@ -647,17 +541,17 @@ data hatches: byte[] = {        // upright, level, two slopes, both of each
     0xFF, 0x80, 0x80, 0x80, 0xFF, 0x80, 0x80, 0x80,
     0xC3, 0x3C, 0x3C, 0xC3, 0xC3, 0x3C, 0x3C, 0xC3
 }
-/// The chosen pattern's 8 rows.
+data all_ink: byte[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }
+/// The chosen filling's 8 rows (not hollow).
 proc tone() -> *byte {
+    if now.fill_kind == 1 { return &all_ink[0] }
     var p = &hatches[0]
     if now.fill_kind == 2 { p = &halftones[0] }
     return p + ((now.fill_index - 1) << 3)
 }
 /// The chosen filling, in this row, from x0 to x1 - 1.
 proc fill_run(row: word, x0: word, x1: word) {
-    pattern = 0
-    if now.fill_kind == 1 { pattern = 0xFF }
-    if now.fill_kind >= 2 { pattern = *(tone() + (row & 7)) }
+    pattern = *(tone() + (row & 7))
     run(row, x0, x1)
 }
 
@@ -682,43 +576,29 @@ proc polygon() {
         polyline(true)
     }
 }
+// What the 8502 is told of an area, and keeps from one call to the next
+extern var ar_row:  word        // the next row; all of these with BIAS
+extern var ar_left: word        // the clipping rectangle, the first row and point outside of it
+extern var ar_right: word
+extern var ar_top:  word
+extern var ar_end:  word
+extern var ar_tone: *byte
+extern var ar_done: byte        // so many of the first edges are over
+extern var ar_more: byte        // 0: that was the last row
+extern proc AREA() trusted      // the next 16 rows
+
 /// What is between the edges.
 proc fill_rows() {
-    var row = edges[order[0]].top
-    var done: byte = 0                          // so many of the first edges are over
-    while row < BIAS + HEIGHT {
-        n_cross = 0
-        while row >= edges[order[done]].end {
-            done += 1
-            if done == n_edges { return }
-        }
-        var i = done
-        while i < n_edges {
-            var e = &edges[order[i]]
-            if e.top > row { break }
-            if row < e.end {
-                add_cross(e.x)
-                e.x += e.step
-                e.sum += e.rest
-                var dy = e.end - e.top
-                if e.sum >= dy {
-                    e.sum -= dy
-                    e.x += 1
-                }
-            }
-            i += 1
-        }
-        if row >= BIAS {
-            var k: byte = 0
-            while k + 1 < n_cross {
-                var from = cross[k]
-                var to = cross[k + 1]
-                if from < BIAS { from = BIAS }
-                if to > from { fill_run(row - BIAS, from - BIAS, to - BIAS) }
-                k += 2
-            }
-        }
-        row += 1
+    ar_row = edges[order[0]].top
+    ar_left = clip.x + BIAS
+    ar_right = ar_left + clip.wide
+    ar_top = clip.row + BIAS
+    ar_end = ar_top + clip.high
+    ar_tone = tone()
+    ar_done = 0
+    loop {                                      // (a few rows at a time: no key is read meanwhile)
+        AREA()
+        if ar_more == 0 { return }
     }
 }
 
@@ -833,40 +713,41 @@ proc fast_box(row: word, end: word) {
     last_row = 0xFF
 }
 
+/// All kinds, from box_x0 to box_x1 - 1, row to end - 1.
+proc box(row: word, end: word) {
+    if mode == REPLACE || (now.fill_kind == 1 && mode == TRANSPARENT) {
+        var below = clip.row + clip.high
+        if end > below { end = below }
+        if row < clip.row { row = clip.row }
+        careful = SHARED                        // a row alone: the one next to it has the same cells
+        if row & 1 != 0 && end > row {
+            fill_run(row, box_x0, box_x1)
+            row += 1
+        }
+        if end & 1 != 0 && end > row {
+            end -= 1
+            fill_run(end, box_x0, box_x1)
+        }
+        careful = 0
+        if end > row { fast_box(row, end) }
+        return
+    }
+    while row < end {
+        fill_run(row, box_x0, box_x1)
+        row += 1
+    }
+}
 /// An upright box: its runs, without looking for them; corners 0 and 2.
 proc bar() {
     ink = map[lo(now.fill_colour)]
     if now.fill_kind != 0 {
         in_order(x_of(0), x_of(2))
-        var x0 = least
-        var x1 = most
+        box_x0 = least
+        box_x1 = most + 1
         in_order(y_of(0), y_of(2))
         var row = least
         var end = most
-        if mode == REPLACE || (now.fill_kind == 1 && mode == TRANSPARENT) {
-            box_x0 = x0
-            box_x1 = x1 + 1
-            end += 1                            // (the first one below it)
-            var below = clip.row + clip.high
-            if end > below { end = below }
-            if row < clip.row { row = clip.row }
-            careful = true                      // a row alone: the one next to it has the same cells
-            if row & 1 != 0 && end > row {
-                fill_run(row, x0, box_x1)
-                row += 1
-            }
-            if end & 1 != 0 && end > row {
-                end -= 1
-                fill_run(end, x0, box_x1)
-            }
-            careful = false
-            if end > row { fast_box(row, end) }
-        } else {
-            while row <= end {
-                fill_run(row, x0, x1 + 1)
-                row += 1
-            }
-        }
+        box(row, end + 1)
         if now.fill_kind == 1 || mode == XOR_ { return }
     }
     dash = SOLID
@@ -1047,9 +928,9 @@ proc draw_glyph(x: word, row: word) {
         }
     }
 }
-// Upright letters of one size, on cells, all of their points drawn, are the 8502's: a row of points of many letters at
-// a time, as the VDC goes on to the next cell by itself. They wait in `ours` (the text's place is known by then).
-const MANY = 32
+// Upright letters of one size are the 8502's (TEXTS), many at a time. They wait in `ours` (the text's place is known by then).
+const MANY = 31
+extern var texts: byte
 var waiting: byte               // so many are there
 
 /// They go to the screen, from this row on; the last one is in the cell before `end`.
@@ -1057,10 +938,11 @@ proc letters(row: word, end: word) {
     if waiting == 0 { return }
     held_row = lo(row)
     held_col = lo(end >> 3) - waiting
+    ln_x = lo(end) & 7
     ln_maj = word(waiting)
-    ln_min = (&ours[0]) as word
+    ln_min = (&texts) as word
     waiting = 0
-    FAST(8)
+    FAST(0x80)
 }
 /// n characters, each in a word of the program's.
 proc text(s: *byte, n: word) {
@@ -1070,7 +952,7 @@ proc text(s: *byte, n: word) {
     var p = s
     var left = n
     var top = row - 6
-    var quick = mode == REPLACE && text_size == 1 && text_turn == 0 && x & 7 == 0 && in_high(top) && in_high(top + 7)
+    var quick = text_size == 1 && text_turn == 0 && in_high(top) && in_high(top + 7)
     while left != 0 {
         var char = word(PEEK(p))
         p += 2
@@ -1106,39 +988,88 @@ proc cell_array() {
     var mode_before = mode
     mode = lo(ctl[8])
     if mode == 0 || mode > 4 { mode = REPLACE }
-    pattern = 0xFF
+    var kind = now.fill_kind
+    now.fill_kind = 1
     var line = block[1]
     var wide = pts_in[2] - pts_in[0] + 1
     var y = HEIGHT - 1 - pts_in[3]
     var high = HEIGHT - y - pts_in[1]
-    var part: word = 0
+    var bottom = y + high
+    var step = divide(wide, cols)               // a column's points, and 1 more now and then
+    var rest = remainder
     var row_sum: word = 0
-    // each screen row has the table's row that falls on it, each column too
-    repeat lo(high) {
-        var x = pts_in[0]
-        var end = x + wide
+    // each screen row has the table's row that falls on it, each column too: boxes
+    while y != bottom {
+        var below = y
+        loop {
+            below += 1
+            row_sum += rows
+            if row_sum >= high { break }
+        }
+        box_x1 = pts_in[0]
+        var end = box_x1 + wide
         var p = line
-        var sum: word = 0
-        while x < end {
-            var from = x                        // this colour's points
-            while sum < wide && x < end {
-                x += 1
-                sum += cols
+        var sum = cols - 1
+        while box_x1 < end {
+            box_x0 = box_x1                     // this colour's points
+            box_x1 += step
+            sum += rest
+            if sum >= cols {
+                sum -= cols
+                box_x1 += 1
             }
-            sum -= wide
+            RUNS_OUT()
             ink = map[PEEK(p as *byte) & 15]
             p += 2
-            run(y, from, x)
+            box(y, below)
         }
-        y += 1
-        row_sum += rows
+        y = below
         while row_sum >= high {
             row_sum -= high
-            part += 1
             line += length << 1
         }
     }
+    now.fill_kind = kind
     mode = mode_before
+}
+
+// ------------------------------------------------------------- block copies
+
+extern var bc_col:   byte       // what the 8502 is told: from here
+extern var bc_row:   byte       //   (an even row)
+extern var bc_n:     byte       // cells across
+extern var bc_pairs: byte       //   and pairs of rows down
+extern var bc_step:  byte       // 2, or 254 from the bottom up
+extern var bc_col2:  byte       // to here,
+extern var bc_row2:  byte
+extern var bc_how:   byte
+extern var bc_store: word       //   or here
+extern proc COPIES() trusted
+
+/// Function 109 (GEM's number for its copies): the VDC copies whole cells and pairs of rows itself. The points: two
+/// corners, and the upper left one of the new place. int_in: 0 to that place, 1 to the VDC's spare memory, 2 back from
+/// it (to where the two corners are); and where in it, 12 bytes for 8 x 8 points. It does not look at the screen's edges.
+proc block_copy() {
+    in_order(pts_in[0], pts_in[2])
+    bc_col = lo(least >> 3)
+    bc_n = lo(most >> 3) - bc_col + 1
+    in_order(pts_in[1], pts_in[3])
+    bc_row = lo(HEIGHT - 1 - most) & 0xFE
+    bc_pairs = (lo(HEIGHT + 1 - least) - bc_row) >> 1
+    bc_col2 = lo(pts_in[4] >> 3)
+    bc_row2 = lo(HEIGHT - 1 - pts_in[5]) & 0xFE
+    bc_how = lo(int_in[0])
+    bc_store = int_in[1] + STORE
+    bc_step = 2
+    if bc_row2 > bc_row {                       // from the bottom, so that nothing is lost where they overlap
+        if bc_how == 0 {
+            var more = (bc_pairs - 1) << 1
+            bc_row += more
+            bc_row2 += more
+            bc_step = 254
+        }
+    }
+    COPIES()
 }
 
 /// A new picture.
@@ -1305,6 +1236,7 @@ proc draw(what: byte) {
         10 { cell_array() }
         11 { primitive() }
     }
+    RUNS_OUT()
 }
 
 const DO_RESET = 100               // the other half's own calls
@@ -1337,6 +1269,7 @@ proc work() {
         DO_RESET { reset() }
         DO_SPOT { spot() }
         6, 7, 8, 9, 10, 11 { draw(what) }
+        109 { block_copy() }
         129 { set_clip() }
         12 {
             var h = pts_in[1]
@@ -1520,445 +1453,751 @@ STR7:   DEC   D
         JR    NZ,STR3
         RET
 
-; CELL - FORE_MASK and BACK_MASK go on the screen in the writing mode, row A,
-; cell E. B = points to ink, C = to paper from here on.
-CELL:   LD    D,A
-        LD    (CEROW),A
-        LD    A,(BACK_MASK)
-        LD    C,A
-        LD    A,(FORE_MASK)
-        LD    B,A
-        LD    A,(MODE)
-        DEC   A
-        JR    Z,CE1             ; replace
-        CP    3
-        LD    C,0
-        JR    NZ,CE1
-        LD    C,B               ; erase
-        LD    B,0
-CE1:    LD    A,B
-        OR    C
+; SPAN - one more on the list
+SPAN:   PUSH  BC
+        PUSH  DE
+        PUSH  AF
+        LD    A,(RUNS)
+        CP    16
+        CALL  Z,RUNS_OUT
+        LD    HL,RUNS
+        INC   (HL)
+        POP   AF
+        LD    HL,(RUN_AT)
+        LD    (HL),A
+        INC   HL
+        POP   DE
+        LD    (HL),E
+        INC   HL
+        LD    (HL),D
+        INC   HL
+        POP   BC
+        LD    (HL),B
+        INC   HL
+        LD    (HL),C
+        INC   HL
+        LD    A,(PATTERN)
+        LD    (HL),A
+        INC   HL
+        LD    (RUN_AT),HL
+        RET
+; RUNS_OUT - the list to the 8502
+RUNS_OUT:
+        LD    A,(RUNS)
+        OR    A
         RET   Z
-        PUSH  BC
-        CALL  CADDR
-        POP   BC
-        PUSH  DE                ; the bitmap's address, then the attribute's
-        PUSH  HL
+        LD    HL,SPANS
+        CALL  ON_8502
+        LD    HL,LIST
+        LD    (RUN_AT),HL
+        XOR   A
+        LD    (RUNS),A
+        RET
+; AREA - the next rows of an area
+AREA:   CALL  RUNS_OUT
+        LD    HL,AREAS
+        JR    ON_8502
+; COPIES - block copies
+COPIES: LD    HL,COPYS
+; ON_8502 - its routine at HL
+ON_8502:
+        LD    A,80h
+        LD    (0FD09h),A
+        LD    (0FD11h),HL
         LD    A,(MODE)
-        CP    3
-        JR    Z,CE4
-        LD    A,C
-        INC   A
-        JR    Z,CEPAP           ; all paper
-        LD    A,B
-        OR    C
-        INC   A
-        JR    NZ,CE4
-        LD    A,C
-        OR    A
-        JR    NZ,CEALL          ; all eight, both colours
-CE4:    PUSH  BC
-        CALL  VDC_READ
-        EX    DE,HL
-        LD    D,A               ; D = the attribute
-        CALL  VDC_READ
-        LD    E,A               ; E = the points
-        POP   BC
-        LD    A,(MODE)
-        CP    3
-        JR    Z,CEXOR
-        LD    H,D               ; as it was
-        INC   B
-        DEC   B
-        JR    Z,CE5
-        LD    A,C               ; those of the paper are the cell's first colour
-        CPL
-        AND   E
-        LD    E,A
-        LD    A,(INK)
-        JR    CE6
-CE5:    LD    B,C
-        LD    A,(PAPER)
-; the points B in the colour A: 0s if it is the cell's first colour, else 1s,
-; and the second one becomes this
-CE6:    LD    L,A
-        LD    A,D
-        RRCA
-        RRCA
-        RRCA
-        RRCA
-        AND   15
-        CP    L
-        JR    NZ,CE7
-        LD    A,B
-        CPL
-        AND   E
-        LD    E,A
-        JR    CE8
-CE7:    LD    A,D
-        AND   0F0h
-        OR    L
-        LD    D,A
-        LD    A,E
-        OR    B
-        LD    E,A
-CE8:    LD    A,D
-        CP    H
-        JR    Z,CE9
-CEPUT:  POP   HL                ; attribute D and points E
-        LD    A,E
-        LD    E,D
-        LD    D,A
-        CALL  VDC_WRITE
-        LD    E,D
-        POP   HL
-        JP    VDC_WRITE
-CE9:    POP   HL
-        POP   HL
-        JP    VDC_WRITE
-CEALL:  LD    E,B
-        LD    A,(PAPER)
         ADD   A,A
         ADD   A,A
         ADD   A,A
         ADD   A,A
-        LD    D,A
-        LD    A,(INK)
-        OR    D
-        LD    D,A
-        JR    CEPUT
-CEPAP:  CALL  VDC_READ
-        AND   15
-        LD    D,A
-        LD    A,(PAPER)
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        OR    D
-        LD    D,A
-        LD    E,0
-        JR    CEPUT
-; XOR: in the cell's own colours, so that twice changes nothing. A cell that was
-; never drawn in has none (15): it gets the ink
-CEXOR:  LD    A,E
-        OR    A
-        JR    NZ,CEX3
-        PUSH  BC
-        LD    A,(CEROW)
-        RRA
-        LD    BC,80
-        JR    NC,CEX1
-        LD    BC,-80
-CEX1:   ADD   HL,BC
-        CALL  VDC_READ
-        POP   BC
-        OR    A
-        JR    NZ,CEX3
-        LD    A,D
-        AND   15
-        CP    15
-        JR    NZ,CEX3           ; drawn in before
-        LD    A,D
-        AND   0F0h
-        LD    L,A
-        LD    A,(INK)
-        OR    L
-        LD    D,A
-        LD    E,B
-        JR    CEPUT
-CEX3:   LD    A,E
-        XOR   B
-        LD    E,A
-        JR    CE9
-CEROW:  DB    0
+        LD    (SPMODE),A
+        CALL  COLOURS
+        LD    (0FD14h),A
+        LD    A,13
+        JP    0FD20h
+RUN_AT: DW    LIST
+RUNS:   DB    0
+SPMODE: DB    0
+LAST_ROW: DB  0FFh
+AR_ROW: DW    0
+AR_LEFT: DW   0
+AR_RIGHT: DW  0
+AR_TOP: DW    0
+AR_END: DW    0
+AR_TONE: DW   0
+AR_DONE: DB   0
+AR_MORE: DB   0
+BC_COL: DB    0
+BC_ROW: DB    0
+BC_N:   DB    0
+BC_PAIRS: DB  0
+BC_STEP: DB   0
+BC_COL2: DB   0
+BC_ROW2: DB   0
+BC_HOW: DB    0
+BC_STORE: DW  0
+LIST:   DS    16*6
 
-; CADDR - row D, cell E: DE = its place in the bitmap, HL = its colours'. BC changed
-CADDR:
-        LD    A,D               ; row / 2 * 80
-        SRL   A
-        LD    L,A
-        LD    H,0
-        LD    B,H
-        LD    C,L
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,BC
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        ADD   HL,HL
-        LD    B,H
-        LD    C,L
-        ADD   HL,HL             ; the bitmap: twice that, and a row
-        BIT   0,D
-        LD    D,0
-        JR    Z,CAD1
-        LD    A,E
-        ADD   A,80
-        LD    E,A
-        ADD   HL,DE
-        SUB   80
-        LD    E,A
-        JR    CAD2
-CAD1:    ADD   HL,DE
-CAD2:    SET   6,H               ; + BITMAP
-        EX    DE,HL
-        ADD   HL,BC
-        SET   7,H               ; + ATTRS
-        RET
+; ------------------------------------------------------------- the 8502's
+        INCLUDE "ddcfast.inc"
+ZW      EQU   50h               ; ddcfast.s: what
+ZCOL    EQU   51h
+ZROW    EQU   52h
+ZON     EQU   54h
+ZOFF    EQU   55h
+ZWIDE   EQU   56h
+ZINK    EQU   5Bh
+ZAT     EQU   12h               ; (offsets from ZW: at, ca)
+ZCA     EQU   14h
+ZINKHI  EQU   68h
+ZPAPHI  EQU   69h
+ZE      EQU   70h               ; ours: the entry,
+ZLIST   EQU   76h               ;   where it is,
+ZCOL0   EQU   78h               ;   its first whole cell;
+ZLCOL   EQU   79h               ; the piece of the row before: from here
+ZLEND   EQU   7Ah               ;   to before there
+ZLINK   EQU   7Bh               ;   in this colour
+ZEDGE   EQU   7Ch               ; AREAS: an edge
+ZSUM    EQU   7Eh
+ZI      EQU   80h               ; its place in ORDER
+ZN      EQU   81h               ; crossings * 2
+ZROWS   EQU   82h
+ZX      EQU   83h
+ZTO     EQU   85h
+ZMODE   EQU   7Ch               ; TEXTS: MODE * 16
+ZMASK   EQU   7Dh               ; the first cell's points
+ZR      EQU   7Eh               ; a letter's row * 32
+ZC      EQU   7Fh               ; a cell
+ZCUR    EQU   53h               ; ddcfast.s: cur, maj, min
+ZMANY   EQU   56h
+ZMIN    EQU   58h
+ROWS    EQU   0900h
+ZK      EQU   7Ch               ; COPYS: 0 1 the pair's rows, 2 its colours
+ZSPARE  EQU   7Eh               ; a row that is nobody's
+ZSTORE  EQU   80h
+CROSS   EQU   0900h             ; AREAS: where a row crosses the edges, from left to right (76 words)
+        CPU   6502
+SPANS:  LDA   RUN_LO
+        STA   ZLIST
+        LDA   RUN_LO+1
+        STA   ZLIST+1
+SP1:    LDY   #5
+SP2:    LDA   (ZLIST),Y
+        STA   ZE,Y
+        DEY
+        BPL   SP2
+        JSR   SPONE
+        CLC
+        LDA   ZLIST
+        ADC   #6
+        STA   ZLIST
+        BCC   SPN1
+        INC   ZLIST+1
+SPN1:   DEC   RUNS
+        BNE   SP1
+SPNEXT: RTS
+; one piece, as in ZE
+SPONE:  LDA   SPMODE
+        BIT   ZE+1
+        BPL   SPO1
+        ORA   #1                ; (for `flush`: the other row is not ours)
+SPO1:   STA   ZW
+        LDA   ZE+1
+        AND   #$7F
+        STA   ZCOL0
+        LDA   ZE+3              ; the points to the left of its whole cells
+        BEQ   SP3
+        LDX   ZCOL0
+        DEX
+        JSR   SPCELL
+SP3:    LDA   ZE+4              ; and to the right
+        BEQ   SP4
+        LDA   ZCOL0
+        CLC
+        ADC   ZE+2
+        TAX
+        LDA   ZE+4
+        JSR   SPCELL
+SP4:    LDA   ZE+2
+        BEQ   SPNEXT
+        STA   ZWIDE
+        LDX   ZCOL0
+        JSR   SPADDR
+        LDA   ZW                ; replace, and transparent without gaps: by the VDC's fills
+        CMP   #$20
+        BCC   SPF
+        CMP   #$30
+        BCS   SPSLOW
+        LDA   ZE+5
+        CMP   #$FF
+        BNE   SPSLOW
+SPF:    BIT   ZE+1
+        BPL   SPF2
+        LDA   #$FF              ; the colours of these cells are the other row's as well: a fill
+        STA   LAST_ROW          ; only where it has points in the ink alone
+        LDY   #ZCA
+        JSR   X_PNT
+        LDX   ZE+2
+SPF1:   BIT   $D600
+        BPL   SPF1
+        LDA   $D601             ; (the VDC goes on to the next by itself)
+        AND   #$F0
+        CMP   ZPAPHI
+        BNE   SPSLOW
+        DEX
+        BNE   SPF1
+SPF2:   LDX   ZE+5
+        LDA   ZINKHI
+        CMP   ZPAPHI
+        BNE   SPF3
+        LDX   #0                ; in the background's colour: no points, or what is drawn on it later lights them all
+SPF3:   TXA
+        LDY   #ZAT
+        JSR   X_MANY
+        LDA   ZPAPHI
+        ORA   ZINK
+        LDY   #ZCA
+        JSR   X_MANY
+        LDA   ZE+5
+        CMP   #$FF
+        BNE   SPFX
+        LDA   ZE+1
+        BMI   SPFX
+        JMP   SPFULL
+SPFX:   RTS
+SPSLOW: LDA   ZE+5              ; cell by cell
+        STA   ZON
+        EOR   #$FF
+        STA   ZOFF
+        JSR   X_FLUSH
+        JSR   X_ASIDE
+        DEC   ZE+2
+        BNE   SPSLOW
+; the points A of cell X
+SPCELL: PHA
+        JSR   SPADDR
+        PLA
+        TAX
+        AND   ZE+5
+        STA   ZON
+        TXA
+        EOR   ZON
+        STA   ZOFF
+        JMP   X_FLUSH
+SPADDR: STX   ZCOL
+        LDA   ZE
+        STA   ZROW
+        JMP   X_ADDR
+; All ink. If the row above is too, then both rows of these cells are: it becomes their first colour, and the second
+; one is free for what comes on top
+SPFULL: LDA   ZE
+        LSR
+        BCC   SPFU3
+        LDX   ZE
+        DEX
+        CPX   LAST_ROW
+        BNE   SPFU3
+        LDA   ZINK
+        CMP   ZLINK
+        BNE   SPFU3
+        LDX   ZCOL0             ; what they have in common
+        CPX   ZLCOL
+        BCS   SPFU1
+        LDX   ZLCOL
+SPFU1:  LDA   ZCOL0
+        CLC
+        ADC   ZE+2
+        CMP   ZLEND
+        BCC   SPFU2
+        LDA   ZLEND
+SPFU2:  STX   ZWIDE
+        SEC
+        SBC   ZWIDE
+        BCC   SPFU5
+        BEQ   SPFU5
+        STA   ZWIDE
+        JSR   SPADDR
+        LDA   #0
+        LDY   #ZAT
+        JSR   X_MANY
+        LDX   #ZAT
+        JSR   X_LESS80
+        LDA   #0
+        LDY   #ZAT
+        JSR   X_MANY
+        LDA   ZINKHI
+        ORA   #15
+        LDY   #ZCA
+        JSR   X_MANY
+SPFU5:  LDA   #$FF
+        BNE   SPFU4
+SPFU3:  LDA   ZCOL0
+        STA   ZLCOL
+        CLC
+        ADC   ZE+2
+        STA   ZLEND
+        LDA   ZINK
+        STA   ZLINK
+        LDA   ZE
+SPFU4:  STA   LAST_ROW
+        RTS
 
-; LEVEL - LN_MANY points from LN_FROM on to the right in HELD_ROW, in the style
-; DASH: a cell at a time
-LEVEL:  LD    A,(LN_FROM)
-        AND   7
-        LD    B,A               ; B = the first point in this cell
-        LD    A,8
-        SUB   B
-        LD    C,A               ; C = so many there
-        LD    HL,(LN_MANY)
-        LD    A,H
-        OR    A
-        JR    NZ,LEV1
-        LD    A,L
-        CP    C
-        JR    NC,LEV1
-        LD    C,A
-LEV1:   LD    E,C               ; what is left
-        LD    D,0
-        OR    A
-        SBC   HL,DE
-        LD    (LN_MANY),HL
-        LD    A,C               ; D = the points: C ones, B to the right
-        LD    D,0
-LEV2:   SCF
-        RR    D
-        DEC   A
-        JR    NZ,LEV2
-        LD    HL,(DASH)
-        LD    E,H               ; E = the style's bits for them
-        INC   B
-        JR    LEV4
-LEV3:   SRL   D
-        SRL   E
-LEV4:   DJNZ  LEV3
-        LD    A,E
-        AND   D
-        LD    (FORE_MASK),A
-        LD    A,E
-        CPL
-        AND   D
-        LD    (BACK_MASK),A
-        LD    B,C               ; the style goes on
-LEV5:   ADD   HL,HL
-        JR    NC,LEV6
-        INC   L
-LEV6:   DJNZ  LEV5
-        LD    (DASH),HL
-        LD    HL,(LN_FROM)
-        LD    D,H
-        LD    E,L
-        ADD   HL,BC             ; (B = 0)
-        LD    (LN_FROM),HL
-        SRL   D                 ; / 8: at most 79
-        RR    E
-        SRL   D
-        RR    E
-        SRL   E
-        LD    A,(HELD_ROW)
-        CALL  CELL
-        LD    HL,(LN_MANY)
-        LD    A,H
-        OR    L
-        JR    NZ,LEVEL
-        RET
-
-; UPRIGHT - LN_ROWS points LN_MASK from LN_ROW down in the cell HELD_COL. Two rows have
-; their colours in common, so these are looked at once
-UPRIGHT:
-        LD    A,(MODE)
-        CP    4
-        LD    A,(INK)
-        JR    NZ,UPR0
-        LD    A,(PAPER)
-UPR0:   LD    (UPRINK+1),A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        ADD   A,A
-        LD    (UPRFST+1),A
-        LD    A,(LN_ROW)
-        LD    D,A
-        LD    A,(HELD_COL)
-        LD    E,A
-        CALL  CADDR
-UPR1:   CALL  VDC_READ          ; HL the colours', DE the bitmap's place
-        PUSH  DE
-        LD    D,A
-        AND   0F0h
-        LD    E,A
-UPRFST: CP    0                 ; it is the first colour: 0s
-        LD    A,(LN_MASK)
-        LD    BC,0FF00h         ; B = and, C = or
-        JR    NZ,UPR2
-        CPL
-        LD    B,A
-        JR    UPR3
-UPR2:   LD    C,A
-UPR3:   LD    (UPROR+1),BC      ; (OR n; AND n: below)
-        JR    Z,UPR4
-        LD    A,E
-UPRINK: OR    0
-        CP    D
-        LD    E,A
-        CALL  NZ,VDC_WRITE
-UPR4:   LD    DE,80
-        ADD   HL,DE
-        POP   DE
-        EX    DE,HL
-UPR5:   CALL  VDC_READ
-UPROR:  LD    BC,0
-        OR    C
-        AND   B
-        PUSH  DE
-        LD    E,A
-        CALL  VDC_WRITE
-        LD    DE,80
-        ADD   HL,DE
-        POP   DE
-        LD    BC,LN_ROWS
-        LD    A,(BC)
-        DEC   A
-        LD    (BC),A
-        RET   Z
-        LD    BC,LN_ROW
-        LD    A,(BC)
-        INC   A
-        LD    (BC),A
-        RRA
-        JR    C,UPR5            ; the lower one of two
-        EX    DE,HL
-        JR    UPR1
-
-; LINE - from the point before to the last one: LN_MAJ steps. The registers:
-; C the point in its cell, B the cell's points in ink; HL below 0, DE is
-; added, and at 0 it is time for a step aside. The others: B points in
-; paper, HL the style, DE the steps left.
-LINE:   LD    A,(LN_DIR)
-        LD    HL,LSLEFT
-        RRA
-        JR    NC,LIN1
-        LD    HL,LSRIGH
-LIN1:   LD    DE,LSUP
-        RRA
-        JR    NC,LIN2
-        LD    DE,LSDOWN
-LIN2:   RRA
-        JR    C,LIN3
-        EX    DE,HL
-LIN3:   LD    (LINMAJ+1),HL
-        LD    (LINMIN+1),DE
-        LD    A,(LN_X)
-        AND   7
-        LD    B,A
-        INC   B
-        LD    A,1
-LIN4:   RRCA
-        DJNZ  LIN4
-        LD    C,A
-        LD    A,(HELD_ON)
-        LD    B,A
-        LD    HL,0
-        LD    DE,(LN_MAJ)
-        OR    A
-        SBC   HL,DE
-        LD    (LINNEG),HL
-        SRL   D
-        RR    E
-        ADD   HL,DE
-        LD    DE,(LN_MIN)
-        EXX
-        LD    A,(HELD_OFF)
-        LD    B,A
-        LD    HL,(DASH)
-        LD    DE,(LN_MAJ)
-        EXX
-LINLP:  ADD   HL,DE
-        JR    NC,LINMAJ
-LINMIN: CALL  0
-        PUSH  DE
-        LD    DE,(LINNEG)
-        ADD   HL,DE
-        POP   DE
-LINMAJ: CALL  0
-        LD    A,C
-        EXX
-        ADD   HL,HL
-        JR    NC,LIN5
-        INC   L
-        EXX
-        OR    B
-        LD    B,A
-        EXX
-        JR    LIN6
-LIN5:   OR    B
-        LD    B,A
-LIN6:   DEC   DE
-        LD    A,D
-        OR    E
-        EXX
-        JR    NZ,LINLP
-        LD    A,B
-        LD    (HELD_ON),A
-        EXX
-        LD    A,B
-        LD    (HELD_OFF),A
-        LD    (DASH),HL
-        EXX
-        RET
-LINNEG: DW    0
-LSRIGH: RRC   C
-        RET   NC
-        CALL  LINFL
-        LD    A,(HELD_COL)
-        INC   A
-        LD    (HELD_COL),A
-        RET
-LSLEFT: RLC   C
-        RET   NC
-        CALL  LINFL
-        LD    A,(HELD_COL)
-        DEC   A
-        LD    (HELD_COL),A
-        RET
-LSUP:   CALL  LINFL
-        LD    A,(HELD_ROW)
-        DEC   A
-        LD    (HELD_ROW),A
-        RET
-LSDOWN: CALL  LINFL
-        LD    A,(HELD_ROW)
-        INC   A
-        LD    (HELD_ROW),A
-        RET
-; what is held goes to the screen
-LINFL:  LD    A,B
-        LD    (FORE_MASK),A
-        EXX
-        LD    A,B
-        LD    B,0
-        EXX
-        LD    (BACK_MASK),A
-        PUSH  BC
-        PUSH  DE
-        PUSH  HL
-        LD    A,(HELD_COL)
-        LD    E,A
-        LD    A,(HELD_ROW)
-        CALL  CELL
-        POP   HL
-        POP   DE
-        POP   BC
-        LD    B,0
-        RET
+; AREAS - an area's next 16 rows, between its edges: where it crosses them, from left to right, first
+AREAS:  LDA   #16
+        STA   ZROWS
+AR1:    LDX   AR_DONE
+        JSR   AREDGE            ; the first edges may be over
+        LDY   #2
+        JSR   ARCMP
+        BCC   AR2
+        INC   AR_DONE
+        LDA   AR_DONE
+        CMP   N_EDGES
+        BNE   AR1
+AROVER: LDA   #0
+        STA   AR_MORE
+        RTS
+AR2:    LDA   AR_ROW            ; below what can be seen?
+        CMP   AR_END
+        LDA   AR_ROW+1
+        SBC   AR_END+1
+        BCS   AROVER
+        LDA   #0
+        STA   ZN
+        LDX   AR_DONE
+        BPL   AR3               ; (always)
+ARJ7:   JMP   AR7
+AR6:    LDX   ZI
+        INX
+        CPX   N_EDGES
+        BEQ   ARJ7
+AR3:    STX   ZI
+        JSR   AREDGE
+        LDY   #0
+        JSR   ARCMP
+        BCC   ARJ7              ; this one is further down, and all others are
+        LDY   #2
+        JSR   ARCMP
+        BCS   AR6
+        LDY   #4                ; its x to its place
+        LDA   (ZEDGE),Y
+        STA   ZX
+        INY
+        LDA   (ZEDGE),Y
+        STA   ZX+1
+        LDX   ZN
+        INC   ZN
+        INC   ZN
+AR4:    TXA
+        BEQ   AR5
+        LDA   ZX
+        CMP   CROSS-2,X
+        LDA   ZX+1
+        SBC   CROSS-1,X
+        BCS   AR5
+        LDA   CROSS-2,X
+        STA   CROSS,X
+        LDA   CROSS-1,X
+        STA   CROSS+1,X
+        DEX
+        DEX
+        JMP   AR4
+AR5:    LDA   ZX
+        STA   CROSS,X
+        LDA   ZX+1
+        STA   CROSS+1,X
+        LDY   #8                ; the next row's: SUM + REST
+        CLC
+        LDA   (ZEDGE),Y
+        LDY   #10
+        ADC   (ZEDGE),Y
+        STA   ZSUM
+        LDY   #9
+        LDA   (ZEDGE),Y
+        LDY   #11
+        ADC   (ZEDGE),Y
+        STA   ZSUM+1
+        LDY   #0                ; - its rows
+        SEC
+        LDA   (ZEDGE),Y
+        LDY   #2
+        SBC   (ZEDGE),Y
+        TAX
+        LDY   #1
+        LDA   (ZEDGE),Y
+        LDY   #3
+        SBC   (ZEDGE),Y
+        TAY
+        TXA
+        CLC
+        ADC   ZSUM
+        TAX
+        TYA
+        ADC   ZSUM+1
+        BCC   AR51              ; not that much yet
+        STX   ZSUM
+        STA   ZSUM+1
+AR51:   PHP
+        LDY   #10
+        LDA   ZSUM
+        STA   (ZEDGE),Y
+        INY
+        LDA   ZSUM+1
+        STA   (ZEDGE),Y
+        PLP
+        LDY   #6                ; STEP, and C
+        LDA   ZX
+        ADC   (ZEDGE),Y
+        TAX
+        INY
+        LDA   ZX+1
+        ADC   (ZEDGE),Y
+        LDY   #5
+        STA   (ZEDGE),Y
+        DEY
+        TXA
+        STA   (ZEDGE),Y
+        JMP   AR6
+AR7:    LDA   AR_ROW            ; above what can be seen?
+        CMP   AR_TOP
+        LDA   AR_ROW+1
+        SBC   AR_TOP+1
+        BCC   AR9
+        LDA   AR_ROW
+        STA   ZE
+        AND   #7
+        TAY
+        LDA   AR_TONE
+        STA   ZEDGE
+        LDA   AR_TONE+1
+        STA   ZEDGE+1
+        LDA   (ZEDGE),Y
+        STA   ZE+5
+        LDX   #0                ; from the first to the second, the third to the fourth
+AR8:    STX   ZI
+        INX
+        INX
+        CPX   ZN
+        BCS   AR9
+        LDA   CROSS,X
+        STA   ZTO
+        LDY   CROSS+1,X
+        CMP   AR_RIGHT
+        TYA
+        SBC   AR_RIGHT+1
+        BCC   AR81
+        LDA   AR_RIGHT
+        STA   ZTO
+        LDY   AR_RIGHT+1
+AR81:   STY   ZTO+1
+        LDX   ZI
+        LDA   CROSS,X
+        STA   ZX
+        LDY   CROSS+1,X
+        CMP   AR_LEFT
+        TYA
+        SBC   AR_LEFT+1
+        BCS   AR82
+        LDA   AR_LEFT
+        STA   ZX
+        LDY   AR_LEFT+1
+AR82:   STY   ZX+1
+        LDA   ZX
+        CMP   ZTO
+        TYA
+        SBC   ZTO+1
+        BCS   AR83
+        JSR   ARPIECE
+AR83:   LDX   ZI
+        INX
+        INX
+        INX
+        INX
+        BNE   AR8
+AR9:    INC   AR_ROW
+        BNE   AR91
+        INC   AR_ROW+1
+AR91:   DEC   ZROWS
+        BEQ   AR92
+        JMP   AR1
+AR92:   LDA   #1
+        STA   AR_MORE
+        RTS
+; edge X of ORDER: 12 bytes each
+AREDGE: LDY   #0
+        STY   ZEDGE+1
+        LDA   ORDER,X
+        STA   ZEDGE
+        ASL   A
+        ADC   ZEDGE             ; (76 of them: 225 at most)
+        ASL   A
+        ROL   ZEDGE+1
+        ASL   A
+        ROL   ZEDGE+1
+        ADC   #EDGES&255
+        STA   ZEDGE
+        LDA   ZEDGE+1
+        ADC   #EDGES>>8
+        STA   ZEDGE+1
+        RTS
+; C = 1: the row is not less than the edge's word Y
+ARCMP:  LDA   AR_ROW
+        CMP   (ZEDGE),Y
+        INY
+        LDA   AR_ROW+1
+        SBC   (ZEDGE),Y
+        RTS
+; the points ZX to ZTO - 1, with BIAS
+ARPIECE:
+        LDA   ZTO
+        BNE   ARP1
+        DEC   ZTO+1
+ARP1:   DEC   ZTO
+        LDA   ZTO
+        JSR   ARCELL
+        LDA   ARMASK+1,X        ; up to this point
+        EOR   #$FF
+        STA   ZE+4
+        STY   ZE+2
+        LDA   ZX
+        LDY   ZX+1
+        STY   ZTO+1
+        JSR   ARCELL
+        LDA   ARMASK,X          ; from this one on
+        STA   ZE+3
+        CPY   ZE+2
+        BNE   ARP2
+        AND   ZE+4              ; one cell
+        STA   ZE+3
+        INY
+        STY   ZE+1
+        LDA   #0
+        STA   ZE+4
+        STA   ZE+2
+        BEQ   ARP5
+ARP2:   LDX   #0
+        CMP   #$FF
+        BNE   ARP3
+        STX   ZE+3
+        DEY
+ARP3:   INY                     ; the first whole one
+        STY   ZE+1
+        LDA   ZE+4
+        CMP   #$FF
+        BNE   ARP4
+        STX   ZE+4
+        INC   ZE+2
+ARP4:   SEC
+        LDA   ZE+2
+        SBC   ZE+1
+        STA   ZE+2
+ARP5:   JMP   SPONE
+; the point A, ZTO+1: Y its cell, X its place there
+ARCELL: PHA
+        LSR   ZTO+1             ; (BIAS goes: above the 7 bits)
+        ROR   A
+        LSR   ZTO+1
+        ROR   A
+        LSR   A
+        TAY
+        PLA
+        AND   #7
+        TAX
+        RTS
+; TEXTS - ZMANY letters from ZROW, ZCOL and ZCUR points further on: their rows of points, moved by these, then cell by cell
+TEXTS:  LDA   #OURS&255
+        STA   ZMIN
+        LDA   #OURS>>8
+        STA   ZMIN+1
+        LDA   MODE
+        ASL   A
+        ASL   A
+        ASL   A
+        ASL   A
+        STA   ZMODE
+        ORA   #8
+        STA   ZW
+        JSR   X_FETCH
+        LDX   ZCUR
+        BNE   TX1
+        LDA   ZW
+        CMP   #$18
+        BNE   TX1
+        JMP   X_LETTERS         ; the quickest: whole cells, all their points
+TX1:    LDA   ARMASK,X
+        STA   ZMASK
+        LDX   ZMANY             ; one cell more
+TX2:    LDA   #0
+        STA   ROWS,X
+        TXA
+        CLC
+        ADC   #32
+        TAX
+        BCC   TX2
+        LDA   ZCUR
+        BEQ   TX5
+TX3:    LDX   #0
+TX31:   STX   ZR
+        LDY   ZMANY
+        CLC
+TX4:    ROR   ROWS,X
+        INX
+        DEY
+        BPL   TX4
+        LDA   ZR
+        CLC
+        ADC   #32
+        TAX
+        BCC   TX31
+        DEC   ZCUR
+        BNE   TX3
+TX5:    LDA   #0
+        STA   ZR
+TX6:    LDA   ZROW
+        AND   #1                ; 1: an odd one, in its cells with the row before
+        TAY
+        LDA   ZMODE             ; + 8: the other row of its cells is not one of these
+        LDX   ZR
+        BEQ   TX61
+        CPX   #7*32
+        BNE   TX63
+        CPY   #0                ; (the last)
+        BNE   TX63
+        BEQ   TX62
+TX61:   CPY   #0                ; the first
+        BEQ   TX63
+TX62:   ORA   #8
+TX63:   STA   ZW
+        LDA   #0
+        STA   ZC
+TX7:    LDY   #$FF
+        LDA   ZC
+        BNE   TX71
+        LDY   ZMASK
+TX71:   CMP   ZMANY
+        BNE   TX72
+        LDA   ZMASK
+        EOR   #$FF
+        TAY
+TX72:   LDA   ZC
+        ORA   ZR
+        TAX
+        TYA
+        AND   ROWS,X
+        STA   ZON
+        TYA
+        EOR   ZON
+        STA   ZOFF
+        JSR   X_FLUSH
+        JSR   X_ASIDE
+        INC   ZC
+        LDA   ZMANY
+        CMP   ZC
+        BCS   TX7
+        INC   ZROW
+        JSR   X_ADDR
+        LDA   ZR
+        CLC
+        ADC   #32
+        STA   ZR
+        BNE   TX6
+        RTS
+; COPYS - BC_PAIRS pairs of rows, their points and their colours
+COPYS:  LDA   #$80              ; the VDC copies where it filled
+        JSR   CPMODE
+        LDA   #$9F              ; behind the colours
+        STA   ZSPARE+1
+        STA   ZSPARE
+        LDA   BC_STORE
+        STA   ZSTORE
+        LDA   BC_STORE+1
+        STA   ZSTORE+1
+CP1:    LDA   #2
+        STA   ZK
+CP2:    LDA   BC_HOW
+        CMP   #2
+        BEQ   CPBACK
+        JSR   CPHERE
+        JSR   CPFROM
+        LDA   BC_HOW
+        BNE   CPKEEP
+        LDY   #ZSPARE-ZW        ; by the spare row: the two may overlap
+        JSR   CPTO
+        LDY   #ZSPARE-ZW
+        JSR   CPFROM
+        LDA   BC_ROW2
+        LDX   BC_COL2
+        JSR   CPAT
+        JSR   CPTO
+        JMP   CP3
+CPBACK: LDY   #ZSTORE-ZW
+        JSR   CPFROM
+        JSR   CPHERE
+        JSR   CPTO
+        JMP   CP4
+CPKEEP: LDY   #ZSTORE-ZW
+        JSR   CPTO
+CP4:    CLC
+        LDA   ZSTORE
+        ADC   BC_N
+        STA   ZSTORE
+        BCC   CP3
+        INC   ZSTORE+1
+CP3:    DEC   ZK
+        BPL   CP2
+        CLC
+        LDA   BC_ROW
+        ADC   BC_STEP
+        STA   BC_ROW
+        CLC
+        LDA   BC_ROW2
+        ADC   BC_STEP
+        STA   BC_ROW2
+        DEC   BC_PAIRS
+        BNE   CP1
+        LDA   #0
+; register 24: fill or copy
+CPMODE: PHA
+        LDA   #24
+        STA   $D600
+CPM1:   BIT   $D600
+        BPL   CPM1
+        LDA   $D601
+        AND   #$7F
+        STA   ZK
+        PLA
+        ORA   ZK
+        STA   $D601
+        RTS
+; ZW + Y: the address of row A, or of its pair's colours, at cell X
+CPHERE: LDA   BC_ROW
+        LDX   BC_COL
+CPAT:   STX   ZCOL
+        STA   ZROW
+        LDY   #ZCA
+        LDA   ZK
+        LSR   A
+        BNE   CPA1
+        LDY   #ZAT
+        BCC   CPA1
+        INC   ZROW
+CPA1:   JMP   X_ADDR            ; (Y stays)
+; from there
+CPFROM: LDA   ZW+1,Y
+        LDX   #32
+        JSR   CPREG
+        LDA   ZW,Y
+        INX
+        BNE   CPREG
+; to there, a row
+CPTO:   JSR   X_PNT
+        LDA   BC_N
+        LDX   #30
+CPREG:  STX   $D600
+CPR1:   BIT   $D600
+        BPL   CPR1
+        STA   $D601
+        RTS
+ARMASK: DB    $FF,$7F,$3F,$1F,$0F,$07,$03,$01,0
+        CPU   Z80
+RUN_LO: DW    LIST
 }

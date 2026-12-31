@@ -1,5 +1,6 @@
 """Runs a GSX-80 driver (a .PRL) on the host Z80 with a VDC: a list of calls as GSX
 makes them, points already in the screen's; then the picture and the answers."""
+import functools
 import os
 import struct
 import subprocess
@@ -84,7 +85,8 @@ class Run:
         return a & 15 if self.vdc[0x4000 + row * 80 + (x >> 3)] << (x & 7) & 0x80 else a >> 4
 
     def rows(self):
-        return ["".join("0123456789ABCDEF"[self.at(x, y)] for x in range(640)) for y in range(199, -1, -1)]
+        v = self.vdc
+        return ["".join(eight(v[0x4000 + r * 80 + c], v[0x8000 + (r >> 1) * 80 + c]) for c in range(80)) for r in range(200)]
 
     def png(self, path):
         import zlib
@@ -94,6 +96,12 @@ class Run:
         with open(path, "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 640, 400, 8, 2, 0, 0, 0))
                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+@functools.lru_cache(None)
+def eight(bits, colours):
+    """a cell's points in one row, their colours as hex digits"""
+    return "".join("%X" % (colours & 15 if bits << i & 0x80 else colours >> 4) for i in range(8))
 
 
 OPEN = (1, [], [1, 1, 1, 3, 1, 1, 1, 0, 1, 1])

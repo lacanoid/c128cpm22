@@ -3,14 +3,15 @@
 ; can neither write nor read (its ROM is there). ddc128.hz loads it higher up, where COPYIN, started by BIOS8502's
 ; command 14, brings it here; ddcdraw.hz calls it by command 13.
 ;
-; The mailbox: 0 what: 0 are you there? (A5h comes back), 1 a line, 2 a box, 4 one with a pattern, 8 letters
+; The mailbox: 0 what: 0 are you there? (A5h comes back), 1 a line (+ 16 times the writing mode), 2 a box, 4 one with a pattern
 ;              1 cell across  2 row   11 colours: paper high, ink low
 ;   line       3 x, its low bits  4 5 points of this cell that wait: for the ink, for the paper
 ;              6 7 steps the long way  8 9 the other way  10 1 to the right, 2 down, 4 more across than down
 ;              12 13 the style, bit 15 the next point. All of it comes back as it is at the line's end
 ;   box        3 rows  4 points of the cell to the left of it, 5 to the right  6 whole cells
 ;              7-10 the pattern: rows 0-3 of each 4, 1 the ink, 0 the paper
-;   letters    6 how many (32 at most)  8 9 where they are, in bank 0
+;   80h        8 9 the routine that does it, in bank 0: ddcdraw.hz SPANS, which uses `flush`, `many` and so on of here
+;   letters    (TEXTS calls it)  6 how many (31 at most)  8 9 where they are, in bank 0
         .setcpu "6502"
 P       = $FD09
 VR      = $D600
@@ -69,12 +70,11 @@ work:   lda     ink             ; both colours, both ways
         sta     inkhi
         jsr     addr
         lda     what
+        bmi     ext
         lsr
         bcs     line
-        cmp     #8/2
-        bne     tobox
-        jmp     letters
-tobox:  jmp     box
+        jmp     box
+ext:    jmp     (min)
 
 ; ------------------------------------------------------------- a line
 line:   lda     cur             ; the point in its cell
@@ -267,6 +267,7 @@ a2:     clc
         sta     ca+1
         rts
 
+tomode: jmp     modes
 ; the VDC's address = that at z + Y, register 31 chosen. A changed
 pnt:    lda     #18
         sta     VR
@@ -284,13 +285,19 @@ p2:     bit     VR
         sta     VR
 p3:     bit     VR
         bpl     p3
-        rts
+pret:   rts
 
 ; the points that wait: on in the ink, off in the paper
 flush:  lda     on
         ora     off
-        beq     f0
-        ldy     #ca-z
+        beq     pret
+        lda     what
+        cmp     #$20
+        bcs     tomode
+repl:   ldy     #ca-z
+        lda     what            ; a line, letters' first row or last: the cell's other row is not to change
+        and     #15
+        bne     f1
         lda     off
         beq     f1
         cmp     #$FF
@@ -306,8 +313,12 @@ f1:     jsr     pnt
         lda     VD
         ldx     on
         beq     f2
-        stx     bb
         sta     fg
+        lda     old             ; in a cell all in the ink so far (a box) the paper is the second colour
+        and     #$F0
+        cmp     inkhi
+        beq     f4
+f3:     stx     bb
         lda     off             ; those of the paper are the cell's first colour
         eor     #$FF
         and     fg
@@ -363,6 +374,17 @@ put:    ldy     #ca-z
         lda     old
         sta     VD
         jmp     putb
+
+f4:     lda     off
+        beq     f3
+        lda     on
+        eor     #$FF
+        tax
+        and     off             ; (a point in both, where two lines meet: the ink)
+        sta     off
+        txa
+        and     fg
+        jmp     f2
 
 ; ------------------------------------------------------------- a box
 ; First the points left and right of its whole cells, then these, two rows at a time: no points, and the ink
@@ -521,17 +543,74 @@ e6:     pla
         sta     row
         rts
 
+; the other writing modes, A = what: 2x transparent, 3x XOR, 4x erase
+modes:  ldx     #0
+        cmp     #$30
+        bcs     mo1
+        stx     off             ; transparent: only the ink
+        lda     on
+        beq     moret
+mo0:    jmp     repl
+mo1:    cmp     #$40
+        lda     on
+        stx     on
+        sta     off             ; erase: the ink's points, in the paper
+        beq     moret
+        bcs     mo0
+        jmp     mo2
+moret:  rts
+
 ; ------------------------------------------------------------- letters
 ; Upright ones on cells, all their points drawn. First their rows of points out of the VDC's own font (2000h, 16 bytes a
 ; letter), so that each row can then go out in one piece: ROWS has the first rows of all, 32 bytes further the second ...
 ; When the first row is an odd one, it and the last share their cells with a row that is not ours: these go cell by cell.
         .segment "TEXT"         ; 0800
+; XOR: in the cell's own colours, so that twice changes nothing. A cell that was never drawn in has none (15): the ink
+mo2:    ldy     #at-z
+        jsr     pnt
+        lda     VD
+        bne     mo4
+        lda     at              ; the cell's other row
+        sta     bb
+        lda     at+1
+        sta     bb+1
+        ldx     #bb-z
+        lda     row
+        lsr
+        bcs     mo3
+        jsr     more80
+        bcc     mo5
+mo3:    jsr     less80
+mo5:    ldy     #bb-z
+        jsr     pnt
+        lda     VD
+        bne     mo6
+        ldy     #ca-z
+        jsr     pnt
+        lda     VD
+        tax
+        and     #15
+        eor     #15
+        bne     mo6
+        txa
+        and     #$F0
+        ldx     off
+        cmp     inkhi           ; all in the ink: they become the paper's
+        bne     mo7
+        ora     paper
+        jmp     fput
+mo7:    ora     ink
+        jmp     fput
+mo6:    lda     #0
+mo4:    eor     off
+        sta     fg
+        jmp     putb
+
 ROWS    = $0900
 many_l  = maj
 from    = min
 i       = cnt
-letters:
-        lda     #0
+fetch:  lda     #0              ; the letters' rows of points to ROWS
         sta     i
 tx1:    ldy     i
         lda     (from),y
@@ -564,7 +643,9 @@ tx2:    bit     VR
         lda     i
         cmp     many_l
         bne     tx1
-        lda     row
+        rts
+letters:
+        lda     row             ; and out with them
         and     #1
         sta     flag
         lda     #0
@@ -615,6 +696,8 @@ tx7:    ldy     err
         bne     tx7
         jsr     addr            ; back to the first cell
         jmp     tx6
+
+        .assert * <= ROWS, error, "the code at 0800 is in the way of ROWS"
 
 ; COPYIN - these six pages from page P+2 on to where they belong. It runs up there: no address of its own
         .segment "COPYIN"

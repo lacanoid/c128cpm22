@@ -231,13 +231,13 @@ proc bring() -> bool {
     var groups = piece[4]
     var page = TRAPAGE
     var to = word(page) << 8
-    repeat 12 {                                         // first the 8502's part, and it puts it
+    repeat 13 {                                         // first the 8502's part, and it puts it
         if !next() { return false }                     // where we cannot (ddcfast.s COPYIN)
         to_bank0(&piece[0], to, RECORD)
         to += RECORD
     }
     to = word(page) << 8
-    *(0xFD09 as *word) = to + 0x5C0
+    *(0xFD09 as *word) = to + 0x600
     *(0xFD0B as *byte) = page
     CALL85(14)
     page -= 1

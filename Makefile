@@ -341,16 +341,20 @@ $(B)/set.com $(B)/show.com: $(B)/%.com: $(B)/setshow.z80 src/test/cpm/cpm3.inc t
 $(B)/ddc%.z80: src/gsx/ddc%.hz tools/hzm.py tools/hzmgen.py src/test/cpm/c128.inc | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/ddc%-1.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -D HZORG=0100h -o $(B)/ddc$*-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -i $(B) -D HZORG=0100h -o $(B)/ddc$*-1.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddc$*-1.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ddc$*-1.lst
 $(B)/ddc%-2.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc
-	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -D HZORG=0200h -o $(B)/ddc$*-2.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -i $(B) -D HZORG=0200h -o $(B)/ddc$*-2.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/ddc$*-2.cp $@
 # its 8502 part goes behind them
 $(B)/ddcfast.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg | $(B)
-	$(CA65) -t none -l $(B)/ddcfast.lst -o $(B)/ddcfast.o $<
-	$(LD65) -C src/gsx/ddcfast.cfg -o $@ $(B)/ddcfast.o
+	$(CA65) -t none -g -l $(B)/ddcfast.lst -o $(B)/ddcfast.o $<
+	$(LD65) -C src/gsx/ddcfast.cfg -Ln $(B)/ddcfast.lbl -o $@ $(B)/ddcfast.o
+# where its routines are, for the 8502's code in ddcdraw.hz
+$(B)/ddcfast.inc: $(B)/ddcfast.bin
+	awk '$$3 ~ /^\.(flush|aside|many|less80|addr|pnt|letters|fetch)$$/ { print "X_" toupper(substr($$3, 2)) " EQU 0" substr($$2, 3) "h" }' $(B)/ddcfast.lbl > $@
+$(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin: $(B)/ddcfast.inc
 $(B)/ddc128.prl: $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcfast.bin tools/mkprl.py tools/mkspr.py
 	$(PYTHON) tools/mkprl.py $@ $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddc128-1.lst $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcdraw-1.lst $(B)/ddcfast.bin
 

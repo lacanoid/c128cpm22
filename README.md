@@ -148,13 +148,14 @@ Building and changing it:
 20. [VDCMODES.md](docs/VDCMODES.md): the 80-column chip's graphics modes, for other projects too
 21. [REPORT.md](docs/REPORT.md): have a real C128? What REPORT.COM tells us, and how to send it
 22. [UNIX.md](docs/UNIX.md): the disks in a terminal on a Mac or Linux, and by scripts, without VICE
+23. [WIDE.md](docs/WIDE.md): 132 columns, a design to be tried on a real C128
 
 Background:
 
-23. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
-24. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
-25. [GEM.md](docs/GEM.md): what TWDESK could learn from GEM's desktop
-26. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
+24. [CPM3.md](docs/CPM3.md): how Commodore's CP/M 3 works
+25. [REFERENCES.md](docs/REFERENCES.md): sources and manuals
+26. [GEM.md](docs/GEM.md): what TWDESK could learn from GEM's desktop
+27. [PLAN.md](docs/PLAN.md): what may come next, and the first plan
 
 The scripts of the films about it, with what is said and what is typed, are in
 [films/](films/).

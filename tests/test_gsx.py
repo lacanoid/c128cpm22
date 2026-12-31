@@ -217,6 +217,55 @@ class Gsx(unittest.TestCase):
         r = self.run_((129, [(3, 4), (50, 60)], [1]), (28, [(300, 100)], [1]), keys=b"\xff\x04\x20")
         self.assertEqual(self.lit(r), set())            # the cross is not clipped, and leaves nothing
 
+    def test_on_a_box_of_its_colour(self):
+        """text and dashes show their paper, XOR shows, on a box in the same ink; a level line leaves the next row alone"""
+        box = [(23, [], [1]), (25, [], [4]), (22, [], [4]), (17, [], [4]), (11, [(80, 40), (399, 159)], [], {5: 1})]
+        full = self.lit(self.run_(*box))
+        for y in (100, 101):
+            for x in (160, 163):
+                r = self.run_(*box, (8, [(x, y)], [72]))
+                hole = full - self.lit(r)
+                self.assertEqual(hole, {(i, j) for i in range(x, x + 8) for j in range(y - 1, y + 7)} - self.glyphs("H", x, y))
+            r = self.run_(*box, (15, [], [2]), (6, [(100, y), (299, y)], []))
+            hole = full - self.lit(r)
+            self.assertTrue(hole and all(j == y for _, j in hole), y)
+            r = self.run_(*box, (32, [], [3]), (6, [(100, y), (299, y)], []))
+            self.assertEqual(full - self.lit(r), set(line((100, y), (299, y))))
+
+    def test_paper_cells(self):
+        """what a cell array paints in colour 0 can be drawn on"""
+        r = self.run_((10, [(100, 50), (299, 149)], [0, 0], {5: 2, 6: 2, 7: 1, 8: 1}), (6, [(90, 60), (310, 140)], []))
+        self.assertEqual(self.lit(r), set(line((90, 60), (310, 140))))
+
+    def test_text_anywhere(self):
+        """many letters at once are what one at a time are, in all writing modes"""
+        text = [72, 105, 33, 32, 103] * 9
+        for mode in 1, 2, 3, 4:
+            for x, y in (3, 80), (10, 81), (16, 90):
+                box = [(23, [], [1]), (25, [], [4]), (22, [], [4]), (11, [(60, 70), (199, 99)], [], {5: 1}), (32, [], [mode])]
+                one = [(8, [(x + 8 * i, y)], [c]) for i, c in enumerate(text)]
+                self.assertEqual(self.run_(*box, (8, [(x, y)], text)).rows(), self.run_(*box, *one).rows(), (mode, x, y))
+
+    def test_copies(self):
+        """109: cells and pairs of rows to another place, overlapping or not; to the spare memory and back"""
+        rnd = random.Random(7)
+        pic = [(23, [], [1])]
+        for c in range(1, 7):
+            pic += [(25, [], [c]), (17, [], [c]), (11, [(rnd.randrange(640), rnd.randrange(200)) for _ in range(2)], [], {5: 1}),
+                    (6, [(rnd.randrange(640), rnd.randrange(200)) for _ in range(4)], [])]
+        was = self.run_(*pic).rows()
+        for k in range(8):
+            w, h = 8 * rnd.randrange(1, 40), 2 * rnd.randrange(1, 50)
+            x, y, x2, y2 = (rnd.randrange(0, n, m) for n, m in ((641 - w, 8), (201 - h, 2), (641 - w, 8), (201 - h, 2)))
+            corners = [(x + 3, 199 - y), (x + w - 2, 200 - y - h)]
+            want = [list(r) for r in was]
+            for j in range(h):
+                want[y2 + j][x2:x2 + w] = was[y + j][x:x + w]
+            r = self.run_(*pic, (109, corners + [(x2, 199 - y2)], [0, 0]))
+            self.assertEqual(r.rows(), ["".join(q) for q in want], (x, y, w, h, x2, y2))
+            r = self.run_(*pic, (109, corners, [1, 60]), (3, [], []), (109, corners, [2, 60])).rows()
+            self.assertEqual([q[x:x + w] for q in r[y:y + h]], [q[x:x + w] for q in was[y:y + h]])
+
     def test_text_at_the_edge(self):
         r = self.lit(self.run_((8, [(620, 196)], [65] * 9)))
         self.assertTrue(r and max(x for x, _ in r) <= 639)

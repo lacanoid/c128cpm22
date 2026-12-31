@@ -1,0 +1,129 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 818 794' width='818' height='794' font-family='Helvetica,Arial,sans-serif'>
+<rect width='100%' height='100%' fill='#ffffff'/>
+<text x='60' y='28' font-size='19' fill='#111' font-weight='bold'>CP/M 2.2</text>
+<text x='225' y='58' font-size='15' fill='#111' text-anchor='middle' font-weight='bold'>Bank 0</text>
+<text x='54' y='82' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FFFF</text>
+<text x='54' y='104' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FC00</text>
+<rect x='60' y='70' width='734' height='38' fill='#ffc7c7' stroke='#888'/>
+<text x='427' y='87' font-size='14' fill='#5a1010' text-anchor='middle'>Common memory</text>
+<text x='427' y='102' font-size='11' fill='#5a1010' text-anchor='middle'>the interrupts&#x27; table, the 8502&#x27;s mailbox, a disk buffer, bank switching</text>
+<text x='54' y='120' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FBFF</text>
+<text x='54' y='142' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>F600</text>
+<rect x='60' y='108' width='330' height='38' fill='#ffd9a8' stroke='#888'/>
+<text x='225' y='125' font-size='14' fill='#4f2f08' text-anchor='middle'>Low-res graphics</text>
+<text x='225' y='140' font-size='11' fill='#4f2f08' text-anchor='middle'>and a stack</text>
+<text x='54' y='158' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>F5FF</text>
+<text x='54' y='180' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>E000</text>
+<rect x='60' y='146' width='330' height='38' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='163' font-size='14' fill='#4a3d00' text-anchor='middle'>Copy of CCP and BDOS</text>
+<text x='225' y='178' font-size='11' fill='#4a3d00' text-anchor='middle'>for warm boots</text>
+<text x='54' y='196' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='204' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>DC00</text>
+<rect x='60' y='184' width='330' height='24' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='201' font-size='14' fill='#4a3d00' text-anchor='middle'>Sounds</text>
+<text x='54' y='220' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='228' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>D500</text>
+<rect x='60' y='208' width='330' height='24' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='225' font-size='14' fill='#4a3d00' text-anchor='middle'>Clipboard</text>
+<text x='54' y='244' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='252' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>D000</text>
+<rect x='60' y='232' width='330' height='24' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='249' font-size='14' fill='#4a3d00' text-anchor='middle'>Copy of the font</text>
+<text x='54' y='268' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='276' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>CF00</text>
+<rect x='60' y='256' width='330' height='24' fill='#fff2b3' stroke='#888'/>
+<text x='225' y='273' font-size='14' fill='#4a3d00' text-anchor='middle'>Function keys</text>
+<text x='54' y='292' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>CEFF</text>
+<text x='54' y='314' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>A800</text>
+<rect x='60' y='280' width='330' height='38' fill='#c9efd0' stroke='#888'/>
+<text x='225' y='297' font-size='14' fill='#0f3d1b' text-anchor='middle'>Disk cache, last 10K</text>
+<text x='225' y='312' font-size='11' fill='#0f3d1b' text-anchor='middle'>lent to the GSX driver while it draws</text>
+<text x='54' y='330' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>A7FF</text>
+<text x='54' y='432' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>3000</text>
+<rect x='60' y='318' width='330' height='118' fill='#c9efd0' stroke='#888'/>
+<text x='225' y='375' font-size='14' fill='#0f3d1b' text-anchor='middle'>Disk cache</text>
+<text x='225' y='390' font-size='11' fill='#0f3d1b' text-anchor='middle'>159 sectors of 256 bytes in all</text>
+<text x='54' y='448' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>2FFF</text>
+<text x='54' y='470' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>2600</text>
+<rect x='60' y='436' width='330' height='38' fill='#e6ccff' stroke='#888'/>
+<text x='225' y='453' font-size='14' fill='#3a1259' text-anchor='middle'>BIOS8502</text>
+<text x='225' y='468' font-size='11' fill='#3a1259' text-anchor='middle'>disks, and what the Z80 cannot do</text>
+<text x='54' y='486' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>25FF</text>
+<text x='54' y='508' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>2200</text>
+<rect x='60' y='474' width='330' height='38' fill='#e6ccff' stroke='#888'/>
+<text x='225' y='491' font-size='14' fill='#3a1259' text-anchor='middle'>Drive lights, 1581 code</text>
+<text x='225' y='506' font-size='11' fill='#3a1259' text-anchor='middle'>and a write buffer</text>
+<text x='54' y='524' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>21FF</text>
+<text x='54' y='546' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>1F20</text>
+<rect x='60' y='512' width='330' height='38' fill='#c9efd0' stroke='#888'/>
+<text x='225' y='529' font-size='14' fill='#0f3d1b' text-anchor='middle'>The cache&#x27;s tables</text>
+<text x='225' y='544' font-size='11' fill='#0f3d1b' text-anchor='middle'>and BIOS8502&#x27;s variables</text>
+<text x='54' y='562' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='570' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>1C00</text>
+<rect x='60' y='550' width='330' height='24' fill='#ffd9a8' stroke='#888'/>
+<text x='225' y='567' font-size='14' fill='#4f2f08' text-anchor='middle'>Copy and paste</text>
+<text x='54' y='586' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>1BFF</text>
+<text x='54' y='608' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>1300</text>
+<rect x='60' y='574' width='330' height='38' fill='#ffd9a8' stroke='#888'/>
+<text x='225' y='591' font-size='14' fill='#4f2f08' text-anchor='middle'>The BIOS&#x27;s bank 0 part</text>
+<text x='225' y='606' font-size='11' fill='#4f2f08' text-anchor='middle'>keyboard, mouse, fonts, smooth scrolling</text>
+<text x='54' y='624' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'></text>
+<text x='54' y='632' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>1000</text>
+<rect x='60' y='612' width='330' height='24' fill='#e4e4e4' stroke='#888'/>
+<text x='225' y='629' font-size='14' fill='#555555' text-anchor='middle'>The KERNAL&#x27;s</text>
+<text x='54' y='648' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>0FFF</text>
+<text x='54' y='670' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>0800</text>
+<rect x='60' y='636' width='330' height='38' fill='#e6ccff' stroke='#888'/>
+<text x='225' y='653' font-size='14' fill='#3a1259' text-anchor='middle'>GSX driver&#x27;s 8502 part</text>
+<text x='225' y='668' font-size='11' fill='#3a1259' text-anchor='middle'>three pieces; else free (RS-232: 0C00)</text>
+<text x='54' y='686' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>07FF</text>
+<text x='54' y='708' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>0400</text>
+<rect x='60' y='674' width='330' height='38' fill='#e6ccff' stroke='#888'/>
+<text x='225' y='691' font-size='14' fill='#3a1259' text-anchor='middle'>BIOS8502, low part</text>
+<text x='225' y='706' font-size='11' fill='#3a1259' text-anchor='middle'>CBM files, printer, RS-232</text>
+<text x='54' y='724' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>03FF</text>
+<text x='54' y='746' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>0000</text>
+<rect x='60' y='712' width='330' height='38' fill='#e4e4e4' stroke='#888'/>
+<text x='225' y='729' font-size='14' fill='#555555' text-anchor='middle'>The KERNAL&#x27;s</text>
+<text x='225' y='744' font-size='11' fill='#555555' text-anchor='middle'>the Z80 sees its ROM in 0000-0FFF</text>
+<text x='629' y='58' font-size='15' fill='#111' text-anchor='middle' font-weight='bold'>Bank 1</text>
+<text x='458' y='120' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>FBFF</text>
+<text x='458' y='142' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>E800</text>
+<rect x='464' y='108' width='330' height='38' fill='#ffd9a8' stroke='#888'/>
+<text x='629' y='125' font-size='14' fill='#4f2f08' text-anchor='middle'>BIOS</text>
+<text x='629' y='140' font-size='11' fill='#4f2f08' text-anchor='middle'>5K</text>
+<text x='458' y='158' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>E7FF</text>
+<text x='458' y='180' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>DA00</text>
+<rect x='464' y='146' width='330' height='38' fill='#ffd9a8' stroke='#888'/>
+<text x='629' y='163' font-size='14' fill='#4f2f08' text-anchor='middle'>BDOS</text>
+<text x='629' y='178' font-size='11' fill='#4f2f08' text-anchor='middle'>3.5K</text>
+<text x='458' y='196' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>D9FF</text>
+<text x='458' y='218' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>D200</text>
+<rect x='464' y='184' width='330' height='38' fill='#ffd9a8' stroke='#888'/>
+<text x='629' y='201' font-size='14' fill='#4f2f08' text-anchor='middle'>CCP</text>
+<text x='629' y='216' font-size='11' fill='#4f2f08' text-anchor='middle'>2K</text>
+<text x='458' y='234' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>D1FF</text>
+<text x='458' y='708' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>0100</text>
+<rect x='464' y='222' width='330' height='490' fill='#cfe8ff' stroke='#888'/>
+<text x='629' y='465' font-size='14' fill='#10314f' text-anchor='middle'>Programs (TPA)</text>
+<text x='629' y='480' font-size='11' fill='#10314f' text-anchor='middle'>52.25K</text>
+<text x='458' y='724' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>00FF</text>
+<text x='458' y='746' font-size='11' fill='#666' text-anchor='end' font-family='Menlo,Consolas,monospace'>0000</text>
+<rect x='464' y='712' width='330' height='38' fill='#fff2b3' stroke='#888'/>
+<text x='629' y='729' font-size='14' fill='#4a3d00' text-anchor='middle'>Page zero</text>
+<text x='629' y='744' font-size='11' fill='#4a3d00' text-anchor='middle'>JP WBOOT, JP BDOS, FCB, the command line</text>
+<rect x='60' y='765' width='13' height='13' fill='#ffc7c7' stroke='#888'/>
+<text x='78' y='776' font-size='12' fill='#222' >in both banks</text>
+<rect x='185' y='765' width='13' height='13' fill='#ffd9a8' stroke='#888'/>
+<text x='203' y='776' font-size='12' fill='#222' >CP/M, Z80 code</text>
+<rect x='317' y='765' width='13' height='13' fill='#fff2b3' stroke='#888'/>
+<text x='335' y='776' font-size='12' fill='#222' >data</text>
+<rect x='379' y='765' width='13' height='13' fill='#c9efd0' stroke='#888'/>
+<text x='397' y='776' font-size='12' fill='#222' >disk cache</text>
+<rect x='483' y='765' width='13' height='13' fill='#e6ccff' stroke='#888'/>
+<text x='501' y='776' font-size='12' fill='#222' >8502 code</text>
+<rect x='580' y='765' width='13' height='13' fill='#e4e4e4' stroke='#888'/>
+<text x='598' y='776' font-size='12' fill='#222' >KERNAL&#x27;s, or free</text>
+<rect x='733' y='765' width='13' height='13' fill='#cfe8ff' stroke='#888'/>
+<text x='751' y='776' font-size='12' fill='#222' >programs</text>
+</svg>

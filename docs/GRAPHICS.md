@@ -28,6 +28,8 @@ television's (the user's idea), which show if circles are round. The round card 
 
 ## The VDC's modes
 
+![The video chip's memory: text, GSX, low-res](pictures/map-vdc.svg)
+
 A page of its own, with numbers, memory and registers: **docs/VDCMODES.md**.
 
 ## GSX
@@ -78,25 +80,31 @@ To use it: `DDC128.PRL`, GSX.SYS and GSX.COM (below) on the disk, then `GSX PROG
   halftones and 6 hatches; the four writing modes; the cell array; locator (the mouse and the cursor keys, below) and
   string input; the graphics cursor, a cross.
 - **Not there**: wide lines, more fonts, reading the picture back, hard copy.
-- **It draws straight into the VDC's memory.** A copy of the picture would take 16 KB of the TPA. Level lines and fills go by
-  the VDC's own fills. Slanted lines and filled boxes are the 8502's (below).
+- **It draws straight into the VDC's memory.** A copy of the picture would take 16 KB of the TPA. Nearly all drawing is the 8502's
+  (below); level pieces and fills go by the VDC's own fills.
 - **Colours clash** where a cell would need three: the last one wins. A cell filled in both its lines keeps the fill as
   its first colour, so that what is drawn on top costs nothing.
 - **XOR** turns the points of a cell round in the cell's own colours, so drawing twice leaves no trace. Only a cell
   that was never drawn in gets the ink.
 - **After a program ends** without closing: a warm boot brings the text back.
 
-Times, counted on the host's Z80 at 2 MHz (the VDC's waits come on top):
+Times in ms, counted on the host (the Z80 and the 8502 at 2 MHz; the VDC's waits come on top):
 
-| | ms |
-| --- | --- |
-| level line, 600 points | 4 |
-| the same dashed; in XOR | 76; 103 |
-| slanted line, 600 points | 198 |
-| upright line, 150 points | 65 |
-| filled box, 400 x 150 | 475; with the 8502 92 |
-| filled box, the whole screen; 40 x 20 | 336 and 77; with the 8502 42 and 24 |
-| 40 characters | 851 |
+| | the Z80 alone (v0.9) | v0.10 | now |
+| --- | --- | --- | --- |
+| slanted line, 600 x 100 points | 198 | about 85 | 75 |
+| upright line, 150 points | 65 | 64 | 50 |
+| level line, 600 points, dashed; in XOR | 76; 103 | 83; 95 | 45; 51 |
+| slanted line in XOR | | 193 | 75 |
+| filled box, 400 x 150 | 475 | 92 | 92 |
+| box in XOR, 300 x 100 | | 2970 | 920 |
+| filled triangle, 300 x 150 | | 810 | 420 |
+| filled circle, radius 80 | | 620 | 405 |
+| cell array, 4 colours, 200 x 100 | | 1860 | 80 |
+| 11 letters at a multiple of 8 points | 234 | 17 | 18 |
+| 11 letters anywhere else; transparent | 234 | 264; 170 | 36; 34 |
+| 11 letters of twice the size | | 568 | 500 |
+| copy of 192 x 118 points | | | 86 |
 
 **Slanted lines by the 8502** (the user's idea; measured 2026-12-29 in VICE, by CIA2's timers, VDC waits included). The same
 line, cell by cell, in three versions: the driver's Z80 code; that code for the 8502 at 2 MHz; and the 8502 with the
@@ -116,25 +124,46 @@ VDC addresses carried along from cell to cell, not worked out for each. Millisec
 
 All three drew the same picture each time. A handoff alone is 0.24 ms. The last one is in the driver now.
 
-**The 8502's part** (the user: "speed up the 8502 drawing code", "filled areas then"; src/gsx/ddcfast.s): slanted lines in the
-replace mode, all solid boxes, and boxes with a halftone or a hatch in the replace mode (2026-12-29): whole cells two rows at a time by the VDC's own fill, the cells at the sides point by point,
-their colours looked at once for two rows. It lives at 0800-09FF, 0B00 and 0D00-0FFF in bank 0, which are BASIC's and which the Z80 can neither read
-nor write (it has its ROM there): the driver loads it higher up, and BIOS8502's command 14 (run the code at the address in the
-mailbox) has it copy itself down. Command 13 calls it. So the driver needs a BIOS8502 of build 98 or later; with an older one it says it
-cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c, each instruction counted as 4 cycles, so its times are rough).
-36 pictures of random lines and boxes were the same, point by point, as the Z80's.
-All patterns repeat after 4 rows, so 4 bytes in the mailbox say them. A box gives the 8502 whole pairs of rows only: a row alone at its top or bottom shares its
-cells with a row that is not the box's, so the Z80 draws it, and it looks at the cells' colours first (`careful` in ddcdraw.hz), as for level lines. Before that,
-a line over a filled box left a black line beside it. Free: 6 bytes in the driver's bank 0 part, about 100 at 0800, 41 at 0B00, a few at 0D00.
+**The 8502's part** (the user: "speed up the 8502 drawing code", "make graphics stuff run on faster 8502 if possible"; since 2026-12-31 it draws
+nearly everything). It is in two places:
 
-**Quick text** (2026-12-31): letters of size 1, upright, in the replace mode, with x at a multiple of 8, are the 8502's too: 32 at a time, a row of
-points of all of them in one go, their shapes out of the VDC's own font (so a font loaded by FONT shows). On the host 1560 Z80 cycles a letter instead of
-27500, 2200 when the letter's top is an odd row: then its first and last row share their cells with rows that are not the text's and go cell by cell.
-120 random pictures of all kinds of calls were the same, point by point, as before. Other sizes and directions, other modes, any other x: as before.
+- **ddcfast.s**, at 0800-09FF, 0B00 and 0D00-0FFF in bank 0, which are BASIC's and which the Z80 can neither read nor write (it has its ROM there): the
+  driver loads it higher up, and BIOS8502's command 14 (run the code at the address in the mailbox) has it copy itself down. Command 13 calls it. In
+  it: lines in all four writing modes, solid and patterned boxes, letters on whole cells, and `flush`, which puts points into one cell and minds its colours.
+- **ddcdraw.hz**, as 6502 code between its Z80 code, called through the first (mailbox byte 0 = 80h, the address in bytes 8 and 9). It uses the first one's routines, whose
+  addresses the Makefile takes from the linker (build/ddcfast.inc). In it: `SPANS`, `AREAS`, `TEXTS`, `COPYS`.
+
+What the Z80 still does: GSX's calls, clipping of lines, the corners of circles, the edges of areas, turned and larger letters.
+
+- **Pieces of rows go on a list** of 16 (`SPAN`), and `SPANS` draws them in one call, a handoff being 0.24 ms.
+- **Areas**: the Z80 makes the table of edges; `AREAS` finds where each row crosses them and draws it, 16 rows a call, as no key is read meanwhile.
+- **Letters** of size 1, upright, are written up to 31 at a time, their shapes out of the VDC's own font (so a font loaded by FONT shows). At a multiple
+  of 8 points, in the replace mode, a row of points of all of them goes out in one go; anywhere else their rows are first moved by 1-7 points, then
+  written cell by cell.
+- **Boxes** give the 8502 whole pairs of rows only: a row alone at the top or bottom shares its cells with a row that is not the box's, and its cells' colours
+  are looked at first (`careful`), as for level lines. All patterns repeat after 4 rows, so 4 bytes say them. Cell arrays are boxes too.
+
+So the driver needs a BIOS8502 of build 98 or later; with an older one it says it cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c,
+each instruction counted as 4 cycles, so its times are rough). Free: 20 bytes in the driver's bank 0 part, 5 at 0800, 10 at 0B00, about 25 at 0D00.
+
+**The same picture, but for three old faults** (some 200 random sequences of calls were compared point by point with the driver before; tests/test_gsx.py has the faults now):
+text, dashes and XOR over a box *in their own colour* lost their paper or did not show at all; a line over a cell array's cells of colour 0
+lit whole cells; a dashed level line spoiled the row beside it in a box. Where three colours meet in a cell, another one may win than before.
+
+**Block copies, function 109** (GEM's number for its own; 2026-12-31), by the VDC itself, whole cells and pairs of rows, points and colours:
+
+| | |
+| --- | --- |
+| control | 109; 3 points in; 2 numbers in |
+| points | two corners of the rectangle (its cells are taken whole), then the upper left corner of the new place |
+| intin[0] | 0: to the new place, which may overlap; 1: to the VDC's spare memory (C000-FFFF); 2: back from there to where the two corners are |
+| intin[1] | for 1 and 2: where in the spare memory, from 0; 12 bytes for each 8 x 8 points |
+
+It does not look at the screen's edges or at the clipping rectangle. For windows and menus over a picture; hiui.hz still does its own. Tried on the host only, no program uses it yet.
 
 **Clipping, function 129** (2026-12-31), as GEM's `vs_clip`: control[0] = 129, one number, 1 and two corners in GSX's coordinates, or 0: the whole screen
 again. Nothing is drawn outside, whatever the call; clearing the screen (3) and the graphic cursor are not clipped, and opening ends it. The driver answers with the
-number: one that does not know the call gives no answer (control[4] stays 0). Lines that leave the rectangle are drawn point by point by the Z80, slower than others.
+number: one that does not know the call gives no answer (control[4] stays 0). Lines that leave the rectangle are gone through point by point by the Z80, slower than others.
 
 **The graphic cursor** is a cross of 17 x 9 points turned round (XOR) in the bitmap alone, their colours left as they are (the user's idea, 2026-12-31): half
 the time it took as lines, 18000 cycles with the call. hiui.hz has the same cross over its dialogs.
@@ -172,17 +201,19 @@ program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SY
 
 ### The driver in bank 0 (the user's idea; built 2026-12-29)
 
+![From a GSX program to the video chip](pictures/map-gsx.svg)
+
 The driver took 10.7 KB of the program's memory; now it takes 3. DDC128.PRL holds two programs:
 
 - **ddc128.hz**, 3 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
-- **ddcdraw.hz**, 9.5 KB in bank 0: everything that draws. 6 bytes are left there.
+- **ddcdraw.hz**, 9.7 KB in bank 0: everything that draws. 20 bytes are left there.
 
 **Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
 10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
 cache"). The warm boot gives it back. The disk is slower meanwhile: 120 sectors are kept instead of 159, on CP/M 3 40 instead of 79.
 
 **The file**: a loader (DRI's too) takes only as much of a .PRL as its header says. The other half is behind that: a record
-"DDC0" with the number of groups, then 1.5 KB for the 8502 (ddcfast.s), then the groups, each 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
+"DDC0" with the number of groups, then 13 records for the 8502 (ddcfast.s), then the groups, each 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
 looks for DDC128.PRL in the current user area, in user 0, and on A: in user 0. If it is not there, or the BIOS is an
 older one, nothing is drawn.
 
@@ -191,7 +222,7 @@ the stack, and copy the program's arrays (GETB, PUTB). On CP/M 2.2 the timer's i
 there switch for it: keys typed while it draws are not lost. A call costs about 6000 cycles more than before (3 ms, at the 2 MHz the
 Z80 comes to): on the host, a setting 6900 cycles instead of 1000, a short line 22000 instead of 15700; long lines and areas hardly more than before.
 
-The numbers in the tables above were measured before the move.
+The table about slanted lines above was measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
