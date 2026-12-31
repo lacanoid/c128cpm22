@@ -1186,7 +1186,7 @@ proc ask_file(title: *byte, button: *byte) -> bool {
 /// The picture may be forgotten: it is saved, or not wanted.
 proc may_go() -> bool {
     if !changed { return true }
-    switch alert("This picture is not saved.\0", "Save\0Forget it\0Cancel\0") {
+    switch alert("This picture is not saved.\0", "Save\0Forget\0Cancel\0") {
         1 { return save() }
         2 { return true }
     }

@@ -3,6 +3,13 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+### Fixed
+
+- **GSXDRAW's question before a changed picture is lost** had an empty button in the middle ("forget the picture"), and drawing it wrote
+  over some memory. In v0.10.
+
 ## v0.10 (2026-12-31): programs for other screens, file dialogs, the same disks on a Mac or Linux
 
 ### Fixed

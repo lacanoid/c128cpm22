@@ -1,5 +1,7 @@
 """twui.hz, the menus, alerts and dialogs of TWIN's programs in HZ/M: CKUI.COM on the host with a VDC (z80run -v)."""
+import glob
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -7,6 +9,7 @@ import unittest
 
 import test_mode
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CKUI = os.path.join(test_mode.BUILD, "ckui.com")
 UP, DOWN, LEFT, RIGHT, NOW = b"\x05", b"\x18", b"\x13", b"\x04", b"\xff"
 
@@ -105,6 +108,17 @@ class Twui(unittest.TestCase):
         self.assertEqual(self.said(b"lh\t\r"), "HEN")
         self.assertEqual(self.said(b"l" + DOWN * 30 + UP + b"\r"), "HEN")
         self.assertEqual(self.said(b"l\x1b"), "None")
+
+    def test_alert_buttons(self):
+        """A button has room for 8 letters; more once wrote over memory (GSXDRAW, v0.10)"""
+        n = 0
+        for f in glob.glob(os.path.join(ROOT, "src/test/cpm/*.hz")):
+            with open(f) as h:
+                for b in re.findall(r'alert\((?:"[^"]*"|[^",()]*), "([^"]*)"', h.read()):
+                    for label in b.split("\\0"):
+                        n += 1
+                        self.assertLessEqual(len(label), 8, (os.path.basename(f), label))
+        self.assertGreater(n, 10)
 
 
 if __name__ == "__main__":

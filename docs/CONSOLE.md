@@ -324,12 +324,14 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
   width and height, tabs of one's own, a hidden cursor, bold letters (bright instead). The cursor keys send `ESC [ A` to `D`.
 - **24 rows** are used, as those machines have; the last one is the H19's status line if the program switches it on.
 - **Windows** (Amstrad's `ESC X`): all of it works for windows over the whole width. In a narrower one, what should scroll is
-  wiped instead: our console moves whole rows only.
+  wiped instead: our console moves whole rows only. The paper's colour (`ESC c`) is the whole screen's, not the window's: the
+  VDC has one background for all cells. Inverse letters (`ESC p`) do give a window its own colour.
 - **Keys**: up, down, right, left send `ESC A B C D` (VT52, H19) or 1E, 1F, 1C, 1D (MSX); the Amstrad's are not known and stay ours. As ours are ^E ^X ^D ^S,
   these four can't be typed as control characters there.
 - **Speed**: plain text costs about 0.1 ms a character more (0.35 in monochrome, 0.6 in colour without). The VT52's family is all the same, ANSI slower
   because its codes are longer: the table is in docs/SPEED.md "Terminals".
-- Needs 80 columns. No real program for these machines has been tried yet; tests/test_term.py compares random codes with a model of each screen.
+- Needs 80 columns. Real programs tried (2026-12-31, on cpm128 and in VICE for the films): the editor TE's versions for the
+  Amstrad CPC (`CPC`) and for ANSI, and cpmtris as its author made it (`ANSI`): all right. tests/test_term.py compares random codes with a model of each screen.
 - Another family (Tektronix) would be another .PRL file and a line in term.hz's table; what all share is src/term/front.hz.
 
 ## Sounds

@@ -763,6 +763,9 @@ to be had here?", "twin text mode can be nicely mapped to bitmap mode"): studied
 pointer, block copies; twui.hz and twwin.hz over hiui.hz. Downloads for it (SDCC, GEM's AES) want an OK.
 **ZCPR's line buffer is 80 bytes, the word COM behind it**: handover.hz copied 122, so SET, SHOW, SHELL= broke ZSDOS's disk (v0.9; fixed 2026-12-31).
 Try new commands on all four systems in cpm128: it takes seconds.
+**v0.10's films** (2026-12-31): whats-new-0.10, other-programs, on-a-mac, introduction again; films/mac.py makes takes from cpm128. Filming showed: a
+button of ui_alert has room for 8 letters (GSXDRAW's "Forget it" was blank in v0.10, fixed after it); the VDC has one background for all cells, so
+TERM CPC gives a window its own colour only by inverse letters. Real programs tried with TERM: TE (CPC, ANSI), cpmtris. Try keys in cpm128 before a take.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

@@ -750,7 +750,8 @@ var ui_timeout: byte            // tenths of a second: then an alert goes by its
 var ui_box:   Dialog
 var ui_parts: Part[11]
 
-/// A box with these lines ("one\0two\0") and at most 3 buttons ("OK\0Cancel\0"): 1 the first, 2 ...; 0: ESC.
+/// A box with these lines ("one\0two\0") and at most 3 buttons ("OK\0Cancel\0",
+/// each of up to 8 letters: tests/test_twui.py looks): 1 the first, 2 ...; 0: ESC.
 /// Over an open dialog too.
 proc ui_alert(lines: *byte, buttons: *byte) -> byte {
     var dialog = ui_dialog
