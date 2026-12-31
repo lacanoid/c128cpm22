@@ -1076,12 +1076,14 @@ $(B)/cpm3.prg: src/boot/onefile.s src/boot/startcpm.inc src/boot/onefile.cfg $(B
 	$(LD65) -C src/boot/onefile.cfg -o $@ $(B3)/onefile.o
 C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
 C3NAME = CPM3
+C3HELP = $(B3)/help.hlp
+C3README = $(B3)/readme.txt
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) $(C3SETSHOW) \
 	$(foreach f,$(filter-out CBM,$(C3OURS)),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM=$(B)/cpm3/cbm.com \
-	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(B3)/readme.txt \
-	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(B3)/help.hlp \
+	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
+	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES)
 C3DEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
@@ -1168,12 +1170,20 @@ $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 # (the disk is full: only the demo people look at)
 $(B)/zpm3/zpm3.d81: DEMOS = ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
-# (full: without ED, as VI is there, SETDEF, as ZPM3 has its own path, PUZZLE.ACC and five of the BASIC samples)
+# (full: without ED, as VI is there, SETDEF, as ZPM3 has its own path, PUZZLE.ACC; and without BBC BASIC and its samples, the user)
 $(B)/zpm3/zpm3.d81: C3FILES := $(filter-out ED SETDEF,$(C3FILES))
 $(B)/zpm3/zpm3.d81: GSXFILES :=
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW DUP,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
-$(B)/zpm3/zpm3.d81: BBCSAMPLES := $(filter-out paint phone tune sieve snake,$(BBCSAMPLES))
+$(B)/zpm3/zpm3.d81: BBCFILES :=
+$(B)/zpm3/zpm3.d81: C3HELP = $(B)/zpm3/help.hlp
+$(B)/zpm3/zpm3.d81: C3README = $(B)/zpm3/readme.txt
+$(B)/zpm3/readme.txt: $(B3)/readme.txt
+	mkdir -p $(@D)
+	LC_ALL=C sed 's/5 BBC BASIC (the command BASIC), //' $< > $@
+$(B)/zpm3/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG)
+	mkdir -p $(@D)
+	$(PYTHON) tools/mkhelp3.py -o SX src/help/help.hlp src/help/help3.hlp $@
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \
@@ -1194,7 +1204,7 @@ $(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS))): $(B)/zpm3/%.com: refs/zutil
 $(B)/zpm3/tcap.z3t: tools/mktcap.py
 	mkdir -p $(@D)
 	$(PYTHON) tools/mktcap.py $@
-$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.bin $(B)/zpm3/config.com $(C3DEPS) refs/zccp/ccp.com \
+$(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.bin $(B)/zpm3/config.com $(B)/zpm3/help.hlp $(B)/zpm3/readme.txt $(C3DEPS) refs/zccp/ccp.com \
 	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 

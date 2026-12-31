@@ -174,6 +174,49 @@ class Gsx(unittest.TestCase):
                 self.assertEqual(self.lit(r), want, (k, turn))
                 self.assertEqual(r.answers[1][0], [7 * k, 7 * k, 8 * k, 8 * k])
 
+    def test_text_on_cells(self):
+        """the 8502's letters: many, odd and even rows, over a box, blanks; the same as one at a time (in a size of 1, a point aside)"""
+        words = [ord(c) for c in "Quick text, 40 letters or more, in one go."]
+        for y in (60, 61):
+            r = self.run_((8, [(24, y)], words))
+            want = set()
+            for i, c in enumerate(words):
+                if c != 32:
+                    want |= self.glyphs(chr(c), 24 + 8 * i, y)
+            self.assertEqual(self.lit(r), want, y)
+        box = [(23, [], [1]), (25, [], [2]), (11, [(16, 50), (399, 80)], [], {5: 1})]
+        for y in (60, 61):
+            r = self.run_(*box, (22, [], [1]), (8, [(24, y)], words))
+            red = self.lit(r, RED)
+            self.assertEqual(red, set().union(*(self.glyphs(chr(c), 24 + 8 * i, y) for i, c in enumerate(words) if c != 32)))
+            around = {(x, v) for x in range(16, 400) for v in range(50, 81)}
+            around -= {(x, v) for x in range(24, 24 + 8 * len(words)) for v in range(y - 1, y + 7)}
+            if y == 61:                                 # (on an odd row the cells above and below get a third colour)
+                self.assertEqual(self.lit(r, GREEN), around)
+            self.assertLess(r.cycles - self.run_(*box).cycles, 42 * 4000)
+
+    def test_clip(self):
+        """nothing outside the rectangle; inside, what is there without it"""
+        rnd = random.Random(11)
+        def points(n):
+            return [(rnd.randrange(640), rnd.randrange(200)) for _ in range(n)]
+        for k in range(8):
+            a, b = points(2)
+            one = [(22, [], [7]), (23, [], [1 + k % 3]), (25, [], [7]), (17, [], [7]), (20, [], [7]), (15, [], [1 + k % 5]), (32, [], [1 + k % 3])]
+            for what in ([(6, points(4), [])], [(9, points(5), [])], [(11, points(2), [], {5: 1})], [(7, points(20), [])],
+                         [(8, [(8 * rnd.randrange(20), 190 - k)], [65 + i for i in range(50)])], [(12, [(0, 30)], []), (8, points(1), [65, 66, 67])],
+                         [(11, [(a[0], b[1]), (0, 0), (90, 0), (0, 0)], [], {5: 4})], [(6, [(0, 20), (639, 20), (639, 180), (9, 180)], [])],
+                         [(10, [(50, 20), (450, 150)], [7, 0, 7, 0, 7, 7], {5: 3, 6: 3, 7: 2, 8: 1})]):
+                all_ = self.lit(self.run_(*one, *what))
+                r = self.run_(*one, (129, [a, b], [1]), *what)
+                xs, ys = sorted((a[0], b[0])), sorted((a[1], b[1]))
+                self.assertEqual(r.answers[8][1], [1])
+                self.assertEqual(self.lit(r), {(x, y) for x, y in all_ if xs[0] <= x <= xs[1] and ys[0] <= y <= ys[1]}, (k, a, b, what))
+        one = (6, [(0, 100), (639, 100)], [])
+        self.assertEqual(self.run_((129, [(3, 4), (50, 60)], [1]), (129, [], [0]), one).rows(), self.run_(one).rows())
+        r = self.run_((129, [(3, 4), (50, 60)], [1]), (28, [(300, 100)], [1]), keys=b"\xff\x04\x20")
+        self.assertEqual(self.lit(r), set())            # the cross is not clipped, and leaves nothing
+
     def test_text_at_the_edge(self):
         r = self.lit(self.run_((8, [(620, 196)], [65] * 9)))
         self.assertTrue(r and max(x for x, _ in r) <= 639)

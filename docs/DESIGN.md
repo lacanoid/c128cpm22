@@ -343,7 +343,7 @@ BIOS8502 does the command and returns through FFD0:
 | 10 | a character to the printer |
 | 11, 12 | RS-232: send, receive |
 | 13 | call the code at 0D00, which a program put there (GSX's lines and boxes: docs/GRAPHICS.md) |
-| 14 | call the code at the address in the mailbox (it copies itself down to 0D00) |
+| 14 | call the code at the address in the mailbox (it copies itself down to 0800-0FFF) |
 
 The parameters are at the top of src/boot/bios8502.s.
 

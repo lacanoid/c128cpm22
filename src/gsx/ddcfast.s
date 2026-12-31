@@ -1,15 +1,16 @@
-; ddcfast.s - the GSX driver's 8502 part: slanted lines and filled boxes at 2 MHz, straight into the VDC (docs/GRAPHICS.md).
-; It lives at 0D00-0FFF and 0B00-0BFF in bank 0 (ddcfast.cfg), which BASIC and the KERNAL would use, and which the Z80
+; ddcfast.s - the GSX driver's 8502 part: slanted lines, filled boxes and letters at 2 MHz, straight into the VDC (docs/GRAPHICS.md).
+; It lives at 0800-09FF, 0B00-0BFF and 0D00-0FFF in bank 0 (ddcfast.cfg), which BASIC and the KERNAL would use, and which the Z80
 ; can neither write nor read (its ROM is there). ddc128.hz loads it higher up, where COPYIN, started by BIOS8502's
 ; command 14, brings it here; ddcdraw.hz calls it by command 13.
 ;
-; The mailbox: 0 what: 0 are you there? (A5h comes back), 1 a line, 2 a box, 4 one with a pattern
+; The mailbox: 0 what: 0 are you there? (A5h comes back), 1 a line, 2 a box, 4 one with a pattern, 8 letters
 ;              1 cell across  2 row   11 colours: paper high, ink low
 ;   line       3 x, its low bits  4 5 points of this cell that wait: for the ink, for the paper
 ;              6 7 steps the long way  8 9 the other way  10 1 to the right, 2 down, 4 more across than down
 ;              12 13 the style, bit 15 the next point. All of it comes back as it is at the line's end
 ;   box        3 rows  4 points of the cell to the left of it, 5 to the right  6 whole cells
 ;              7-10 the pattern: rows 0-3 of each 4, 1 the ink, 0 the paper
+;   letters    6 how many (32 at most)  8 9 where they are, in bank 0
         .setcpu "6502"
 P       = $FD09
 VR      = $D600
@@ -70,7 +71,10 @@ work:   lda     ink             ; both colours, both ways
         lda     what
         lsr
         bcs     line
-        jmp     box
+        cmp     #8/2
+        bne     tobox
+        jmp     letters
+tobox:  jmp     box
 
 ; ------------------------------------------------------------- a line
 line:   lda     cur             ; the point in its cell
@@ -167,7 +171,7 @@ right:  lsr     cur
         ror     cur
         jsr     flush
         inc     col
-        inc     at
+aside:  inc     at              ; the next cell
         bne     r1
         inc     at+1
 r1:     inc     ca
@@ -517,26 +521,122 @@ e6:     pla
         sta     row
         rts
 
-; COPYIN - these four pages from page P+2 on to where they belong. It runs up there: no address of its own
+; ------------------------------------------------------------- letters
+; Upright ones on cells, all their points drawn. First their rows of points out of the VDC's own font (2000h, 16 bytes a
+; letter), so that each row can then go out in one piece: ROWS has the first rows of all, 32 bytes further the second ...
+; When the first row is an odd one, it and the last share their cells with a row that is not ours: these go cell by cell.
+        .segment "TEXT"         ; 0800
+ROWS    = $0900
+many_l  = maj
+from    = min
+i       = cnt
+letters:
+        lda     #0
+        sta     i
+tx1:    ldy     i
+        lda     (from),y
+        pha
+        asl
+        asl
+        asl
+        asl
+        sta     err
+        pla
+        lsr
+        lsr
+        lsr
+        lsr
+        ora     #$20
+        sta     err+1
+        ldy     #err-z
+        jsr     pnt
+        ldy     i
+tx2:    bit     VR
+        bpl     tx2
+        lda     VD
+        sta     ROWS,y
+        tya
+        clc
+        adc     #32
+        tay
+        bcc     tx2
+        inc     i
+        lda     i
+        cmp     many_l
+        bne     tx1
+        lda     row
+        and     #1
+        sta     flag
+        lda     #0
+        sta     i               ; the row, * 32
+tx3:    ldx     flag
+        beq     tx4
+        lda     i
+        beq     half
+        cmp     #7*32
+        beq     half
+tx4:    ldy     #at-z
+        jsr     pnt
+        ldy     i
+        ldx     many_l
+tx5:    bit     VR
+        bpl     tx5
+        lda     ROWS,y
+        sta     VD
+        iny
+        dex
+        bne     tx5
+        lda     row             ; the colours: once for two rows
+        lsr
+        bcs     tx6
+        lda     paphi
+        ora     ink
+        ldy     #ca-z
+        jsr     many
+tx6:    jsr     next
+        clc
+        lda     i
+        adc     #32
+        sta     i
+        bne     tx3
+        rts
+half:   sta     err
+        lda     many_l
+        sta     err+1
+tx7:    ldy     err
+        lda     ROWS,y
+        sta     on
+        eor     #$FF
+        sta     off
+        jsr     flush
+        jsr     aside
+        inc     err
+        dec     err+1
+        bne     tx7
+        jsr     addr            ; back to the first cell
+        jmp     tx6
+
+; COPYIN - these six pages from page P+2 on to where they belong. It runs up there: no address of its own
         .segment "COPYIN"
         lda     P+2
         sta     z+1
         ldy     #0
         sty     z
         sty     z+2
-        lda     #$0B
+        lda     #$08
         sta     z+3
-        ldx     #4
+        ldx     #6
 c1:     lda     (z),y
         sta     (z+2),y
         iny
         bne     c1
         inc     z+1
-        inc     z+3
+c2:     inc     z+3
         lda     z+3
+        cmp     #$0A            ; not 0A00, the KERNAL's, and 0C00
+        beq     c2
         cmp     #$0C
-        bne     c2
-        inc     z+3             ; not 0C00
-c2:     dex
+        beq     c2
+        dex
         bne     c1
         rts

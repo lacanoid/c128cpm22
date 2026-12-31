@@ -221,7 +221,7 @@ come over an open dialog.
 
 A GSX program can have the same dialogs and alerts (no menus): it says `uses "hiui.hz"` in place of twin.hzi. That file has the calls twui.hz draws with
 (VTEXT, VCELL, VBOX, VSAVE, VREST, `wait_event`), for the GSX driver's picture: the same 80 x 25 cells, letters and colours. Around the dialogs
-the program calls `hi_begin` and `hi_end`: an arrow is the mouse's pointer in between.
+the program calls `hi_begin` and `hi_end`: a cross (the GSX driver's) is the mouse's pointer in between.
 
 - It writes into the VDC itself, not through GSX, whose text takes 20 ms a letter: a dialog would need several seconds. So it is for our driver only.
 - What a dialog covers goes to C000 in the VDC's memory and comes back to the point, 1365 cells in all. A picture of the screen

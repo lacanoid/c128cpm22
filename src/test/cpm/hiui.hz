@@ -333,8 +333,8 @@ proc TWDLY(tenths: byte) -> bool { return false }
 
 // ------------------------------------------------------------- the pointer
 
-// an arrow, its points turned round (XOR): twice leaves no trace. It is off while something is drawn
-data hi_arrow: byte[] = { 0x80, 0xE0, 0xF8, 0xFE, 0xF0, 0xD8, 0x8C, 0x06 }
+// the GSX driver's cross (ddcdraw.hz spot), its points turned round (XOR): twice leaves no trace. It is off while something
+// is drawn
 
 var hi_mouse:   word            // where bank 0 has its place; 0: no mouse
 struct Spot {
@@ -347,22 +347,24 @@ var hi_held:    byte            // the buttons, the last time
 var hi_lock:    byte
 var hi_shown:   bool
 
-proc hi_turn(at: word, bits: byte) {
-    if bits != 0 { hi_fill(at, hi_read(at) ^ bits, 1) }
+proc hi_turn(row: byte, col: byte, bits: byte) {
+    if row >= 200 || col >= 80 { return }
+    var at = HI_BITMAP + word(row) * 80 + word(col)
+    hi_fill(at, hi_read(at) ^ bits, 1)
 }
 proc hi_pointer() {
     var x = hi_spot.x << 1
-    var at = HI_BITMAP + word(hi_spot.y) * 80 + (x >> 3)
-    var rows = 200 - hi_spot.y
-    if rows > 8 { rows = 8 }
-    var edge = x >= 632
-    var p = &hi_arrow[0]
-    repeat rows {
-        var bits = word(*p++) << 8
-        repeat lo(x) & 7 { bits = bits >> 1 }
-        hi_turn(at, hi(bits))
-        if !edge { hi_turn(at + 1, lo(bits)) }
-        at += 80
+    var y = hi_spot.y
+    var col = lo(x >> 3)
+    var bit: byte = 0x80
+    repeat lo(x) & 7 { bit = bit >> 1 }
+    hi_turn(y, col - 1, (bit << 1) - 1)
+    hi_turn(y, col, 0xFF)
+    hi_turn(y, col + 1, ~(bit - 1))
+    var row = y - 4
+    repeat 9 {
+        if row != y { hi_turn(row, col, bit) }
+        row++
     }
     hi_shown = !hi_shown
 }

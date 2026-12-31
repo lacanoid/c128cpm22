@@ -118,14 +118,26 @@ All three drew the same picture each time. A handoff alone is 0.24 ms. The last 
 
 **The 8502's part** (the user: "speed up the 8502 drawing code", "filled areas then"; src/gsx/ddcfast.s): slanted lines in the
 replace mode, all solid boxes, and boxes with a halftone or a hatch in the replace mode (2026-12-29): whole cells two rows at a time by the VDC's own fill, the cells at the sides point by point,
-their colours looked at once for two rows. It lives at 0B00 and 0D00-0FFF in bank 0, which are BASIC's and which the Z80 can neither read
+their colours looked at once for two rows. It lives at 0800-09FF, 0B00 and 0D00-0FFF in bank 0, which are BASIC's and which the Z80 can neither read
 nor write (it has its ROM there): the driver loads it higher up, and BIOS8502's command 14 (run the code at the address in the
 mailbox) has it copy itself down. Command 13 calls it. So the driver needs a BIOS8502 of build 98 or later; with an older one it says it
 cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c, each instruction counted as 4 cycles, so its times are rough).
 36 pictures of random lines and boxes were the same, point by point, as the Z80's.
 All patterns repeat after 4 rows, so 4 bytes in the mailbox say them. A box gives the 8502 whole pairs of rows only: a row alone at its top or bottom shares its
 cells with a row that is not the box's, so the Z80 draws it, and it looks at the cells' colours first (`careful` in ddcdraw.hz), as for level lines. Before that,
-a line over a filled box left a black line beside it. Free: 235 bytes in the driver's bank 0 part, 41 at 0B00, 16 at 0D00.
+a line over a filled box left a black line beside it. Free: 6 bytes in the driver's bank 0 part, about 100 at 0800, 41 at 0B00, a few at 0D00.
+
+**Quick text** (2026-12-31): letters of size 1, upright, in the replace mode, with x at a multiple of 8, are the 8502's too: 32 at a time, a row of
+points of all of them in one go, their shapes out of the VDC's own font (so a font loaded by FONT shows). On the host 1560 Z80 cycles a letter instead of
+27500, 2200 when the letter's top is an odd row: then its first and last row share their cells with rows that are not the text's and go cell by cell.
+120 random pictures of all kinds of calls were the same, point by point, as before. Other sizes and directions, other modes, any other x: as before.
+
+**Clipping, function 129** (2026-12-31), as GEM's `vs_clip`: control[0] = 129, one number, 1 and two corners in GSX's coordinates, or 0: the whole screen
+again. Nothing is drawn outside, whatever the call; clearing the screen (3) and the graphic cursor are not clipped, and opening ends it. The driver answers with the
+number: one that does not know the call gives no answer (control[4] stays 0). Lines that leave the rectangle are drawn point by point by the Z80, slower than others.
+
+**The graphic cursor** is a cross of 17 x 9 points turned round (XOR) in the bitmap alone, their colours left as they are (the user's idea, 2026-12-31): half
+the time it took as lines, 18000 cycles with the call. hiui.hz has the same cross over its dialogs.
 
 **The mouse** (2026-12-29): the locator follows a 1351 in port 1. A button that goes down ends it, as a key does: 20h (a space)
 for the left one, 21h for the right one, as GEM's VDI has it. The cursor keys work as before. The mouse is turned on for as long as GSX is open, if it
@@ -163,14 +175,14 @@ program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SY
 The driver took 10.7 KB of the program's memory; now it takes 3. DDC128.PRL holds two programs:
 
 - **ddc128.hz**, 3 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
-- **ddcdraw.hz**, 9.5 KB in bank 0: everything that draws. 235 bytes are left there.
+- **ddcdraw.hz**, 9.5 KB in bank 0: everything that draws. 6 bytes are left there.
 
 **Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
 10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
 cache"). The warm boot gives it back. The disk is slower meanwhile: 120 sectors are kept instead of 159, on CP/M 3 40 instead of 79.
 
 **The file**: a loader (DRI's too) takes only as much of a .PRL as its header says. The other half is behind that: a record
-"DDC0" with the number of groups, then 1 KB for the 8502 (ddcfast.s), then the groups, each 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
+"DDC0" with the number of groups, then 1.5 KB for the 8502 (ddcfast.s), then the groups, each 128 bytes of relocation bits and 1 KB of code. When GSX is opened, the first half
 looks for DDC128.PRL in the current user area, in user 0, and on A: in user 0. If it is not there, or the BIOS is an
 older one, nothing is drawn.
 

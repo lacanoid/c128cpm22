@@ -139,11 +139,11 @@ GSX has calls 1-33, the VDI those and 35-39, 100-131. The desktop's source uses 
 | 35-38, 102, 115 | what is set now? | no | **yes, small**: a dialog can put back what it found |
 | 39 | text to the left, middle, right | no | yes, small |
 | 100, 101 D | virtual workstation: settings of its own | no | **a small form**: save and restore one block of settings, not many open at once |
-| 129 D | clipping | at the screen's edge only | **first**: windows and file dialogs over a picture cannot do without |
+| 129 D | clipping | **there** since 2026-12-31 | - |
 | 109, 121 D | copy a block: screen, memory | no | **yes**, screen to screen by the VDC at whole cells; from memory for icons (121, one colour). Free places and all 16 logic operations: no |
 | 122-124, 111 | the pointer: show, hide, shape, where | a cross, 18 and 19 | **yes**: hiui.hz has an arrow of its own already |
 | 114 D | fill a box, no outline | 11 does it | yes: another name for 11 |
-| 8 at whole cells | text quickly | 20 ms a letter | **first**, by itself when size, place and direction allow it: hiui.hz's way of writing |
+| 8 at whole cells | text quickly | **there** since 2026-12-31, 17 times as fast (docs/GRAPHICS.md) | - |
 | 104, 106-108, 112, 113 D | outline off, bold and underlined, arrow ends, own patterns | no | own line and fill patterns: small. The rest later |
 | 11, forms 5-10 | ellipses, round corners, justified text | circles only | round corners and ellipses: later |
 | 103, 105 | fill up to a border, read a point | no; 27 neither | 105 small. 103: slow here, no |
@@ -192,7 +192,7 @@ the way I would go: the shared toolkit rather than a GEM.
 
 ## The steps, each worth something alone
 
-1. **The driver**: quick text, clipping, the pointer, block copies. GSX programs as before. hiui.hz then draws through it.
+1. **The driver**: quick text and clipping (both built 2026-12-31), the pointer, block copies (these need room: 6 bytes are left). GSX programs as before. hiui.hz then draws through it.
 2. **The menu bar on hi-res** (twui.hz over hiui.hz): GSXDRAW gets TWIN's menus and its dialogs from one source.
 3. **twwin.hz over the seam**: windows in hi-res; then the desk accessories in GSXDRAW.
 4. **Measure GEM's own AES** with SDCC, if we still want its calls: three files as they are (objects, forms, windows), their size and speed in cpm128.

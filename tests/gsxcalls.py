@@ -56,7 +56,7 @@ class Run:
         com = stub.ljust(AT - 0x100, b"\0") + code + body + lift
         with tempfile.TemporaryDirectory() as d:
             text = bytearray(0x4000)                                # the text's memory: only its font matters
-            for i in range(32, 127):
+            for i in range(33, 127):
                 text[0x2000 + i * 16:0x2008 + i * 16] = glyph(i)
             for n, b in (("T.COM", com), ("KEYS", keys), ("VDC", bytes(text)), ("DDC128.PRL", whole)):
                 with open(os.path.join(d, n), "wb") as f:

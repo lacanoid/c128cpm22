@@ -18,7 +18,7 @@
 
 program ddcdraw
 driver
-stack 120
+stack 80
 limit 9728
 
 const WIDTH  = 640
@@ -99,6 +99,63 @@ var asked: word[48]             // red, green, blue of each as they were asked f
 
 var ink:   byte                 // the colour drawn with
 var paper: byte                 // colour 0
+
+// ------------------------------------------------------------- clipping
+
+// Nothing is drawn outside this rectangle: function 129, as GEM's vs_clip has it. An x or a row too far left or
+// above, taken off, becomes a very large number, so one comparison does for both ends.
+struct Clip {
+    x:    word
+    wide: word
+    row:  word
+    high: word
+}
+data whole: word[] = { 0, WIDTH, 0, HEIGHT }
+var clip: Clip
+
+proc clip_all() { copy(&clip, &whole, size(clip)) }
+proc in_wide(x: word) -> bool { return x - clip.x < clip.wide }
+proc in_high(row: word) -> bool { return row - clip.row < clip.high }
+proc in_clip(x: word, row: word) -> bool {
+    if !in_wide(x) { return false }
+    return in_high(row)
+}
+/// Which points of a cell can be drawn
+proc clip_mask(col: byte) -> byte {
+    var x = word(col) << 3
+    var bit: byte = 0x80
+    var mask: byte = 0
+    repeat 8 {
+        if in_wide(x) { mask = mask | bit }
+        x += 1
+        bit = bit >> 1
+    }
+    return mask
+}
+var least: word
+var most:  word
+proc in_order(a: word, b: word) {
+    least = a
+    most = b
+    if a > b {
+        least = b
+        most = a
+    }
+}
+/// Function 129: number 1 and two corners, or 0: the whole screen again. It answers with the number: a driver that
+/// cannot do it does not.
+proc set_clip() {
+    clip_all()
+    answer(int_in[0])
+    if int_in[0] == 0 { return }
+    in_order(pts_in[0], pts_in[2])
+    if most >= WIDTH { most = WIDTH - 1 }
+    clip.x = least
+    clip.wide = most + 1 - least
+    in_order(HEIGHT - 1 - pts_in[1], HEIGHT - 1 - pts_in[3])
+    clip.row = least
+    clip.high = most + 1 - least
+}
 
 // ------------------------------------------------------------- the VDC
 
@@ -212,9 +269,11 @@ OFI1:   IN    A,(C)
 }
 /// The points x0 to x1 - 1 of a row.
 proc run(row: word, x0: word, x1: word) {
-    if row >= HEIGHT || x0 >= WIDTH || x1 <= x0 { return }
-    var to = x1
-    if to > WIDTH { to = WIDTH }
+    if !in_high(row) { return }
+    if x0 < clip.x { x0 = clip.x }
+    var to = clip.x + clip.wide
+    if to > x1 { to = x1 }
+    if to <= x0 { return }
     var r = lo(row)
     var col = lo(x0 >> 3)
     var last = lo((to - 1) >> 3)
@@ -297,7 +356,7 @@ LN_MIN: DW    0
 LN_DIR: DB    0
 FASTC:  DB    0                 ; both colours
 DASH:   DW    0
-; FAST - the 8502 does A (0 are you there? 1 a line, 2 a box, 4 a patterned one): BIOS8502's command 13
+; FAST - the 8502 does A (0 are you there? 1 a line, 2 a box, 4 a patterned one, 8 letters): BIOS8502's command 13
 FAST:   LD    (FASTB),A
         LD    A,(PAPER)
         ADD   A,A
@@ -334,7 +393,7 @@ proc dot(x: word, y: word) {
     var inked = dash & 0x8000 != 0
     dash = dash << 1
     if inked { dash += 1 }
-    if x >= WIDTH || y >= HEIGHT { return }
+    if !in_clip(x, y) { return }
     var row = lo(y)
     var col = lo(x >> 3)
     if col != held_col || row != held_row {
@@ -367,7 +426,8 @@ proc line_to(x1: word, y1: word) {
     var y = pen_y
     pen_x = x1
     pen_y = y1
-    var inside = x < WIDTH && x1 < WIDTH && y < HEIGHT && y1 < HEIGHT
+    var inside = in_clip(x, y)
+    if !in_clip(x1, y1) { inside = false }
     var right = x1 + BIAS >= x + BIAS
     var down = y1 + BIAS >= y + BIAS
     var solid = dash == SOLID
@@ -488,8 +548,7 @@ struct Edge {                   // all with BIAS
     end:  word                  // the first below it
     x:    word                  // in the row that is drawn
     step: word                  // to the next row: this much,
-    rest: word                  //   and 1 more when these add up to dy
-    dy:   word
+    rest: word                  //   and 1 more when these add up to its rows
     sum:  word
 }
 var edges: Edge[76]
@@ -546,7 +605,6 @@ proc add_edge(i: byte, k: byte) {
     e.end = y1
     e.x = x0
     var dy = y1 - y0
-    e.dy = dy
     e.sum = dy >> 1
     if x1 >= x0 {
         e.step = divide(x1 - x0, dy)
@@ -617,27 +675,23 @@ proc polygon() {
         i += 1
     }
     if n_edges != 0 && now.fill_kind != 0 {     // (hollow: the outline only)
-        var row = edges[order[0]].top
-        var end: word = 0
-        for j in 0..n_edges {
-            if edges[j].end > end { end = edges[j].end }
-        }
-        fill_rows(row, end)
+        fill_rows()
     }
     if mode != XOR_ || now.fill_kind == 0 {     // (an outline would undo its own points)
         dash = SOLID
         polyline(true)
     }
 }
-/// What is between the edges, from one row to another.
-proc fill_rows(first: word, below: word) {
-    var row = first
-    var end = below
+/// What is between the edges.
+proc fill_rows() {
+    var row = edges[order[0]].top
     var done: byte = 0                          // so many of the first edges are over
-    if end > BIAS + HEIGHT { end = BIAS + HEIGHT }
-    while row < end {
+    while row < BIAS + HEIGHT {
         n_cross = 0
-        while done < n_edges && row >= edges[order[done]].end { done += 1 }
+        while row >= edges[order[done]].end {
+            done += 1
+            if done == n_edges { return }
+        }
         var i = done
         while i < n_edges {
             var e = &edges[order[i]]
@@ -646,8 +700,9 @@ proc fill_rows(first: word, below: word) {
                 add_cross(e.x)
                 e.x += e.step
                 e.sum += e.rest
-                if e.sum >= e.dy {
-                    e.sum -= e.dy
+                var dy = e.end - e.top
+                if e.sum >= dy {
+                    e.sum -= dy
                     e.x += 1
                 }
             }
@@ -744,10 +799,11 @@ var box_x1: word
 /// A box all in the ink, or with a pattern: the 8502's (the user: boxes as fast as possible).
 proc fast_box(row: word, end: word) {
     var x0 = box_x0
-    var to = box_x1
-    if x0 >= WIDTH { return }
+    if x0 < clip.x { x0 = clip.x }
+    var to = clip.x + clip.wide
+    if to > box_x1 { to = box_x1 }
+    if to <= x0 { return }
     flush()
-    if to > WIDTH { to = WIDTH }
     held_row = lo(row)
     ln_x = lo(end - row)
     var col = lo(x0 >> 3)
@@ -781,25 +837,21 @@ proc fast_box(row: word, end: word) {
 proc bar() {
     ink = map[lo(now.fill_colour)]
     if now.fill_kind != 0 {
-        var x0 = x_of(0)
-        var x1 = x_of(2)
-        if x0 > x1 {
-            x0 = x1
-            x1 = x_of(0)
-        }
-        var row = y_of(0)
-        var end = y_of(2)
-        if row > end {
-            row = end
-            end = y_of(0)
-        }
+        in_order(x_of(0), x_of(2))
+        var x0 = least
+        var x1 = most
+        in_order(y_of(0), y_of(2))
+        var row = least
+        var end = most
         if mode == REPLACE || (now.fill_kind == 1 && mode == TRANSPARENT) {
             box_x0 = x0
             box_x1 = x1 + 1
             end += 1                            // (the first one below it)
-            if end > HEIGHT { end = HEIGHT }
+            var below = clip.row + clip.high
+            if end > below { end = below }
+            if row < clip.row { row = clip.row }
             careful = true                      // a row alone: the one next to it has the same cells
-            if row & 1 != 0 {
+            if row & 1 != 0 && end > row {
                 fill_run(row, x0, box_x1)
                 row += 1
             }
@@ -981,10 +1033,11 @@ proc draw_glyph(x: word, row: word) {
     var cells = lo((times(8, k) + word(n) + 7) >> 3)
     if col + cells > 80 { cells = 80 - col }
     STRETCH(&covered[0], 0xFF, n)
+    for c in 0..cells { covered[c] = covered[c] & clip_mask(col + c) }
     for i in 0..8 {
         STRETCH(&stretched[0], turned_glyph[i], n)
         repeat k {
-            if top < HEIGHT {
+            if in_high(top) {
                 for c in 0..cells {
                     pattern = stretched[c]
                     put(lo(top), col + c, covered[c])
@@ -994,6 +1047,21 @@ proc draw_glyph(x: word, row: word) {
         }
     }
 }
+// Upright letters of one size, on cells, all of their points drawn, are the 8502's: a row of points of many letters at
+// a time, as the VDC goes on to the next cell by itself. They wait in `ours` (the text's place is known by then).
+const MANY = 32
+var waiting: byte               // so many are there
+
+/// They go to the screen, from this row on; the last one is in the cell before `end`.
+proc letters(row: word, end: word) {
+    if waiting == 0 { return }
+    held_row = lo(row)
+    held_col = lo(end >> 3) - waiting
+    ln_maj = word(waiting)
+    ln_min = (&ours[0]) as word
+    waiting = 0
+    FAST(8)
+}
 /// n characters, each in a word of the program's.
 proc text(s: *byte, n: word) {
     ink = map[lo(now.text_colour)]
@@ -1001,19 +1069,32 @@ proc text(s: *byte, n: word) {
     var row = y_of(0)
     var p = s
     var left = n
+    var top = row - 6
+    var quick = mode == REPLACE && text_size == 1 && text_turn == 0 && x & 7 == 0 && in_high(top) && in_high(top + 7)
     while left != 0 {
-        get_glyph(word(PEEK(p)))
+        var char = word(PEEK(p))
         p += 2
-        draw_glyph(x, row)
-        var step = word(text_size) << 3
-        switch text_turn {
-            0 { x += step }
-            1 { row -= step }
-            2 { x -= step }
-            else { row += step }
-        }
         left -= 1
+        if quick && in_wide(x) && in_wide(x + 7) {
+            if char < 32 || char >= 127 { char = 32 }
+            *((&ours[0]) as *byte + word(waiting)) = lo(char)
+            waiting += 1
+            x += 8
+            if waiting == MANY { letters(top, x) }
+        } else {
+            letters(top, x)
+            get_glyph(char)
+            draw_glyph(x, row)
+            var step = word(text_size) << 3
+            switch text_turn {
+                0 { x += step }
+                1 { row -= step }
+                2 { x -= step }
+                else { row += step }
+            }
+        }
     }
+    letters(top, x)
 }
 
 /// Cell array, function 10: boxes of the colours in a table, from the top.
@@ -1066,27 +1147,33 @@ proc reset() {
     held_on = 0
     held_off = 0
     last_row = 0xFF
+    clip_all()
     clear()
 }
 
 // ------------------------------------------------------------- the graphic cursor
 
-/// A cross at the first point (its y a row), drawn or taken away again.
+/// These points of a cell the other way round, their colours as they are. Nothing off the screen.
+proc turn(row: word, col: byte, bits: byte) {
+    if row >= HEIGHT || col >= 80 { return }
+    var at = row_at(lo(row)) + BITMAP + word(col)
+    VDC_FILL(at, VDC_READ(at) ^ bits, 1)
+}
+/// A cross at the first point (its y a row), drawn or taken away again: 17 x 9 points turned round, nothing else (the
+/// user), so it is quick, and the clipping rectangle does not matter to it.
 proc spot() {
     var x = pts_in[0]
     var y = pts_in[1]
-    var before = mode
-    mode = XOR_
-    ink = 15
-    dash = SOLID
-    last_row = 0xFF
-    move_to(x - 8, y)
-    line_to(x + 8, y)
-    flush()
-    move_to(x, y - 4)
-    line_to(x, y + 4)
-    flush()
-    mode = before
+    var col = lo(x >> 3)
+    var bit = bit_of(lo(x))
+    turn(y, col - 1, (bit << 1) - 1)
+    turn(y, col, 0xFF)
+    turn(y, col + 1, ~(bit - 1))
+    var row = y - 4
+    repeat 9 {
+        if row != y { turn(row, col, bit) }
+        row += 1
+    }
 }
 
 // ------------------------------------------------------------- answers
@@ -1142,6 +1229,14 @@ proc set_colour() {
     map[lo(i)] = c
     paper = map[0]
 }
+/// Red, green, blue of one of the VDC's colours, to `to`; what comes behind them
+proc parts(to: *word, c: byte, weak: word, strong: word) -> *word {
+    repeat 3 {
+        if c & 8 != 0 { *to++ = strong } else { *to++ = weak }
+        c = c << 1
+    }
+    return to
+}
 /// Inquire colour representation, function 26.
 proc tell_colour() {
     var i = colour_index()
@@ -1160,10 +1255,7 @@ proc tell_colour() {
         weak = 333
         strong = 1000
     }
-    repeat 3 {
-        if c & 8 != 0 { *to++ = strong } else { *to++ = weak }
-        c = c << 1
-    }
+    parts(to, c, weak, strong)
 }
 
 // ------------------------------------------------------------- opening
@@ -1171,19 +1263,7 @@ proc tell_colour() {
 proc open() {
     copy(&map, &first_map, 16)
     var to = &asked[0]
-    for i in 0..16 {
-        var c = i
-        // red, green, blue, cyan, yellow, magenta, white
-        var r = c == 1 || c >= 5
-        var g = c == 2 || c == 4 || c == 5 || c >= 7
-        var b = c == 3 || c == 4 || c >= 6
-        if r { *to = 1000 } else { *to = 0 }
-        to += 1
-        if g { *to = 1000 } else { *to = 0 }
-        to += 1
-        if b { *to = 1000 } else { *to = 0 }
-        to += 1
-    }
+    for i in 0..16 { to = parts(to, first_map[i], 0, 1000) }
     mode = REPLACE
     text_size = 1
     text_turn = 0
@@ -1257,6 +1337,7 @@ proc work() {
         DO_RESET { reset() }
         DO_SPOT { spot() }
         6, 7, 8, 9, 10, 11 { draw(what) }
+        129 { set_clip() }
         12 {
             var h = pts_in[1]
             text_size = 1

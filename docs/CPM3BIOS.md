@@ -48,7 +48,7 @@ environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
 full, so it lacks TWWW, DUP, TERM, TWCLOCK, TWDEMO, CKHIRES, GSX with GSXDRAW and its
-pictures, ED, SETDEF, PUZZLE.ACC and five BASIC samples.
+pictures, ED, SETDEF, PUZZLE.ACC and BBC BASIC with its samples (the user, 2026-12-31).
 
 - ZPM3's data buffer must not be in common memory: its read then jumps to
   the copy without setting the byte count (BA28 in the BDOS; the write at

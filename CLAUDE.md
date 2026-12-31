@@ -761,6 +761,10 @@ GSXDRAW are cpm128's (640 x 400, padded to 656 x 432). A `make -j4` runs hzm.py 
 **A small GEM, the VDI for GSX** (the user, 2026-12-31: "study, if we could implement gem", "we can perhaps replace gsx with vdi", "perhaps there is some harmonization
 to be had here?", "twin text mode can be nicely mapped to bitmap mode"): studied, docs/GEM.md; next release: the driver gets quick text at whole cells, clipping, the
 pointer, block copies; twui.hz and twwin.hz over hiui.hz. Downloads for it (SDCC, GEM's AES) want an OK.
+**GSX driver, quick text and clipping** (2026-12-31; docs/GRAPHICS.md): ddcfast.s has 0800-09FF too (letters, what = 8); function 129 = vs_clip; the pointer an
+XOR cross in the bitmap only (the user), in hiui.hz too. The bank 0 part has 6 bytes left (mkprl.py checks): block copies and the menu bar need room first
+(the 8502 has ~100 at 0800; polygons' tables are 1.2K, free while no polygon is drawn). ZPM3's disk: no BBC BASIC (the user), 32K free. Old films are deleted when
+a newer cut is there; of the introduction and what-is-new only the newest (the user).
 **ZCPR's line buffer is 80 bytes, the word COM behind it**: handover.hz copied 122, so SET, SHOW, SHELL= broke ZSDOS's disk (v0.9; fixed 2026-12-31).
 Try new commands on all four systems in cpm128: it takes seconds.
 **v0.10's films** (2026-12-31): whats-new-0.10, other-programs, on-a-mac, introduction again; films/mac.py makes takes from cpm128. Filming showed: a

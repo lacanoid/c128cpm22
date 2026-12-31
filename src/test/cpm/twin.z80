@@ -1115,9 +1115,9 @@ TWGTAB:
         DB    0FFh,080h,080h,080h,080h,080h,080h,0FFh  ; 9D title bar: left
         DB    0FFh,000h,000h,000h,000h,000h,000h,0FFh  ; 9E middle
         DB    0FFh,001h,001h,001h,001h,001h,001h,0FFh  ; 9F right
-        DB    000h,008h,000h,022h,000h,008h,000h,0FFh  ; A0 the front one's, shown inverted: a 1/8 halftone (1 in 4, every other row), the top line lit, the bottom one dark; left
-        DB    000h,088h,000h,022h,000h,088h,000h,0FFh  ; A1 right
-        DB    000h,088h,000h,022h,000h,088h,000h,0FFh  ; A2 middle
+        DB    000h,008h,000h,022h,000h,008h,000h,000h  ; A0 the front one's, shown inverted: a 1/8 halftone (1 in 4, every other row), the top and the bottom line lit; left
+        DB    000h,088h,000h,022h,000h,088h,000h,000h  ; A1 right
+        DB    000h,088h,000h,022h,000h,088h,000h,000h  ; A2 middle
         DB    0FFh,081h,099h,0BDh,099h,099h,081h,0FFh  ; A3 arrow up (Atari ST)
         DB    0FFh,081h,099h,099h,0BDh,099h,081h,0FFh  ; A4 arrow down
         DB    0FFh,081h,091h,0BDh,0BDh,091h,081h,0FFh  ; A5 arrow left
