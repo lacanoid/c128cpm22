@@ -8,6 +8,7 @@ TWDESK OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE CAL
 TWCLOCK GSXDRAW; 3: BLOKI TWMINES CPMTRIS;
 {CWD}also there: CWORDLE;
+{SOL}and TWSOL;
 6: TWDEMO CKTERM CKHIRES CKGSX TEKDEMO.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
@@ -97,10 +98,12 @@ USERS - what is in each user area of the system disk
 {SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
 {GP}     GPLOT, a plotter: HELP GPLOT.
+{GSP}     GSXPLOT, the plotter with menus: HELP GSXPLOT.
   3  games: BLOKI, falling blocks as on the PDP-11: HELP BLOKI;
      CPMTRIS, falling blocks: HELP CPMTRIS; TWMINES, find the mines:
      HELP TWMINES.
 {CWD}     CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE.
+{SOL}     TWSOL, solitaire: HELP TWSOL.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
      TWCLOCK.SCR, the clock's pictures; BBS.LST, the boards for NET BBS;
@@ -189,6 +192,21 @@ CPMTRIS - falling blocks (user area 3, by Russell Marks)
 CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
 
   USER 3, then CWORDLE    !X!: right letter and place. ^C stops
+{SOL}@TWSOL
+{SOL}TWSOL - solitaire (user area 3)
+{SOL}
+{SOL}  USER 3, then TWSOL   one card is turned over at a time; TWSOL 3: three
+{SOL}
+{SOL}The seven columns go down in turns of black and red, the four piles at the
+{SOL}top up from the ace, each in one suit. Only a king goes to an empty column.
+{SOL}
+{SOL}  drag a card    with those on it, to where it goes
+{SOL}  click          on the stock: the next card. On a card, then on a place: it
+{SOL}                 goes there; on the same card twice: to its pile
+{SOL}  right button   to its pile
+{SOL}  keys           cursor keys; SPACE takes and puts down, H: to its pile, A:
+{SOL}                 all that can go there, T: the next card, U: a move back,
+{SOL}                 N: a new game, 1 3: how many cards; D G: menus; Q ends
 @TWMINES
 TWMINES - find the mines (user area 3; not on ZSDOS's disk)
 
@@ -626,7 +644,19 @@ it starts itself. GPLOT HILLS shows an example.
   set view 45,120   how a surface is seen
   replot  reset  clear  load "FILE.PLT"  pause  help  quit
 with: lines points linespoints dots impulses boxes
+save "FILE.PLT" writes the settings and the last plot.
 CTRL C stops a long one. 1/2 is 0.5 here (in gnuplot 0).
+{GSP}@GSXPLOT
+{GSP}GSXPLOT - GPLOT with menus, in colour (user area 2)
+{GSP}
+{GSP}  GSXPLOT            P asks for a function, S for a surface, D for a file
+{GSP}  GSXPLOT HILLS      an example; a key or a click goes on
+{GSP}
+{GSP}RETURN or a click opens the menus. Plot > Settings: titles, from where to
+{GSP}where, how many points. Style: lines, points, boxes ... View: the grid,
+{GSP}monochrome, 640 x 400; the cursor keys show a surface from elsewhere.
+{GSP}Plot > Command takes all that GPLOT knows: a = 3, f(x) = a*x, print f(2).
+{GSP}File > Save writes such commands, for GPLOT too. CTRL C or ESC stops.
 @TWWW
 TWWW - a web browser, through a WiC64 on the user port
 

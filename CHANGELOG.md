@@ -73,6 +73,12 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The front window's title bar** is white down to its last row again, not only under the title (TWDESK, TWDEMO, the accessories).
 - **TWMINES** finds mines, in a TWIN window: three sizes, the mouse (left uncovers, right flags) or keys, a clock, the desk accessories. User area 3, not on ZSDOS's
   disk, which has no room.
+- **TWSOL** is solitaire for TWIN: cards dragged with the mouse, the right button sends one to its pile, or all by keys; moves can be taken back, one or three cards
+  are turned over, and a won game ends as it should. On CP/M 3's disk and the desktop disk, user area 3.
+- **GSXPLOT**: GPLOT with menus, dialogs and colours, on the graphics screen: functions, surfaces turned by the cursor keys, files of data, monochrome, 640 x 400.
+  Every menu makes one of gnuplot's commands. On CP/M 3's disk and the desktop disk, user area 2.
+- **GPLOT saves**: `save "FILE.PLT"` writes the settings and the last plot; `set style function boxes` sets the style for all curves.
+- **CWORDLE is no longer on CP/M 3's disk** (its word list and licence are large), only on the desktop disk.
 - **GSXDRAW saves `.WMF` and `.SVG`** for other programs: Windows' clip art, and web browsers and drawing programs of today. Type the name with it: `HOUSE.SVG`. The picture
   itself stays what it was, and is still to be saved. (By WMF.FTS and SVG.FTS; not on ZPM3's disk.)
 - **`ED` is no longer on the disks**, to make room: `VI` is there.

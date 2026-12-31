@@ -271,6 +271,17 @@ src/test/cpm/twmines.hz, user area 3, 12K. A program with one window, menus, acc
 - The clock stands still while a menu or an accessory is open. The best times are kept until the program ends.
 - tests/test_twmines.py loses a game to see all the mines, checks each number against them, then wins the same game.
 
+### TWSOL (2027-01-01, the user: "solitaire!")
+
+src/test/cpm/twsol.hz, user area 3, 12K: Klondike in one window.
+
+- `TWSOL` turns one card over at a time, `TWSOL 3` three. The stock can be gone through as often as one likes.
+- With the mouse: drag a card with those on it; or click it, then its place; the right button sends it to its pile. With keys: the cursor keys and SPACE, H, A, T, U,
+  N (`HELP TWSOL`). The cursor of the keys is not shown while the mouse is used.
+- 256 moves can be taken back. A move is one record: from, to, how many cards, and whether one was turned over.
+- The clock stands still while a menu or an accessory is open. A won game ends with the cards jumping off the screen; a key stops them.
+- tests/test_twsol.py has a model of the game that gets the same keys and must have the same cards after each; it plays six random games, and wins one.
+
 ## Desk accessories (a start, 2026-12-27)
 
 The user: small programs run "from within" a TWIN program, in a window over

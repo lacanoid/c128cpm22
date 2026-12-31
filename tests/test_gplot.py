@@ -22,6 +22,7 @@ class Gplot(unittest.TestCase):
         self.disk = os.path.join(self.dir, "d.d81")
         shutil.copy(DISK, self.disk)
         self.img("era", "2:GPLOT.COM")
+        self.img("era", "2:GSX*.*")
         for f in COM + "=GPLOT.COM", os.path.join(TOP, "src/gplot/hills.plt"), os.path.join(TOP, "src/gplot/days.dat"):
             self.img("put", "-u", "0", f)
 

@@ -237,6 +237,48 @@ proc main() {
         with open(os.path.join(self.dir, "parked.z80")) as f:
             self.assertIn("PUSH", f.read())
 
+    def test_parked_left(self):
+        """a local that got its value while another was parked in its register, and is used where a jump out of there goes (TWSOL's
+        draw_card, 2026-12-31: behind a return, where the compiler thought nothing was in use)"""
+        text = "program t\nstack 60\n" + PUTC + """var aa: byte
+var bb: byte
+asm proc all(r: byte in D, c: byte in E, h: byte in B, w: byte in C) keeps BC, DE, HL {
+        RET
+}
+proc card(c: byte, row: byte, col: byte, high: byte, mark: byte) {
+    var a: byte = 'x'
+    if c & 0x10 != 0 { a = 'y' }
+    if c == 0 {
+        aa = 0x83
+        if mark == 1 { aa = 0x8D }
+        bb = 7
+        all(row, col, high, 8)
+        return
+    }
+    var line = a
+    if mark == 1 { line = 'm' }
+    if mark == 2 { line = 'n' }
+    putc(line)
+    all(row, col, 1, 8)
+    all(1 + (c & 15), row, col + 1, 3)
+    if high == 1 { return }
+    putc(a)
+    all(row + 1, col, high - 1, 8)
+    if high < 4 { return }
+    putc(a)
+    all(c >> 4, row, col, high)
+}
+proc main() {
+    card(0, 1, 2, 5, 0)
+    card(1, 1, 2, 5, 0)
+    card(0x11, 1, 2, 5, 1)
+    card(0x12, 1, 2, 3, 2)
+}
+"""
+        for seed in range(24):
+            self.assertIsNone(self.compile(text, "left", **({"HZM_RANDOM": str(seed)} if seed else {})))
+            self.assertIn("xxxmyyny", self.run_com("left").split("exit")[0], seed)
+
     def test_twww(self):
         """the tests in twww.hz"""
         self.assertIsNone(self.compile(None, "tw", "--test", os.path.join(INC, "twww.hz")))

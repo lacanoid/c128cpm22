@@ -2050,6 +2050,8 @@ ASK3:   LD    DE,ABUF           ; "Arguments for PIP.COM:"
 ; each after a byte that says nothing
 NOASK:  DB    1,"TWCLOCK ",0
         DB    1,"TWMINES ",0
+        DB    1,"TWSOL ",0
+        DB    1,"GSXPLOT ",0
         DB    1,"TWWW ",0
         DB    1,"TWDEMO ",0
         DB    1,"TEKDEMO ",0
@@ -3585,7 +3587,8 @@ PKAPP:  DB    009h,"SCREEN ",0
         DB    069h,"BASIC ",0
         DB    069h,"BBCBASIC ",0
         DB    079h,"TWMINES ",0
-        DB    089h,"CAL ",0
+        DB    089h,"TWSOL ",0
+        DB    059h,"GSXPLOT ",0
         DB    099h,"CWORDLE ",0
         DB    0A9h,"CPMTRIS ",0
         DB    0A9h,"BLOKI ",0
@@ -3633,7 +3636,7 @@ DKEXT:  DB    1Ah,"BBC",0,1Ah,"BAS",0
         DB    3Ah,"SCR",0
         DB    4Ah,"FN1",0,4Ah,"FN2",0
         DB    5Ah,"SFX",0
-        DB    6Ah,"GRF",0
+        DB    6Ah,"GRF",0,6Ah,"PLT",0
         DB    7Ah,"INI",0,7Ah,"APP",0
         DB    8Ah,"SUB",0
         DB    9Ah,"C  ",0,9Ah,"H  ",0,9Ah,"HZ ",0,9Ah,"ASM",0,9Ah,"MAC",0,9Ah,"Z80",0,9Ah,"LIB",0
@@ -6076,9 +6079,9 @@ APEMB:
         ; 7 a mine
         DB    019h,00Fh,03Eh,00Fh,019h,0FFh,000h,000h   ; ...##..# ....#### ..#####. ....#### ...##..#
         DB    098h,0F0h,0FCh,0F0h,098h,0FFh,000h,000h   ; #..##... ####.... ######.. ####.... #..##...
-        ; 8 a calendar
-        DB    07Fh,07Fh,066h,000h,066h,0FFh,000h,000h   ; .####### .####### .##..##. ........ .##..##.
-        DB    0FEh,0FEh,066h,000h,060h,0FFh,000h,000h   ; #######. #######. .##..##. ........ .##.....
+        ; 8 a spade and a heart
+        DB    008h,01Ch,03Eh,036h,008h,0FFh,000h,000h   ; ....#... ...###.. ..#####. ..##.##. ....#...
+        DB    06Ch,0FEh,07Ch,038h,010h,0FFh,000h,000h   ; .##.##.. #######. .#####.. ..###... ...#....
         ; 9 letters' tiles
         DB    0F7h,0F4h,0F4h,0F7h,000h,0FFh,000h,000h   ; ####.### ####.#.. ####.#.. ####.### ........
         DB    0BCh,0BCh,0BCh,0BCh,000h,0FFh,000h,000h   ; #.####.. #.####.. #.####.. #.####.. ........

@@ -1,0 +1,1015 @@
+// twsol.hz - TWSOL.COM: solitaire for TWIN (the user, 2026-12-31: "solitaire!"; docs/TWIN.md "TWSOL"). In HZ/M (docs/LANGUAGE.md);
+// user area 3.
+//
+// Seven columns, built down in turns of black and red; four piles, each a suit from the ace up; the rest of the cards are turned over one
+// at a time, or three. Only a king, and what lies on it, goes to an empty column. All four piles full: won.
+//   mouse: drag a card, with those on it, to where it goes. A click takes it, the next click says where; a second click on the same card,
+//          or the right button, puts it on its pile. A click on the face-down cards turns over the next
+//   keys:  the cursor keys, SPACE takes a card and puts it down; H to its pile, A all that can go there, T the next card, U takes a move
+//          back; N a new game, 1 and 3 how many cards are turned over, G and D the menus, Q ends
+//
+// A cell has one colour, and ink on coloured paper is always black: so the red suits are on light red paper, the black ones on white.
+// The signs are glyphs of our own (font 2's 60-7F: the large ones; font 3's E0-F3: the small ones).
+
+program twsol
+stack 256
+limit 16384
+
+uses "shell.hz"
+uses "twin.hzi"
+const UI_FULL = 0                // dialogs without lists and fields (twui.hz)
+uses "twui.hz"
+uses "twacc.hz"
+
+extern proc TWAPPG(from: *byte in HL, n: byte in C, code: byte in E)
+
+const DO_ABOUT     = 0x80
+const DO_SOUNDS    = 0x81
+const DO_ACCESSORY = 0xC0
+
+const A_STATUS = 0x06
+const S_OOPS   = 24             // the system's sounds (docs/CONSOLE.md "Sounds")
+const S_READY  = 25
+
+// ------------------------------------------------------------- the cards
+
+// A card: bits 5-4 the suit (0 spades, 1 hearts, 2 clubs, 3 diamonds: odd is red), 3-0 the rank, 1 to 13
+const STOCK  = 0                // the places: face down; turned over; the four piles; the seven columns
+const TURNED = 1
+const PILE   = 2
+const COLUMN = 6
+const PLACES = 13
+const MOST   = 32               // cards in a place
+
+var cards:  byte[416]           // PLACES * MOST
+var count:  byte[PLACES]
+var hidden: byte[PLACES]        // a column's cards that are still face down
+var three:  bool                // turn over three
+var began:  bool                // something was done
+var won:    bool
+var seconds: word
+var moves:  word
+
+proc card_at(place: byte, n: byte) -> *byte { return &cards[0] + (word(place) << 5) + n }
+proc top_card(place: byte) -> byte {
+    if count[place] == 0 { return 0 }
+    return *card_at(place, count[place] - 1)
+}
+
+var seed: word = 1
+asm proc random() -> byte in A trusted {
+        LD    HL,(SEED)
+        LD    A,H               ; xorshift
+        RRA
+        LD    A,L
+        RRA
+        XOR   H
+        LD    H,A
+        LD    A,L
+        RRA
+        LD    A,H
+        RRA
+        XOR   L
+        LD    L,A
+        XOR   H
+        LD    H,A
+        LD    (SEED),HL
+        LD    A,R               ; and when it is asked
+        XOR   L
+        RET
+}
+proc below(n: byte) -> byte {
+    loop {
+        var r = random() & 63
+        if r < n { return r }
+    }
+}
+/// A new game: shuffled in the stock's place, then laid out
+proc deal() {
+    var p = card_at(STOCK, 0)
+    var n: byte = 0
+    for suit in 0..4 {
+        for rank in 1..14 {
+            *(p + n) = suit << 4 | rank
+            n++
+        }
+    }
+    while n > 1 {
+        var i = below(n)
+        n--
+        var c = *(p + n)
+        *(p + n) = *(p + i)
+        *(p + i) = c
+    }
+    fill(&count, 0, PLACES)
+    var left: byte = 52
+    for c in 0..7 {
+        repeat c + 1 {
+            left--
+            *card_at(COLUMN + c, count[COLUMN + c]) = *(p + left)
+            count[COLUMN + c]++
+        }
+        hidden[COLUMN + c] = c
+    }
+    count[STOCK] = left
+    began = false
+    won = false
+    seconds = 0
+    moves = 0
+    undos = 0
+}
+
+/// May this card, with those on it, go there?
+proc fits(c: byte, place: byte) -> bool {
+    var t = top_card(place)
+    var rank = c & 15
+    if place >= COLUMN {
+        if t == 0 { return rank == 13 }
+        return (t ^ c) & 0x10 != 0 && t & 15 == rank + 1
+    }
+    if place < PILE { return false }
+    if t == 0 { return rank == 1 }
+    return t + 1 == c
+}
+/// The pile this card can go to now, or UI_NONE
+proc home_of(c: byte) -> byte {
+    if c == 0 { return UI_NONE }
+    for p in PILE..COLUMN { if fits(c, p) { return p } }
+    return UI_NONE
+}
+
+struct Move {                   // what U takes back
+    from:  byte
+    dest:  byte
+    cards: byte
+    shown: byte                 // 1: a card was turned face up by it
+}
+var history: Move[256]          // round and round
+var undo_at: byte
+var undos:   byte               // how many there are, 255 at most
+
+/// The last n cards of one place onto another; between the stock and what was turned over they turn round.
+proc shift(from: byte, dest: byte, n: byte) {
+    var p = card_at(from, count[from] - n)
+    var q = card_at(dest, count[dest])
+    if from < PILE && dest < PILE {
+        var i = n
+        while i != 0 {
+            i--
+            *q = *(p + i)
+            q++
+        }
+    } else {
+        repeat n {
+            *q = *p
+            p++
+            q++
+        }
+    }
+    count[from] -= n
+    count[dest] += n
+}
+proc do_move(from: byte, dest: byte, n: byte) {
+    shift(from, dest, n)
+    var m = &history[undo_at]
+    undo_at++
+    if undos != 255 { undos++ }
+    m.from = from
+    m.dest = dest
+    m.cards = n
+    m.shown = 0
+    if from >= COLUMN && count[from] != 0 && hidden[from] == count[from] {
+        hidden[from]--
+        m.shown = 1
+    }
+    began = true
+    moves += 1
+    draw_two(from, dest)
+}
+proc undo() {
+    if undos == 0 || won {
+        TWSND(S_OOPS)
+        return
+    }
+    undos--
+    undo_at--
+    var m = &history[undo_at]
+    if m.shown != 0 { hidden[m.from]++ }
+    shift(m.dest, m.from, m.cards)
+    moves += 1
+    draw_two(m.from, m.dest)
+    TWSND(S_TICK)
+}
+
+// ------------------------------------------------------------- drawing
+
+const SIGN   = 0xE0             // the small glyphs: rank - 1; SUIT + suit
+const SUIT   = 0xED
+const G_EDGE  = 0xF1
+const G_BACK  = 0xF2
+const G_ROUND = 0xF3
+data pips: byte[] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x07,     // spades
+    0x00, 0x03, 0x0F, 0x3F, 0x7F, 0xFF, 0xFF, 0xFF,
+    0x00, 0xC0, 0xF0, 0xFC, 0xFE, 0xFF, 0xFF, 0xFF,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xE0,
+    0x0F, 0x1F, 0x1F, 0x0F, 0x07, 0x01, 0x00, 0x00,     // spades
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF3, 0x0F, 0x1F,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xCF, 0xF0, 0xF8,
+    0xF0, 0xF8, 0xF8, 0xF0, 0xE0, 0x80, 0x00, 0x00,
+    0x01, 0x07, 0x0F, 0x1F, 0x1F, 0x1F, 0x0F, 0x07,     // hearts
+    0xF0, 0xFC, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x0F, 0x3F, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x80, 0xE0, 0xF0, 0xF8, 0xF8, 0xF8, 0xF0, 0xE0,
+    0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,     // hearts
+    0xFF, 0xFF, 0x7F, 0x3F, 0x1F, 0x07, 0x03, 0x00,
+    0xFF, 0xFF, 0xFE, 0xFC, 0xF8, 0xE0, 0xC0, 0x00,
+    0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x0F,     // clubs
+    0x03, 0x1F, 0x3F, 0x3F, 0x3F, 0x1F, 0xFF, 0xFF,
+    0xC0, 0xF8, 0xFC, 0xFC, 0xFC, 0xF8, 0xFF, 0xFF,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE0, 0xF0,
+    0x1F, 0x1F, 0x0F, 0x07, 0x00, 0x00, 0x00, 0x00,     // clubs
+    0xFF, 0xFF, 0xFF, 0xF9, 0x03, 0x03, 0x0F, 0x1F,
+    0xFF, 0xFF, 0xFF, 0x9F, 0xC0, 0xC0, 0xF0, 0xF8,
+    0xF8, 0xF8, 0xF0, 0xE0, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x07,     // diamonds
+    0x01, 0x03, 0x0F, 0x1F, 0x3F, 0xFF, 0xFF, 0xFF,
+    0x80, 0xC0, 0xF0, 0xF8, 0xFC, 0xFF, 0xFF, 0xFF,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xE0,
+    0x07, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,     // diamonds
+    0xFF, 0xFF, 0xFF, 0x3F, 0x1F, 0x0F, 0x03, 0x01,
+    0xFF, 0xFF, 0xFF, 0xFC, 0xF8, 0xF0, 0xC0, 0x80,
+    0xE0, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 
+}
+data signs: byte[] = {
+    0xFF, 0x38, 0x6C, 0xC6, 0xFE, 0xC6, 0xC6, 0x00,     // A
+    0xFF, 0x7C, 0xC6, 0x0C, 0x38, 0x60, 0xFE, 0x00,     // 2
+    0xFF, 0x7C, 0xC6, 0x1C, 0x06, 0xC6, 0x7C, 0x00,     // 3
+    0xFF, 0x0C, 0x1C, 0x6C, 0xFE, 0x0C, 0x0C, 0x00,     // 4
+    0xFF, 0xFE, 0xC0, 0xFC, 0x06, 0xC6, 0x7C, 0x00,     // 5
+    0xFF, 0x7C, 0xC0, 0xFC, 0xC6, 0xC6, 0x7C, 0x00,     // 6
+    0xFF, 0xFE, 0xC6, 0x0C, 0x18, 0x30, 0x30, 0x00,     // 7
+    0xFF, 0x7C, 0xC6, 0x7C, 0xC6, 0xC6, 0x7C, 0x00,     // 8
+    0xFF, 0x7C, 0xC6, 0xC6, 0x7E, 0x06, 0x7C, 0x00,     // 9
+    0xFF, 0x9C, 0xA2, 0xA2, 0xA2, 0xA2, 0x9C, 0x00,     // T
+    0xFF, 0x1E, 0x06, 0x06, 0x06, 0xC6, 0x7C, 0x00,     // J
+    0xFF, 0x7C, 0xC6, 0xC6, 0xD6, 0xCC, 0x76, 0x00,     // Q
+    0xFF, 0xC6, 0xCC, 0xD8, 0xF0, 0xD8, 0xCE, 0x00,     // K
+    0xFF, 0x10, 0x38, 0x7C, 0xFE, 0xD6, 0x38, 0x00,     // spades
+    0xFF, 0x6C, 0xFE, 0xFE, 0x7C, 0x38, 0x10, 0x00,     // hearts
+    0xFF, 0x38, 0x38, 0xD6, 0xFE, 0xD6, 0x38, 0x00,     // clubs
+    0xFF, 0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10,     // diamonds
+    0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,     // the edge of a card
+    0x00, 0x7E, 0x5A, 0x66, 0x66, 0x5A, 0x7E, 0x00,     // a back
+    0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C      // round again
+}
+const WIDE  = 8                 // a card's cells
+const HIGH  = 5
+const FIRST = 7                 // the columns' first row
+const LAST  = 24                // behind it
+
+const NORMAL  = 0               // how a card is marked: on its first row
+const UNDER   = 1               // the cursor is here
+const TAKEN   = 2
+
+// where the cursor is, and what is taken
+var spot:       byte            // a place
+var spot_card:  byte            // in a column: which card
+var by_keys:    bool            // it is shown
+var held:      byte = 0xFF     // the place, UI_NONE: nothing
+var held_card: byte
+
+proc place_col(place: byte) -> byte {
+    var i = place
+    if place >= COLUMN { i = place - COLUMN } else if place >= PILE { i = place + 1 }
+    return 2 + (i << 3) + (i << 1) + i
+}
+proc table(row: byte, col: byte, high: byte, wide: byte) {
+    TWCH = 0x56                                     // MouseText's checkerboard
+    TWAT = 0x84
+    VBAR(row, col, high, wide)
+}
+/// A card at a place on the screen, only its first `high` rows; 0: its back
+proc draw_card(c: byte, row: byte, col: byte, high: byte, mark: byte) {
+    var a: byte = 0x4F
+    if c & 0x10 != 0 { a = 0x49 }
+    if c == 0 {
+        TWAT = 0x83
+        if mark == UNDER { TWAT = 0x8D }
+        TWCH = G_BACK
+        VBAR(row, col, high, WIDE)
+        return
+    }
+    var line = a
+    if mark == UNDER { line = 0x4D }
+    if mark == TAKEN { line = 0x47 }
+    TWAT = line | 0x80
+    TWCH = G_EDGE
+    VBAR(row, col, 1, WIDE)
+    var suit = SUIT + (c >> 4)
+    var rank = SIGN - 1 + (c & 15)
+    VCELL(rank, row, col + 1)
+    VCELL(suit, row, col + 2)
+    if high == 1 { return }
+    TWAT = a
+    TWCH = ' '
+    VBAR(row + 1, col, high - 1, WIDE)
+    if high < HIGH - 1 { return }
+    TWAT = a | 0x80
+    var glyph = 0x60 + ((c >> 4) << 3)
+    for i in 0..4 {
+        VCELL(glyph + i, row + 2, col + 2 + i)
+        VCELL(glyph + 4 + i, row + 3, col + 2 + i)
+    }
+}
+/// No card: only where one may lie
+proc draw_empty(row: byte, col: byte, sign: byte) {
+    TWCH = ' '
+    TWAT = 0x04
+    VBAR(row, col, HIGH, WIDE)
+    if by_keys && place_drawn == spot { TWAT = 0x0D } else { TWAT = 0x05 }
+    TWFRM = 1
+    VBOX(row, col, HIGH, WIDE)
+    if sign != 0 {
+        TWAT = TWAT | 0x80
+        VCELL(sign, row + 2, col + 3)
+    }
+}
+var place_drawn: byte
+proc mark_of(place: byte, n: byte) -> byte {
+    if place == held && n >= held_card { return TAKEN }
+    if by_keys && place == spot && (place < COLUMN || n == spot_card) { return UNDER }
+    return NORMAL
+}
+/// Of a column's face-down cards at least two are seen, all if there is room: how many rows
+proc hidden_rows(place: byte) -> byte {
+    var up = count[place] - hidden[place]
+    return lesser(hidden[place], 15 - up)
+}
+proc lesser(a: byte, b: byte) -> byte {
+    if a < b { return a }
+    return b
+}
+/// The row where card n of a column begins
+proc card_row(place: byte, n: byte) -> byte {
+    var rows = hidden_rows(place)
+    var lost = hidden[place] - rows
+    if n < lost { return FIRST }
+    return FIRST + n - lost
+}
+proc draw_place(place: byte) {
+    place_drawn = place
+    var col = place_col(place)
+    var n = count[place]
+    if place >= COLUMN {
+        var row: byte = FIRST
+        if n == 0 {
+            draw_empty(FIRST, col, 0)
+            row = FIRST + HIGH
+        }
+        for i in 0..n {
+            row = card_row(place, i)
+            var c = *card_at(place, i)
+            if i < hidden[place] { c = 0 }
+            var high: byte = 1
+            if i == n - 1 { high = lesser(HIGH, LAST - row) }
+            draw_card(c, row, col, high, mark_of(place, i))
+            row += high
+        }
+        if row < LAST { table(row, col, LAST - row, WIDE) }
+        return
+    }
+    if place == TURNED {
+        var from: byte = 0                          // the last one, or three
+        if three { if n > 3 { from = n - 3 } } else if n != 0 { from = n - 1 }
+        if n == 0 { draw_empty(1, col, 0) }
+        while from != n {
+            var mark: byte = NORMAL
+            if from == n - 1 { mark = mark_of(place, from) }
+            draw_card(*card_at(place, from), 1, col, HIGH, mark)
+            from++
+            col += 3
+        }
+        if n != 0 { col -= 3 }
+        col += WIDE
+        table(1, col, HIGH, place_col(PILE) - 1 - col)
+        return
+    }
+    if n == 0 {
+        var sign: byte = SIGN                       // an ace; or: turn them all round again
+        if place == STOCK { sign = G_ROUND }
+        draw_empty(1, col, sign)
+        return
+    }
+    if place == STOCK { draw_card(0, 1, col, HIGH, mark_of(place, 0)) } else {
+        draw_card(top_card(place), 1, col, HIGH, mark_of(place, n - 1))
+    }
+}
+/// Both places after a move; the clock's line too
+proc draw_two(a: byte, b: byte) {
+    keep_cursor()
+    TWBEG()
+    draw_place(a)
+    draw_place(b)
+    draw_figures()
+    TWEND()
+}
+proc draw_table() {
+    TWBEG()
+    table(1, 0, LAST - 1, 80)
+    for p in 0..PLACES { draw_place(p) }
+    TWEND()
+}
+proc two(n: byte, at: *byte) {
+    var tens: byte = '0'
+    var rest = n
+    while rest >= 10 {
+        rest -= 10
+        tens++
+    }
+    *at = tens
+    *(at + 1) = rest + '0'
+}
+/// Minutes and seconds as text, for the bar and the end
+var time_text: byte[6]
+proc make_time() {
+    var m: byte = 0
+    var s = seconds
+    while s >= 60 {
+        s -= 60
+        m++
+    }
+    two(m, &time_text[0])
+    time_text[2] = ':'
+    time_text[5] = 0
+    two(lo(s), &time_text[3])
+}
+var moves_text: byte[5]
+proc make_moves() {
+    var rest = moves
+    for i in 0..4 {
+        var d: byte = '0'
+        while rest >= powers[i] {
+            rest -= powers[i]
+            d++
+        }
+        moves_text[i] = d
+    }
+    moves_text[4] = 0
+}
+data powers: word[] = { 1000, 100, 10, 1 }
+proc draw_figures() {
+    make_time()
+    make_moves()
+    ui_start()
+    ui_put("Moves ")
+    ui_put(&moves_text[0])
+    ui_put("   ")
+    ui_put(&time_text[0])
+    ui_write(0, 60, 18, UI_PLAIN)
+}
+proc say(s: *byte) {
+    ui_start()
+    ui_put(" ")
+    ui_put(s)
+    TWBEG()
+    ui_write(24, 0, 80, A_STATUS)
+    TWEND()
+}
+data the_keys: byte[] = "Drag a card, right button: to its pile. Keys: cursor, SPACE, H, T, U; G menu"
+proc draw_all() {
+    TWBEG()
+    TWCH = ' '
+    TWAT = UI_PLAIN
+    VBAR(0, 0, 1, 80)
+    ui_bar(&menus[0], len(menus), 1)
+    draw_figures()
+    draw_table()
+    TWEND()
+    say(&the_keys[0])
+}
+
+// ------------------------------------------------------------- playing
+
+/// The cursor stays on a card that is there, face up.
+proc keep_cursor() {
+    if spot < COLUMN || count[spot] == 0 {
+        spot_card = 0
+        return
+    }
+    if spot_card >= count[spot] { spot_card = count[spot] - 1 }
+    if spot_card < hidden[spot] { spot_card = hidden[spot] }
+}
+proc begin() {
+    let_go()
+    deal()
+    spot = COLUMN
+    keep_cursor()
+    draw_all()
+}
+proc let_go() {
+    if held == UI_NONE { return }
+    var p = held
+    held = UI_NONE
+    TWBEG()
+    draw_place(p)
+    TWEND()
+}
+proc turn_over() {
+    let_go()
+    var n = count[STOCK]
+    if n == 0 {
+        if count[TURNED] == 0 {
+            TWSND(S_OOPS)
+            return
+        }
+        do_move(TURNED, STOCK, count[TURNED])
+        TWSND(S_TICK)
+        return
+    }
+    if !three { n = 1 } else if n > 3 { n = 3 }
+    do_move(STOCK, TURNED, n)
+    TWSND(S_CLICK)
+}
+proc go_home(place: byte) -> bool {
+    if place == STOCK || place >= PILE && place < COLUMN { return false }
+    var p = home_of(top_card(place))
+    if p == UI_NONE { return false }
+    do_move(place, p, 1)
+    TWSND(S_CLICK)
+    return true
+}
+proc all_home() {
+    var some = false
+    var more = true
+    while more {
+        more = false
+        for p in TURNED..PLACES { if go_home(p) { more = true } }
+        if more { some = true }
+    }
+    if !some { TWSND(S_OOPS) }
+}
+proc is_won() -> bool {
+    for p in PILE..COLUMN { if count[p] != 13 { return false } }
+    return true
+}
+/// The cards taken go there; false: they may not
+proc put_down(place: byte) -> bool {
+    var from = held
+    var n = count[from] - held_card
+    var c = *card_at(from, held_card)
+    held = UI_NONE
+    if from == place || !fits(c, place) || place < COLUMN && n != 1 {
+        draw_two(from, place)
+        return false
+    }
+    do_move(from, place, n)
+    TWSND(S_CLICK)
+    return true
+}
+/// The card can be taken: not one that lies face down, nor from the stock
+proc can_take(place: byte, n: byte) -> bool {
+    if place == STOCK || count[place] == 0 { return false }
+    return place < COLUMN || n >= hidden[place]
+}
+/// SPACE, or a click that was not a drag
+proc choose(place: byte, n: byte) {
+    if place == STOCK && held == UI_NONE {
+        turn_over()
+        return
+    }
+    if held == UI_NONE {
+        if !can_take(place, n) {
+            TWSND(S_OOPS)
+            return
+        }
+        held = place
+        held_card = n
+        if place < COLUMN { held_card = count[place] - 1 }
+        TWBEG()
+        draw_place(place)
+        TWEND()
+        TWSND(S_TICK)
+        return
+    }
+    if place == held {                             // the same card again
+        let_go()
+        if n == count[place] - 1 { go_home(place) }
+        return
+    }
+    if !put_down(place) {
+        TWSND(S_OOPS)
+    }
+}
+
+// the end: the cards jump from their piles, kings first, until a key is pressed
+var jump_row: word              // in sixteenths of a row
+var jump_col: byte
+proc celebrate() {
+    TWSND(S_READY)
+    make_time()
+    ui_start()
+    ui_put(" All home, in ")
+    ui_put(&time_text[0])
+    ui_put(". A key, or the button: once more")
+    TWBEG()
+    ui_write(24, 0, 80, A_STATUS)
+    TWEND()
+    var rank: byte = 13
+    while rank != 0 {
+        for p in PILE..COLUMN {
+            count[p]--
+            var c = *card_at(p, count[p])
+            var speed: word = 0
+            var up = false
+            var by: byte = 1 + (random() & 1)
+            if random() & 3 != 0 || p == PILE { by = 0 - by }
+            jump_row = 16
+            jump_col = place_col(p)
+            loop {
+                TWBEG()
+                draw_card(c, lo(jump_row >> 4), jump_col, HIGH, NORMAL)
+                TWEND()
+                if TWDLY(1) {
+                    if TWCST() != 0 { TWCIN() }
+                    return
+                }
+                jump_col += by
+                if jump_col > 80 - WIDE { break }
+                if up {
+                    if speed < 4 { up = false } else {
+                        speed -= 4
+                        jump_row -= under16(jump_row - 16, speed)
+                    }
+                } else {
+                    speed += 4
+                    jump_row += speed
+                    if jump_row >= 304 {            // the ground: LAST - HIGH
+                        jump_row = 304
+                        up = true
+                        speed -= speed >> 2
+                    }
+                }
+            }
+        }
+        rank--
+    }
+    TWDLY(100)
+}
+proc under16(a: word, b: word) -> word {
+    if a < b { return a }
+    return b
+}
+proc after_move() {
+    if won || !is_won() { return }
+    won = true
+    celebrate()
+    begin()
+}
+
+// ------------------------------------------------------------- the mouse
+
+var hit_card: byte
+/// The place at a row and column, and which of its cards (hit_card); UI_NONE: the table
+proc place_at(row: byte, col: byte) -> byte {
+    if row >= 1 && row < 1 + HIGH {
+        for p in 0..COLUMN {
+            var wide: byte = WIDE
+            if p == TURNED && three && count[p] > 1 { wide = WIDE + 3 * (lesser(count[p], 3) - 1) }
+            if col - place_col(p) < wide {
+                hit_card = 0
+                if count[p] != 0 { hit_card = count[p] - 1 }
+                return p
+            }
+        }
+    }
+    if row < FIRST || row >= LAST { return UI_NONE }
+    for p in COLUMN..PLACES {
+        if col - place_col(p) < WIDE {
+            var n = count[p]
+            hit_card = 0
+            while n != 0 {
+                n--
+                if row >= card_row(p, n) {
+                    hit_card = n
+                    return p
+                }
+            }
+            return p
+        }
+    }
+    return UI_NONE
+}
+var hand:      byte[16]         // the cards on their way
+var hand_n:    byte
+var hand_row:  byte
+var hand_col:  byte
+proc hand_high() -> byte { return hand_n - 1 + HIGH }
+/// Shows them; false: no room for what is under them
+proc show_hand() -> bool {
+    if VSAVE(hand_row, hand_col, hand_high(), WIDE) { return false }
+    for i in 0..hand_n {
+        var high: byte = 1
+        if i == hand_n - 1 { high = HIGH }
+        draw_card(hand[i], hand_row + i, hand_col, high, NORMAL)
+    }
+    return true
+}
+/// The cards go with the pointer until the button is up. False: it did not move, a click.
+proc drag(place: byte, n: byte) -> bool {
+    var row = event.row
+    var col = event.col
+    loop {                                          // has it moved?
+        var what = wait_event()
+        if what == EVUP { return false }
+        if what == EVTIME { tick() }
+        if what == EVMOVE && (event.row != row || event.col != col) { break }
+    }
+    let_go()
+    hand_row = 1
+    if place >= COLUMN { hand_row = card_row(place, n) }
+    hand_col = place_col(place)
+    if place == TURNED && three { hand_col += 3 * (lesser(count[place], 3) - 1) }
+    var grab_row = row - hand_row
+    var grab_col = col - hand_col
+    hand_n = count[place] - n
+    copy(&hand, card_at(place, n), word(hand_n))
+    count[place] -= hand_n
+    TWBEG()
+    draw_place(place)
+    var shown = show_hand()
+    TWEND()
+    loop {
+        row = event.row - grab_row
+        col = event.col - grab_col
+        if event.row < grab_row + 1 { row = 1 }
+        if row > LAST - hand_high() { row = LAST - hand_high() }
+        if event.col < grab_col { col = 0 }
+        if col > 80 - WIDE { col = 80 - WIDE }
+        if row != hand_row || col != hand_col {
+            TWBEG()
+            if shown { VREST() }
+            hand_row = row
+            hand_col = col
+            shown = show_hand()
+            TWEND()
+        }
+        loop {
+            var what = wait_event()
+            if what == EVTIME { tick() }
+            if what == EVUP || what == EVMOVE { break_kind = what; break }
+        }
+        if break_kind == EVUP { break }
+    }
+    TWBEG()
+    if shown { VREST() }
+    count[place] += hand_n
+    held = place
+    held_card = n
+    // where the middle of the first card is; a column takes it below its cards too
+    var dest = place_at(hand_row + 1, hand_col + (WIDE >> 1))
+    if dest == UI_NONE && hand_row == FIRST - 2 { dest = place_at(FIRST, hand_col + (WIDE >> 1)) }
+    if dest == UI_NONE { dest = nearest() }
+    if dest == UI_NONE { let_go() } else if !put_down(dest) { TWSND(S_TICK) }
+    TWEND()
+    return true
+}
+var break_kind: byte
+/// Between two places: the one where the cards may go
+proc nearest() -> byte {
+    var a = place_at(hand_row + 1, hand_col + 1)
+    if a != UI_NONE && fits(hand[0], a) { return a }
+    a = place_at(hand_row + 1, hand_col + WIDE - 2)
+    if a != UI_NONE && fits(hand[0], a) { return a }
+    return UI_NONE
+}
+proc press() {
+    var t = ui_title_at(event.row, event.col)
+    if t != UI_NONE {
+        opened = ui_menu(t, false)
+        return
+    }
+    if by_keys { show_cursor(false) }
+    var p = place_at(event.row, event.col)
+    if p == UI_NONE {
+        let_go()
+        return
+    }
+    var n = hit_card
+    spot = p
+    spot_card = n
+    keep_cursor()
+    if event.button & 2 != 0 {
+        let_go()
+        if !go_home(p) { TWSND(S_OOPS) }
+        return
+    }
+    if can_take(p, n) { if drag(p, n) { return } }
+    choose(p, n)
+}
+
+// ------------------------------------------------------------- the keys
+
+proc show_cursor(on: bool) {
+    by_keys = on
+    TWBEG()
+    draw_place(spot)
+    TWEND()
+}
+proc go(place: byte, n: byte) {
+    var old = spot
+    spot = place
+    spot_card = n
+    keep_cursor()
+    TWBEG()
+    if old != spot { draw_place(old) }
+    draw_place(spot)
+    TWEND()
+}
+data above: byte[] = { STOCK, TURNED, TURNED, PILE, 3, 4, 5 }        // the place over each column
+data beneath: byte[] = { 6, 7, 9, 10, 11, 12 }                       // and the column under each place
+proc cursor(k: byte) {
+    if !by_keys {                                   // the first key only shows it
+        show_cursor(true)
+        return
+    }
+    var p = spot
+    switch k {
+        K_LEFT {
+            if p == 0 { p = PLACES }
+            go(p - 1, 255)
+        }
+        K_RIGHT {
+            p++
+            if p == PLACES { p = 0 }
+            go(p, 255)
+        }
+        K_UP {
+            if p < COLUMN { return }
+            if spot_card > hidden[p] && count[p] != 0 { go(p, spot_card - 1) } else { go(above[p - COLUMN], 255) }
+        }
+        else {
+            if p < COLUMN { go(beneath[p], 0) } else if spot_card + 1 < count[p] { go(p, spot_card + 1) }
+        }
+    }
+}
+
+// ------------------------------------------------------------- the menus
+
+const DO_ONE   = '1'
+const DO_THREE = '3'
+var desk_items: Item[15]
+data game_items: Item[] = {
+    { "New", 'N' },
+    { "Take back", 'U' },
+    { "", 0 },
+    { "Turn over", 'T' },
+    { "All home", 'A' },
+    { "", 0 },
+    { "One card, new game", DO_ONE },
+    { "Three, new game", DO_THREE },
+    { "", 0 },
+    { "Sounds", DO_SOUNDS },
+    { "", 0 },
+    { "Quit", 'Q' },
+}
+var menus: Menu[2]
+
+proc make_menus() {
+    desk_items[0].label = "About TWSOL..."
+    desk_items[0].key = DO_ABOUT
+    desk_items[1].label = ""
+    menus[0].title = " Desk "
+    menus[0].items = &desk_items[0]
+    menus[0].count = 1
+    if acc_count != 0 { menus[0].count = acc_count + 2 }
+    menus[1].title = " Game "
+    menus[1].items = &game_items[0]
+    menus[1].count = len(game_items)
+}
+proc item_state(key: byte) -> byte {
+    if key == DO_SOUNDS && TWSNDF != 0 || key == DO_ONE && !three || key == DO_THREE && three { return UI_CHECKED }
+    if key == 'U' && undos == 0 { return UI_OFF }
+    return 0
+}
+proc accessory(n: byte) {
+    say("Its window: ESC closes it, ^W moves it with the cursor keys")
+    if !acc_run(n) { ui_alert("This accessory is not there any more,\0or there is no room for it.\0", "OK\0") }
+    say(&the_keys[0])
+}
+proc quit() {
+    TWSOFF(&old_sounds[0])
+    close_screen()
+    bdos(2, 0x1A)
+    exit()
+}
+var old_sounds: byte[240]
+var opened: byte
+
+proc give_up() -> bool { return !began || ui_alert("Give up this game?\0", "Yes\0No\0") == 1 }
+proc do_key(k: byte) {
+    switch k {
+        K_UP, K_DOWN, K_LEFT, K_RIGHT { cursor(k) }
+        ' ', K_RETURN {
+            if !by_keys { show_cursor(true) }
+            choose(spot, spot_card)
+        }
+        'H' {
+            let_go()
+            if !go_home(spot) { TWSND(S_OOPS) }
+        }
+        'A' {
+            let_go()
+            all_home()
+        }
+        'T' { turn_over() }
+        'U' {
+            let_go()
+            undo()
+        }
+        'N' { if give_up() { begin() } }
+        DO_ONE, DO_THREE {
+            if give_up() {
+                three = k == DO_THREE
+                begin()
+            }
+        }
+        K_ESC { if held != UI_NONE { let_go() } else { opened = ui_menu(1, true) } }
+        'D' { opened = ui_menu(0, true) }
+        'G' { opened = ui_menu(1, true) }
+        'Q' { if give_up() { quit() } }
+        DO_SOUNDS {
+            TWSNDF = TWSNDF ^ 1
+            TWSND(S_CLICK)
+        }
+        DO_ABOUT {
+            ui_alert("TWSOL 1.0\0Solitaire, for TWIN\0on the Commodore 128\0github.com/lacanoid/c128cpm22\0", "OK\0")
+        }
+        else { if k >= DO_ACCESSORY { accessory(k - DO_ACCESSORY) } }
+    }
+}
+
+// ------------------------------------------------------------- the clock
+
+/// The time of day's seconds; reading the hours holds them until the tenths are read.
+asm proc clock_seconds() -> byte in A {
+        LD    BC,0DC0Bh
+        IN    A,(C)
+        LD    BC,0DC09h
+        IN    L,(C)
+        DEC   C
+        IN    A,(C)
+        LD    A,L
+        RET
+}
+var second: byte
+proc tick() {
+    var s = clock_seconds()
+    if s == second { return }
+    second = s
+    if !began || seconds == 5999 { return }
+    seconds += 1
+    TWBEG()
+    draw_figures()
+    TWEND()
+}
+
+proc main() {
+    if TWINIT() { fail("TWSOL needs this C128 BIOS, CONMODE version 9.\r\n$") }
+    three = *(0x5D as *byte) == '3'
+    open_screen()
+    get_mode().columns = 80
+    set_mode()
+    TWCOLS(80)
+    mouse(1)
+    TWSON(&old_sounds[0])
+    TWAPPG(&pips[0], len(pips) >> 3, 0x60)
+    TWAPPG(&signs[0], len(signs) >> 3, SIGN)
+    TWTOD()
+    TWTIME = 1
+    seed = word(clock_seconds()) << 7 | 1
+    make_menus()
+    begin()
+    say("Looking for desk accessories ...")
+    acc_find(&desk_items[2], DO_ACCESSORY)
+    make_menus()
+    say(&the_keys[0])
+    loop {
+        switch wait_event() {
+            EVTIME { tick() }
+            EVKEY {
+                seed += word(event.key) + 1
+                do_key(ui_upper(event.key))
+            }
+            EVDOWN { press() }
+        }
+        while opened != 0 {
+            var k = opened
+            opened = 0
+            do_key(k)
+        }
+        after_move()
+    }
+}
+include "twin.z80"

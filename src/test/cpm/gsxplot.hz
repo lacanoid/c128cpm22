@@ -1,0 +1,733 @@
+// gsxplot.hz - GSXPLOT.COM: GPLOT with menus, in colour (docs/GPLOT.md "GSXPLOT"; the user, 2026-12-31: "gplot as a window program").
+// In HZ/M (docs/LANGUAGE.md).
+//
+//   GSXPLOT [FILE.PLT]
+//
+// The plotter is GPLOT's (plotter.hz); here are GSX, the menus and the dialogs (twui.hz over the picture: hiui.hz). A menu does
+// nothing by itself: it makes a command, as one would type it for GPLOT, so all of it is in the file that Save writes.
+//
+// It needs GSX.SYS and DDC128.PRL. The loader is in front of it already (GSX /A, Makefile).
+
+program gsxplot
+stack 256
+limit 36864
+
+uses "shell.hz"
+const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
+uses "hiui.hz"
+uses "twui.hz"
+uses "filebox.hz"
+uses "hiacc.hz"
+uses "drawing.hz"
+uses "float.hz"
+uses "expr.hz"
+const BESIDE = true
+uses "plotter.hz"
+
+const ESC = 27
+
+// ------------------------------------------------------------- GSX
+
+const FULL = 60
+var control: word[12]
+var ints:    word[80]
+var spots:  word[120]          // FULL places
+var ints_out:   word[80]
+var points_out: word[24]
+var block: word[5]
+
+proc gsx(function: word, n_points: word, n_ints: word) {
+    control[0] = function
+    control[1] = n_points
+    control[3] = n_ints
+    bdos(115, (&block) as word)
+}
+proc set(function: word, value_: word) {
+    ints[0] = value_
+    gsx(function, 0, 1)
+}
+
+// Lines are kept until there is one that does not go on, or another pen: one call for all of them.
+var n_line: byte
+var line_x: word                // the last place
+var line_y: word
+proc flush() {
+    if n_line > 1 { gsx(6, word(n_line), 0) }
+    n_line = 0
+}
+/// The tube's places as GSX has them; the picture is below the bar and the line for messages
+proc put_place(x: word, y: word) {
+    var p = &spots[0] + (word(n_line) << 1)
+    *p = x << 5
+    *(p + 1) = (y << 5) + (y << 2) + (y << 1) + (y >> 1)
+    n_line++
+    line_x = x
+    line_y = y
+}
+proc move(x: word, y: word) {
+    flush()
+    put_place(x, y)
+}
+proc to(x: word, y: word) {
+    if n_line == 0 { put_place(line_x, line_y) }
+    put_place(x, y)
+    if n_line == FULL { flush() }
+}
+/// Letters are 8 points wide: at whole cells they are quick
+proc text(x: word, y: word, s: *byte) {
+    flush()
+    var n: word = 0
+    var p = s
+    while *p != 0 && n < 80 {
+        ints[n] = word(*p++)
+        n += 1
+    }
+    if n == 0 { return }
+    var at = x
+    if at >= 0x8000 { at = 0 }
+    var col = lo(((at << 2) + at + 32) >> 6)                // 80 / 1024
+    put_place(0, y)
+    spots[0] = portion(word(col), 32767, 80) + 2
+    n_line = 0
+    gsx(8, 1, n)
+}
+proc text_middle(x: word, y: word, s: *byte) { text(x - word(letters_in(s)) * 6 - (word(letters_in(s)) >> 1), y, s) }
+proc text_left(x: word, y: word, s: *byte) { text(x - word(letters_in(s)) * 13, y, s) }
+
+data colours: byte[] = { 4, 5, 2, 6, 1, 7 }                 // cyan, yellow, green, magenta, red, white
+data dashes:  byte[] = { 1, 5, 2, 3, 4, 1 }                 // in black and white
+proc pen(n: byte) {
+    flush()
+    var colour: byte = 7
+    var dash: byte = 1
+    if n == DOTTED {
+        colour = 3
+        dash = 3
+    }
+    if n < 6 {
+        colour = colours[n]
+        if hi_plain { dash = dashes[n] }
+    }
+    set(17, word(colour))
+    set(15, word(dash))
+}
+proc solid() {
+    flush()
+    set(15, 1)
+}
+proc new_page() {
+    n_line = 0
+    on_page = false
+    drawn = false
+    gsx(3, 0, 0)
+    menu_bar()
+    pen(PLAIN)
+}
+
+// ------------------------------------------------------------- what is said
+
+/// Row 1
+proc message(s: *byte) {
+    ui_start()
+    ui_put(" ")
+    ui_put(s)
+    ui_write(1, 0, 80, 0x07)
+}
+var n_dots: byte
+proc working(first: bool) {
+    if first {
+        message("The heights ... ^C stops")
+        n_dots = 28
+        return
+    }
+    TWAT = 0x07
+    VCELL('.', 1, n_dots)
+    n_dots++
+}
+proc get_key() -> byte {
+    var k = bdos(6, 0xFF)
+    if k == ESC { return 3 }
+    return k
+}
+// what print and wrong commands say, for a box: lines with a 0 behind each
+const WIDEST = 66
+var said:   byte[560]
+var said_n: word
+var said_w: byte                // letters in the last line
+var said_l: byte                // lines
+proc say_text(s: *byte) {
+    var p = s
+    while *p != 0 {
+        if said_w == WIDEST { new_line() }
+        if said_l == 8 { return }
+        said[said_n] = *p++
+        said_n += 1
+        said_w++
+    }
+}
+proc new_line() {
+    if said_w == 0 { return }
+    said[said_n] = 0
+    said_n += 1
+    said_w = 0
+    said_l++
+}
+proc bottom_text(s: *byte) { message(s) }
+proc wait_key() {
+    flush()
+    hi_begin()
+    loop {
+        var what = wait_event()
+        if what == EVDOWN { break }
+        if what == EVKEY {
+            if event.key == ESC { stopped = true }
+            break
+        }
+    }
+    hi_end()
+    message("")
+}
+proc alert(lines: *byte, buttons: *byte) -> byte {
+    flush()
+    hi_begin()
+    var answer = ui_alert(lines, buttons)
+    hi_end()
+    return answer
+}
+data ok_only: byte[] = "OK\0"
+data help_: byte[] = "plot sin(x)/x, x**2 with points\0" +
+        "plot [-pi:pi][-1:1] \"DATA.TXT\" using 1:3 with linespoints\0" +
+        "splot [-3:3][-3:3] x*x-y*y\0" +
+        "a = 3     f(x) = a*x**2     print f(2)\0" +
+        "with lines points linespoints dots impulses boxes\0" +
+        "sin cos tan asin acos atan exp log log10 sqrt\0" +
+        "abs int floor ceil sgn sinh cosh tanh pi\0"
+proc tables() -> *byte { return &file_names[0] }              // (no file dialog is open then)
+proc show_help() { alert(&help_[0], &ok_only) }
+
+// ------------------------------------------------------------- the menus
+
+const DO_ABOUT     = 0x80
+const DO_OPEN      = 0x81
+const DO_SAVE      = 0x82
+const DO_DATA      = 0x83
+const DO_SETTINGS  = 0x84
+const DO_PLAIN     = 0x85
+const DO_TALL      = 0x86
+const DO_RESET     = 0x87
+const DO_STYLE     = 0x90       // and a style
+const DO_ACCESSORY = 0xA0
+
+var desk_items: Item[15]
+data file_items: Item[] = {
+    { "Open commands...", 'O' },
+    { "Save commands...", DO_SAVE },
+    { "", 0 },
+    { "Plot a data file...", 'D' },
+    { "", 0 },
+    { "Quit", 'Q' },
+}
+data plot_items: Item[] = {
+    { "Function...", 'P' },
+    { "Surface...", 'S' },
+    { "Command...", 'C' },
+    { "", 0 },
+    { "Settings...", 'E' },
+    { "Again", 'R' },
+    { "All as it was", DO_RESET },
+}
+data style_items: Item[] = {
+    { "Lines", DO_STYLE },
+    { "Points", DO_STYLE + 1 },
+    { "Lines, points", DO_STYLE + 2 },
+    { "Dots", DO_STYLE + 3 },
+    { "Impulses", DO_STYLE + 4 },
+    { "Boxes", DO_STYLE + 5 },
+}
+data view_items: Item[] = {
+    { "Grid", 'G' },
+    { "Names", 'N' },
+    { "", 0 },
+    { "Turn left", K_LEFT },
+    { "Turn right", K_RIGHT },
+    { "From higher up", K_UP },
+    { "From lower", K_DOWN },
+    { "", 0 },
+    { "Monochrome", DO_PLAIN },
+    { "640 x 400", DO_TALL },
+}
+var menus: Menu[5]
+proc set_menu(n: byte, name: *byte, items_: *Item, many: byte) {
+    var m = &menus[n]
+    m.title = name
+    m.items = items_
+    m.count = many
+}
+proc menu_bar() {
+    ui_start()
+    ui_write(0, 0, 80, UI_PLAIN)
+    ui_bar(&menus[0], len(menus), 1)
+    message("")
+}
+/// The last plot is a surface
+proc is_surface() -> bool { return last[0] == 's' }
+proc item_state(k: byte) -> byte {
+    switch k {
+        'R', DO_SAVE { if last[0] == 0 { return UI_OFF } }
+        K_LEFT, K_RIGHT, K_UP, K_DOWN { if !is_surface() { return UI_OFF } }
+        'G' { if grid { return UI_CHECKED } }
+        'N' { if !no_key { return UI_CHECKED } }
+        DO_PLAIN { if hi_plain { return UI_CHECKED } }
+        DO_TALL { if hi_tall { return UI_CHECKED } }
+        else { if k == DO_STYLE + f_style { return UI_CHECKED } }
+    }
+    return 0
+}
+proc choose(n: byte, by_key: bool) -> byte {
+    if menus[0].count == 0 {
+        message("Looking for the accessories ...")
+        desk_items[0].label = "About GSXPLOT..."
+        desk_items[0].key = DO_ABOUT
+        desk_items[1].label = ""
+        menus[0].count = 1
+        var most = acc_find(&desk_items[2], DO_ACCESSORY)
+        if most != 0 { menus[0].count = most + 2 }
+        message("")
+    }
+    return ui_menu(n, by_key)
+}
+
+// ------------------------------------------------------------- the dialogs
+
+var plot_text:    byte[121]     // behind plot, and behind splot
+var surface_text: byte[121]
+var command_text: byte[121]
+var ask_parts:    Part[4]
+var ask_box:      Dialog
+/// One long field; true: OK
+proc ask(name: *byte, hint: *byte, to_: *byte) -> bool {
+    var p = &ask_parts[0]
+    fill(p as *byte, 0, size(ask_parts))
+    p.kind = UI_EDIT
+    p.row = 2
+    p.col = 3
+    p.width = 66
+    p.text = ""
+    p.value = to_
+    p.most = 120
+    p++
+    p.kind = UI_TEXT
+    p.row = 3
+    p.col = 3
+    p.width = 66
+    p.text = hint
+    p++
+    p.kind = UI_BUTTON
+    p.row = 5
+    p.col = 24
+    p.width = 10
+    p.text = "OK"
+    p.key = 'O'
+    p++
+    p.kind = UI_BUTTON
+    p.row = 5
+    p.col = 38
+    p.width = 10
+    p.text = "Cancel"
+    p.key = 'C'
+    ask_box.title = name
+    ask_box.parts = &ask_parts[0]
+    ask_box.count = 4
+    ask_box.rows = 7
+    ask_box.cols = 72
+    ui_open(&ask_box, 0)
+    var ok = ui_ask() == 'O'
+    ui_close()
+    return ok && *to_ != 0
+}
+
+var s_title: byte[41]
+var s_x:     byte[41]
+var s_y:     byte[41]
+var s_ranges: byte[78]          // 26 each: from:to
+var s_samples: byte[5]
+var s_rows:    byte[5]
+var s_view:    byte[9]
+data set_parts: Part[] = {
+    { UI_TEXT,  2, 3, 9, "Title", 0, "", 0 },
+    { UI_EDIT,  2, 13, 41, "", 0, &s_title[0], 40 },
+    { UI_TEXT,  3, 3, 9, "Across", 0, "", 0 },
+    { UI_EDIT,  3, 13, 41, "", 0, &s_x[0], 40 },
+    { UI_TEXT,  4, 3, 9, "Up", 0, "", 0 },
+    { UI_EDIT,  4, 13, 41, "", 0, &s_y[0], 40 },
+    { UI_TEXT,  6, 3, 9, "x from:to", 0, "", 0 },
+    { UI_EDIT,  6, 13, 16, "", 0, &s_ranges[0], 24 },
+    { UI_TEXT,  7, 3, 9, "y from:to", 0, "", 0 },
+    { UI_EDIT,  7, 13, 16, "", 0, &s_ranges[26], 24 },
+    { UI_TEXT,  8, 3, 9, "z from:to", 0, "", 0 },
+    { UI_EDIT,  8, 13, 16, "", 0, &s_ranges[52], 24 },
+    { UI_TEXT,  6, 31, 16, "Points a curve", 0, "", 0 },
+    { UI_EDIT,  6, 48, 6, "", 0, &s_samples[0], 4 },
+    { UI_TEXT,  7, 31, 16, "Lines, surface", 0, "", 0 },
+    { UI_EDIT,  7, 48, 6, "", 0, &s_rows[0], 4 },
+    { UI_TEXT,  8, 31, 16, "Height, turn", 0, "", 0 },
+    { UI_EDIT,  8, 48, 6, "", 0, &s_view[0], 6 },
+    { UI_BUTTON, 10, 15, 10, "OK", 'O', "", 0 },
+    { UI_BUTTON, 10, 31, 10, "Cancel", 'C', "", 0 },
+}
+var set_box: Dialog
+proc number_to(n: word, p: *byte) -> *byte {
+    FFROM(n, &f_a)
+    return fwrite(&f_a, p, 5)
+}
+/// Commands are made at `made`
+var made: byte[200]
+proc make() { out_ = &made[0] }
+proc run(p: *byte) {                                // one line; what was said comes in a box
+    said_n = 0
+    said_w = 0
+    said_l = 0
+    stopped = false
+    line_(p)
+    if to_load {
+        run_files()
+    }
+    flush()
+    new_line()
+    message("")
+    if said_n != 0 {
+        said[said_n] = 0
+        alert(&said[0], &ok_only)
+    }
+}
+proc made_now() {
+    *out_ = 0
+    run(&made[0])
+}
+/// The last plot once more, with what has changed
+proc again() {
+    if last[0] == 0 || stopped { return }
+    message("Working it out ... ^C stops")
+    make()
+    put_("replot")
+    made_now()
+}
+proc settings_box() {
+    copy(&s_title, &title, 41)
+    copy(&s_x, &label_x, 41)
+    copy(&s_y, &label_y, 41)
+    var p = &s_ranges[0]
+    for i in 0..3 {
+        out_ = p
+        if ranges[i].set_low || ranges[i].set_high { put_range(&ranges[i]) }
+        *out_ = 0
+        var q = p                                   // without the brackets
+        while *q != 0 {
+            *q = *(q + 1)
+            q += 1
+        }
+        if q as word > p as word { *(q - 2) = 0 }
+        p += 26
+    }
+    number_to(word(samples), &s_samples[0])
+    number_to(word(rows), &s_rows[0])
+    var v = number_to(tilt, &s_view[0])
+    *v = ','
+    number_to(turn, v + 1)
+    set_box.title = "Settings"
+    set_box.parts = &set_parts[0]
+    set_box.count = len(set_parts)
+    set_box.rows = 12
+    set_box.cols = 57
+    ui_open(&set_box, 1)
+    var ok = ui_ask() == 'O'
+    ui_close()
+    hi_end()
+    if !ok { return }
+    copy(&title, &s_title, 41)
+    copy(&label_x, &s_x, 41)
+    copy(&label_y, &s_y, 41)
+    p = &s_ranges[0]
+    for i in 0..3 {
+        make()
+        if *p == 0 { put_("un") }
+        put_("set ")
+        *out_++ = 'x' + i
+        put_("range [")
+        if *p != 0 {
+            put_(p)
+            put_("]")
+        }
+        made_now()
+        if stopped { return }
+        p += 26
+    }
+    make()
+    put_("set samples ")
+    put_(&s_samples[0])
+    put_("; set isosamples ")
+    put_(&s_rows[0])
+    put_("; set view ")
+    put_(&s_view[0])
+    made_now()
+    again()
+}
+
+// ------------------------------------------------------------- what the menus do
+
+/// The file dialog; true: `file` is ready, and its user area is the current one from now on
+proc ask_file(name: *byte, button: *byte, types: *byte) -> bool {
+    hi_begin()
+    var ok = file_box(name, button, types)
+    hi_end()
+    if ok { home = file_user }
+    return ok
+}
+/// "d:NAME.TYP" of `file` behind what is made
+proc put_file() {
+    write_name(&file, &key_name[0])
+    put_("\"")
+    put_(&key_name[1])
+    put_("\"")
+}
+var key_name: byte[18]
+data plt_types:  byte[] = "PLT"
+data data_types: byte[] = "DATTXTCSV"
+
+/// What is behind the word of the last plot, for its field
+proc keep_text() {
+    var p = blanks(&last[0])
+    var to_ = &plot_text[0]
+    if *p == 's' { to_ = &surface_text[0] }
+    while *p >= 'a' { p += 1 }
+    p = blanks(p)
+    if *p == 0 { return }
+    copy(to_, p, 120)
+}
+proc open_screen(number_: byte) -> bool {
+    for i in 0..10 { ints[i] = 1 }
+    ints[0] = word(number_)
+    ints_out[0] = 0
+    gsx(1, 0, 10)
+    if ints_out[0] == 0 { return false }
+    hi_screen(number_)
+    spots[0] = 0                                   // letters of 8 points
+    spots[1] = 1180
+    gsx(12, 1, 0)
+    set(22, 7)
+    return true
+}
+data loading: byte[] = "The graphics driver ...$"
+var was_two: bool                                   // before 640 x 400
+proc show_in(number_: byte) -> bool {
+    gsx(2, 0, 0)
+    bdos(9, (&loading) as word)
+    var ok = open_screen(number_)
+    if !ok { open_screen(1) }
+    new_page()
+    again()
+    return ok
+}
+/// The surface is seen from elsewhere
+proc turn_it(k: byte) {
+    make()
+    var a = tilt
+    var b = turn
+    switch k {
+        K_LEFT { if b < 15 { b += 345 } else { b -= 15 } }
+        K_RIGHT {
+            b += 15
+            if b >= 360 { b -= 360 }
+        }
+        K_UP { if a < 15 { a = 0 } else { a -= 15 } }
+        K_DOWN { if a > 75 { a = 90 } else { a += 15 } }
+    }
+    put_("set view ")
+    put_number(a)
+    put_(",")
+    put_number(b)
+    made_now()
+    again()
+}
+/// False: the end
+proc command(k: byte) -> bool {
+    switch k {
+        'O' {
+            if ask_file("Open commands", "Open", &plt_types) {
+                make()
+                put_("load ")
+                put_file()
+                message("Reading ...")
+                made_now()
+                keep_text()
+            }
+        }
+        DO_SAVE {
+            if ask_file("Save commands", "Save", &plt_types) {
+                if bdos(17, (&file) as word) != 0xFF {
+                    if alert("There is a file of this name.\0", "Replace\0Cancel\0") != 1 { return true }
+                }
+                make()
+                put_("save ")
+                put_file()
+                message("Saving ...")
+                made_now()
+            }
+        }
+        'D' {
+            if ask_file("Plot a data file", "Plot", &data_types) {
+                message("Reading ...")
+                make()
+                put_("plot ")
+                put_file()
+                made_now()
+                keep_text()
+            }
+        }
+        'Q' { return false }
+        'P', 'S' {
+            hi_begin()
+            var ok: bool
+            if k == 'P' { ok = ask("Plot", "like sin(x)/x, x**2 with points     [0:10] in front: from, to", &plot_text[0]) } else {
+                ok = ask("Surface", "like x*x-y*y           [-3:3][-3:3] in front: from, to, x and y", &surface_text[0])
+            }
+            hi_end()
+            if ok {
+                message("Working it out ... ^C stops")
+                make()
+                if k == 'S' { put_("splot ") } else { put_("plot ") }
+                if k == 'S' { put_(&surface_text[0]) } else { put_(&plot_text[0]) }
+                made_now()
+            }
+        }
+        'C' {
+            hi_begin()
+            var ok = ask("Command", "as GPLOT has them: a = 3    f(x) = a*x    print f(2)    help", &command_text[0])
+            hi_end()
+            if ok {
+                message("Working it out ... ^C stops")
+                make()
+                put_(&command_text[0])
+                made_now()
+                keep_text()
+            }
+        }
+        'E' {
+            hi_begin()
+            settings_box()
+        }
+        'R' {
+            stopped = false
+            again()
+        }
+        DO_RESET {
+            make()
+            put_("reset")
+            made_now()
+            again()
+        }
+        'G' {
+            grid = !grid
+            again()
+        }
+        'N' {
+            no_key = !no_key
+            again()
+        }
+        K_LEFT, K_RIGHT, K_UP, K_DOWN { turn_it(k) }
+        DO_PLAIN {
+            k = 2
+            if hi_plain { k = 1 }
+            show_in(k)
+        }
+        DO_TALL {
+            k = 3
+            if hi_tall {
+                k = 1
+                if was_two { k = 2 }
+            } else { was_two = hi_plain }
+            if !show_in(k) { alert("DDC400.PRL, the driver for it, is\0not on this disk.\0", &ok_only) }
+        }
+        DO_ABOUT { alert("GSXPLOT 1.0\0A small plotter after gnuplot\0for CP/M on the Commodore 128\0github.com/lacanoid/c128cpm22\0", &ok_only) }
+        else {
+            if k >= DO_ACCESSORY && k < DO_ACCESSORY + ACC_MOST {
+                message("Loading ...")
+                switch acc_run(k - DO_ACCESSORY, free_memory) {
+                    ACC_NOT { alert("The accessory is not on the disk.\0", &ok_only) }
+                    ACC_NO_ROOM { alert("There is no room for it.\0", &ok_only) }
+                }
+                message("")
+            } else if k >= DO_STYLE && k < DO_STYLE + 6 {
+                style = k - DO_STYLE
+                f_style = style
+                again()
+            }
+        }
+    }
+    return true
+}
+
+data no_gsx: byte[] = "GSXPLOT needs DDC128.PRL, and a video chip (VDC) with 64K\r\n$"
+proc main() {
+    var tail = 0x80 as *byte
+    var named = false
+    if *tail != 0 {
+        *(tail + 1 + *tail) = 0
+        var p = blanks(tail + 1)
+        named = *p != 0
+        if named { copy(&command_text[0], p, 60) }
+    }
+    home = bdos(32, 0xFF)
+    block[0] = (&control[0]) as word
+    block[1] = (&ints[0]) as word
+    block[2] = (&spots[0]) as word
+    block[3] = (&ints_out[0]) as word
+    block[4] = (&points_out[0]) as word
+    if !hi_find() || !open_screen(1) { fail(&no_gsx) }
+    hi_letters_ready()
+    set_menu(0, " Desk ", &desk_items[0], 0)
+    set_menu(1, " File ", &file_items[0], len(file_items))
+    set_menu(2, " Plot ", &plot_items[0], len(plot_items))
+    set_menu(3, " Style ", &style_items[0], len(style_items))
+    set_menu(4, " View ", &view_items[0], len(view_items))
+    file_start()
+    pool_at = &pool[0]
+    names_start()
+    reset()
+    new_page()
+    copy(&plot_text[0], "sin(x)/x", 9)
+    copy(&surface_text[0], "x*x-y*y", 8)
+    if named {
+        make()
+        put_("load \"")
+        put_(&command_text[0])
+        put_("\"")
+        made_now()
+        keep_text()
+    }
+    command_text[0] = 0
+    var k: byte = 0
+    if last[0] == 0 { k = 'P' }                     // there is nothing yet: the first thing to do
+    loop {
+        if k != 0 && item_state(k) & UI_OFF == 0 { if !command(k) || ends { break } }
+        if last[0] == 0 { message("P: a function, S: a surface, D: a data file; RETURN: the menus") } else if is_surface() {
+            message("Cursor keys: from elsewhere    P, S, D: another plot    RETURN: the menus")
+        } else { message("P, S, D: another plot    E: settings    RETURN: the menus") }
+        hi_begin()
+        k = 0
+        switch wait_event() {
+            EVKEY {
+                k = ui_upper(event.key)
+                if k == K_ESC || k == K_RETURN { k = choose(ui_now, true) }
+            }
+            EVDOWN {
+                var n = ui_title_at(event.row, event.col)
+                if n != UI_NONE { k = choose(n, false) }
+            }
+        }
+        hi_end()
+    }
+    flush()
+    file_end()
+    gsx(2, 0, 0)
+}

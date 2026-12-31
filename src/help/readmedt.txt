@@ -24,9 +24,10 @@ desktop, F7 at the prompt starts it again).
 
 What is where
 -------------
-Applications   GSXDRAW draws, TWCLOCK is a clock with a picture, TWWW a web
-               browser (it needs a WiC64 and a proxy: HELP TWWW)
-Games          TWMINES, with the mouse; BLOKI, CPMTRIS, CWORDLE, with keys
+Applications   GSXDRAW draws, GSXPLOT plots functions, surfaces and data,
+               TWCLOCK is a clock with a picture, TWWW a web browser (it
+               needs a WiC64 and a proxy: HELP TWWW)
+Games          TWSOL and TWMINES, with the mouse; BLOKI, CPMTRIS, CWORDLE, with keys
 Pictures       for GSXDRAW: open one with a double click
 BBC BASIC      programs to run
 Demos          what the screen can do

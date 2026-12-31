@@ -13,6 +13,8 @@ or starts from BASIC as one program.
 | **GSXDRAW**, a drawing program, 640 x 200 | ... with file dialogs |
 | <a href="docs/pictures/gsxtall.png"><img src="docs/pictures/gsxtall.png" width="400" alt="A city by the sea in white dots on black"></a> | <a href="docs/pictures/twmines.png"><img src="docs/pictures/twmines.png" width="400" alt="A field of mines in a window, partly uncovered"></a> |
 | ... and 640 x 400, colours as halftones | **TWMINES**, find the mines |
+| <a href="docs/pictures/gsxplot.png"><img src="docs/pictures/gsxplot.png" width="400" alt="A surface like a drop falling into water, as a net of lines"></a> | <a href="docs/pictures/twsol.png"><img src="docs/pictures/twsol.png" width="400" alt="Solitaire: seven columns of cards on green"></a> |
+| **GSXPLOT** plots functions, surfaces and data | **TWSOL**, solitaire |
 | <a href="docs/pictures/twin.png"><img src="docs/pictures/twin.png" width="400" alt="Overlapping windows in colour"></a> | <a href="docs/pictures/mandel.png"><img src="docs/pictures/mandel.png" width="400" alt="The Mandelbrot set"></a> |
 | **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
 | <a href="docs/pictures/cmenu.png"><img src="docs/pictures/cmenu.png" width="400" alt="The C menu"></a> | <a href="docs/pictures/vi.png"><img src="docs/pictures/vi.png" width="400" alt="vi with a C program"></a> |
@@ -87,7 +89,8 @@ or starts from BASIC as one program.
   Internet), a calendar and the real moon.
 - **TWWW**, a web browser for today's pages, as text in colour, with a WiC64 and a proxy
   on another computer ([how](docs/WWW.md)).
-- **TWMINES**: find the mines, in a window, with the mouse or keys.
+- **TWMINES** and **TWSOL**: find the mines, and solitaire, in a window, with the mouse or keys.
+- **GSXPLOT** plots functions, surfaces and data in colour, with menus; it knows gnuplot's commands ([how](docs/GPLOT.md)).
 - **GSXDRAW** draws with the mouse: lines, circles, polygons, text, to move, copy and colour. It saves GEM's `.GEM` pictures, opens and saves Windows' `.WMF`, saves `.SVG` for web browsers, and has the desk accessories.
 - **DUP** copies, formats, checks and compares whole disks, with one drive, too.
 - **TERM** runs programs made for an Amstrad's, MSX's, Heath's, VT52's or VT100's screen, and Tektronix 4010 drawings.
@@ -136,7 +139,7 @@ Using it:
 9. [TWIN.md](docs/TWIN.md): windows in text mode, TWDESK, desk accessories
 10. [SCREENS.md](docs/SCREENS.md): pictures of the screen, .SCR files, printing, the clock
 11. [GRAPHICS.md](docs/GRAPHICS.md): GSX, GSXDRAW, DR Graph
-12. [GPLOT.md](docs/GPLOT.md): a small plotter after gnuplot
+12. [GPLOT.md](docs/GPLOT.md): a small plotter after gnuplot, on a Tektronix terminal or with menus
 13. [SPEED.md](docs/SPEED.md): how fast it is, next to the other systems
 14. [ZSDOS.md](docs/ZSDOS.md): ZSDOS for people who know CP/M
 15. [APL.md](docs/APL.md): the APL character set

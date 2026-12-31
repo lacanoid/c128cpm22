@@ -1510,7 +1510,8 @@ class Search:
     parks where a local is on the stack: (v, first step, last step). Sets of steps are
     numbers, a bit a step; bit n is the proc's start"""
 
-    def __init__(self, f, p, steps, flow, depth, vs, weight):
+    def __init__(self, f, p, steps, flow, live, depth, vs, weight):
+        self.live = live                                # in use before a step, also where only jumps come to it (flow: after the step before)
         self.f, self.p, self.steps, self.flow, self.depth, self.vs = f, p, steps, flow, depth, vs
         self.n = n = len(steps)
         self.seen, self.grown = {}, {}
@@ -1629,7 +1630,7 @@ class Search:
                 if self.before[v] >> lo & 1 and not self.uses[v] & m:
                     mine.append(v)
                 elif self.sets[v] & m and (v in self.flow[hi + 1] or any(
-                        v in self.flow[t] for i, t in self.target.items() if lo <= i <= hi and not lo <= t <= hi)):
+                        v in self.live[t] for i, t in self.target.items() if lo <= i <= hi and not lo <= t <= hi)):
                     return None                         # its new value would be lost
             if not mine:
                 continue
@@ -1929,7 +1930,7 @@ class Maker:
         for v in p.locals:
             v.label = "HZ%d" % v.id
         vs.sort(key=lambda v: (-weight[v], v.id))       # (the same each time: sets have no order)
-        search = Search(self, p, steps, flow, depth, vs, weight)
+        search = Search(self, p, steps, flow, live, depth, vs, weight)
         r = search.any(os.environ["HZM_RANDOM"]) if os.environ.get("HZM_RANDOM") else search.good()
         if not r:
             raise SystemExit("hzm: no way to make " + p.name)

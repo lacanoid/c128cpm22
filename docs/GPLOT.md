@@ -1,8 +1,8 @@
 # GPLOT, a small plotter
 
-The user, 2026-12-31: "can we build gnuplot for CP/M?" No: gnuplot is far too large. "write a small version for us." So GPLOT.COM takes the commands of
+There are two: **GPLOT** prints a Tektronix's codes, **GSXPLOT** has menus and colours (below). The user, 2026-12-31: "can we build gnuplot for CP/M?" No: gnuplot is far too large. "write a small version for us." So GPLOT.COM takes the commands of
 [gnuplot](http://www.gnuplot.info/) that one uses most, with the same words, but shares no code with it. It is a program of its own and not a version of
-gnuplot. `src/test/cpm/gplot.hz`, with `expr.hz` and `float.hz`: HZ/M (LANGUAGE.md); CP/M 3 disk, user area 2 (the CP/M 2.2 disk is full; it runs there as well).
+gnuplot. `src/test/cpm/gplot.hz`, with `plotter.hz` (all but the drawing, GSXPLOT's too), `expr.hz` and `float.hz`: HZ/M (LANGUAGE.md); CP/M 3 disk, user area 2 (the CP/M 2.2 disk is full; it runs there as well).
 
     USER 2
     GPLOT                    type commands
@@ -22,8 +22,8 @@ terminal program that knows them, over RS-232.
 | `print f(2), pi` | |
 | `set xrange [a:b]`, `yrange`, `zrange` | `*` or nothing: found out |
 | `set title`, `xlabel`, `ylabel "..."` | `unset` takes them away |
-| `set grid`, `unset key`, `set samples 200`, `set isosamples 30`, `set view 45,120`, `set style data lines` | |
-| `replot`, `clear`, `reset`, `load "FILE.PLT"`, `pause`, `help`, `quit` | |
+| `set grid`, `unset key`, `set samples 200`, `set isosamples 30`, `set view 45,120`, `set style data lines`, `set style function boxes` | |
+| `replot`, `clear`, `reset`, `load "FILE.PLT"`, `save "FILE.PLT"`, `pause`, `help`, `quit` | |
 
 Words can be shortened as in gnuplot (`p sin(x) w l`), `;` stands between commands, `#` before a remark, `\` at a line's end in a file says it goes on.
 
@@ -41,3 +41,24 @@ of 512 columns say what is covered so far; lines are drawn from the nearest to t
 At real speed (VICE) `splot x*x-y*y` with 20 x 20 lines takes about 25 seconds, with `exp` or `sin` more; dots show how far it is.
 What it draws on, `TERM TEK`, was checked with the real gnuplot's output: CONSOLE.md "Tektronix".
 Tests: tests/test_gplot.py (50 expressions against Python's answers; a plotted sine compared with where it should be), tests/test_float.py.
+
+## GSXPLOT, with menus and colours
+
+The user, 2027-01-01: "solitaire and GPLOT as a window program are both in, for v0.11". GSXPLOT.COM draws on the hi-res screen through GSX (GRAPHICS.md), six curves in
+six colours; user area 2 of the CP/M 3 and the desktop disk, 36K. On the desktop a `.PLT` file opens with it.
+
+    GSXPLOT                  P asks for a function, S for a surface, D for a file of data
+    GSXPLOT HILLS            the example; a key or a click goes on
+
+| Menu | |
+| --- | --- |
+| File | Open and Save commands (`.PLT`), Plot a data file, Quit |
+| Plot | Plot (functions), Surface, Command, Settings (titles, ranges, points) |
+| Style | lines, points, both, dots, impulses, boxes |
+| View | grid, names, monochrome, 640 x 400; the cursor keys turn a surface |
+
+Every menu makes a command as above and runs it, so what is saved is a script for GPLOT, and for gnuplot too. "Command" takes any of them; `print` answers in a box.
+
+The program is `src/test/cpm/gsxplot.hz` over plotter.hz: what draws gives new_page, move, to, text, pen and a few more. The marks for hidden lines share memory
+with the file dialog's list of names, so a surface is never drawn while that is open. tests/test_gsxplot.py looks where a sine lies in the picture, saves and opens
+again, tries the styles, 640 x 400, monochrome, data and mistakes.

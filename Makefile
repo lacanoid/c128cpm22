@@ -280,24 +280,25 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 HZAPPS = help font sound screen twclock bloki tekdemo gplot
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
-$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(B)/twmines.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/gsxplot.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(B)/twmines.z80 $(B)/twsol.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/sound.z80: src/test/cpm/words.hz
 $(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
 $(B)/twclock.z80: src/test/cpm/scr.hz
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
+$(B)/gsxplot.z80: $(addprefix src/test/cpm/,shell.hz hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz float.hz expr.hz plotter.hz)
 $(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz measure.hz ftl.hz ftlcall.hz)
-$(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80 $(B)/twmines.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
+$(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80 $(B)/twmines.z80 $(B)/twsol.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/cktwin.z80 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,twtime.hz timing.hz)
 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz)
-$(B)/twdemo.z80 $(B)/twmines.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz acclist.hz)
-$(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(B)/twmines.com: src/test/cpm/twin.z80
-$(B)/twdemo.com $(B)/twmines.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
+$(B)/twdemo.z80 $(B)/twmines.z80 $(B)/twsol.z80: $(addprefix src/test/cpm/,shell.hz twwin.hz twacc.hz acclist.hz)
+$(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(B)/twmines.com $(B)/twsol.com: src/test/cpm/twin.z80
+$(B)/twdemo.com $(B)/twmines.com $(B)/twsol.com: $(addprefix src/test/cpm/,twacc.inc twclip.inc accapi.inc sysopen.inc twshell.inc)
 $(B)/net.cp: src/test/cpm/ccprun.inc src/test/cpm/cpm3.inc
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/tekdemo.z80 $(B)/gplot.z80: src/test/cpm/handover.hz
-$(B)/gplot.z80: $(addprefix src/test/cpm/,float.hz expr.hz)
+$(B)/gplot.z80: $(addprefix src/test/cpm/,float.hz expr.hz plotter.hz)
 $(B)/gplot.com: src/test/cpm/float.inc
-$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(B)/twmines.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
+$(B)/ckhires.com $(B)/cklend.com $(B)/open.com $(B)/dup.com $(B)/ckops.com $(B)/compile.com $(B)/ckui.com $(B)/cktwin.com $(B)/twdemo.com $(B)/twmines.com $(B)/twsol.com $(HZAPPS:%=$(B)/%.com): $(B)/%.com: $(B)/%.z80 src/test/cpm/c128.inc src/test/cpm/cpm3.inc src/test/cpm/goread.inc tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i $(B) -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/$*.lst
@@ -325,10 +326,11 @@ $(B)/report.com: $(B)/report.z80 $(B)/askdrive.inc $(B)/buildno.inc src/test/cpm
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/report.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/report.lst
 
-$(B)/gsxdraw0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc twclip.inc)
+$(B)/gsxdraw0.com $(B)/gsxplot0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc twclip.inc)
+$(B)/gsxplot0.com: src/test/cpm/float.inc
 $(B)/ckdraw0.com: src/test/cpm/c128.inc
 # CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
-GSXPROGS = ckgsx gsxdraw ckdraw
+GSXPROGS = ckgsx gsxdraw gsxplot ckdraw
 $(GSXPROGS:%=$(B)/%0.com): $(B)/%0.com: $(B)/%.z80 tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -o $(B)/$*.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/$*.cp $@
@@ -462,7 +464,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
 #   2  applications: TE, CAL; SamaruX (config.mk SAMARUX)
-#   3  games: BLOKI and TWMINES, ours (TWMINES not on ZSDOS's disk, which is full); CPMTRIS; CWORDLE on our CP/M 3's
+#   3  games: BLOKI and TWMINES, ours (TWMINES not on ZSDOS's disk, which is full); CPMTRIS; TWSOL on our CP/M 3's; CWORDLE on the desktop disk
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
@@ -566,6 +568,9 @@ $(B)/cpmtris.com: $(B)/cpmtris.p
 	$(P2BIN) -q -r '$$0100-$$' $< $@
 # TWMINES, ours, took the place of Find That Mine! (2026-12-31)
 MINESFILE = --cpmfile 3:TWMINES.COM=$(B)/twmines.com
+# TWSOL, solitaire, and GSXPLOT, GPLOT with menus (2027-01-01), where there is room
+SOLFILE = --cpmfile 3:TWSOL.COM=$(B)/twsol.com
+GPFILES = --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile 2:HILLS.PLT=$(B)/hills.plt --cpmfile 2:DAYS.DAT=$(B)/days.dat
 # GPLOT, the small plotter, with an example (docs/GPLOT.md): on CP/M 3's disk and the desktop disk only, for the same reason
 $(B)/hills.plt $(B)/days.dat: $(B)/%: src/gplot/% | $(B)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -583,7 +588,7 @@ $(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
-	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/twmines.com \
+	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/twmines.com $(B)/twsol.com $(B)/gsxplot.com $(B)/hills.plt $(B)/days.dat \
 	$(addprefix $(B)/,te.app te.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:TE.APP=$(B)/te.app \
@@ -1159,7 +1164,7 @@ C3NAME = CPM3
 C3HELP = $(B3)/help.hlp
 C3README = $(B3)/readme.txt
 # (its licence with it; ZPM3's disk has no room for that and is given to nobody)
-C3GAMES = $(BLOKIFILE) $(MINESFILE) $(CWFILES) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
+C3GAMES = $(BLOKIFILE) $(MINESFILE) $(SOLFILE)
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) $(C3SETSHOW) \
@@ -1167,12 +1172,12 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
-C3DEPS = $(CFG) $(PLOTDEPS) $(B)/twmines.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CFG) $(PLOTDEPS) $(B)/gsxplot.com $(B)/twmines.com $(B)/twsol.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG) | $(B3)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o GP -o CWD src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o GP -o GSP -o SOL src/help/help.hlp src/help/help3.hlp $@
 # CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
 $(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
 	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
@@ -1181,7 +1186,7 @@ $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
 $(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
 	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES3) $(PLOTFILES)
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES3) $(PLOTFILES) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE
@@ -1305,6 +1310,9 @@ desktop: $(DTDISK)
 $(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt: $(DT)/%: src/help/%
 	mkdir -p $(@D)
 	$(crlf) $< $@
+$(DT)/helpdt.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG)
+	mkdir -p $(@D)
+	$(PYTHON) tools/mkhelp3.py -o SX -o GSP -o SOL -o CWD -o BBC src/help/help.hlp src/help/help3.hlp $@
 # its CCP.COM: TWDESK is the shell (deskccp.inc), DRI's CCP comes when a prompt is wanted
 # TWDESK.COM, its start, is behind the shell: the BIOS keeps CCP.COM in memory, 4K at most
 $(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.com
@@ -1313,17 +1321,17 @@ $(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.c
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(DT)/deskccp.p $(DT)/deskccp.bin
 	cat $(DT)/deskccp.bin $(B)/twdesk.com > $@
 	test `wc -c < $@` -le 4096
-$(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin $(DT)/config.com $(DT)/help.hlp $(C3DEPS) \
+$(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin $(DT)/config.com $(DT)/helpdt.hlp $(C3DEPS) \
 	$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt $(B)/twclock.com $(B)/twclock.scr $(FREEDEPS)
 	$(PYTHON) tools/mkd64.py $@ --boot $(DT)/loader.bin --prg "BIOS8502=$(DT)/bios8502.bin,$(B85_LOAD)" --name "DESKTOP" --cpm1581 \
 	--shared CPM3.SYS=$(DT)/cpm3.prg --cpmfile CCP.COM/S=$(DT)/deskccp.com --cpmfile DRICCP.COM/S=$(C3UTIL)/CCP.COM \
 	$(foreach f,$(DTUTIL),--cpmfile $(f).COM/S=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(DTOURS),--cpmfile $(f).COM/S=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM/S=$(B3)/cbm.com \
-	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/help.hlp \
+	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/helpdt.hlp \
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
 	--cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
-	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(PLOTFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(SOLFILE) $(GPFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
 	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
 	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \

@@ -5,7 +5,9 @@ HELP topic     shows help on a topic, for example HELP PIP.
 Digital Research's: DIR TYPE ERASE RENAME PIP SETDEF SUBMIT DATE DEVICE
 GET PUT SAVE. Ours: SET SHOW VI DUMP MODE CLS FONT REU REBOOT SOUND SCREEN
 XDIR CBM DUP TERM NET TWWW MOUNT TWDESK OPEN COMPILE SETUP CONFIG;
-user area 2: TWCLOCK GSXDRAW; 6: demos.
+user area 2: TWCLOCK GSXDRAW; 3: games; 6: demos.
+{GP}Plotters in user area 2: GPLOT GSXPLOT.
+{SOL}Solitaire in user area 3: TWSOL.
 {BBC}BBC BASIC: BASIC.
 About this system: C128 DISKS KEYS CODES.
 Long topics stop after a screen: press a key for more, ^C to stop.

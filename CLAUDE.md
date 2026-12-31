@@ -820,6 +820,9 @@ not start at the same moment. The CP/M 2.2 disk has 6K free, CP/M 3's 16K.
 **`.WMF`, `.SVG` saved; TWMINES** (the user, 2026-12-31): src/ftl/wmfsave.hz, svgsave.hz (page.hz is shared; SVG.FTS has no byte left in its 4K), docs/FTL.md, tests/test_saveothers.py;
 the picture stays "not saved" after them. No Windows program has opened the .WMF yet. twmines.hz (docs/TWIN.md, tests/test_twmines.py) took the place of FTM, whose sources are out of
 fetch-refs.sh and free-src.zip too; `UI_FULL` = 0 leaves lists and fields out of twui.hz. ED is off all disks for the room (2.2 had 0K left); TWMINES is not on ZSDOS's.
+**TWSOL and GSXPLOT** (the user: "both in, for v0.11"; 2027-01-01): twsol.hz (docs/TWIN.md), gsxplot.hz over plotter.hz, GPLOT's engine (docs/GPLOT.md). On CP/M 3's disk, in CWORDLE's
+place, and the desktop disk; 2.2's has 8K free, TWSOL needs 12. The desktop's help is helpdt.hlp. tests/test_gsxplot.py: turn the mouse on first; its save test drops a file: use a folder.
+HZ/M bug found by the cards' colours: a local given a value while another was parked in its register, used only at a jump target behind a RET (hzmgen.py plan(), `live`; test_parked_left).
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

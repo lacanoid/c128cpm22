@@ -114,9 +114,8 @@ What helps most people first, and what other work rests on before that work. Det
    classic Mac's QuickDraw did not do it for programs either: on a black and white screen its eight old colours are black, but for white; the fine greys were
    patterns that the programs chose (docs/REFERENCES.md). For PRINT and PLOT the same table would do.
 
-**GPLOT as a window program** (the user, 2026-12-31, twice; after v0.11: "later we'll want to make it a twin/gsx progam perhaps"): the plotter is built (docs/GPLOT.md), Tektronix codes only. What it draws with
-is five routines (move, to, text, line_type, new_page), so a version for GSX, in colour and with menus, needs those and a file dialog. Its numbers and
-expressions (float.hz, expr.hz) are for TWCALC too, if decimal numbers turn out not to be needed there.
+**GPLOT as a window program** (the user, 2026-12-31): done, GSXPLOT (docs/GPLOT.md). Perhaps later: saving the plot as a picture (.GEM, for GSXDRAW). The plotter's numbers and
+expressions (float.hz, expr.hz) are for TWCALC too, if decimal numbers turn out to be needed there.
 
 ## v0.10 (started 2026-12-29)
 
@@ -270,8 +269,8 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
      tables, below what an RSX sees, so more likely a build option.
 - **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW and COMPILE: done (docs/CONFIG.md, docs/CONSOLE.md).
 - **A minesweeper for TWIN** (the user, 2026-12-31): done, TWMINES (docs/TWIN.md). It took the place of Find That Mine!. Best times are kept only while it runs.
-- **Solitaire for TWIN** (the user, 2026-12-31: "solitaire!"; after v0.11), ours, in HZ/M as TWMINES: seven columns, cards dragged with the mouse or
-  moved by keys, a double click sends one home. Cards of 5 or 6 cells by 4 rows, the four suits as glyphs of the program's own. Undo. User area 3, where there is room.
+- **Solitaire for TWIN** (the user, 2026-12-31: "solitaire!"; for v0.11), ours: done, TWSOL (docs/TWIN.md), on CP/M 3's and
+  the desktop disk. CP/M 2.2's has 8K free and it needs 12: something would have to go (CAL, TE).
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
 
