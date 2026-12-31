@@ -194,7 +194,8 @@ images: src/help/readme.txt src/help/readme3.txt
 	$(MAKE) STOCK=1 B=$(B)/zsys ZSYS=1 $(B)/zsys/cpm22.d81
 	cp $(B)/zsys/cpm22.d81 images/zsdos.d81
 	rm -rf images/free-src.zip $(B)/free-src && mkdir -p $(B)/free-src
-	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(BBDIR) refs/cpmtris $(B)/free-src/
+	cp -R $(TEDIR) $(KCDIR) $(CALDIR) $(CWDIR) $(BBDIR) refs/cpmtris refs/ftm refs/ks/ks-570dcee9db8665d337bf5d5f584afc771acfc8c8 $(B)/free-src/
+	cp tools/mkftm.py $(B)/free-src/ftm/
 	cp tools/mktris.py $(B)/free-src/cpmtris/ && cp src/test/cpm/basic.z80 src/test/cpm/c128.inc $(B)/free-src/$(notdir $(BBDIR))/
 	cd $(B)/free-src && zip -qrX ../../images/free-src.zip . -x '*.png' '*.jpg'
 	rm -f images/fonts-src.zip
@@ -398,7 +399,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
 #   2  applications: TE, KCALC, CAL; SamaruX (config.mk SAMARUX)
-#   3  games: CWORDLE, CPMTRIS
+#   3  games: CWORDLE, CPMTRIS, FTM (the only one on the CP/M 3 disks)
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
@@ -498,6 +499,10 @@ $(B)/cpmtris.p: $(B)/cpmtris.z80
 	$(ASL) -q -L -OLIST $(B)/cpmtris.lst -o $@ $<
 $(B)/cpmtris.com: $(B)/cpmtris.p
 	$(P2BIN) -q -r '$$0100-$$' $< $@
+# Find That Mine! (GPL v3+): KAYPRO when no terminal is named (tools/mkftm.py); not on ZSDOS's disk, which is nearly full
+$(B)/ftm.com: refs/ftm/FTM.COM tools/mkftm.py | $(B)
+	$(PYTHON) tools/mkftm.py $< $@
+FTMFILE = --cpmfile 3:FTM.COM=$(B)/ftm.com
 crlf = $(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\r',b'').replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')"
 $(B)/te.txt: $(TEDIR)/README.MD | $(B)
 	$(crlf) $< $@
@@ -512,7 +517,7 @@ $(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
-	$(BBCDEPS) $(B)/cpmtris.com \
+	$(BBCDEPS) $(B)/cpmtris.com $(B)/ftm.com \
 	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt \
@@ -521,7 +526,8 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	$(BBCFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
 	--cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
-	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
+	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt \
+	$(if $(filter 1,$(ZSYS)),,$(FTMFILE))
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
 ifeq ($(SAMARUX),1)
@@ -531,7 +537,7 @@ endif
 HELPHLP = $(B)/help22.hlp
 HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
 $(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $< $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $(if $(filter 1,$(ZSYS)),,-o FTM) $< $@
 SYSDEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
@@ -1078,19 +1084,21 @@ C3CCP = --cpmfile CCP.COM=$(C3UTIL)/CCP.COM
 C3NAME = CPM3
 C3HELP = $(B3)/help.hlp
 C3README = $(B3)/readme.txt
+# (its licence with it; ZPM3's disk has no room for that and is given to nobody)
+C3GAMES = $(FTMFILE) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) $(C3SETSHOW) \
 	$(foreach f,$(filter-out CBM,$(C3OURS)),--cpmfile $(f).COM=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM=$(B)/cpm3/cbm.com \
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
-	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES)
-C3DEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
+C3DEPS = $(CFG) $(B)/ftm.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 $(B3)/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG) | $(B3)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) -o SX -o FTM src/help/help.hlp src/help/help3.hlp $@
 # CP/M 3's CBM.COM: the same program with an RSX, for CBM MOUNT
 $(B3)/cbmrsx0.p $(B3)/cbmrsx100.p: $(B3)/cbmrsx%.p: src/test/cpm/cbmrsx.z80 | $(B3)
 	$(ASL) -q -L -OLIST $(B3)/cbmrsx$*.lst -D ORG0=0$*h -o $@ $<
@@ -1176,6 +1184,7 @@ $(B)/zpm3/zpm3.d81: GSXFILES :=
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW DUP,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
 $(B)/zpm3/zpm3.d81: BBCFILES :=
+$(B)/zpm3/zpm3.d81: C3GAMES = $(FTMFILE)
 $(B)/zpm3/zpm3.d81: C3HELP = $(B)/zpm3/help.hlp
 $(B)/zpm3/zpm3.d81: C3README = $(B)/zpm3/readme.txt
 $(B)/zpm3/readme.txt: $(B3)/readme.txt
@@ -1183,7 +1192,7 @@ $(B)/zpm3/readme.txt: $(B3)/readme.txt
 	LC_ALL=C sed 's/5 BBC BASIC (the command BASIC), //' $< > $@
 $(B)/zpm3/help.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG)
 	mkdir -p $(@D)
-	$(PYTHON) tools/mkhelp3.py -o SX src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py -o SX -o FTM src/help/help.hlp src/help/help3.hlp $@
 $(B)/zpm3/zpm3.d81: C3CONF = $(B)/zpm3/config.com
 $(B)/zpm3/zpm3.d81: C3CCP = --cpmfile CCP.COM=refs/zccp/ccp.com \
 	--cpmfile ZINSTAL.ZPM=refs/zccp/zinstal.zpm \

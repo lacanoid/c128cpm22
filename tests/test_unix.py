@@ -85,7 +85,7 @@ expect A>
         shutil.copy(image("cpm22.d81", "cpm22.d81"), img)
         before = read(img)
         text = """wait 60
-type SAVE 40 NEW.BIN\\r
+type SAVE 16 NEW.BIN\\r
 type PIP M:=NEW.BIN[V]\\r
 type PIP BACK.BIN=M:NEW.BIN[V]\\r
 type DIR *.BIN\\r

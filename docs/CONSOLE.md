@@ -331,9 +331,10 @@ Sources: [H19](https://sebhc.github.io/sebhc/project8080/pgs/h19esc.html) (an em
 - **Speed**: plain text costs about 0.1 ms a character more (0.35 in monochrome, 0.6 in colour without). The VT52's family is all the same, ANSI slower
   because its codes are longer: the table is in docs/SPEED.md "Terminals".
 - Needs 80 columns. Real programs tried (2026-12-31, on cpm128 and in VICE for the films): the editor TE's versions for the
-  Amstrad CPC (`CPC`) and for ANSI, and cpmtris as its author made it (`ANSI`): all right. On cpm128 only: Miguel Garcia's Find
+  Amstrad CPC (`CPC`) and for ANSI, and cpmtris as its author made it (`ANSI`): all right. Also Miguel Garcia's Find
   That Mine! (github.com/MiguelVis/ftm; its VT52, VT100, PCW and CPC screens) and Hangman from its author's CPC and MSX disks
-  (github.com/sblendorio/hangman-cpm), under `VT52`, `VT100`, `CPC` and `MSX`: the same picture on each. TE for the PCW needs 90 columns. tests/test_term.py compares random codes with a model of each screen.
+  (github.com/sblendorio/hangman-cpm), under `VT52`, `VT100`, `CPC` and `MSX`: the same picture on each
+  (cpm128; in VICE the PCW, CPC and MSX ones). TE for the PCW needs 90 columns. tests/test_term.py compares random codes with a model of each screen.
 - Another family (Tektronix) would be another .PRL file and a line in term.hz's table; what all share is src/term/front.hz.
 
 ## Sounds

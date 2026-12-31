@@ -237,6 +237,8 @@ A call "set mode n" like the PC BIOS's (the user's comparison) would need room: 
   5. Later: **other CP/M formats** (Kaypro, Osborne, ... on a 1571). They need the BIOS's sector reads and disk
      tables, below what an RSX sees, so more likely a build option.
 - **Front-end commands** (the user's idea, 2026-12-29): SET, SHOW and COMPILE: done (docs/CONFIG.md, docs/CONSOLE.md).
+- **A minesweeper for TWIN** (the user, 2026-12-31), our own in HZ/M: the mouse uncovers, the right button puts a flag, tiles from
+  the application's glyphs. It then takes the place of FTM (Find That Mine!, user area 3), which goes.
 - **Amstrad programs**: those that use only the BDOS or GSX could run; others expect the Amstrad's screen codes (much like a
   VT52), so after the VT52 translator. Games that use the hardware will not.
 

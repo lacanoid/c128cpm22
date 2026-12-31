@@ -7,6 +7,7 @@ SET SHOW MODE CLS FONT REU REBOOT SOUND SCREEN XDIR CBM DUP TERM NET TWWW
 TWDESK OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
 CAL TWCLOCK GSXDRAW; 3: CWORDLE CPMTRIS;
+{FTM}also there: FTM;
 6: TWDEMO CKTERM CKHIRES CKGSX.
 {BBC}Languages: BASIC.
 {SX}A Unix-like shell in user area 2: SX.
@@ -98,6 +99,7 @@ USERS - what is in each user area of the system disk
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
   3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
      CPMTRIS, falling blocks: HELP CPMTRIS.
+{FTM}     FTM, find the mines: HELP FTM.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
      TWCLOCK.SCR, the clock's pictures; BBS.LST, the boards for NET BBS;
@@ -176,6 +178,19 @@ CPMTRIS - falling blocks (user area 3, by Russell Marks)
 CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
 
   USER 3, then CWORDLE    !X!: right letter and place. ^C stops
+{FTM}@FTM
+FTM - Find That Mine! (user area 3, by Miguel Garcia)
+
+  USER 3, then FTM       1, 2 or 3: a board of 8 x 8, 8 x 12 or 8 x 16
+
+Uncover all squares but the mines. Type the row and the column, then RETURN:
+
+  2C                     uncovers row 2, column C: a number says how many
+                         mines are around it
+  3DF                    puts a flag there, or takes it away
+  Q                      ends the board, then the game
+
+FTM VT52 and so on are for other screens: TERM VT52 FTM VT52.
 {SX}@SX
 SX - SamaruX, a Unix-like shell (user area 2)
 

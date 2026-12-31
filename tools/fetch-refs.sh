@@ -24,7 +24,7 @@
 #                  github.com/dhepper/font8x8) and three Linux console
 #                  fonts of kbd 2.9.0 (GPL; sources.debian.org)
 #   refs/te        TE 1.73, Miguel Garcia's text editor (GPL-2, copying.txt)
-#   refs/bbcbasic  BBC BASIC (Z80); refs/cpmtris: cpmtris
+#   refs/bbcbasic  BBC BASIC (Z80); refs/cpmtris: cpmtris; refs/ftm, refs/ks: Find That Mine!
 #   refs/bdsc      BDS C 1.60, Leor Zolman's C compiler (public domain)
 #   refs/kcalc     KCalc-CPM, refs/cpmcal cal, refs/cwordle cwordle:
 #                  Kevin Boone (GPL-3)
@@ -317,6 +317,14 @@ fetchzip bdsc https://www.bdsoft.com/dist/bdsc-all.zip \
 # BBC BASIC (Z80), R. T. Russell, zlib licence (user area 1)
 fetchzip bbcbasic https://codeload.github.com/rtrussell/BBCZ80/zip/1e932b5ad88e13edda54c785d0ce26ff6fa42089 \
     c7afb44310ec1177adc1d04c3a1dac182696bf1715e2eb92d75feae320e03421
+# Find That Mine!, Miguel Garcia, GPL v3+ (user area 3; tools/mkftm.py)
+fetchraw ftm https://raw.githubusercontent.com/MiguelVis/ftm/9971bb8b0ce16c7ffe581579dc69702a068e4261 <<'END'
+FTM.COM ffca55fd60f45e5f891189aad27bc467ef84fd3566bcedfb54535c0a293a27b3
+ftm.c 8c0d7ba63b2e145132ae7cdb1312a2ae0ded77e6d81ec80a2af261810964addc
+END
+# and its screen library KS (GPL v3): the rest of its source, for images/free-src.zip
+fetchzip ks https://codeload.github.com/MiguelVis/ks/zip/570dcee9db8665d337bf5d5f584afc771acfc8c8 \
+    2b43d05a3a8d14500dd4fdfd85f1b005ed77fc436a521c9b5bb31e2990fb7489
 # cpmtris, Russell Marks, GPL v2+ (user area 3; tools/mktris.py), without
 # the assembler that lies beside it there
 fetchraw cpmtris https://git.imzadi.de/acn/vt100-games/raw/commit/12e2e2c263/cpmtris <<'END'
