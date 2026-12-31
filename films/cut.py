@@ -33,7 +33,8 @@ def crop(w, h, x, y, height=1512):
 CROP = {"t": crop(656, 216, 104, 33),           # the text and the row of lights
         "w": crop(656, 216, 120, 33), "b": crop(672, 216, 104, 33),     # 40 columns
         "l": crop(656, 208, 104, 29, 1456),
-        "f": crop(640, 200, 112, 33, 1400),     # 25 rows: a low-res picture
+        # 25 rows, a picture to the edge: with a margin, as players and YouTube round a film's corners
+        "f": crop(640, 200, 112, 33, 1400) + ",scale=1360:1020:flags=area,pad=1440:1080:40:30,setsar=1",
         "p": "setsar=1",                        # paper.py's
         "c": "scale=1536:1088:flags=neighbor,scale=1440:1080:flags=area,setsar=1"}      # a C64
 
@@ -140,7 +141,8 @@ def film(name, dry):
         out = out[:-4] + time.strftime("-%H%M%S.mp4")
     ffmpeg(*[x for p in parts + [f for f, _ in voices] for x in ("-i", p)], "-filter_complex", fc, "-map", "[v]",
            "-map", "[a]", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac",
-           "-b:a", "192k", "-movflags", "+faststart", out)
+           "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", out + ".part")
+    os.rename(out + ".part", out)       # (another cut.py may be reading the folder for the playlist)
     print(" ", os.path.relpath(out), os.path.relpath(describe.describe(out)))
     playlist.write()
 
