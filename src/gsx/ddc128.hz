@@ -29,6 +29,7 @@ var pts_out: *word
 
 var on:      bool               // the picture is on
 var able:    bool               // this machine can, and the other half is there
+var plain:   bool               // workstation 2: two colours, and so faster
 
 // ------------------------------------------------------------- CP/M
 
@@ -220,6 +221,22 @@ proc open_in(user: byte, drive: byte) -> bool {
     return bdos(15, (&fcb[0]) as word) != 0xFF
 }
 
+/// The file's patches that make it one of two colours (tools/mkprl.py): records of how many bytes (0: no more), where, and
+/// these. Read by both kinds
+proc patches() {
+    loop {
+        next()
+        if piece[0] == 0 { return }
+        if plain { to_bank0(&piece[3], word(TRAPAGE + piece[2]) << 8 | word(piece[1]), piece[0]) }
+    }
+}
+/// Is it there, with a BIOS that knows of it? (With two colours it also tells the VDC so.)
+proc is_there() -> bool {
+    *(0xFD09 as *byte) = 0
+    CALL85(13)
+    return *(0xFD09 as *byte) == 0xA5
+}
+
 /// The other half is in our own file, behind what GSX loads: a record "DDC0", how many groups;
 /// then groups of a record of relocation bits and eight of code.
 proc bring() -> bool {
@@ -236,6 +253,7 @@ proc bring() -> bool {
         to_bank0(&piece[0], to, RECORD)
         to += RECORD
     }
+    patches()
     to = word(page) << 8
     *(0xFD09 as *word) = to + 0x600
     *(0xFD0B as *byte) = page
@@ -262,9 +280,10 @@ proc bring() -> bool {
             to += RECORD
         }
     }
-    *(0xFD09 as *byte) = 0
-    CALL85(13)                                          // is it there, with a BIOS that knows of it?
-    return *(0xFD09 as *byte) == 0xA5
+    patches()
+    next()                                              // open()'s answer; behind it the one for two colours
+    if plain { next() }
+    return is_there()
 }
 /// The cache's last set is ours, and the other half in it.
 proc load() -> bool {
@@ -314,7 +333,7 @@ proc graphics() {
     }
     sequence('V')
     type('1')
-    on = true
+    on = is_there()
 }
 proc text_mode() {
     if on {
@@ -492,24 +511,15 @@ proc escape() {
 
 // ------------------------------------------------------------- opening
 
-data about: word[] = {          // function 1's answer
-    639, 199, 1, 325, 650,      // size; not exact; a point's size in micrometres
-    8, 5, 1, 5, 8,              // text sizes, line styles, widths, markers, their sizes
-    1, 6, 6, 16, 4,             // fonts, halftones, hatches, colours, primitives:
-    1, 2, 3, 4, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
-    3, 0, 3, 3, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
-    1, 1, 1, 0, 16,             // colour, turned text, fills, no reading; colours
-    1, 0, 0, 1, 2               // locator, no valuator, no choice, strings; in and out
-}
-data about_points: word[] = { 0, 7, 0, 56, 1, 0, 1, 0, 0, 5, 0, 40 }
-
 proc open() {
     waits = true
     spot_on = false
+    plain = *int_in == 2
     graphics()
-    if on { CALL0(given) }
-    copy(int_out, &about, size(about))
-    copy(pts_out, &about_points, size(about_points))
+    if !on { return }                       // (no numbers: no such machine, or no file)
+    CALL0(given)
+    copy(int_out, &piece[0], 90)            // function 1's answer, out of our file: bring() left it here
+    copy(pts_out, &piece[90], 24)
     *(ctl + 4) = 45
     *(ctl + 2) = 6
 }

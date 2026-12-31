@@ -2,7 +2,7 @@
 // "make some more graphics demos", "a program that draws boxes as quickly as possible".
 //
 //   CKGSX     boxes, filled, as fast as GSX goes, and counted; the same without GSX; a moving line; string art;
-//             a field of bars; charts. Over and over. A key: the next one; ESC or Q ends
+//             a field of bars; a sunset in mixed colours; charts. Over and over. A key: the next one; ESC or Q ends
 //             M: draw with the mouse
 //
 // It needs GSX.SYS and DDC128.PRL beside it, and a VDC with 64K. The loader is in front of it already (GSX /A, Makefile).
@@ -12,7 +12,7 @@
 
 program ckgsx
 stack 100
-limit 7000
+limit 8500
 
 const ESC = 27
 
@@ -499,6 +499,114 @@ proc field() {
     pause(90)
 }
 
+// ------------------------------------------------------------- a sunset
+
+// Function 130 of our driver: cells of 8 x 2 points, each with two of the VDC's 16 colours and a halftone, so it has some hundred
+// colours (the user: "background, foreground, halftone value, draw a picture of these fast. could be nice and colorful").
+// 80 x 100 such cells, from black over blue, purple, red and yellow to white in steps of a seventh. The picture is made in
+// memory first; then it takes 100 calls. The sea is there twice, with other waves: so it glitters.
+
+const SKY   = 60                // rows; the rest of the 100 is the sea
+const ROW   = 81                // words of a row: how high and wide a cell is, the cells
+
+data shades: byte[] = { 0, 2, 10, 8, 9, 13, 15, 15 }
+var mix: word[50]               // a shade 0-49 as function 130 wants it
+data ridge_left:  byte[] = { 3, 4, 5, 6, 6, 7, 8, 7, 6, 7, 8, 9, 10, 11, 10, 9, 8, 7, 7, 6, 5, 5, 4, 4, 3, 3, 2, 1 }
+data ridge_right: byte[] = { 1, 2, 3, 4, 4, 5, 5, 6, 7, 8, 8, 9, 8, 7, 8, 9, 10, 9, 8, 7 }
+
+proc shades_mixed() {
+    var v: byte = 0
+    for p in 0..7 {
+        mix[v] = 0x700 | word(shades[p] * 17)
+        for t in 1..7 { mix[v + t] = word(t) << 8 | word(shades[p] << 4 | shades[p + 1]) }
+        v += 7
+    }
+}
+proc apart(m: byte, n: byte) -> byte {
+    if m > n { return m - n }
+    return n - m
+}
+/// How bright the sky is there, 0-42; 42 is the sun.
+proc sky_at(x: byte, y: byte) -> byte {
+    var far = apart(x << 1, 85)
+    var near = apart(48, y)
+    if near > far {
+        var swap = far
+        far = near
+        near = swap
+    }
+    var away = far - (far >> 3) + (near >> 1)             // about how far from the sun
+    if away < far { away = far }
+    if away < 13 { return 42 }
+    var light = y >> 1
+    if away < 66 { light += (66 - away) >> 1 }
+    if light <= 6 { return 0 }
+    light -= 6
+    if light > 35 { light = 35 }
+    return light
+}
+proc sea(x: byte, y: byte, waves: byte) -> byte {
+    var k = y - SKY
+    var v: byte = 0
+    if k < 58 { v = sky_at(x, 58 - k) }
+    v = (v >> 1) + (v >> 2)
+    if (x + x + x + lo(product_of(y, y) >> 2) + waves ^ (y << 2) + y) & 7 < 3 {
+        if v > 4 { v -= 4 } else { v = 0 }
+    }
+    if apart(x << 1, 85) < 8 + (k >> 1) {       // the sun on the water
+        if (x + y + y + y + waves ^ (y >> 1)) & 3 < 2 {
+            var w = 36 - (k >> 3)
+            if v < w { v = w }
+        }
+    }
+    return v
+}
+proc sunset_rows(first: *word, from: byte, to: byte, waves: byte) -> *word {
+    var p = first
+    for y in from..to {
+        *p++ = 1
+        for x in 0..80 {
+            if y < SKY {
+                *p = mix[sky_at(x, y)]
+                var high: byte = 0
+                if x < 28 { high = ridge_left[x] }
+                if x >= 60 { high = ridge_right[x - 60] }
+                if y >= SKY - high { *p = mix[1 + ((x ^ y) & 1)] }
+                if y < 26 && product_of(x, 37) + product_of(y, 61) & 127 == 3 { *p = *p & 0xF0 | 0x10F }    // a star
+            } else { *p = mix[sea(x, y, waves)] }
+            p++
+        }
+    }
+    return p
+}
+/// These rows to the screen.
+proc cells_out(from: *word, first: byte, end: byte) {
+    var p = from
+    for y in first..end {
+        points[0] = 0
+        points[1] = pair_at(99 - y) + 165
+        block[1] = p as word
+        gsx(130, 1, ROW)
+        p += ROW
+    }
+    block[1] = (&ints[0]) as word
+}
+proc sunset() {
+    var picture = free_memory as *word
+    caption("Mixing colours ...")
+    shades_mixed()
+    var one = sunset_rows(picture, 0, SKY, 0)
+    var other = sunset_rows(one, SKY, 100, 0)
+    sunset_rows(other, SKY, 100, 2)
+    cells_out(picture, 0, 100)
+    clock_start()
+    while clock() < 150 {
+        cells_out(other, SKY, 100)
+        cells_out(one, SKY, 100)
+        if key() { return }
+    }
+}
+
 // ------------------------------------------------------------- charts
 
 data sales: byte[] = { 60, 85, 110, 95, 140, 175, 200, 230 }
@@ -613,7 +721,7 @@ proc main() {
         return
     }
     while !ended {
-        for scene in 0..6 {
+        for scene in 0..7 {
             if !ended {
                 clear()
                 height(1200)
@@ -624,7 +732,8 @@ proc main() {
                     2 { moving_line() }
                     3 { string_art() }
                     4 { field() }
-                    5 { charts() }
+                    5 { sunset() }
+                    6 { charts() }
                 }
                 if wants_drawing { drawing() }
             }

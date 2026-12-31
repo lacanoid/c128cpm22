@@ -273,6 +273,61 @@ class Gsx(unittest.TestCase):
             r = self.run_(*pic, (109, corners, [1, 60]), (3, [], []), (109, corners, [2, 60])).rows()
             self.assertEqual([q[x:x + w] for q in r[y:y + h]], [q[x:x + w] for q in was[y:y + h]])
 
+    def test_mixed_cells(self):
+        """130: colours, a filling, for one cell or for many each, some pairs of rows; nothing else is touched"""
+        rnd = random.Random(4)
+        tones = {1: (0x88, 0, 0x22, 0), 4: (0x55, 0xAA) * 2, 6: (0x77, 0xFF, 0xDD, 0xFF), 7: (0xFF,) * 4, 9: (0xFF, 0, 0, 0)}
+        for wide, n, down in ((1, 80, 1), (3, 20, 4), (80, 1, 100), (2, 5, 13)):
+            col, row = rnd.randrange(81 - wide * n), 2 * rnd.randrange(101 - down)
+            cells = [(rnd.choice(sorted(tones)), rnd.randrange(256)) for _ in range(n)]
+            r = self.run_((130, [(col * 8, 199 - row)], [down + 256 * (wide - 1)] + [t << 8 | c for t, c in cells]))
+            for y in range(200):
+                for x in range(80):
+                    k = (x - col) // wide
+                    inside = row <= y < row + 2 * down and 0 <= k < n
+                    t, c = cells[k] if inside else (0, 15)
+                    self.assertEqual((r.vdc[0x4000 + y * 80 + x], r.vdc[0x8000 + (y >> 1) * 80 + x]),
+                                     (tones[t][y & 3] if inside else 0, c), (wide, n, down, x, y))
+
+    def test_two_colours(self):
+        """workstation 2: the same points as in one colour, and faster; the VDC's R25 and R26 say so"""
+        def bits(r):
+            return r.vdc[0x4000:0x4000 + 16000]
+        two = (1, [], [2] + OPEN[2][1:])
+        start = self.run_().cycles, Run(Z80RUN, PRL, [two]).cycles      # (loading the driver)
+        for seed in range(int(os.environ.get("GSX_RANDOM", 12))):
+            rnd, calls = random.Random(seed), []
+
+            def at():
+                return rnd.randrange(640), rnd.randrange(200)
+            for k in range(14):
+                calls.append((32, [], [rnd.choice((1, 1, 1, 2, 3, 4))]))
+                calls += [(f, [], [2]) for f in (17, 20, 22, 25)]
+                calls += [(15, [], [rnd.randrange(1, 6)]), (23, [], [rnd.randrange(4)]), (24, [], [rnd.randrange(1, 7)]),
+                          (12, [(0, rnd.choice((7, 7, 14, 21)))], [])]
+                if k == 0:                              # an area only first: over a full box in its own colour it leaves
+                    calls.append((9, [at() for _ in range(rnd.randrange(3, 7))], []))   # holes at its edge in colour (as ever)
+                    continue
+                calls.append(rnd.choice((
+                    (6, [at() for _ in range(rnd.randrange(2, 6))], []), (7, [at(), at()], []),
+                    (8, [at()], list(b"Two Colours")),
+                    (8, [(rnd.randrange(70) * 8, rnd.randrange(24) * 8)], list(b"On cells")),
+                    (11, sorted(zip(*[sorted(v) for v in zip(at(), at())])), [], {5: 1}),
+                    (6, [(77, 20), (77, 151)], []), (6, [(9, 60), (500, 60)], []))))
+            many = self.run_(*calls)
+            few = Run(Z80RUN, PRL, [two] + calls)
+            lit = bytes(int("".join("01"[c != "0"] for c in t[i:i + 8]), 2) for t in many.rows() for i in range(0, 640, 8))
+            self.assertEqual(bits(few), lit, seed)
+            self.assertLess(few.cycles - start[1], many.cycles - start[0])
+            # and once more in colour 0: nothing is left of it (in colour a cell's other points may go black with it)
+            plain = [c for c in calls if c[0] != 32][-36:]   # (four drawings with all they need)
+            gone = Run(Z80RUN, PRL, [two] + plain + [(c[0], c[1], [0]) if c[0] in (17, 20, 22, 25) else c for c in plain])
+            self.assertEqual(bits(gone), bytes(16000), seed)
+        ints = few.answers[0][1]
+        self.assertEqual((ints[13], ints[35], ints[39]), (2, 0, 2))
+        r = Run(Z80RUN, PRL, [two, (14, [], [2, 1000, 0, 0]), (17, [], [2]), (6, [(0, 9), (639, 9)], [])])
+        self.assertEqual(bits(r)[190 * 80:191 * 80], b"\xff" * 80)
+
     def test_text_at_the_edge(self):
         r = self.lit(self.run_((8, [(620, 196)], [65] * 9)))
         self.assertTrue(r and max(x for x, _ in r) <= 639)

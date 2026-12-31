@@ -1,0 +1,717 @@
+;=====================================================================
+; twstart.z80 - TWDESK.COM, the part a CCP loads: it shows the desktop as it
+; was, then gets the real TWDESK (docs/TWIN.md "Coming back at once")
+;
+; The program itself is the last part of TWDESK.OVL (tools/mkovl.py puts it
+; there, and its checksums in here). It comes from the spare memory of
+; a 64K VDC, where the first start leaves a copy, and what is not good there
+; any more from the disk. All has checksums, as others use that memory too: GSX's pictures
+; and low-res 4000-9F3F, C= P and the dialogs over a picture C000-FFFF.
+;   A100-B0FF    the desktop's picture: characters, attributes (+0800h), its sum
+;                (+0FD0h). twdesk.z80 SAVPIC
+;   B200-FFFF    pieces 0-12 of the program, 1.5K each
+;   4000-81FF    pieces 2-12 again
+;   2008-37FF    pieces 13, 14: in the characters, which use 8 of their 16 bytes
+;   3808-3FFF    likewise: what TWDESK knew (twdesk.z80 PICTB)
+;=====================================================================
+        CPU   Z80
+        ORG   0100h
+
+BDOS    EQU   5
+RUNORG  EQU   0C000h
+PSIZE   EQU   0600h             ; a piece
+NPMAX   EQU   15
+BODY    EQU   0100h
+BPICF   EQU   0103h             ; the program: where its picture was, 0 none (high byte)
+BOLDMD  EQU   0104h             ;   the console mode it found
+PSUML   EQU   0FD0h             ; summed: a picture
+VDCA    EQU   0D600h
+HGCOL   EQU   54                ; an hourglass in the menu bar meanwhile
+
+        LD    A,(0007h)
+        CP    (RUNORG+800h)>>8
+        LD    DE,MROOM
+        JP    C,SAY0
+        PUSH  HL                ; (ZCCP's environment)
+        LD    HL,IMG
+        LD    DE,RUNORG
+        LD    BC,IMGL
+        LDIR
+        POP   HL
+        JP    RUNORG
+SAY0:   LD    C,9
+        CALL  BDOS
+        JP    0
+MROOM:  DB    "TWDESK: not enough memory.",0Dh,0Ah,"$"
+
+IMG:
+        PHASE RUNORG
+        LD    SP,RSTACK
+        LD    (ZENV),HL
+        CALL  CMFIND
+        JP    NZ,NOPIC          ; (not our BIOS: TWDESK will say it)
+        LD    A,1
+        LD    (OURS),A
+        LD    C,10              ; the VDC to us: a tick must not use it
+        LD    E,2
+        CALL  CMCALL
+        LD    A,28
+        CALL  VRD
+        AND   10h
+        LD    (BIGVDC),A
+        LD    C,10
+        LD    E,3
+        CALL  CMCALL
+        LD    HL,006Dh          ; back from a program ("d:NAME.TYP RA00-03")?
+        LD    A,(HL)
+        CP    'R'
+        JP    NZ,NOPIC
+        INC   HL
+        LD    A,(HL)
+        SUB   'A'
+        CP    16
+        JP    NC,NOPIC
+        LD    HL,(0065h)        ; NAME.BBC: BASIC was left by hand, so it
+        LD    DE,"BB"           ; has been read
+        OR    A
+        SBC   HL,DE
+        JR    Z,PIC
+        LD    HL,(0065h)        ; a picture (SCREEN) ended with a key too
+        LD    DE,'C'*256+'S'
+        OR    A
+        SBC   HL,DE
+        JR    Z,PIC
+RT0:    LD    E,0FFh            ; (keys typed ahead would be taken for the answer)
+        LD    C,6
+        CALL  BDOS
+        OR    A
+        JR    NZ,RT0
+        LD    DE,MWHERE         ; nothing on the screen but our own command
+        LD    C,9               ; (row 1, the cursor in 2)? It drew, and left it
+        CALL  BDOS              ; empty: back at once
+        CALL  RTKEY
+        PUSH  AF
+        CALL  RTKEY
+        PUSH  AF
+        CALL  RTKEY
+        POP   BC
+        POP   AF
+        LD    C,A
+        LD    A,B
+        CP    20h
+        LD    A,C
+        JR    NZ,RT1            ; not at the line's start: it said something
+        CP    20h+3
+        JR    C,PIC
+        JR    NZ,RT1
+        LD    A,(CMV3)          ; (CP/M 3: LEAVE has begun a line more)
+        OR    A
+        JR    NZ,PIC
+RT1:    LD    DE,MRETK          ; what it printed stays until a key or a click
+        LD    C,9
+        CALL  BDOS
+RT2:    CALL  RTBTN             ; (the program's own click: let go first)
+        JR    NZ,RT2
+RT4:    LD    E,0FFh
+        LD    C,6
+        CALL  BDOS
+        OR    A
+        JR    NZ,PIC
+        CALL  RTBTN
+        JR    Z,RT4
+RT5:    CALL  RTBTN
+        JR    NZ,RT5
+
+;---------------------------------------------------------------------
+; the picture, from the place that still has it
+;---------------------------------------------------------------------
+PIC:    LD    A,(BIGVDC)
+        OR    A
+        JR    Z,PIC8
+        CALL  LOCK
+        LD    H,0A1h
+        CALL  PICOK
+        JR    NZ,PIC9
+PIC1:   LD    A,H
+        LD    (PICB),A
+        CALL  UNLOCK
+        LD    C,0               ; the console as TWDESK has it
+        CALL  CMCALL
+        PUSH  HL
+        LD    DE,OLDMD
+        LD    BC,3
+        LDIR
+        POP   HL
+        LD    (HL),1
+        INC   HL
+        LD    (HL),80
+        INC   HL
+        LD    A,(HL)
+        AND   9Fh
+        OR    20h
+        LD    (HL),A
+        LD    C,1
+        CALL  CMCALL
+        LD    C,10              ; no pointer: the tick would put back what it hid
+        LD    E,4
+        CALL  CMCALL
+        CALL  LOCK
+        LD    A,(PICB)
+        LD    H,A
+        LD    L,0
+        LD    DE,0
+        PUSH  HL
+        CALL  CPSCR
+        POP   HL
+        LD    A,H
+        ADD   A,8
+        LD    H,A
+        LD    D,8
+        CALL  CPSCR
+        LD    HL,HGCOL
+        LD    A,43h
+        CALL  VPUT1
+        LD    H,8
+        LD    A,0CFh
+        CALL  VPUT1
+        CALL  UNLOCK
+        JR    NOPIC
+PIC9:   CALL  UNLOCK
+PIC8:   LD    DE,MSOON          ; no picture: a word at least, it takes a while
+        LD    C,9
+        CALL  BDOS
+NOPIC:
+
+;---------------------------------------------------------------------
+; the program: its pieces from the VDC's memory
+;---------------------------------------------------------------------
+        CALL  LOCKIF
+        XOR   A
+GP1:    LD    (PIECE),A
+        CALL  PCTAB
+        LD    A,(BIGVDC)
+        OR    A
+        JR    Z,GP3
+        LD    E,(IX+0)
+        LD    D,(IX+1)
+        CALL  GETPC
+        JR    Z,GP4
+        LD    E,(IX+2)
+        LD    D,(IX+3)
+        LD    A,D
+        OR    A
+        JR    Z,GP3
+        CALL  GETPC
+        JR    Z,GP4
+GP3:    LD    (IX+6),1          ; from the disk, then
+        LD    A,1
+        LD    (NEEDD),A
+GP4:    LD    A,(PIECE)
+        INC   A
+        LD    HL,PNUM
+        CP    (HL)
+        JR    NZ,GP1
+        CALL  UNLKIF
+        LD    A,(NEEDD)
+        OR    A
+        JR    Z,GO
+
+        CALL  FIND              ; TWDESK.OVL
+        LD    A,12              ; CP/M 3: a piece a read
+        CALL  MULTI
+        XOR   A
+DP1:    LD    (PIECE),A
+        CALL  PCTAB
+        LD    A,(IX+6)
+        OR    A
+        CALL  NZ,DISKPC
+        LD    A,(PIECE)
+        INC   A
+        LD    HL,PNUM
+        CP    (HL)
+        JR    NZ,DP1
+        LD    A,1
+        CALL  MULTI
+        LD    A,(SOUSR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        LD    DE,0080h
+        LD    C,26
+        CALL  BDOS
+        LD    A,(BIGVDC)
+        OR    A
+        CALL  NZ,KEEP
+
+GO:     LD    A,(PICB)
+        LD    (BPICF),A
+        LD    HL,OLDMD
+        LD    DE,BOLDMD
+        LD    BC,3
+        LDIR
+        LD    HL,(0006h)
+        LD    L,0
+        LD    SP,HL
+        LD    HL,(ZENV)
+        JP    BODY
+
+; KEEP - the pieces read to the VDC's memory, for the next time. Not over a
+; picture of the screen that waits for SCREEN (vdc.z80 SHOT)
+KEEP:   CALL  LOCK
+        LD    HL,0A000h
+        CALL  VADR
+        LD    A,31
+        CALL  VRD
+        SUB   'S'
+        LD    (NOSHOT),A
+        XOR   A
+KP1:    LD    (PIECE),A
+        CALL  PCTAB
+        LD    A,(IX+6)
+        OR    A
+        JR    Z,KP3
+        LD    E,(IX+0)
+        LD    D,(IX+1)
+        BIT   3,E
+        JR    NZ,KP2
+        CALL  PUTPC
+        LD    E,(IX+2)
+        LD    D,(IX+3)
+        LD    A,D
+        OR    A
+        CALL  NZ,PUTPC
+        JR    KP3
+KP2:    CALL  PUTHLF
+KP3:    LD    A,(PIECE)
+        INC   A
+        LD    HL,PNUM
+        CP    (HL)
+        JR    NZ,KP1
+        JP    UNLOCK
+
+; PCTAB - piece A: IX its entry, HL its place in the program
+PCTAB:  LD    IX,PTAB
+        LD    HL,BODY
+        OR    A
+        RET   Z
+        LD    B,A
+PCT1:   LD    DE,8
+        ADD   IX,DE
+        LD    DE,PSIZE
+        ADD   HL,DE
+        DJNZ  PCT1
+        RET
+; GETHLF, PUTHLF - a piece in the unused halves of characters from the VDC's DE on, 8 bytes each
+GETHLF: PUSH  HL
+GHF1:   CALL  VHNXT
+        LD    A,31
+        CALL  VRD
+        LD    (HL),A
+        CALL  VHEND
+        JR    NZ,GHF1
+        POP   HL
+        PUSH  HL
+        CALL  MSUM
+        CALL  SUMOK
+        POP   HL
+        RET
+PUTHLF: PUSH  HL
+PHF1:   CALL  VHNXT
+        LD    B,(HL)
+        LD    A,31
+        CALL  VWR
+        CALL  VHEND
+        JR    NZ,PHF1
+        POP   HL
+        RET
+; VHNXT - the VDC's address DE at the start of 8; VHEND - on by one; Z: a piece's end
+; (both begin at xx08 and are 192 characters long, in memory from xx00)
+VHNXT:  LD    A,E
+        AND   7
+        RET   NZ
+        EX    DE,HL
+        CALL  VADR
+        EX    DE,HL
+        RET
+VHEND:  INC   HL
+        INC   DE
+        LD    A,E
+        AND   7
+        RET   NZ
+        LD    A,E
+        ADD   A,8
+        LD    E,A
+        JR    NC,VHE1
+        INC   D
+VHE1:   LD    A,D
+        CP    2Ch
+        JR    Z,VHE2
+        CP    38h
+        JR    Z,VHE2
+        OR    1
+        RET
+VHE2:   LD    A,E
+        CP    08h
+        RET
+; MSUM - HL = the sum of the piece at HL in memory
+MSUM:   PUSH  HL
+        POP   IY
+        LD    HL,0
+        LD    DE,PSIZE
+MSM1:   LD    A,(IY+0)
+        INC   IY
+        ADD   HL,HL
+        JR    NC,MSM2
+        INC   HL
+MSM2:   ADD   A,L
+        LD    L,A
+        JR    NC,MSM3
+        INC   H
+MSM3:   DEC   E
+        JR    NZ,MSM1
+        DEC   D
+        JR    NZ,MSM1
+        RET
+; GETPC - the piece IX at HL from the VDC's DE: Z if its sum is right; keeps HL
+GETPC:  BIT   3,E
+        JR    NZ,GETHLF
+        PUSH  HL
+        EX    DE,HL
+        CALL  VADR
+        EX    DE,HL
+        PUSH  HL
+        POP   IY
+        LD    HL,0
+        LD    BC,VDCA
+        LD    A,31
+        OUT   (C),A
+        LD    DE,PSIZE
+GPC1:   IN    A,(C)
+        RLA
+        JR    NC,GPC1
+        INC   C
+        IN    A,(C)
+        DEC   C
+        LD    (IY+0),A
+        INC   IY
+        ADD   HL,HL             ; the sum: turned, and the byte added
+        JR    NC,GPC2
+        INC   HL
+GPC2:   ADD   A,L
+        LD    L,A
+        JR    NC,GPC3
+        INC   H
+GPC3:   DEC   E
+        JR    NZ,GPC1
+        DEC   D
+        JR    NZ,GPC1
+        CALL  SUMOK
+        POP   HL
+        RET
+; SUMOK - Z if HL is IX's sum
+SUMOK:  LD    A,L
+        CP    (IX+4)
+        RET   NZ
+        LD    A,H
+        CP    (IX+5)
+        RET
+; PUTPC - the piece IX at HL to the VDC's DE; keeps HL
+PUTPC:  LD    A,(NOSHOT)
+        OR    A
+        JR    NZ,PPC0
+        LD    A,D
+        CP    0BAh              ; (a piece from here on ends above C000)
+        RET   NC
+PPC0:   PUSH  HL
+        EX    DE,HL
+        CALL  VADR
+        EX    DE,HL
+        LD    BC,VDCA
+        LD    A,31
+        OUT   (C),A
+        LD    DE,PSIZE
+PPC1:   IN    A,(C)
+        RLA
+        JR    NC,PPC1
+        LD    A,(HL)
+        INC   HL
+        INC   C
+        OUT   (C),A
+        DEC   C
+        DEC   E
+        JR    NZ,PPC1
+        DEC   D
+        JR    NZ,PPC1
+        POP   HL
+        RET
+; DISKPC - piece PIECE, IX, to HL from the disk
+DISKPC: PUSH  HL
+        LD    A,(PIECE)         ; its first record: 12 a piece
+        LD    E,A
+        LD    D,0
+        LD    L,E
+        LD    H,D
+        ADD   HL,HL
+        ADD   HL,DE
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,(BREC)
+        ADD   HL,DE
+        LD    (FCB+33),HL
+        XOR   A
+        LD    (FCB+35),A
+        POP   DE
+        PUSH  DE
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,33              ; (the sequential reads begin with it again)
+        CALL  BDOS
+        OR    A
+        JR    NZ,BADOVL
+        POP   HL
+        PUSH  HL
+        CALL  CPM3
+        JR    NC,DSP3           ; (read already)
+        LD    B,12
+DSP1:   PUSH  BC
+        PUSH  HL
+        EX    DE,HL
+        LD    C,26
+        CALL  BDOS
+        LD    DE,FCB
+        LD    C,20
+        CALL  BDOS
+        POP   HL
+        POP   BC
+        OR    A
+        JR    NZ,BADOVL
+        LD    DE,128
+        ADD   HL,DE
+        DJNZ  DSP1
+DSP3:   POP   HL
+        CALL  MSUM              ; the right one?
+        CALL  SUMOK
+        RET   Z
+BADOVL: LD    DE,MBAD
+        JR    SAY
+; FIND - TWDESK.OVL: on the drive we came from (CP/M 3 knows it), the current
+; one, A:, M:
+FIND:   CALL  CPM3
+        JR    C,FD1
+        LD    A,(0050h)
+        CP    17
+        JR    NC,FD1
+        OR    A
+        CALL  NZ,FDTRY
+        RET   NZ
+FD1:    LD    C,25
+        CALL  BDOS
+        INC   A
+        CALL  FDTRY
+        RET   NZ
+        LD    A,1
+        CALL  FDTRY
+        RET   NZ
+        LD    HL,(0001h)        ; is there an M:? (BIOS+27: SELDSK)
+        LD    DE,24
+        ADD   HL,DE
+        LD    (FDSEL+1),HL
+        LD    BC,12
+        LD    E,1
+FDSEL:  CALL  0
+        LD    A,H
+        OR    L
+        JR    Z,FD9
+        LD    A,13
+        CALL  FDTRY
+        RET   NZ
+FD9:    LD    DE,MNONE
+SAY:    PUSH  DE
+        LD    A,1
+        CALL  MULTI
+        LD    E,1Ah
+        LD    C,2
+        CALL  BDOS
+        POP   DE
+        LD    C,9
+        CALL  BDOS
+        JP    0
+FDTRY:  LD    (FCB),A
+        JP    SYSOPN
+; MULTI - CP/M 3: A records a read
+MULTI:  LD    E,A
+        CALL  CPM3
+        RET   C
+        LD    C,44
+        JP    BDOS
+; CPM3 - C: it is not CP/M 3. Keeps HL, DE
+CPM3:   PUSH  HL
+        PUSH  DE
+        LD    C,12
+        CALL  BDOS
+        LD    A,L
+        CP    30h
+        POP   DE
+        POP   HL
+        RET
+
+LOCKIF: LD    A,(OURS)
+        OR    A
+        RET   Z
+LOCK:   PUSH  HL
+        LD    C,10
+        LD    E,2
+        CALL  CMCALL
+        POP   HL
+        RET
+UNLKIF: LD    A,(OURS)
+        OR    A
+        RET   Z
+UNLOCK: PUSH  HL
+        LD    C,10
+        LD    E,3
+        CALL  CMCALL
+        POP   HL
+        RET
+; RTBTN - NZ: the left button is down
+RTBTN:  LD    C,10
+        LD    E,0FFh
+        CALL  CMCALL
+        CP    0FFh              ; the mouse is off
+        RET   Z
+        AND   1
+        RET
+RTKEY:  LD    E,0FFh
+        LD    C,6
+        CALL  BDOS
+        OR    A
+        JR    Z,RTKEY
+        RET
+
+; PICOK - Z if a picture is at page H; keeps H. (SAVPIC sums the same way)
+PICOK:  PUSH  HL
+        LD    L,0
+        CALL  VSUM
+        LD    A,31              ; (the sum is what comes next)
+        CALL  VRD
+        CP    E
+        JR    NZ,PIK1
+        LD    A,31
+        CALL  VRD
+        CP    D
+PIK1:   POP   HL
+        RET
+        INCLUDE "twpic.inc"
+
+; CPSCR - 2000 bytes, VDC HL to DE, by its block copy
+CPSCR:  LD    B,7
+CPS1:   PUSH  BC
+        LD    C,0
+        CALL  VCPY
+        INC   H
+        INC   D
+        POP   BC
+        DJNZ  CPS1
+        LD    C,0D0h
+VCPY:   EX    DE,HL
+        CALL  VADR
+        EX    DE,HL
+        LD    A,24
+        CALL  VRD
+        OR    80h
+        LD    B,A
+        LD    A,24
+        CALL  VWR
+        LD    B,H
+        LD    A,32
+        CALL  VWR
+        LD    B,L
+        LD    A,33
+        CALL  VWR
+        LD    B,C
+        LD    A,30
+        JP    VWR
+; VPUT1 - A to the VDC's HL
+VPUT1:  PUSH  AF
+        CALL  VADR
+        POP   BC
+        LD    A,31
+        JP    VWR
+; VADR - its address HL; VWR - B to register A; VRD - A = register A. Keep C, DE, HL
+VADR:   PUSH  BC
+        LD    B,H
+        LD    A,18
+        CALL  VWR
+        LD    B,L
+        LD    A,19
+        CALL  VWR
+        POP   BC
+        RET
+VWR:    PUSH  BC
+        PUSH  AF
+        LD    A,B
+        LD    (VWB),A
+        POP   AF
+        CALL  VSEL
+        LD    A,(VWB)
+        OUT   (C),A
+        POP   BC
+        RET
+VRD:    PUSH  BC
+        CALL  VSEL
+        IN    A,(C)
+        POP   BC
+        RET
+VSEL:   LD    BC,VDCA
+        OUT   (C),A
+VSL1:   IN    A,(C)
+        RLA
+        JR    NC,VSL1
+        INC   C
+        RET
+
+        INCLUDE "c128.inc"
+        INCLUDE "sysopen.inc"
+FCB:    DB    0,"TWDESK  OVL"
+        DS    24
+MWHERE: DB    1Bh,"?$"          ; where the cursor is: row, column, CR as keys
+MRETK:  DB    0Dh,0Ah,"- a key or a click: back to TWDESK -$"
+MSOON:  DB    0Dh,0Ah,"TWDESK...$"
+MNONE:  DB    "TWDESK.OVL is not here.",0Dh,0Ah,"$"
+MBAD:   DB    "TWDESK.OVL is damaged, or of another TWDESK.",0Dh,0Ah,"$"
+VWB:    DB    0
+OURS:   DB    0
+BIGVDC: DB    0
+PICB:   DB    0
+OLDMD:  DB    0,0,0
+ZENV:   DW    0
+PIECE:  DB    0
+NEEDD:  DB    0
+NOSHOT: DB    0
+; tools/mkovl.py fills this in: the program's first record in TWDESK.OVL, how many
+; pieces, their sums
+        DB    "TWST"
+BREC:   DW    0
+PNUM:   DB    0
+PTAB:                           ; its places, its sum, 1: read from the disk
+        DW    0B200h,00000h,0,0
+        DW    0B800h,00000h,0,0
+        DW    0BE00h,04000h,0,0
+        DW    0C400h,04600h,0,0
+        DW    0CA00h,04C00h,0,0
+        DW    0D000h,05200h,0,0
+        DW    0D600h,05800h,0,0
+        DW    0DC00h,05E00h,0,0
+        DW    0E200h,06400h,0,0
+        DW    0E800h,06A00h,0,0
+        DW    0EE00h,07000h,0,0
+        DW    0F400h,07600h,0,0
+        DW    0FA00h,07C00h,0,0
+        DW    02008h,00000h,0,0
+        DW    02C08h,00000h,0,0
+        DS    64
+RSTACK:
+        DEPHASE
+IMGL    EQU   $-IMG
+        END

@@ -39,6 +39,7 @@ To run asl by hand: `export AS_MSGPATH=$PWD/tools/bin`.
 | `make system` | `build/cpm22.d81`: a CP/M 1581 disk with the loader boot sector, BIOS8502, and `CPM22.SYS` (cold-boot part, CCP, BDOS, resident BIOS) on the system tracks and all programs in CP/M's directory; and `build/cpmtest.d81`, the same with test files and a `$$$.SUB` (run by `make shots`, then checked by tests/check_cpmtest.py) |
 | `make speed` | console speed: CKSPEED.COM at boot on this CP/M (monochrome and colour builds), and on Commodore's CP/M 3 if `disks/28may87-1.d64` is there (git-ignored; from zimmers.net); screens to `build/speed.png`, `build/attr/speed.png`, `build/cpm3speed.png` (docs/SPEED.md) |
 | `make images` | build all the disks and programs in `images/` (committed): CP/M 2.2, ZSDOS, CP/M 3, the two C disks, the diagnostics disk, `cpm22.prg`, `cpm3.prg`, their readmes and the sources; images/README.md is written by hand |
+| `make desktop` | `build/zpm3/desktop.d81`: starts in TWDESK, for the mouse, on ZPM3 (docs/TWIN.md) |
 | `make cpm3`, `make zpm3`, `make zsys` | CP/M 3, ZPM3, and ZSDOS + ZCPR: `build/cpm3/`, `build/zpm3/`, `build/zsys/` |
 | `make build/bdsc.d81`, `make build/cpm3/bdsc.d81` | the C compiler's disks (docs/CLANG.md) |
 | `make build/cpm22.prg`, `make build/cpm3.prg` | CP/M as one program (docs/DESIGN.md) |

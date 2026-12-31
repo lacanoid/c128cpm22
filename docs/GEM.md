@@ -27,7 +27,7 @@ its documents (40-55). Below 8 are the hard disk, the diskette, the folder and t
 | 11 | education | |
 | 12 | communication | NET, TWWW, TERM |
 | 13 | tools | DUP, REU, SETUP |
-| 14 | games | CWORDLE, cpmtris |
+| 14 | games | BLOKI, CWORDLE |
 | 15 | output | printing |
 
 The pictures were in two files of the released GEM (`DESKLO.ICN`, `DESKHI.ICN`), not in this archive. At 48 points wide
@@ -37,12 +37,12 @@ they would not fit our 16 x 5 emblems anyway: we draw our own.
 
 1. **Documents look like their program's.** GEM finds a file's icon by the program its type belongs to, and
    shows that program's document icon. For TWDESK: the sheet of paper gets the emblem of the program that `[OPEN]` gives for
-   its type, so a `.DRW` has GSXDRAW's pencil, a `.BBC` the owl. No file is read for it, and the 15 emblems are there already.
+   its type, so a `.DRW` has GSXDRAW's pencil, a `.BBC` the owl. No file is read for it, and the 15 emblems are there already. (**Done** 2026-12-31, by a fixed list of types: docs/TWIN.md "Documents' emblems".)
 2. **What a program's description holds** (our `.APP` files, docs/PLAN.md). GEM's record, in use for years: the name, up to
    eight document types, graphics or text, "takes parameters", "needs all the memory", the icon's number. Against our
    list it adds two: **"takes parameters"**, and a **kind by number** for the icon, so that most programs need no picture of their own.
 3. **Parameters asked for.** A program marked so gets a small dialog before it starts, "Parameters: ____". TWDESK starts
-   programs with nothing after the name; `DUP`, `PIP` or `NET` are of little use that way.
+   programs with nothing after the name; `DUP`, `PIP` or `NET` are of little use that way. (**Done** 2026-12-31: TWDESK asks for every .COM but window programs.)
 4. **A new name when a copy meets a file of the same name.** Its dialog shows both names, the second to be changed; the same name
    means replace it; and there is **Stop** beside Cancel, for the rest of the files. Ours asks "Replace?" yes, no. A copy
    into the same user area asks for a name too: the easy way to duplicate a file.

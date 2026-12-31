@@ -6,7 +6,8 @@ Programs on the system disk, user area 0: VI PIP STAT ED SUBMIT XSUB DUMP
 SET SHOW MODE CLS FONT REU REBOOT SOUND SCREEN XDIR CBM DUP TERM NET TWWW
 TWDESK OPEN COMPILE SETUP CONFIG;
 user area 1: ASM LOAD DDT MAC RMAC LINK XREF ZSID; user area 2: TE KCALC
-CAL TWCLOCK GSXDRAW; 3: CWORDLE CPMTRIS;
+CAL TWCLOCK GSXDRAW; 3: BLOKI CPMTRIS;
+{CWD}also there: CWORDLE;
 {FTM}also there: FTM;
 6: TWDEMO CKTERM CKHIRES CKGSX.
 {BBC}Languages: BASIC.
@@ -97,8 +98,9 @@ USERS - what is in each user area of the system disk
      CAL, TWCLOCK, GSXDRAW.
 {SX}     SamaruX, a Unix-like shell (SX.COM, its commands as .X files,
 {SX}     SAMARUX.MAN, PROFILE.SX, COPYING.TXT): HELP SX.
-  3  games: CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE;
+  3  games: BLOKI, falling blocks as on the PDP-11: HELP BLOKI;
      CPMTRIS, falling blocks: HELP CPMTRIS.
+{CWD}     CWORDLE, guess the word (CWORDLE.TXT): HELP CWORDLE.
 {FTM}     FTM, find the mines: HELP FTM.
   4  data files of the system: the language sets *.FN1 for FONT and the
      sounds *.SFX for SOUND, which find them there from every user area.
@@ -169,12 +171,22 @@ is made.
 MANDEL and PAINT draw in low-res, 160 x 100, with a 64K video chip.
 In TWDESK open one with RETURN or a double click: it comes
 back there when the sample ends (BBC=BASIC in CONFIG.INI, HELP CONFIG).
+@BLOKI
+BLOKI - falling blocks (user area 3)
+
+  USER 3, then BLOKI     7 left   9 right   8 turn   5 or SPACE drop
+                         4 faster   1 show the next one   0 this text away
+                         the cursor keys too (down: one row)
+                         E English   P wait   Q, ESC or RUN/STOP end
+
+As the game first was, in 1984 on a Soviet copy of the PDP-11 whose terminal
+had only letters: in Russian. BLOKI E begins in English. It takes 80 columns.
 @CPMTRIS
 CPMTRIS - falling blocks (user area 3, by Russell Marks)
 
   USER 3, then CPMTRIS   cursor left, right: move; up: turn; down: drop.
                          RUN/STOP or ESC ends the game
-@CWORDLE
+{CWD}@CWORDLE
 CWORDLE - guess a five-letter word (user area 3, by Kevin Boone)
 
   USER 3, then CWORDLE    !X!: right letter and place. ^C stops
@@ -773,7 +785,8 @@ The drives are icons; user areas with files are folders in a drive's
 window. A click chooses an icon, another click opens it: a drive or
 folder shows its files, a program runs and comes back; a file opens with
 the program for its type (CONFIG.INI, [OPEN]), or in the viewer. Up to 4
-windows.
+windows. A program is asked for its arguments first (RETURN: none), but not
+a window program. After it, a key or a click brings the desktop back.
 Drag a file to a drive, a folder or another window to copy it (it asks
 first, then shows how far it is), or to the trash. Drop it on a program
 to open it with that program, or on the desktop to have it at hand there

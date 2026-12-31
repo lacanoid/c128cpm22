@@ -1,6 +1,6 @@
 // ckdraw.hz - CKDRAW.COM: how long GSX's drawing takes, and TWIN's menus and dialogs over a picture (CKTWIN has those
 // on the text screen). On the diagnostics disk; docs/SPEED.md "Drawing" (the user, 2026-12-31). It needs GSX.SYS and
-// DDC128.PRL, which are on the system disk: in user area 0 of the current drive or of A:.
+// DDC128.PRL, which are on the system disk: in user area 0 of the current drive or of A:. CKDRAW M: the same in monochrome.
 
 program ckdraw
 stack 160
@@ -12,7 +12,7 @@ uses "twtime.hz"
 uses "timing.hz"
 
 var control: word[12]
-var ints:    word[80]
+var ints:    word[82]
 var points:  word[40]
 var ints_out:   word[80]
 var points_out: word[24]
@@ -141,6 +141,23 @@ proc time_gsx() {
         gsx(10, 2, 4)
     }
     took("A cell array of 4 colours, 200 x 100", 1)
+    clear()
+    start()
+    for i in 0..5 {                                 // function 130, our driver's own: yellow and red
+        place(0, 40 + word(i) * 8, 169 + i * 2)
+        ints[0] = 49 << 8 | 75
+        ints[1] = 0x049D
+        gsx(130, 1, 2)
+    }
+    took("A box of two colours mixed, 400 x 150", 5)
+    ints[0] = 1
+    for i in 0..80 { ints[i + 1] = word((i & 3) + 2) << 8 | word(i << 1) }
+    start()
+    for row in 0..100 {
+        place(0, 0, 199 - (row << 1))
+        gsx(130, 1, 81)
+    }
+    took("A picture of 80 x 100 such cells", 1)
 }
 
 data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
@@ -151,6 +168,10 @@ proc main() {
     block[3] = (&ints_out[0]) as word
     block[4] = (&points_out[0]) as word
     copy(&ints, &about, 20)
+    if *(0x82 as *byte) == 'M' {                    // CKDRAW M: with two colours
+        ints[0] = 2
+        hi_plain = true
+    }
     gsx(1, 0, 10)
     if ints_out[0] == 0 || !hi_find() {
         print("This needs GSX: GSX.SYS and DDC128.PRL, and a video chip (VDC) with 64K\r\n")

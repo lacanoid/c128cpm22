@@ -7,12 +7,16 @@ by one each, are the high bytes to relocate (mkspr.py). What it keeps in memory
 behind its code, up to the listing's symbol HZEND, is in the file as zeros: DRI's loader
 clears nothing.
 
-mkprl.py ... AT100.BIN AT200.BIN LISTING, once more: a second program goes behind the
+mkprl.py ... AT100.BIN AT200.BIN LISTING MONO.BIN FAST.BIN FASTMONO.BIN: a second program goes behind the
 first in the same file, where a loader of .PRLs does not look: a record "DDC0" and
 the number of groups, each a record of relocation bits and eight of code. The first one loads it
-(src/gsx/ddc128.hz) to 10K at most. More files go before its groups as they are.
+(src/gsx/ddc128.hz) to 10K at most. Before its groups goes the 8502's part, as it is.
+
+Both of these are there in a second kind (MONO = 1 when they are assembled), as long as the first: the file has patches,
+records with the bytes that differ, behind each. Last come the driver's answers to "open workstation".
 """
 import re
+import struct
 import sys
 import mkspr
 
@@ -27,12 +31,46 @@ def make(at100, at200, end):
 ROOM = 10240 - 256         # (the last page is the function keys': fkeys.inc)
 
 
+NONE = 0xFFFF
+
+
+def about(colours):
+    """what the driver answers to function 1, "open workstation": 45 numbers and 6 points"""
+    return struct.pack("<57H",
+                       639, 199, 1, 325, 650,           # size; not exact; a point's size in micrometres
+                       8, 5, 1, 5, 8,                   # text sizes, line styles, widths, markers, their sizes
+                       1, 6, 6, colours, 4,             # fonts, halftones, hatches, colours, primitives:
+                       1, 2, 3, 4, NONE, NONE, NONE, NONE, NONE, NONE,
+                       3, 0, 3, 3, NONE, NONE, NONE, NONE, NONE, NONE,
+                       int(colours > 2), 1, 1, 0, colours,      # colour, turned text, fills, no reading; colours
+                       1, 0, 0, 1, 2,                   # locator, no valuator, no choice, strings; in and out
+                       0, 7, 0, 56, 1, 0, 1, 0, 0, 5, 0, 40).ljust(128, b"\0")
+
+
 def end_of(lst):
     with open(lst, encoding="latin1") as f:
         return int(re.search(r"\bHZEND : *([0-9A-F]+) ", f.read()).group(1), 16)
 
 
-def behind(at100, at200, end, first=b""):
+def patches(one, other, moved=()):
+    """records: how many bytes (125 at most), where, the bytes; then one with 0. moved: bytes that are relocated, which
+    cannot differ and are never patched"""
+    if len(one) != len(other):
+        raise ValueError("the second kind is %d bytes, not %d" % (len(other), len(one)))
+    differ = [i for i in range(len(one)) if one[i] != other[i]]
+    out, i = b"", 0
+    while i < len(differ):
+        at = end = differ[i]
+        while i < len(differ) and differ[i] < at + 125 and not any(k in moved for k in range(end, differ[i] + 1)):
+            end = differ[i]
+            i += 1
+        if at in moved:
+            raise ValueError("a patch at %04X would have to be relocated" % at)
+        out += (bytes([end + 1 - at, at & 255, at >> 8]) + other[at:end + 1]).ljust(128, b"\0")
+    return out + bytes(128)
+
+
+def behind(at100, at200, end, first=b"", last=b""):
     """the second program, in groups of 1K"""
     prl = make(at100, at200, end)
     n = end - 0x100
@@ -44,7 +82,7 @@ def behind(at100, at200, end, first=b""):
     out = (b"DDC0" + bytes([groups])).ljust(128, b"\0") + first
     for g in range(groups):
         out += bits[g * 128:g * 128 + 128] + code[g * 1024:g * 1024 + 1024]
-    return out
+    return out + last
 
 
 def read(name):
@@ -57,9 +95,11 @@ if __name__ == "__main__":
     data = make(read(a), read(b), end_of(lst))
     print("%s: %d bytes in memory" % (out, end_of(lst) - 0x100))
     if len(sys.argv) > 5:
-        a, b, lst = sys.argv[5:8]
-        data = data.ljust(-(-len(data) // 128) * 128, b"\0") + behind(read(a), read(b), end_of(lst),
-                                                                   b"".join(read(f) for f in sys.argv[8:]))
+        a, b, lst, two, fast, fast2 = sys.argv[5:11]
+        one, moved = read(a), read(b)
+        moved = {i for i in range(len(one)) if one[i] != moved[i]}
+        data = data.ljust(-(-len(data) // 128) * 128, b"\0") + behind(
+            one, read(b), end_of(lst), read(fast) + patches(read(fast), read(fast2)), patches(one, read(two), moved) + about(16) + about(2))
         print("%s: %d bytes of %d in bank 0" % (out, end_of(lst) - 0x100, ROOM))
     with open(out, "wb") as f:
         f.write(data)

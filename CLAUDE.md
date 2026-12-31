@@ -782,6 +782,17 @@ button of ui_alert has room for 8 letters (GSXDRAW's "Forget it" was blank in v0
 TERM CPC gives a window its own colour only by inverse letters. Real programs tried with TERM: TE (CPC, ANSI), cpmtris. Try keys in cpm128 before a take.
 **TWDESK** (the user, 2026-12-31): menu Special (was Options) with Restart (the user's word; reboot.inc), Desk > Setup, DEL up a folder, SHIFT D the trash, no pointer when a
 program starts (twshell.inc PTROFF: CONMODE 10 E = 4). cpm128's scripts go on after a REBOOT as if nothing was: see one in VICE.
+**The desktop disk** (the user, 2026-12-31: "desktop disk, with gui programs", "zpm3 core", "like a mac, by clicking", "at least like atari st or pc gem", "twdesk a
+proper shell, instead of ccp"): `make desktop`, build/zpm3/desktop.d81, local; docs/TWIN.md "The desktop disk". TWDESK asks a .COM for arguments, not GUI programs. After a change in
+twdesk.z80 try a folder by double click (test_desk_folder): a routine put in front of a label broke the fall into it (pushed in 88ccb1a). For this release too (the user): `.GEM`
+and then `.WMF` files in GSXDRAW, as loadable translators ("file translator libraries ... loadable"), perhaps modules made by HZ/M.
+**TWDESK's picture back at once; document emblems** (2026-12-31; docs/TWIN.md): TWDESK.COM is a starter (twstart.z80), the program in TWDESK.OVL (15 pieces of 1536: 249
+bytes left; texts of rare boxes go into the overlay parts). `make desktop DTDISK=FILE` while the user has the disk open; `make zsys` for ZSDOS's (not its path alone).
+**GSX: two colours and mixed cells** (same day; docs/GRAPHICS.md): workstation 2 = patches in the .PRL (IF MONO: as many bytes either way), function 130. Bank 0's part has 1 byte left.
+Rows sharing a cell (large letters, see-through fills) were wrong in colour: `careful` in ddcdraw.hz; compare by random calls. Known: an area over a full box in its own colour
+leaves holes at its edge.
+**BLOKI** (the user: "make our own tetris game ... like original tetris from russian PDP 11"; bloki.hz; that name because "Tetris" is a trademark). FTM only on the CP/M 3
+disks now, CWORDLE not on ZSDOS's.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

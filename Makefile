@@ -11,6 +11,7 @@
 #   make cpm3          CP/M 3:  build/cpm3/cpm3.d81
 #   make build/bdsc.d81    CP/M 2.2 with the BDS C compiler (build/cpm3/bdsc.d81: CP/M 3)
 #   make zpm3          ZPM3 + ZCCP:  build/zpm3/zpm3.d81
+#   make desktop       starts in TWDESK, for the mouse: build/zpm3/desktop.d81
 #   make images        the first three, with the default options, into images/
 #   make cpmimg        build/cpmimg: copy files to and from CP/M disk images
 #   make unix          build/cpm128: runs these disks in a terminal, without VICE (docs/UNIX.md)
@@ -233,6 +234,7 @@ $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc |
 	$(ASL) -q -L -OLIST $(B)/$*.lst -i src/test/cpm -i src/bios -o $(B)/$*.ap $<
 	$(P2BIN) -q -l '$$00' -r '$$C000-$$' $(B)/$*.ap $@
 $(B)/twdesk.cp: src/test/cpm/twaes.inc
+$(B)/twdesk.cp $(B)/twstart.cp: src/test/cpm/twpic.inc src/test/cpm/sysopen.inc src/test/cpm/c128.inc
 $(B)/twdesk.cp: src/test/cpm/twshell.inc
 $(B)/twdesk.cp: src/test/cpm/kdrive.inc
 $(B)/twdesk.cp: src/test/cpm/reboot.inc
@@ -260,9 +262,10 @@ $(B)/%.com: $(B)/%.cp
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $@
 
 # TWDESK and the parts it reads when they are needed (tools/mkovl.py)
-$(B)/twdesk.com: $(B)/twdesk.cp tools/mkovl.py
+$(B)/twdesk.com: $(B)/twdesk.cp $(B)/twstart.cp tools/mkovl.py
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $< $(B)/twdesk-all.bin
-	$(PYTHON) tools/mkovl.py $(B)/twdesk-all.bin $(B)/twdesk.lst $@ $(B)/twdesk.ovl
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/twstart.cp $(B)/twstart.bin
+	$(PYTHON) tools/mkovl.py $(B)/twdesk-all.bin $(B)/twdesk.lst $(B)/twstart.bin $@ $(B)/twdesk.ovl
 $(B)/twdesk.ovl: $(B)/twdesk.com ;
 
 # TWWW is in HZ/M (docs/LANGUAGE.md)
@@ -274,7 +277,7 @@ $(B)/twww.com: $(B)/twww.z80 src/test/cpm/twin.z80 src/test/cpm/c128.inc src/tes
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/twww.lst
 
 # our small programs, in HZ/M since v0.10
-HZAPPS = help font sound screen twclock
+HZAPPS = help font sound screen twclock bloki
 
 # which hi-res modes the VDC shows (docs/GRAPHICS.md); on the test disk
 $(B)/ckhires.z80 $(B)/cklend.z80 $(B)/open.z80 $(B)/dup.z80 $(B)/ckops.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/ckgsx.z80 $(B)/gsxdraw.z80 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/ckdraw.z80 $(B)/twdemo.z80 $(HZAPPS:%=$(B)/%.z80): $(B)/%.z80: src/test/cpm/%.hz tools/hzm.py tools/hzmgen.py | $(B)
@@ -345,22 +348,31 @@ $(B)/set.com $(B)/show.com: $(B)/%.com: $(B)/setshow.z80 src/test/cpm/cpm3.inc t
 $(B)/ddc%.z80: src/gsx/ddc%.hz tools/hzm.py tools/hzmgen.py src/test/cpm/c128.inc | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/ddc%-1.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc tools/z80flow.py
-	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -i $(B) -D HZORG=0100h -o $(B)/ddc$*-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc$*-1.lst -i src/test/cpm -i $(B) -D HZORG=0100h,MONO=0 -o $(B)/ddc$*-1.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddc$*-1.cp $@
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/ddc$*-1.lst
 $(B)/ddc%-2.bin: $(B)/ddc%.z80 src/test/cpm/c128.inc
-	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -i $(B) -D HZORG=0200h -o $(B)/ddc$*-2.cp $<
+	$(ASL) -q -L -OLIST $(B)/ddc$*-2.lst -i src/test/cpm -i $(B) -D HZORG=0200h,MONO=0 -o $(B)/ddc$*-2.cp $<
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/ddc$*-2.cp $@
+# (for two colours: only to compare)
+$(B)/ddcdraw-m.bin: $(B)/ddcdraw.z80 $(B)/ddcfast.inc src/test/cpm/c128.inc
+	$(ASL) -q -L -OLIST $(B)/ddcdraw-m.lst -i src/test/cpm -i $(B) -D HZORG=0100h,MONO=1 -o $(B)/ddcdraw-m.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/ddcdraw-m.cp $@
 # its 8502 part goes behind them
 $(B)/ddcfast.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg | $(B)
-	$(CA65) -t none -g -l $(B)/ddcfast.lst -o $(B)/ddcfast.o $<
+	$(CA65) -t none -g -D MONO=0 -l $(B)/ddcfast.lst -o $(B)/ddcfast.o $<
 	$(LD65) -C src/gsx/ddcfast.cfg -Ln $(B)/ddcfast.lbl -o $@ $(B)/ddcfast.o
+$(B)/ddcfast-m.bin: src/gsx/ddcfast.s src/gsx/ddcfast.cfg $(B)/ddcfast.inc
+	$(CA65) -t none -g -D MONO=1 -l $(B)/ddcfast-m.lst -o $(B)/ddcfast-m.o $<
+	$(LD65) -C src/gsx/ddcfast.cfg -Ln $(B)/ddcfast-m.lbl -o $@ $(B)/ddcfast-m.o
+	$(call FASTINC,$(B)/ddcfast-m.lbl) | cmp - $(B)/ddcfast.inc
 # where its routines are, for the 8502's code in ddcdraw.hz
+FASTINC = awk '$$3 ~ /^\.(flush|aside|many|less80|addr|pnt|letters|fetch)$$/ { print "X_" toupper(substr($$3, 2)) " EQU 0" substr($$2, 3) "h" }' $1 | sort
 $(B)/ddcfast.inc: $(B)/ddcfast.bin
-	awk '$$3 ~ /^\.(flush|aside|many|less80|addr|pnt|letters|fetch)$$/ { print "X_" toupper(substr($$3, 2)) " EQU 0" substr($$2, 3) "h" }' $(B)/ddcfast.lbl > $@
+	$(call FASTINC,$(B)/ddcfast.lbl) > $@
 $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin: $(B)/ddcfast.inc
-$(B)/ddc128.prl: $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcfast.bin tools/mkprl.py tools/mkspr.py
-	$(PYTHON) tools/mkprl.py $@ $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddc128-1.lst $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcdraw-1.lst $(B)/ddcfast.bin
+$(B)/ddc128.prl: $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcdraw-m.bin $(B)/ddcfast.bin $(B)/ddcfast-m.bin tools/mkprl.py tools/mkspr.py
+	$(PYTHON) tools/mkprl.py $@ $(B)/ddc128-1.bin $(B)/ddc128-2.bin $(B)/ddc128-1.lst $(B)/ddcdraw-1.bin $(B)/ddcdraw-2.bin $(B)/ddcdraw-1.lst $(B)/ddcdraw-m.bin $(B)/ddcfast.bin $(B)/ddcfast-m.bin
 
 # our own GSX: GSX.SYS, the core, made the same way, and GSX.COM, the loader
 $(B)/gsx.z80: src/gsx/gsx.hz tools/hzm.py tools/hzmgen.py | $(B)
@@ -407,7 +419,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
 #   2  applications: TE, KCALC, CAL; SamaruX (config.mk SAMARUX)
-#   3  games: CWORDLE, CPMTRIS, FTM (the only one on the CP/M 3 disks)
+#   3  games: BLOKI, ours; CWORDLE (not on ZSDOS's disk), CPMTRIS; FTM on the CP/M 3 disks only
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
@@ -442,11 +454,7 @@ DEMOFILES = $(foreach f,$(DEMOS),--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) 
 # GSXDRAW and CKGSX with our GSX and its driver, which are found in user 0 from everywhere (not on ZPM3's disk: it is full)
 GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(TERMFILES)
 # example pictures for GSXDRAW, beside it (not on ZPM3's disk, nor on the test disks, which have to leave room)
-DRAWINGS = HOUSE HARBOUR C128 SYSTEM STAR STYLES
-# (ZSDOS's disk has no room for more)
-ifneq ($(ZSYS),1)
-DRAWINGS += SPACE CITY BALLOONS BUSINESS HAT
-endif
+DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT
 DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl
@@ -507,7 +515,7 @@ $(B)/cpmtris.p: $(B)/cpmtris.z80
 	$(ASL) -q -L -OLIST $(B)/cpmtris.lst -o $@ $<
 $(B)/cpmtris.com: $(B)/cpmtris.p
 	$(P2BIN) -q -r '$$0100-$$' $< $@
-# Find That Mine! (GPL v3+): KAYPRO when no terminal is named (tools/mkftm.py); not on ZSDOS's disk, which is nearly full
+# Find That Mine! (GPL v3+): KAYPRO when no terminal is named (tools/mkftm.py); on the CP/M 3 disks only, the others are nearly full
 $(B)/ftm.com: refs/ftm/FTM.COM tools/mkftm.py | $(B)
 	$(PYTHON) tools/mkftm.py $< $@
 FTMFILE = --cpmfile 3:FTM.COM=$(B)/ftm.com
@@ -525,7 +533,7 @@ $(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(KCDIR)/kcalc.com $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
-	$(BBCDEPS) $(B)/cpmtris.com $(B)/ftm.com \
+	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/ftm.com \
 	$(addprefix $(B)/,te.txt kcalc.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:KCALC.COM=$(KCDIR)/kcalc.com --cpmfile 2:KCALC.TXT=$(B)/kcalc.txt \
@@ -533,9 +541,11 @@ FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.t
 	--cpmfile 2:COPYING.TXT=$(B)/gpl2.txt --cpmfile 2:GPL3.TXT=$(B)/gpl3.txt \
 	$(BBCFILES) \
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com \
-	--cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
-	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt \
-	$(if $(filter 1,$(ZSYS)),,$(FTMFILE))
+	$(BLOKIFILE) $(if $(filter 1,$(ZSYS)),,$(CWFILES))
+# (48K: ZSDOS's disk has no room for it)
+CWFILES = --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
+	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt
+BLOKIFILE = --cpmfile 3:BLOKI.COM=$(B)/bloki.com
 ZSTDIR = refs/zsystem/tools
 ZSTOOLS = $(if $(filter 1,$(ZSYS)),COPY.COM ZXD.COM ZSCONFIG.COM FILEATTR.COM RELOG.COM)
 ifeq ($(SAMARUX),1)
@@ -545,7 +555,7 @@ endif
 HELPHLP = $(B)/help22.hlp
 HELPON = $(if $(filter 1,$(BBCBASIC)),-o BBC)
 $(B)/help22.hlp: src/help/help.hlp tools/mkhelp3.py $(CFG) | $(B)
-	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $(if $(filter 1,$(ZSYS)),,-o FTM) $< $@
+	$(PYTHON) tools/mkhelp3.py $(HELPON) $(if $(filter 1,$(SAMARUX)),-o SX) $(if $(filter 1,$(ZSYS)),,-o CWD) $< $@
 SYSDEPS = $(CFG) $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/twdesk.ovl $(B)/bbs.lst $(FREEDEPS) $(ACCS) $(addprefix $(B)/,$(addsuffix .FN1,$(FN1SETS))) $(SXDEPS) $(DEVTOOLS) $(addprefix $(ZSTDIR)/,$(ZSTOOLS)) $(HELPHLP) src/help/sample.asm $(B)/readme.txt $(B)/config.ini $(B)/desktop.ini $(addprefix $(DRIBIN)/,$(DRIUTIL)) $(B)/loader.bin $(B)/bios8502.bin $(B)/cpmprg.bin $(B)/cpm22.sys $(CPMCOM) tools/mkd64.py
 
 # the system disk: a CP/M 2.2 1581 disk (docs/STORAGE.md "1581")
@@ -1093,7 +1103,7 @@ C3NAME = CPM3
 C3HELP = $(B3)/help.hlp
 C3README = $(B3)/readme.txt
 # (its licence with it; ZPM3's disk has no room for that and is given to nobody)
-C3GAMES = $(FTMFILE) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
+C3GAMES = $(BLOKIFILE) $(FTMFILE) --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt
 C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)" --name "$(C3NAME)" --cpm1581 \
 	--shared CPM3.SYS=$(@D)/cpm3.prg $(C3CCP) \
 	$(foreach f,$(C3FILES),--cpmfile $(f).COM=$(C3UTIL)/$(f).COM) $(C3SETSHOW) \
@@ -1192,7 +1202,7 @@ $(B)/zpm3/zpm3.d81: GSXFILES :=
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW DUP,$(C3OURS))
 $(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
 $(B)/zpm3/zpm3.d81: BBCFILES :=
-$(B)/zpm3/zpm3.d81: C3GAMES = $(FTMFILE)
+$(B)/zpm3/zpm3.d81: C3GAMES = $(BLOKIFILE) $(FTMFILE)
 $(B)/zpm3/zpm3.d81: C3HELP = $(B)/zpm3/help.hlp
 $(B)/zpm3/zpm3.d81: C3README = $(B)/zpm3/readme.txt
 $(B)/zpm3/readme.txt: $(B3)/readme.txt
@@ -1224,6 +1234,45 @@ $(B)/zpm3/tcap.z3t: tools/mktcap.py
 $(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.bin $(B)/zpm3/config.com $(B)/zpm3/help.hlp $(B)/zpm3/readme.txt $(C3DEPS) refs/zccp/ccp.com \
 	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
+
+# make desktop: a disk to be used with the mouse, starting in TWDESK (the user, 2026-12-31): build/zpm3/desktop.d81.
+# ZPM3's BDOS and our BIOS; TWDESK is the shell itself (deskccp.inc), DRI's CCP for a prompt. Local as
+# ZPM3's disk is. User area 0 shows folders, README and SETUP: the rest there has the SYS attribute, which DRI's CCP wants
+# anyway to find a program from another area. src/help/configdt.ini, desktpdt.ini: settings, names, icons on the desktop.
+DT = $(B)/zpm3
+DTUTIL = DIR TYPE ERASE RENAME PIP DATE SUBMIT
+DTOURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR NET SCREEN VI TWDESK OPEN SET SHOW DUP HELP
+.PHONY: desktop
+# (make desktop DTDISK=...: another file, when VICE has that one)
+DTDISK = $(DT)/desktop.d81
+desktop: $(DTDISK)
+$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt: $(DT)/%: src/help/%
+	mkdir -p $(@D)
+	$(crlf) $< $@
+# its CCP.COM: TWDESK is the shell (deskccp.inc), DRI's CCP comes when a prompt is wanted
+# TWDESK.COM, its start, is behind the shell: the BIOS keeps CCP.COM in memory, 4K at most
+$(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.com
+	mkdir -p $(@D)
+	$(ASL) -q -L -OLIST $(DT)/deskccp.lst -i src/test/cpm -D SHELL=1 -o $(DT)/deskccp.p $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(DT)/deskccp.p $(DT)/deskccp.bin
+	cat $(DT)/deskccp.bin $(B)/twdesk.com > $@
+	test `wc -c < $@` -le 4096
+$(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin $(DT)/config.com $(DT)/help.hlp $(C3DEPS) \
+	$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt $(B)/twclock.com $(B)/twclock.scr $(FREEDEPS)
+	$(PYTHON) tools/mkd64.py $@ --boot $(DT)/loader.bin --prg "BIOS8502=$(DT)/bios8502.bin,$(B85_LOAD)" --name "DESKTOP" --cpm1581 \
+	--shared CPM3.SYS=$(DT)/cpm3.prg --cpmfile CCP.COM/S=$(DT)/deskccp.com --cpmfile DRICCP.COM/S=$(C3UTIL)/CCP.COM \
+	$(foreach f,$(DTUTIL),--cpmfile $(f).COM/S=$(C3UTIL)/$(f).COM) \
+	$(foreach f,$(DTOURS),--cpmfile $(f).COM/S=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM/S=$(B3)/cbm.com \
+	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/help.hlp \
+	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl \
+	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
+	--cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(FTMFILE) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
+	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
+	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
+	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \
+	$(foreach f,$(DRAWINGS),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
+	--cpmfile 14:CONFIG.INI=$(DT)/configdt.ini --cpmfile 14:DESKTOP.INI=$(DT)/desktpdt.ini
 
 # Commodore's CP/M 3 built on the host by DRI's tools, against the
 # released one: proves the tools for our own CP/M 3 (docs/CPM3BIOS.md)

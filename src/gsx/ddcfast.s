@@ -12,6 +12,10 @@
 ;              7-10 the pattern: rows 0-3 of each 4, 1 the ink, 0 the paper
 ;   80h        8 9 the routine that does it, in bank 0: ddcdraw.hz SPANS, which uses `flush`, `many` and so on of here
 ;   letters    (TEXTS calls it)  6 how many (31 at most)  8 9 where they are, in bank 0
+;
+; Assembled twice: with MONO = 1 for two colours (the VDC's own, no colours for cells): the points of colour 0 are off, all others
+; on. That one's bytes, where they differ, are patches in the driver's file (tools/mkprl.py); ddc128.hz puts them in for workstation 2.
+; So what ddcdraw.hz calls must be at the same places in both.
         .setcpu "6502"
 P       = $FD09
 VR      = $D600
@@ -50,9 +54,26 @@ cpin:   lda     P,x
         bpl     cpin
         lda     what
         bne     work
+        .if MONO
+        jmp     two
+        .res    3, $EA
+        .else
         lda     #$A5
         sta     P
         rts
+        .endif
+        .if MONO
+work:   lda     ink             ; FFh, or 0 for the background's
+        and     #$0F
+        beq     w1
+        lda     #$FF
+w1:     sta     ink
+        sta     inkhi
+        lda     #0
+        sta     paper
+        sta     paphi
+        .res    6, $EA
+        .else
 work:   lda     ink             ; both colours, both ways
         and     #$F0
         sta     paphi
@@ -69,6 +90,7 @@ work:   lda     ink             ; both colours, both ways
         asl
         asl
         sta     inkhi
+        .endif
         jsr     addr
         lda     what
         bmi     ext
@@ -321,21 +343,38 @@ flush:  lda     on
         lda     what
         cmp     #$20
         bcs     tomode
+        .if MONO
+repl:   ldy     #at-z
+        jsr     pnt
+        lda     on
+        ora     off
+        eor     #$FF
+        beq     f1              ; all of the byte is new
+        and     VD
+f1:     sta     fg
+        lda     on
+        and     ink
+        ora     fg
+        sta     fg
+        .else
 repl:   ldy     #ca-z
-        lda     what            ; a line, letters' first row or last: the cell's other row is not to change
-        and     #15
+        jsr     pnt
+        lda     VD
+        sta     old
+        and     #$F0
+        cmp     inkhi           ; the 0s of the other row are ink: they have to stay it
+        beq     f1
+        lda     what            ; a line, letters' first row or last (+ 1 ...), a mode that leaves gaps: the other row is not to change
+        cmp     #$10
         bne     f1
-        lda     off
+        lda     off             ; all of the cell's row: its colours are set anew, for the other one too, which is drawn as well
         beq     f1
         cmp     #$FF
         beq     fpap
         ora     on
         cmp     #$FF
         beq     fall
-f1:     jsr     pnt
-        lda     VD
-        sta     old
-        ldy     #at-z
+f1:        ldy     #at-z
         jsr     pnt
         lda     VD
         ldx     on
@@ -377,6 +416,7 @@ same:   lda     bb
         eor     #$FF
         and     fg
         sta     fg
+        .endif
 putb:   ldy     #at-z
         jsr     pnt
         lda     fg
@@ -385,8 +425,27 @@ f0:     lda     #0
         sta     on
         sta     off
         rts
-fpap:   jsr     pnt
+        .if MONO
+; are you there? Yes; and the VDC shows two colours, white on black: its R25 without bit 6, its R26
+two:    lda     #25
+        sta     VR
+t1:     bit     VR
+        bpl     t1
         lda     VD
+        and     #$BF
+        sta     VD
+        lda     #26
+        sta     VR
+t2:     bit     VR
+        bpl     t2
+        lda     #$F0
+        sta     VD
+        lda     #$A5
+        sta     P
+        rts
+        .res    108, $EA
+        .else
+fpap:   lda     old
         and     #$0F
         ora     paphi
         ldx     #0
@@ -413,6 +472,7 @@ f4:     lda     off
         and     fg
         jmp     f2
 
+        .endif
 ; ------------------------------------------------------------- a box
 ; First the points left and right of its whole cells, then these, two rows at a time: no points, and the ink
 ; as their first colour. It begins with an even row, and ends with an odd one: the Z80 does what is over.
@@ -442,6 +502,15 @@ b2:     lda     wide
         and     #4              ; (A = 0: not a pattern)
         beq     b3
         jmp     pbox
+        .if MONO
+b3:     lda     ink
+        ldy     #at-z
+        jsr     many
+        jsr     next
+        lda     ink
+        ldy     #at-z
+        jsr     many
+        .else
 b3:     lda     #0
         ldy     #at-z
         jsr     many
@@ -453,6 +522,7 @@ b3:     lda     #0
         ora     #15
         ldy     #ca-z
         jsr     many
+        .endif
         dec     n
         jsr     next
         dec     n
@@ -461,10 +531,14 @@ bret:   rts
 
 ; the same with a pattern: every row's points, the ink as the cells' second colour
         .segment "CODE"
-pbox:   lda     row
-        and     #3
-        tax
-        lda     pat,x
+pbox:   jsr     patrow
+        .if MONO
+        and     ink
+        ldy     #at-z
+        jsr     many
+        jmp     pb4
+        .res    9, $EA
+        .else
         ldy     #at-z
         jsr     many
         lda     row             ; the colours: once for two rows
@@ -474,6 +548,7 @@ pbox:   lda     row
         ora     ink
         ldy     #ca-z
         jsr     many
+        .endif
 pb4:    jsr     next
         dec     n
         bne     pbox
@@ -502,6 +577,14 @@ edge:   lda     row
         lda     n
         pha
         jsr     addr
+        .if MONO
+e1:     ldx     #0
+        lda     ink
+        bne     e4
+        dex                     ; the background's: all of them off, whatever the pattern
+        lda     #2
+        sta     what
+        .else
 e1:     ldy     #ca-z
         jsr     pnt
         lda     VD
@@ -524,14 +607,12 @@ e3:     cmp     old
         jsr     pnt
         lda     old
         sta     VD
+        .endif
 e4:     stx     flag
 e5:     lda     what            ; a row's points
         and     #4
         beq     e7
-        lda     row
-        and     #3
-        tax
-        lda     pat,x
+        jsr     patrow
         jmp     e8
 e7:     lda     #$FF
 e8:     eor     flag
@@ -564,6 +645,11 @@ e6:     pla
         pla
         sta     row
         rts
+patrow: lda     row             ; the pattern in this row
+        and     #3
+        tax
+        lda     pat,x
+        rts
 
 ; the other writing modes, A = what: 2x transparent, 3x XOR, 4x erase
 modes:  ldx     #0
@@ -590,6 +676,11 @@ moret:  rts
 ; XOR: in the cell's own colours, so that twice changes nothing. A cell that was never drawn in has none (15): the ink
 mo2:    ldy     #at-z
         jsr     pnt
+        .if MONO
+        lda     VD
+        jmp     mo4
+        .res    68, $EA
+        .else
         lda     VD
         bne     mo4
         lda     at              ; the cell's other row
@@ -624,6 +715,7 @@ mo5:    ldy     #bb-z
 mo7:    ora     ink
         jmp     fput
 mo6:    lda     #0
+        .endif
 mo4:    eor     off
         sta     fg
         jmp     putb
@@ -684,6 +776,14 @@ tx4:    ldy     #at-z
         ldx     many_l
 tx5:    bit     VR
         bpl     tx5
+        .if MONO
+        lda     ROWS,y
+        and     ink
+        sta     VD
+        iny
+        dex
+        bne     tx5
+        .else
         lda     ROWS,y
         sta     VD
         iny
@@ -696,6 +796,7 @@ tx5:    bit     VR
         ora     ink
         ldy     #ca-z
         jsr     many
+        .endif
 tx6:    jsr     next
         clc
         lda     i

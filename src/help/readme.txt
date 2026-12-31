@@ -129,10 +129,10 @@ GSXDRAW.COM          a drawing program (GSX.SYS and DDC128.PRL, in user 0,
 *.DRW                pictures for it: GSXDRAW HOUSE
 
 User 3:
-CWORDLE.COM, .LST, .TXT
-                     guess the five-letter word
+BLOKI.COM            falling blocks as they first were, on a Soviet PDP-11
 CPMTRIS.COM          falling blocks; the cursor keys
-FTM.COM              Find That Mine! (not on the ZSDOS disk)
+CWORDLE.COM, .LST, .TXT
+                     guess the five-letter word (not on the ZSDOS disk)
 
 User 5:
 BBCBASIC.COM         BBC BASIC itself (SYS: DIR leaves it out); the command
@@ -181,10 +181,7 @@ Licences
 - CPMTRIS: (c) 1996, 1999 Russell Marks, GPL v2 or later (COPYING.TXT
   in user 2); changed here for this screen and its cursor keys
   (from https://git.imzadi.de/acn/vt100-games).
-- FTM (Find That Mine!): (c) 2012-2020 Miguel Garcia / FloppySoftware,
-  GPL v3 or later (GPL3.TXT in user 2); changed here to start without
-  the name of a terminal (from https://github.com/MiguelVis/ftm).
-  The source of these seven: free-src.zip beside the disk images.
+  The source of these six: free-src.zip beside the disk images.
 - The language sets: LATIN1, CP437 and most of GREEK from Daniel Hepper's
   font8x8 (public domain), the APL signs our own, LATIN2, LATIN9, CYRILLIC
   and ARABIC from the Linux console fonts of kbd 2.9.0 (lat2-08, lat9-08,

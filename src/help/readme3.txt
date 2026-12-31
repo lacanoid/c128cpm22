@@ -36,8 +36,8 @@ the screen modes, and our programs MODE CLS FONT REU REBOOT SOUND SCREEN XDIR
 CBM DUP TERM NET TWWW VI TWDESK OPEN COMPILE SET SHOW SETUP CONFIG HELP DUMP. (TWRUN
 helps TWDESK; DRISET and DRISHOW are Digital Research's SET and SHOW, which
 ours start.) User areas: 2 TWCLOCK, a clock with a picture, and GSXDRAW,
-to draw (these two, TWWW, DUP and TERM are not on the ZPM3 disk), 3 a game,
-FTM, 4 fonts, sounds and desk accessories,
+to draw (these two, TWWW, DUP and TERM are not on the ZPM3 disk), 3 games,
+BLOKI and FTM, 4 fonts, sounds and desk accessories,
 5 BBC BASIC (the command BASIC), 6 demos, 13 TWDESK's trash, 14 settings
 (CONFIG.INI, DESKTOP.INI).
 M: is shared: files put there by one system are seen by the other after a

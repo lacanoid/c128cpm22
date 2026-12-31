@@ -339,6 +339,10 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   of 16 x 5 points in it, two glyphs (16 bytes) each: a pencil for GSXDRAW, bars for CKGSX, a curve for DR
   Graph's GRAPH.COM, an owl for BBC BASIC, a globe for NET and TWWW and so on. PKAPP lists the names, by the start of
   the name; APEMB has the 15 pictures, in font 2's 01-1E (00 would end a text), which is all there is room for.
+- **Documents' emblems** (the user, 2026-12-31: "document icons need emblems too"; GEM's desktop did it): the sheet of paper has a picture for its
+  type (DKEXT, by the name alone): .BBC .BAS the owl, .DRW .GEM .WMF a pencil, .SCR a camera, .FN1 letters, .SFX notes, .GRF a chart, .INI sliders, .SUB a
+  prompt, sources (.C .HZ .ASM .MAC .Z80 ...) braces, .SYS .PRL .OVL and such a cog. They are made from the programs' pictures at the start (DKLOAD)
+  and are in font 3's 80-93; the empty page is in font 2's 38-3F.
 - **Back from a program**: TWDESK waits for a key, so that what the program printed can be read. It asks the
   console for the cursor first: with nothing on the screen but its own command (a program that drew and cleared up,
   as GSXDRAW, CKGSX), it comes back at once.
@@ -376,6 +380,8 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   what REBOOT.COM does (reboot.inc).
 - **DEL goes up a folder**, back to user area 0; **SHIFT D** puts files in the trash (the user, 2026-12-31: DEL did it, too easily hit; ^D is the
   cursor key right). A small d opens drive D:, so with CAPS LOCK down D is the trash.
+- **An hourglass** (MouseText's, BUSYHG in twshell.inc) stands before the text in the boxes for slow work (the user). A new one is as large as the
+  one it replaces at least (BUSYSZ), so that no ends of the old one stick out.
 - **No pointer when a program starts** (the user): PTROFF in twshell.inc, CONMODE 10 with E = 4; the mouse stays on if it was on, and the
   pointer comes back when it moves.
 - **The clock** (TWDEMO's too) is CIA1's time of day, started at 00:00:00
@@ -394,8 +400,11 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   (twrun.z80) loads the program itself with user 3 and B: current. ZCCP
   (ZPM3; known by the Z3ENV its HL points at) separates commands with `;`
   and takes `A0:VI`.
-- **Coming back from a program** opens only that drive's window, at its
-  usual place; the settings are the saved ones.
+- **Coming back from a program** opens only that drive's window, where it was
+  saved, else at its usual place; the settings are the saved ones. What the program printed stays until a key or a click:
+  the cursor's place (ESC ?) tells whether it printed anything. On CP/M 3 LEAVE begins a new line first, as DRI's CCP does not.
+- **Arguments** (the user, 2026-12-31, as GEM's .TTP): ASKARG asks before a .COM starts, 35 characters, not `!` or `;`. NOASK lists the
+  window programs that are not asked. INDLG's box, with INMX = ARGMAX.
 - **Names for user areas** (the user): `[USERS]` in DESKTOP.INI,
   `1=Assemblers`, 12 characters; under the folder, and in the title after
   the number (`A1: Assemblers`). Info on a folder changes its name.
@@ -425,13 +434,52 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 - BDOS errors (no disk, write-protected) are the BDOS's own text over the
   desktop.
 
+## The desktop disk, and TWDESK as the shell (the user, 2026-12-31)
+
+`make desktop` builds `build/zpm3/desktop.d81`: ZPM3's BDOS on our BIOS, TWDESK at the start, the mouse on, folders with names, four programs
+on the desktop. Local, as ZPM3's disk is. Its settings, text and icons: src/help/configdt.ini, desktpdt.ini, readmedt.txt. In
+user area 0 only README.TXT and SETUP are to be seen; the rest has the SYS attribute (View > System files). A `.TXT` has no program in `[OPEN]`, so it
+opens in TWDESK's viewer, which the mouse can use; VI is there for the prompt.
+
+**The shell** ("instead of ccp": TWDESK, program, TWDESK). The CCP.COM of that disk is ours (src/test/cpm/deskccp.inc in twrun.z80,
+1.3K). The BIOS keeps CCP.COM in memory for warm boots, so it is there at once and reads nothing. It is never seen:
+
+| What it finds | What it does |
+| --- | --- |
+| no command, at the start | runs TWDESK |
+| TWDESK's own line, `A:TWRUN 03B A:VI B:X.TXT!A:TWDESK ...` | loads the program itself; TWDESK when it has ended |
+| one command from a program (SHOW runs REU) | runs it, then TWDESK |
+| no command, TWDESK has ended (Quit) | DRI's CCP (DRICCP.COM), an ordinary prompt from then on; `TWDESK` goes back |
+| anything else: several commands, a program with RSXs | DRI's CCP does it |
+
+- TWDESK is the same program as on the other disks: what it must be told when it starts again (drives, user areas, the kind of file) fits in the four
+  bytes the SCB keeps for users, 06h-09h, and comes back as its command tail.
+- The command that waits: bit 7 of the SCB's byte 17h, the line at 0080h, as BDOS 47 leaves them.
+- After several commands in one line that did not come from TWDESK, the prompt stays. No SHELL= is needed.
+- Coming back: "Coming back at once" below. The BIOS's CCP.COM has TWDESK's starter in it (4K together), so nothing has to be read for the picture. That
+  CCP.COM and the TWDESK.OVL on a disk are of one build.
+- Programs may be 48K at most this way (the loader is at C000).
+
+tests/test_unix.py clicks through it (test_desktop_disk), if the disk is there.
+
+## Coming back at once (the user's idea, 2026-12-31)
+
+"when twdesk starts another programs it stores it's own screenshot there. when program ends, the screenshot is restored as soon as possible".
+
+- **The picture**: text and attributes, 4K, at A100-BFFF of the video chip's memory; behind it what TWDESK has to know again and a sum over it all. A 64K VDC
+  only. No program of ours writes there but C= P's 7 bytes at A000; if one did, the sum is wrong and TWDESK starts as before.
+- **TWDESK.COM is a starter** (twstart.z80, 1.5K): it checks the sum, puts the picture back, then reads TWDESK itself, which is in TWDESK.OVL now, in
+  pieces of 1536 bytes (15 at most, 23040 bytes; 22791 are used). tools/mkovl.py makes both files.
+- **In VICE, 1581**: the picture is back 3.2 s after the program's end, on the desktop disk after 0.5, and TWDESK answers after 6.3 s (9 before).
+- The user's idea was a function of the terminal for it, for all programs. The resident BIOS has no room for one; the starter does it without.
+
 ## TWDESK.OVL (the user's idea, 2026-12-29)
 
 What is not needed each time is read when it is: part 1 copying and moving (COPYO, MOVEF, MVDIR), 2 the viewer, 3
 Preferences, Save desktop and the names and icons saved. Not in .ACC files: the parts are assembled together
 with TWDESK (end of twdesk.z80) and call its routines by name, so there is no table of calls.
 
-- OVNEED: part A is there (Z), or it has been said that it is not (NZ). All parts go to the same 1152 bytes, before
+- OVNEED: part A is there (Z), or it has been said that it is not (NZ). All parts go to the same 1408 bytes, before
   VBUF, and one stays until another is wanted: ten files copied read it once, before the question.
 - Each part is an asl SECTION: only what is PUBLIC can be called from outside, and only after OVNEED. A forgotten call is an
   error when it is assembled.

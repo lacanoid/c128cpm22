@@ -65,23 +65,29 @@ SETU    EQU   14                ; the settings files' user area
 MARK    EQU   5                 ; bit 5: chosen with others (NMARK of them)
 NLNK    EQU   8                 ; files put on the desktop
 OUTB    EQU   VBUF+1100h        ; DESKTOP.INI written anew (SAVLNK)
-OVROOM  EQU   1152              ; the longest part of TWDESK.OVL, in records
+OVROOM  EQU   1408              ; the longest part of TWDESK.OVL, in records
 FOLDER  EQU   7                 ; bit 7 of an item's flags: a folder, its
                                 ; user area at +12
 SDESK   EQU   0FEh              ; SELW: an icon on the desktop
 SNONE   EQU   0FFh              ;   nothing chosen
 
+; TWDESK.COM is twstart.z80, which gets us from the VDC's memory or TWDESK.OVL; it has waited for
+; a key after a program, if that one printed something, and shown the desktop as it was
+        JP    START
+PICF:   DB    0                 ; that picture's place (its high byte), 0: none
+OLDMD0: DB    0,0,0             ;   the console mode it found then
+START:
         LD    (ZENV),HL         ; (ZCCP's environment)
         LD    SP,STACK
         LD    HL,006Dh          ; back from a program (RUNF)?
         LD    A,(HL)
         CP    'R'
-        JR    NZ,ST0
+        JP    NZ,ST0
         INC   HL
         LD    A,(HL)
         SUB   'A'
         CP    16
-        JR    NC,ST0
+        JP    NC,ST0
         LD    (RETDRV),A
         INC   HL
         LD    A,(HL)            ; the user: two digits
@@ -104,37 +110,6 @@ SNONE   EQU   0FFh              ;   nothing chosen
         LD    (SHSYS),A
 RT1:    LD    A,1
         LD    (RETF),A
-        LD    HL,(0065h)        ; NAME.BBC: BASIC was left by hand, so it
-        LD    DE,"BB"           ; has been read
-        OR    A
-        SBC   HL,DE
-        JR    Z,ST0
-        LD    HL,(0065h)        ; a picture (SCREEN) ended with a key too
-        LD    DE,'C'*256+'S'
-        OR    A
-        SBC   HL,DE
-        JR    Z,ST0
-        LD    DE,MWHERE         ; nothing on the screen but our own command
-        LD    C,9               ; (row 1, the cursor in 2)? It drew, and left it
-        CALL  BDOS              ; empty: back at once
-        CALL  RTKEY
-        PUSH  AF
-        CALL  RTKEY
-        CALL  RTKEY
-        POP   AF
-        CP    20h+3
-        JR    C,ST0
-        LD    DE,MRETK          ; what it printed stays until a key
-        LD    C,9
-        CALL  BDOS
-        CALL  RTKEY
-        JR    ST0
-RTKEY:  LD    E,0FFh
-        LD    C,6
-        CALL  BDOS
-        OR    A
-        JR    Z,RTKEY
-        RET
 ST0:    CALL  TWINIT
         LD    DE,MNOTUS
         JP    C,MSGOUT
@@ -148,6 +123,14 @@ ST0:    CALL  TWINIT
         LD    DE,OLDMD
         LD    BC,3
         LDIR
+        LD    A,(PICF)
+        OR    A
+        JR    Z,ST0A
+        LD    HL,OLDMD0
+        LD    DE,OLDMD
+        LD    BC,3
+        LDIR
+ST0A:
         LD    HL,(MODEP)
         LD    (HL),1
         INC   HL
@@ -181,6 +164,11 @@ ST0:    CALL  TWINIT
         LD    E,01h
         LD    C,30
         CALL  TWAPPG
+        LD    HL,ICGL4          ; 10, an empty page, in 38-3F
+        LD    E,38h
+        LD    C,8
+        CALL  TWAPPG
+        CALL  DKLOAD            ; and the documents' emblems in font 3's 80-93
         LD    C,10              ; the mouse on, no pointer until it moves
         LD    E,0FFh
         CALL  TWCM
@@ -201,10 +189,18 @@ ST0:    CALL  TWINIT
         CALL  BDOS
         LD    (OLDDRV),A
         CALL  PROBE
-        CALL  PRLOAD
+        CALL  GETPIC            ; back: all as it was
+        LD    A,(PICF)
+        OR    A
+        CALL  Z,PRLOAD
         CALL  MKICON
-        CALL  DRAWALL
+        LD    A,(PICF)
+        OR    A
+        CALL  Z,DRAWALL
         CALL  MKDESK
+        LD    A,(PICF)
+        OR    A
+        JR    NZ,STP
         LD    A,(005Ch)         ; the drive named, 0 none
         LD    B,A
         LD    A,(RETF)
@@ -214,10 +210,55 @@ ST0:    CALL  TWINIT
         OR    A
         JR    NZ,ST1
         CALL  SAVOPN            ; no drive named: the windows saved
-        JR    MAIN
+        JP    MAIN
 ST1:    DEC   A
         LD    C,0
-        JR    ST3
+        JP    ST3
+STP:    LD    A,(RETDRV)
+        LD    (OLDDRV),A
+        LD    A,(RETUSR)
+        LD    (OLDUSR),A
+        LD    HL,ZORD           ; their files, from the back
+        LD    B,NWIN
+STP1:   PUSH  BC
+        PUSH  HL
+        LD    A,(HL)
+        LD    C,A
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    Z,STP3
+        LD    A,C
+        CALL  WXADR
+        LD    A,(IY+0)
+        PUSH  BC
+        CALL  HASDRV
+        POP   BC
+        LD    A,C
+        JR    NZ,STP2
+        LD    (IX+4),0          ; its drive is gone
+        JR    STP3
+STP2:   CALL  CWSET
+        CALL  LOADW
+STP3:   POP   HL
+        POP   BC
+        INC   HL
+        DJNZ  STP1
+        CALL  GETTOP
+        CP    0FFh
+        CALL  NZ,CWSET
+        CALL  TWBEG             ; each cell changes once, if it does at all
+        CALL  TWOFF
+        PUSH  AF
+        CALL  DRAWALL
+        POP   AF
+        LD    DE,0
+        LD    BC,25*256+80
+        CALL  NC,TWBLIT
+        CALL  TWEND
+        XOR   A
+        LD    (PICF),A
+        JP    MAIN
 ST2:    LD    C,25              ; back: the program's drive and user area
         CALL  BDOS              ; are the current ones
         LD    B,A
@@ -232,7 +273,29 @@ ST2B:   CALL  RETFU
         LD    (OLDDRV),A
         LD    A,(RETUSR)
         LD    (OLDUSR),A
-        LD    A,B
+        XOR   A                 ; where that drive's window was saved, if it was
+ST2C:   LD    HL,NSAVE
+        CP    (HL)
+        JR    NC,ST2E
+        PUSH  AF
+        PUSH  BC
+        CALL  WXADR             ; IY: the window
+        POP   BC
+        LD    A,(IY+0)
+        CP    B
+        JR    Z,ST2D
+        POP   AF
+        INC   A
+        JR    ST2C
+ST2D:   LD    (IY+1),C
+        LD    (IY+2),0
+        POP   AF
+        CALL  CWSET
+        CALL  LOADW
+        LD    A,(CW)
+        CALL  WOPEN
+        JR    MAIN
+ST2E:   LD    A,B
 ST3:    CALL  OPDRV
 
 ;---------------------------------------------------------------------
@@ -1674,6 +1737,7 @@ OPI2:   CALL  SELREC            ; HL -> its flags
         JR    Z,OPI3
         INC   HL
         LD    A,(HL)
+        JR    TOUSER
 ; KUPDIR - DEL: the front window from a folder back to user area 0, as ".."
 KUPDIR: CALL  GETTOP
         CP    0FFh
@@ -1712,8 +1776,12 @@ OPI3:   CALL  SELCUR
         JR    NZ,OPI4
         XOR   A
         LD    (OPPRG),A
+        CALL  ASKARG
+        RET   NZ
+RUNIT0: CALL  SAVSCR
 RUNIT:  LD    HL,MSTART
         CALL  BUSYF1
+        CALL  SAVPIC
         JP    RUNF
 OPI4:   LD    HL,FTAB+8         ; an accessory: it runs over the desktop
         LD    DE,MACC+9
@@ -1742,7 +1810,8 @@ OPI4B:  LD    A,(DE)
         LD    E,A
         LD    C,32
         JP    BDOS
-OPI4C:  LD    HL,MOPNG
+OPI4C:  CALL  SAVSCR
+        LD    HL,MOPNG
         CALL  BUSYF1
         CALL  FINDOP
         LD    A,(OPPRG)
@@ -1754,6 +1823,8 @@ OPI5:   LD    A,OVVIEW
         LD    E,S_OPEN
         CALL  TWSND
         CALL  VIEW
+        XOR   A                 ; (all is drawn again)
+        LD    (BXW),A
         LD    E,S_CLOSE
         JP    TWSND
 ; VIEWI - the chosen file in the viewer
@@ -1867,7 +1938,7 @@ WXDRV:  LD    A,(IY+0)
 INFO:   CALL  MNORM
         LD    A,(NMARK)
         OR    A
-        JR    Z,INF0
+        JP    Z,INF0
         LD    HL,(SELI)         ; "5 files"; "n records, kK"
         PUSH  HL
         LD    HL,0
@@ -1897,6 +1968,63 @@ INFM2:  POP   HL
         CALL  AEND
         LD    A,1
         JP    ALERTA
+; ASKARG - the arguments for the program FTAB, into INARG, as GEM asks for a
+; .TTP's (the user, 2026-12-31); none for window programs. NZ: cancelled
+ASKARG: XOR   A
+        LD    (INARG),A
+        LD    DE,NOASK
+        LD    A,(DE)
+ASK1:   LD    HL,FTAB
+        INC   DE
+        CALL  PKCMP
+        RET   Z
+ASK2:   LD    A,(DE)
+        INC   DE
+        OR    A
+        JR    NZ,ASK2
+        LD    A,(DE)
+        INC   A
+        JR    NZ,ASK1
+        LD    DE,ABUF           ; "Arguments for PIP.COM:"
+        LD    HL,MARGS
+        CALL  BMSTR
+        LD    HL,(VREC)
+        LD    B,8
+        CALL  RN1
+        CALL  RUTYP
+        LD    A,':'
+        LD    (DE),A
+        INC   DE
+        XOR   A
+        LD    (DE),A
+        LD    (INAM),A
+        INC   A
+        LD    (INLN),A
+        LD    A,ARGMAX
+        LD    (INMX),A
+        CALL  INDLG
+        PUSH  AF
+        LD    A,12
+        LD    (INMX),A
+        LD    HL,INAM
+        LD    DE,INARG
+        CALL  BMSTR
+        POP   AF
+        RET
+; each after a byte that says nothing
+NOASK:  DB    1,"TWCLOCK ",0
+        DB    1,"TWWW ",0
+        DB    1,"TWDEMO ",0
+        DB    1,"BLOKI ",0
+        DB    1,"TWDESK ",0
+        DB    1,"SETUP ",0
+        DB    1,"GSXDRAW ",0
+        DB    1,"GRAPH ",0
+        DB    1,"CKGSX ",0
+        DB    1,"CKHIRES ",0
+        DB    1,"CKTERM ",0
+        DB    1,"CKUI ",0
+        DB    0FFh
 ; INRECS - "n records, kK"
 INRECS: LD    HL,(FTAB+14)
         CALL  ANUM
@@ -2264,15 +2392,20 @@ INK2:   LD    A,C
         JP    C,INDL
         CP    7Fh
         JP    NC,INDL
-        LD    A,B
-        CP    12
-        JR    NC,INKB
+        LD    A,(INMX)
+        DEC   A
+        CP    B
+        JR    C,INKB
         PUSH  HL
         LD    HL,MBADC          ; not in a name (a file's: also ' ')
         LD    A,(INLN)
         CP    3
         JR    Z,INK3
         LD    HL,MBADU
+        LD    A,(INMX)
+        CP    ARGMAX
+        JR    NZ,INK3
+        LD    HL,MBADA
 INK3:   LD    A,(HL)
         OR    A
         JR    Z,INK4
@@ -2283,6 +2416,11 @@ INK3:   LD    A,(HL)
 INKB:   CALL  BOING
         JP    INDL
 INK4:   POP   HL
+        LD    A,(INMX)          ; (arguments in capitals, as the CCP makes them)
+        CP    ARGMAX
+        LD    A,C
+        CALL  Z,UPPER
+        LD    C,A
         LD    A,(INLN)
         CP    3
         LD    A,C
@@ -2369,6 +2507,10 @@ INL1:   LD    (TWAT),A
         LD    BC,1*256+IBW-2
         CALL  VBAR
         POP   BC
+        LD    E,IBC+3
+        LD    A,(INMX)          ; arguments: the whole line, no word before it
+        CP    ARGMAX
+        JR    Z,INL6
         LD    HL,MINL
         LD    B,C
         INC   B
@@ -2385,7 +2527,7 @@ INL3:   DJNZ  INL2
         LD    A,C
         OR    A
         JR    NZ,INL5
-        LD    HL,INAM           ; the name, and where typing goes on
+INL6:   LD    HL,INAM           ; the name, and where typing goes on
         PUSH  DE
         LD    DE,IBUFN
         CALL  BMSTR
@@ -2611,7 +2753,7 @@ RWT2:   LD    HL,OPPRG
         CALL  RN1
         XOR   A
         LD    (DE),A
-        JP    RUNIT
+        JP    RUNIT0
 
 ;---------------------------------------------------------------------
 ; INF2 - the front window's drive
@@ -3294,7 +3436,9 @@ IKD1:   LD    A,C               ; not a program: grey
         CP    A_SYS
         JR    Z,IKD1B
         LD    C,A_FRM
-IKD1B:  LD    A,(IKCOL)         ; text by its colour in TYPES
+IKD1B:  CALL  DKIND
+        RET   Z
+        LD    A,(IKCOL)         ; text by its colour in TYPES
         CP    05h               ; BASIC's programs: as programs
         LD    A,4
         RET   Z
@@ -3393,6 +3537,7 @@ PKAPP:  DB    009h,"SCREEN ",0
         DB    089h,"CAL ",0
         DB    099h,"CWORDLE ",0
         DB    0A9h,"CPMTRIS ",0
+        DB    0A9h,"BLOKI ",0
         DB    0B9h,"SOUND ",0
         DB    0C9h,"NET ",0
         DB    0C9h,"TWWW ",0
@@ -3402,10 +3547,100 @@ PKAPP:  DB    009h,"SCREEN ",0
         DB    0E9h,"ED ",0
         DB    0FFh
 
+; DKIND - Z: the name HL (11 characters) is a document's with an emblem (the user: "document icons need emblems too"),
+; A = 10 + 16 * its number, 1-10. The emblem is its program's, where that has one. Keeps BC, DE, HL
+DKIND:  PUSH  HL
+        PUSH  DE
+        LD    DE,8
+        ADD   HL,DE
+        LD    DE,DKEXT-1
+DKI1:   INC   DE
+        LD    A,(DE)
+        OR    A
+        JR    Z,DKI8
+        INC   DE
+        CALL  PKCMP
+        JR    Z,DKI9
+DKI2:   LD    A,(DE)
+        INC   DE
+        OR    A
+        JR    NZ,DKI2
+        DEC   DE
+        JR    DKI1
+DKI8:   INC   A                 ; (NZ)
+        JR    DKIX
+DKI9:   LD    HL,-4             ; PKCMP left DE at the string's end
+        ADD   HL,DE
+        LD    A,(HL)
+        CP    A
+DKIX:   POP   DE
+        POP   HL
+        RET
+; its kind, the type
+DKEXT:  DB    1Ah,"BBC",0,1Ah,"BAS",0
+        DB    2Ah,"DRW",0,2Ah,"GEM",0,2Ah,"WMF",0
+        DB    3Ah,"SCR",0
+        DB    4Ah,"FN1",0,4Ah,"FN2",0
+        DB    5Ah,"SFX",0
+        DB    6Ah,"GRF",0
+        DB    7Ah,"INI",0
+        DB    8Ah,"SUB",0
+        DB    9Ah,"C  ",0,9Ah,"H  ",0,9Ah,"HZ ",0,9Ah,"ASM",0,9Ah,"MAC",0,9Ah,"Z80",0,9Ah,"LIB",0
+        DB    0AAh,"SYS",0,0AAh,"PRL",0,0AAh,"REL",0,0AAh,"OVL",0,0AAh,"RSX",0
+        DB    0
+; DKLOAD - the documents' emblems: the points of APEMB's, the page's lower edge below them
+DKFROM: DB    6,2,0,4,11,1,15,16,17,18
+NDOC    EQU   $-DKFROM
+DKLOAD: LD    HL,DKFROM
+        LD    E,80h
+        LD    B,NDOC
+DKL1:   PUSH  BC
+        LD    A,(HL)
+        INC   HL
+        PUSH  HL
+        PUSH  DE
+        LD    L,A
+        LD    H,0
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        LD    DE,APEMB
+        ADD   HL,DE
+        LD    DE,DKBUF
+        LD    A,2
+DKL2:   LD    BC,5
+        LDIR
+        EX    DE,HL
+        LD    (HL),C
+        INC   HL
+        LD    (HL),0FFh
+        INC   HL
+        LD    (HL),C
+        INC   HL
+        EX    DE,HL
+        INC   HL
+        INC   HL
+        INC   HL
+        DEC   A
+        JR    NZ,DKL2
+        POP   DE
+        PUSH  DE
+        LD    HL,DKBUF
+        LD    C,2
+        CALL  TWAPPG
+        POP   DE
+        INC   E
+        INC   E
+        POP   HL
+        POP   BC
+        DJNZ  DKL1
+        RET
+
 ; ICDRAW - icon A at D, E in colour C, 4 x 2 cells (PTEXT). Bits 4-6 of A:
 ; an emblem, two glyphs in place of the middle ones of the bottom row (a
 ; diskette's label), 0 none: one body for all kinds of disks, and folders.
-; Kind 9: bits 4-7 are the program's emblem, 0-14, glyphs 01-1E
+; Kind 9: bits 4-7 are the program's emblem, 0-14, glyphs 01-1E; 10: a document's, 1-10, glyphs 80-93
 EM_CBM  EQU   10h               ; Commodore's mark
 EM_UP   EQU   20h               ; an arrow up: the folder above
 NEMBL   EQU   2                 ; (3 at most: F8-FD)
@@ -3414,6 +3649,7 @@ ICDRAW: LD    B,A
         CP    9
         LD    A,B
         JR    Z,ICE1
+        JR    NC,ICE3
         AND   70h
         SUB   1
         SBC   A,A               ; FFh: none (that glyph is the pointer)
@@ -3424,6 +3660,12 @@ ICDRAW: LD    B,A
         RRCA
         RRCA
         ADD   A,0F6h
+        JR    ICE2
+ICE3:   AND   0F0h
+        RRCA
+        RRCA
+        RRCA
+        ADD   A,7Eh
         JR    ICE2
 ICE1:   AND   0F0h              ; 01, 03.. (0 would end the text)
         RRCA
@@ -3666,6 +3908,8 @@ MKI8:   LD    A,C
         CALL  PKIND
         POP   DE
         JR    Z,MKI8B
+        CALL  DKIND
+        JR    Z,MKI8B
         LD    A,5               ; not a program: as a text
 MKI8B:  LD    (ICKND),A
         LD    A,C
@@ -3733,11 +3977,31 @@ ICH1:   LD    A,C
         SUB   (HL)
         CP    3
         JR    NC,ICH2
+        LD    B,A
         INC   HL
         LD    A,(HPOS+1)
         SUB   (HL)
         CP    5
+        JR    C,ICH3
+        DJNZ  ICH2B             ; a file's name below it is wider
+        JR    ICH2
+ICH2B:  DEC   B
+        JR    Z,ICH2C
+        JR    ICH2
+ICH2C:  INC   HL
+        INC   HL
+        LD    B,(HL)
+        INC   B
+        JR    Z,ICH2            ; (the trash)
+        LD    B,A
+        LD    A,(HL)
+        CP    0F0h
+        LD    A,B
+        JR    C,ICH2
+        ADD   A,4
+        CP    13
         JR    NC,ICH2
+ICH3:
         LD    A,C
         OR    A
         RET
@@ -3860,7 +4124,9 @@ DSK2:   PUSH  AF
         JR    NZ,DSK2
         RET
 ; REDESK - all of the desktop and its windows, without a blink
-REDESK: LD    HL,0001h
+REDESK: XOR   A                 ; (no busy box any more)
+        LD    (BXW),A
+        LD    HL,0001h
         LD    (UR),HL
         LD    HL,23+80*256
         LD    (UR+2),HL
@@ -3932,9 +4198,11 @@ OPD3:   INC   A
 LOADW:  LD    A,(CW)
         CALL  CWSET
         CALL  WXDRV
+        LD    A,(BXW)
+        PUSH  AF
         CALL  TWBEG             ; (what the box covers kept)
-        LD    DE,11*256+29
-        LD    BC,0316h
+        LD    C,22
+        CALL  BUSYSZ
         CALL  VSAVE
         CALL  TWEND
         LD    A,1
@@ -3957,7 +4225,195 @@ LDW3:   LD    (HL),0
         CALL  HGOFF
         CALL  TWBEG
         CALL  VREST
+        POP   AF
+        LD    (BXW),A
         JP    TWEND
+;---------------------------------------------------------------------
+; SAVSCR, SAVPIC - before a program starts: the desktop's picture, and what we know
+; (windows, names, the accessories), to the spare memory of a 64K VDC (twstart.z80 has the
+; map). SAVSCR, the picture alone, takes no time: it comes before the box that says what goes on
+;---------------------------------------------------------------------
+PSUML   EQU   0FD0h
+STATE   EQU   3808h             ; the unused halves of characters
+SAVSCR: CALL  PTROFF
+        CALL  BIGVDC
+        RET   Z
+        CALL  TWBEG
+        LD    DE,0A100h
+        LD    HL,0
+        LD    C,16
+SVP2:   LD    B,0
+        CALL  VCOPY
+        INC   H
+        INC   D
+        DEC   C
+        JR    NZ,SVP2
+        JP    TWEND
+SAVPIC: CALL  BIGVDC
+        RET   Z
+        CALL  PVGET
+        CALL  TWBEG
+        LD    HL,0A100h
+        CALL  VSUM
+        LD    A,E               ; (the address is right behind)
+        CALL  VPUTB
+        LD    A,D
+        CALL  VPUTB
+        LD    HL,STATE
+        LD    (STP0),HL
+        LD    HL,0
+        LD    (STSUM),HL
+        LD    HL,PICTB
+SVP3:   CALL  PICTE
+        JR    Z,SVP5
+SVP4:   LD    A,(DE)
+        CALL  STPUT
+        INC   DE
+        DJNZ  SVP4
+        JR    SVP3
+SVP5:   LD    DE,(STSUM)        ; a .INI file may be DESKTOP.INI: read it again, then
+        LD    A,(FTAB+8)
+        CP    'I'
+        JR    NZ,SVP6
+        INC   DE
+SVP6:   LD    A,E
+        CALL  STPUT
+        LD    A,D
+        CALL  STPUT
+        JP    TWEND
+; BIGVDC - Z: it has 16K only
+BIGVDC: CALL  TWBEG
+        LD    A,28
+        CALL  VRD
+        AND   10h
+        JP    TWEND
+; PICTE - the next entry of PICTB at HL: DE, B; Z: the end
+PICTE:  LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        LD    B,(HL)
+        INC   HL
+        INC   B
+        DEC   B
+        RET
+; STPUT - A there, STGET - A from there: 8 bytes of 16. Both add it to STSUM
+STPUT:  PUSH  HL
+        CALL  STADR
+        CALL  VPUTB
+        JR    STG1
+STGET:  PUSH  HL
+        CALL  STADR
+        LD    A,31
+        CALL  VRD
+STG1:   PUSH  DE
+        LD    HL,(STSUM)
+        LD    D,0
+        LD    E,A
+        ADD   HL,HL
+        JR    NC,STG2
+        INC   HL
+STG2:   ADD   HL,DE
+        LD    (STSUM),HL
+        POP   DE
+        POP   HL
+        RET
+STADR:  PUSH  AF
+        LD    HL,(STP0)
+        LD    A,L
+        AND   7
+        CALL  Z,VADR
+        INC   HL
+        LD    A,L
+        AND   7
+        JR    NZ,STA1
+        PUSH  DE
+        LD    DE,8
+        ADD   HL,DE
+        POP   DE
+STA1:   LD    (STP0),HL
+        POP   AF
+        RET
+STP0:   DW    0
+STSUM:  DW    0
+; GETPIC - all that back, if a picture of ours is on the screen (PICF); PICF = 0 if
+; it is not good any more. Twice, so that what it overwrites is good
+GETPIC: LD    A,(PICF)
+        OR    A
+        RET   Z
+        CALL  TWBEG
+        XOR   A
+        LD    (STPUTF),A
+        CALL  GTPAS
+        LD    A,(PICF)
+        OR    A
+        JR    Z,GTP9
+        LD    (STPUTF),A
+        CALL  GTPAS
+        CALL  PUSE
+GTP9:   JP    TWEND
+GTPAS:  LD    HL,STATE
+        LD    (STP0),HL
+        LD    HL,0
+        LD    (STSUM),HL
+        LD    HL,PICTB
+        CALL  PICTE             ; the build it is of
+        LD    DE,OVSTMP
+        CALL  STGET
+        CP    E
+        JR    NZ,GTPNO
+        CALL  STGET
+        CP    D
+        JR    NZ,GTPNO
+GTP1:   CALL  PICTE
+        JR    Z,GTP5
+GTP2:   CALL  STGET
+        LD    C,A
+        LD    A,(STPUTF)
+        OR    A
+        JR    Z,GTP3
+        LD    A,C
+        LD    (DE),A
+GTP3:   INC   DE
+        DJNZ  GTP2
+        JR    GTP1
+GTP5:   LD    DE,(STSUM)
+        CALL  STGET
+        CP    E
+        JR    NZ,GTPNO
+        CALL  STGET
+        CP    D
+        RET   Z
+GTPNO:  XOR   A
+        LD    (PICF),A
+        RET
+STPUTF: DB    0
+PICTB:  DW    OVSIG+4           ; (OVSTMP)
+        DB    2
+        DW    WINS
+        DB    8*NWIN
+        DW    ZORD
+        DB    NWIN
+        DW    WXT
+        DB    16*NWIN
+        DW    PV                ; the view, sounds, the desktop's look
+        DB    8
+        DW    PFU
+        DB    1
+        DW    UNAM
+        DB    128
+        DW    UNAM+128
+        DB    128
+        DW    LKT
+        DB    16*NLNK
+        DW    ACCNT
+        DB    1+MAXACC*11
+        DW    ACCDRV
+        DB    1
+        DW    0
+        DB    0
+        INCLUDE "twpic.inc"
+
 ; LDWRST - BDOS 37 for the drives DE (bit 0 = A:)
 LDWRST: SRL   D                 ; (LDW1 made it one place too high)
         RR    E
@@ -3968,7 +4424,10 @@ LDWRST: SRL   D                 ; (LDW1 made it one place too high)
 ; another one, or MVDIR changed it. BDOS 37 does it, but 2.2's BDOS then
 ; selects a drive that is the current one already without a look: A: is
 ; made the current one, or for A: itself all are reset (BDOS 13).
-RELOG:  LD    A,(DRV)
+RELOG:  LD    A,(PICF)          ; back from a program: the warm boot did it
+        OR    A
+        RET   NZ
+        LD    A,(DRV)
         OR    A
         LD    C,13
         JP    Z,BDOS
@@ -4360,7 +4819,7 @@ RUNSYS: LD    DE,FTAB
         LD    A,(OLDDRV)
         LD    (DRV),A
         CALL  BDSEL
-        JP    RUNIT
+        JP    RUNIT0
 
 ;---------------------------------------------------------------------
 ; DOACT - what item C of menu A does (MACT: a routine for each)
@@ -4462,7 +4921,10 @@ ASORT:  SUB   3
 ; areas 4 and 0), by their names in the directory alone (the user: opening
 ; each is slow)
 ;---------------------------------------------------------------------
-MKDESK: XOR   A                 ; A:; none there: the drive TWDESK was started
+MKDESK: LD    A,(PICF)
+        OR    A
+        JR    NZ,MKD0           ; (GETPIC has them)
+        XOR   A                 ; A:; none there: the drive TWDESK was started
         CALL  MKDR              ; from; none: M:
         JR    NZ,MKD0
         LD    A,(RETF)
@@ -5204,8 +5666,6 @@ MSGOUT: LD    C,9
 ; data
 ;---------------------------------------------------------------------
 MNOTUS: DB    "TWDESK needs this C128 BIOS, CONMODE version 9.",0Dh,0Ah,"$"
-MWHERE: DB    1Bh,"?$"            ; (row + 20h, column + 20h, RETURN come as keys)
-MRETK:  DB    0Dh,0Ah,"- a key: back to TWDESK -$"
 MNAME:  DB    "TWDESK ",TDVER,0
 MSTAT:  DB    " A-P drive  SPACE menu  RETURN open  0-9 user  TAB next"
         DB    "  X close  Q quit",0
@@ -5303,21 +5763,9 @@ DTAB:   DB    "TRASH",0,"OFF",0,"ON",0,0
         DB    "SORT",0,"NAME",0,"TYPE",0,"SIZE",0,0
         DB    "SYSTEM",0,"OFF",0,"ON",0,0
         DB    0
-MINI1:  DB    "; DESKTOP.INI - TWDESK's desktop (Special > Save desktop)",0Dh,0Ah
-        DB    "[DESKTOP]",0Dh,0Ah,0
-MINI2:  DB    0Dh,0Ah,"[WINDOWS]",0Dh,0Ah
-        DB    "; drive,user,row,column,height,width; full size",0Dh,0Ah,0
-MINI3:  DB    0Dh,0Ah,"[USERS]",0Dh,0Ah
-        DB    "; names for user areas, as 1=Programming",0Dh,0Ah,0
-MINI4:  DB    0Dh,0Ah,"[ICONS]",0Dh,0Ah
-        DB    "; drive,user,row,column,file",0Dh,0Ah,0
-MSUSR:  DB    "[USERS]",0
-MSICO:  DB    "[ICONS]",0
 MICON:  DB    "ICON",0
 MWINW:  DB    "WINDOW",0
 PREC:   DB    0
-MSAVG:  DB    "Saving ",0
-MNSAV:  DB    "Not saved: no room on A:.",0
 
 MNOOVL: DB    "TWDESK.OVL is not here, or another's",0
 MNOACC: DB    "It is gone, or not this TWDESK's",0
@@ -5333,7 +5781,6 @@ AREBT:  DB    "Restart the C128?",0
 MREBT:  DB    "Restarting...",0
 BOK:    DB    "[  OK  ]",0
 BCANC:  DB    "[Cancel]",0
-MCOPY:  DB    "Copy ",0
 MOPNW:  DB    "Open ",0
 MWITH:  DB    "with ",0
 MUSRS:  DB    "It must be in user 0, or where the file is.",0
@@ -5348,16 +5795,11 @@ MCMON:  DB    " on ",0
 MINL:   DB    "Name",0,"Read-only",0,"System file",0
 MBADC:  DB    " <>,;:=?*[]",0
 MBADU:  DB    ";=",0
-MTO:    DB    "to ",0
-MREPL:  DB    "Replace ",0
-MON:    DB    "on ",0
+MBADA:  DB    "!;",0            ; (they would end the command)
+MARGS:  DB    "Arguments for ",0
 MDEL:   DB    "Delete ",0
-MBACK:  DB    "Put back ",0
-MCOPYG: DB    "Copying ",0
 MDELG:  DB    "Deleting ",0
 MISRO:  DB    "The file is read-only.",0
-MFULL:  DB    "Not copied: no room on that disk.",0
-MKOF:   DB    "K of ",0
 MTRSH:  DB    "trash ",0
 MGOOD:  DB    "for good?",0
 MMOVG:  DB    "To the trash: ",0
@@ -5365,7 +5807,6 @@ MTEMP:  DB    "The trash is empty.",0
 MEMPT:  DB    "Empty the trash of ",0
 MCOLQ:  DB    ":?",0
 MGONE:  DB    " file(s), for good",0
-MNOTR:  DB    "No room to move it.",0
 MNOTW:  DB    "The disk could not be read or written.",0
 MNOWIN: DB    "No more windows: close one.",0
 MDRV:   DB    "Drive ",0
@@ -5561,7 +6002,29 @@ APEMB:
         ; 14 lines of text
         DB    07Fh,000h,07Fh,000h,07Bh,0FFh,000h,000h   ; .####### ........ .####### ........ .####.##
         DB    0F0h,000h,080h,000h,000h,0FFh,000h,000h   ; ####.... ........ #....... ........ ........
+        ; 15 sliders (documents only, as the next ones): settings
+        DB    031h,079h,031h,033h,031h,0FFh,000h,000h   ; ..##...# .####..# ..##...# ..##..## ..##...#
+        DB    09Eh,08Ch,08Ch,0CCh,08Ch,0FFh,000h,000h   ; #..####. #...##.. #...##.. ##..##.. #...##..
+        ; 16 a prompt: commands
+        DB    060h,018h,006h,018h,061h,0FFh,000h,000h   ; .##..... ...##... .....##. ...##... .##....#
+        DB    000h,000h,000h,000h,0FCh,0FFh,000h,000h   ; ........ ........ ........ ........ ######..
+        ; 17 braces: a program's source
+        DB    01Ch,018h,070h,018h,01Ch,0FFh,000h,000h   ; ...###.. ...##... .###.... ...##... ...###..
+        DB    038h,018h,00Eh,018h,038h,0FFh,000h,000h   ; ..###... ...##... ....###. ...##... ..###...
+        ; 18 a cog: the system's
+        DB    01Bh,00Fh,03Eh,00Fh,01Bh,0FFh,000h,000h   ; ...##.## ....#### ..#####. ....#### ...##.##
+        DB    0D8h,0F0h,07Ch,0F0h,0D8h,0FFh,000h,000h   ; ##.##... ####.... .#####.. ####.... ##.##...
+; 10 an empty page, for documents with an emblem: font 2's 38-3F
+ICGL4:  DB    003h,003h,003h,003h,003h,003h,003h,003h
+        DB    0FFh,000h,000h,000h,000h,000h,000h,000h
+        DB    0FCh,00Fh,00Ch,00Fh,000h,000h,000h,000h
+        DB    000h,000h,0C0h,0F0h,030h,030h,030h,030h
+        DB    003h,003h,003h,003h,003h,003h,003h,000h
+        DB    000h,000h,000h,000h,000h,000h,0FFh,000h
+        DB    000h,000h,000h,000h,000h,000h,0FFh,000h
+        DB    030h,030h,030h,030h,030h,030h,0F0h,000h
 ; variables
+DKBUF:  DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 IEMB:   DB    0
 DPAT:   DB    0
 DCOL:   DB    01h
@@ -5585,6 +6048,8 @@ LKN:    DB    0
 LKCH:   DB    0
 INUM:   DB    0
 INLN:   DB    0
+ARGMAX  EQU   35
+INMX:   DB    12                ; how long the name may be; ARGMAX: arguments
 INRO:   DB    0
 INSY:   DB    0
 NFLG:   DB    0
@@ -5727,8 +6192,9 @@ ICTAB:  DS    (17+NLNK)*4
 UNAM:   DS    16*16             ; the user areas' names
 LKT:    DS    16*NLNK
 LREC:   DS    16
-INAM:   DS    16
-IBUFN:  DS    16
+INAM:   DS    ARGMAX+2
+IBUFN:  DS    ARGMAX+3
+INARG:  DS    ARGMAX+2
 NEWN:   DS    12
 PNAM:   DS    12
 DRVS:   DS    16
@@ -5754,6 +6220,10 @@ STACK:
 FTAB:   DS    MAXF*ESIZE
 WTAB:   DS    NWIN*WTSIZE
 OVLAY:  DS    OVROOM            ; a part of TWDESK.OVL
+PICTL   EQU   2+8*NWIN+NWIN+16*NWIN+8+1+256+16*NLNK+1+MAXACC*11+1+2
+        IF    PICTL > 1024
+          ERROR "too much for the characters' unused halves"
+        ENDIF
 VBUF:                           ; the viewer's file, copies: to the BDOS
         IF    VBUF > ACCTAB
           ERROR "VBUF, where accessories go, starts above ACCTAB"
@@ -6178,10 +6648,15 @@ CPB1:   LD    (CPTOT),HL
         LD    (TWFRM),A
         LD    A,0Fh
         LD    (TWAT),A
-        LD    DE,10*256+20
-        LD    BC,6*256+40
+        LD    HL,6*256+10       ; (BUSYSZ: this large)
+        LD    (BXTOP),HL
+        LD    C,40
+        LD    A,C
+        LD    (BXW),A
+        CALL  BUSYSZ
         CALL  VBOX
-        LD    DE,11*256+24
+        LD    DE,11*256+22
+        CALL  BUSYHG
         LD    HL,BMSG
         CALL  VTEXT
         LD    A,8Eh
@@ -6248,6 +6723,15 @@ CPT2:   LD    A,(CPCOL)
         CALL  VCELL
         CALL  TWEND
         JR    CPT1
+MCOPY:  DB    "Copy ",0
+MTO:    DB    "to ",0
+MREPL:  DB    "Replace ",0
+MON:    DB    "on ",0
+MBACK:  DB    "Put back ",0
+MCOPYG: DB    "Copying ",0
+MFULL:  DB    "Not copied: no room on that disk.",0
+MKOF:   DB    "K of ",0
+MNOTR:  DB    "No room to move it.",0
         ENDSECTION COPYPT
         DEPHASE
 OV1LEN  EQU   ($-OV1BEG+127)/128
@@ -6816,6 +7300,18 @@ PCRLF:  LD    A,0Dh
         LD    (DE),A
         INC   DE
         RET
+MINI1:  DB    "; DESKTOP.INI - TWDESK's desktop (Special > Save desktop)",0Dh,0Ah
+        DB    "[DESKTOP]",0Dh,0Ah,0
+MINI2:  DB    0Dh,0Ah,"[WINDOWS]",0Dh,0Ah
+        DB    "; drive,user,row,column,height,width; full size",0Dh,0Ah,0
+MINI3:  DB    0Dh,0Ah,"[USERS]",0Dh,0Ah
+        DB    "; names for user areas, as 1=Programming",0Dh,0Ah,0
+MINI4:  DB    0Dh,0Ah,"[ICONS]",0Dh,0Ah
+        DB    "; drive,user,row,column,file",0Dh,0Ah,0
+MSUSR:  DB    "[USERS]",0
+MSICO:  DB    "[ICONS]",0
+MSAVG:  DB    "Saving ",0
+MNSAV:  DB    "Not saved: no room on A:.",0
         ENDSECTION PREFPT
         DEPHASE
 OV3LEN  EQU   ($-OV3BEG+127)/128

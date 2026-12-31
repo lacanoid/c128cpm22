@@ -215,6 +215,11 @@ proc main() {
         self.assertIsNone(self.compile(None, "tw", "--test", os.path.join(INC, "twww.hz")))
         self.assertIn("all 4 passed", self.run_com("tw"))
 
+    def test_bloki(self):
+        """the tests in bloki.hz"""
+        self.assertIsNone(self.compile(None, "bl", "--test", os.path.join(INC, "bloki.hz")))
+        self.assertIn("all 3 passed", self.run_com("bl"))
+
 
 if __name__ == "__main__":
     unittest.main()

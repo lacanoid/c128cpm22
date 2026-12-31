@@ -602,6 +602,7 @@ const DO_COPY  = 0x80
 const DO_SCALE = 0x81
 const DO_FRONT = 0x82
 const DO_BACK  = 0x83
+const DO_PLAIN = 0x84
 const DO_ADD   = 0x90           // + the kind
 const DO_STYLE = 0xA0           // + the style
 const DO_COLOUR = 0xB0          // + the colour
@@ -648,6 +649,7 @@ data colour_items: Item[] = {
 data view_items: Item[] = {
     { "Grid", 'G' },
     { "Redraw", 'R' },
+    { "Monochrome", DO_PLAIN },
 }
 // the Style menu is one of these, by the current element
 data line_items: Item[] = {
@@ -764,6 +766,7 @@ proc item_state(key: byte) -> byte {
         'U' { if gone.bytes == 0 { return UI_OFF } }
         K_TAB { if first.bytes == 0 { return UI_OFF } }
         'G' { if grid { return UI_CHECKED } }
+        DO_PLAIN { if hi_plain { return UI_CHECKED } }
     }
     var style = its_style(style_kind())
     var c = colour
@@ -1217,6 +1220,35 @@ proc save() -> bool {
 data no_gsx: byte[] = "GSXDRAW needs DDC128.PRL, and a video chip (VDC) with 64K\r\n$"
 data about: word[] = { 1, 1, 7, 1, 1, 1, 1, 1, 7, 1 }
 
+data loading: byte[] = "The graphics driver ...$"
+
+/// The screen as GSX's workstation 1, in colour, or 2, two colours and faster (docs/GRAPHICS.md). False: there is none
+proc open_screen(number: word) -> bool {
+    copy(&ints, &about, 20)
+    ints[0] = number
+    ints_out[0] = 0
+    gsx(1, 0, 10)
+    if ints_out[0] == 0 { return false }
+    hi_plain = number == 2
+    ints[0] = 1                         // nothing is drawn over the bar (GEM's vs_clip)
+    points[0] = 0
+    points[1] = 0
+    points[2] = 32767
+    points[3] = TOP
+    gsx(129, 2, 1)
+    return true
+}
+/// The other one. An ASSIGN.SYS without a number 2 leaves the colours on
+proc switch_colours() {
+    var number: word = 2
+    if hi_plain { number = 1 }
+    gsx(2, 0, 0)
+    bdos(9, (&loading) as word)
+    if !open_screen(number) { open_screen(1) }
+    menu_bar()
+    redraw()
+}
+
 /// What a key or an item does; false: the end
 proc command(k: byte) -> bool {
     switch k {
@@ -1254,6 +1286,7 @@ proc command(k: byte) -> bool {
             redraw()
         }
         'R' { redraw() }
+        DO_PLAIN { switch_colours() }
         else {
             if k >= DO_COLOUR && k < DO_COLOUR + 8 { change_colour(k - DO_COLOUR) } else if k >= DO_STYLE && k < DO_COLOUR {
                 change_style(k - DO_STYLE)
@@ -1281,17 +1314,8 @@ proc main() {
     picture = free_memory as *Picture
     ceiling = *(6 as *word) - 16
     empty()
-    copy(&ints, &about, 20)
-    gsx(1, 0, 10)
-    if ints_out[0] == 0 { fail(&no_gsx) }
-    if !hi_find() { fail(&no_gsx) }
+    if !hi_find() || !open_screen(1) { fail(&no_gsx) }
     hi_letters_ready()
-    ints[0] = 1                         // nothing is drawn over the bar (GEM's vs_clip)
-    points[0] = 0
-    points[1] = 0
-    points[2] = 32767
-    points[3] = TOP
-    gsx(129, 2, 1)
     set_menu(0, " File ", &file_items[0], len(file_items))
     set_menu(1, " Edit ", &edit_items[0], len(edit_items))
     set_menu(2, " Add ", &add_items[0], len(add_items))

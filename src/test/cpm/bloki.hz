@@ -1,0 +1,621 @@
+// bloki.hz - BLOKI.COM: the falling blocks as they first were, on a Soviet PDP-11 (the user, 2026-12-31: "make our own ...
+// like original ... from russian PDP 11. you can use russian fonts, too"). In HZ/M (docs/LANGUAGE.md); user area 3.
+//
+// The first version ran on an Elektronika 60, whose terminal had letters only: a block is [], the walls are <! and !>, the
+// words are Russian. So is this one, played by the same keys, and by the cursor keys too. E changes to English.
+//
+// That terminal's code had 7 bits: the Russian capitals were in the place of the small letters, a for A, w for V. The
+// texts here are written so, and the 32 glyphs go to the codes 80-9F while it runs; what was there comes back.
+
+program bloki
+stack 100
+limit 6000
+
+const WIDE = 10
+const HIGH = 20
+const WELL_COL = 26             // "<!", then 20 columns
+const WELL_ROW = 1
+const HELP_COL = 53
+const ESC = 27
+const S_OOPS  = 24              // sounds (docs/CONSOLE.md)
+const S_READY = 25
+const S_DING  = 26
+const S_GONG  = 27
+
+// ------------------------------------------------------------- the console
+
+asm {
+        INCLUDE "c128.inc"
+}
+asm proc find_bios() -> bool in Z trusted {
+        CALL  CMFIND
+        RET   NZ
+        LD    HL,(1)            ; its CONOUT
+        LD    DE,9
+        ADD   HL,DE
+        LD    (CONV+1),HL
+        XOR   A
+        RET
+}
+asm proc conout(c: byte in C) trusted {
+CONV:   JP    0
+}
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        JP    5
+}
+/// The console's settings: colours or not, columns ...
+asm proc settings() -> *byte in HL trusted {
+        LD    C,0
+        JP    CMCALL
+}
+/// The screen as they say, cleared
+asm proc set_screen() trusted {
+        LD    C,1
+        JP    CMCALL
+}
+asm proc set_glyphs(from: *byte in HL, n: byte in D, code: byte in E, reverse: byte in B) trusted {
+        LD    C,3
+        JP    CMCALL
+}
+asm proc get_glyphs(to: *byte in HL, n: byte in D, code: byte in E) trusted {
+        LD    C,4
+        JP    CMCALL
+}
+asm proc play(slot: byte in E) trusted {
+        LD    C,9
+        JP    CMCALL
+}
+proc say(s: *byte) {
+    var p = s
+    while *p != 0 {
+        var c = *p++
+        if c >= 0x60 { c += 0x20 }              // Russian
+        conout(c)
+    }
+}
+proc go(row: byte, col: byte) {
+    conout(ESC)
+    conout('=')
+    conout(row + 32)
+    conout(col + 32)
+}
+proc number(n: word) {
+    var digits: byte[5]
+    var many: byte = 0
+    var rest = n
+    loop {
+        var tens: word = 0
+        while rest >= 1000 {
+            rest -= 1000
+            tens += 100
+        }
+        while rest >= 10 {
+            rest -= 10
+            tens += 1
+        }
+        digits[many] = lo(rest) + '0'
+        many += 1
+        rest = tens
+        if rest == 0 { break }
+    }
+    for i in many..6 { conout(' ') }
+    while many != 0 {
+        many -= 1
+        conout(digits[many])
+    }
+}
+
+// ------------------------------------------------------------- time, chance
+
+/// CIA2's timer B counts timer A's hundredths of a second
+asm proc start_clock() trusted {
+        LD    BC,0DD0Dh
+        LD    A,3
+        OUT   (C),A
+        INC   C
+        XOR   A
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,4
+        LD    A,9852 & 255
+        OUT   (C),A
+        INC   C
+        LD    A,9852 >> 8
+        OUT   (C),A
+        LD    A,0FFh
+        INC   C
+        OUT   (C),A
+        INC   C
+        OUT   (C),A
+        LD    C,15
+        LD    A,51h
+        OUT   (C),A
+        DEC   C
+        LD    A,11h
+        OUT   (C),A
+        RET
+}
+/// Hundredths of a second since then (over and over from 0 after 11 minutes)
+asm proc now() -> word in HL trusted {
+        LD    BC,0DD07h
+NOW1:   IN    H,(C)
+        DEC   C
+        IN    L,(C)
+        INC   C
+        IN    A,(C)
+        CP    H
+        JR    NZ,NOW1
+        CPL
+        LD    H,A
+        LD    A,L
+        CPL
+        LD    L,A
+        RET
+}
+var seed: word = 0x1234
+asm proc random() -> byte in A trusted {
+        LD    HL,(SEED)
+        LD    A,H               ; xorshift
+        RRA
+        LD    A,L
+        RRA
+        XOR   H
+        LD    H,A
+        LD    A,L
+        RRA
+        LD    A,H
+        RRA
+        XOR   L
+        LD    L,A
+        XOR   H
+        LD    H,A
+        LD    (SEED),HL
+        RET
+}
+
+// ------------------------------------------------------------- the pieces
+
+data shapes: word[] = {         // 4 x 4 cells, the highest bit the first; each turned four times
+    0x0F00, 0x4444, 0x0F00, 0x4444,
+    0x0660, 0x0660, 0x0660, 0x0660,
+    0x0E40, 0x4C40, 0x4E00, 0x4640,
+    0x06C0, 0x4620, 0x06C0, 0x4620,
+    0x0C60, 0x2640, 0x0C60, 0x2640,
+    0x0E80, 0xC440, 0x2E00, 0x4460,
+    0x0E20, 0x44C0, 0x8E00, 0x6440
+}
+data pace: byte[] = { 60, 50, 42, 34, 27, 21, 16, 12, 8, 5 }    // a row takes so long at each level
+
+var field: byte[200]            // 1: a block lies there
+var goal:  byte[200]            // the same with the piece
+var seen:  byte[200]            // what the screen shows
+var piece: byte
+var turned: byte
+var px:    byte                 // its upper left corner; FFh is -1
+var py:    byte
+var next:  byte
+var level: byte
+var lines: word
+var score: word
+var best:  word
+var next_shown: bool
+var help_shown: bool
+var english:    bool
+
+proc shape(which: byte, turn: byte) -> word { return shapes[(which << 2) + turn] }
+proc cell(row: byte, col: byte) -> byte { return (row << 3) + row + row + col }
+
+/// Can it be there?
+proc fits(turn: byte, x: byte, y: byte) -> bool {
+    var bits = shape(piece, turn)
+    for r in 0..4 {
+        for k in 0..4 {
+            if bits >= 0x8000 {
+                if x + k >= WIDE || y + r >= HIGH { return false }
+                if field[cell(y + r, x + k)] != 0 { return false }
+            }
+            bits = bits << 1
+        }
+    }
+    return true
+}
+/// The piece in this list of cells
+proc stamp(to: *byte) {
+    var bits = shape(piece, turned)
+    for r in 0..4 {
+        for k in 0..4 {
+            if bits >= 0x8000 { *(to + word(cell(py + r, px + k))) = 1 }
+            bits = bits << 1
+        }
+    }
+}
+/// The screen as `goal`: only the cells that are not so yet
+proc draw_goal() {
+    var i: byte = 0
+    for r in 0..HIGH {
+        var at: byte = 0xFF                     // the column the cursor is at
+        for k in 0..WIDE {
+            var want = goal[i]
+            if seen[i] != want {
+                seen[i] = want
+                if at != k { go(WELL_ROW + r, WELL_COL + 2 + k + k) }
+                if want != 0 {
+                    conout('[')
+                    conout(']')
+                } else {
+                    conout(' ')
+                    conout('.')
+                }
+                at = k + 1
+            }
+            i += 1
+        }
+    }
+}
+proc draw() {
+    copy(&goal, &field, 200)
+    stamp(&goal[0])
+    draw_goal()
+}
+
+// ------------------------------------------------------------- what is beside the well
+
+data r_lines: byte[] = "polnyh strok:"
+data r_level: byte[] = "urowenx:     "
+data r_score: byte[] = "  s~et:      "
+data r_best:  byte[] = "  rekord:    "
+data e_lines: byte[] = "FULL LINES:  "
+data e_level: byte[] = "LEVEL:       "
+data e_score: byte[] = "  SCORE:     "
+data e_best:  byte[] = "  BEST:      "
+data r_help: byte[] =
+    "7: nalewo   9: naprawo  \0" +
+    "     8: poworot         \0" +
+    "4: uskoritx 5: sbrositx \0" +
+    "1: pokazatx sledu`}u`   \0" +
+    "0: steretx |tot tekst   \0" +
+    "  probel - sbrositx     \0" +
+    "E: ENGLISH   Q: konec   \0"
+data e_help: byte[] =
+    "7: LEFT     9: RIGHT    \0" +
+    "     8: TURN            \0" +
+    "4: FASTER   5: DROP     \0" +
+    "1: SHOW THE NEXT        \0" +
+    "0: ERASE THIS TEXT      \0" +
+    "  SPACE - DROP          \0" +
+    "E: RUSSIAN   Q: QUIT    \0"
+data empty_line: byte[] = "                        "
+
+proc either(russian: *byte, other: *byte) -> *byte {
+    if english { return other }
+    return russian
+}
+proc counts() {
+    go(1, 1)
+    say(either(&r_lines[0], &e_lines[0]))
+    number(lines)
+    go(2, 1)
+    say(either(&r_level[0], &e_level[0]))
+    number(word(level))
+    go(3, 1)
+    say(either(&r_score[0], &e_score[0]))
+    number(score)
+    if best != 0 {
+        go(4, 1)
+        say(either(&r_best[0], &e_best[0]))
+        number(best)
+    }
+}
+proc help() {
+    var p = either(&r_help[0], &e_help[0])
+    for i in 0..7 {
+        go(2 + i, HELP_COL)
+        if help_shown { say(p) } else { say(&empty_line[0]) }
+        p += 25
+    }
+}
+/// The next piece, if it is to be shown
+proc show_next() {
+    var bits = shape(next, 0)
+    for r in 0..4 {
+        go(10 + r, 9)
+        for k in 0..4 {
+            if bits >= 0x8000 && next_shown {
+                conout('[')
+                conout(']')
+            } else {
+                conout(' ')
+                conout(' ')
+            }
+            bits = bits << 1
+        }
+    }
+}
+proc draw_all() {
+    conout(26)
+    for r in 0..HIGH {
+        go(WELL_ROW + r, WELL_COL)
+        say("<!")
+        repeat WIDE { say(" .") }
+        say("!>")
+    }
+    go(WELL_ROW + HIGH, WELL_COL)
+    say("<!====================!>")
+    go(WELL_ROW + HIGH + 1, WELL_COL)
+    say("  \\/\\/\\/\\/\\/\\/\\/\\/\\/\\/")
+    fill(&seen, 0, 200)
+    counts()
+    help()
+}
+
+// ------------------------------------------------------------- the game
+
+/// A key as the game's own: '7' left, '9' right, '8' turn, '5' drop, '2' a row down; 0 none
+proc key() -> byte {
+    var k = bdos(6, 0xFF)
+    if k >= 'a' && k <= 'z' { k -= 32 }
+    switch k {
+        8 { return '7' }
+        12 { return '9' }
+        11 { return '8' }
+        10 { return '2' }
+        ' ' { return '5' }
+        3, ESC { return 'Q' }
+    }
+    return k
+}
+proc wait_key() -> byte {
+    loop {
+        var k = key()
+        random()
+        if k != 0 { return k }
+    }
+}
+proc new_piece() -> bool {
+    piece = next
+    loop {
+        next = random() & 7
+        if next != 7 { break }
+    }
+    turned = 0
+    px = 3
+    py = 0xFF                                   // (no piece has a block in its first row then)
+    show_next()
+    return fits(0, px, py)
+}
+/// Row r, if it is full, goes: what is above it comes down
+proc take_row(r: byte) -> bool {
+    var from = cell(r, 0)
+    for k in 0..WIDE { if field[from + k] == 0 { return false } }
+    var i = from + WIDE
+    while i > WIDE {                            // from the bottom up
+        i -= 1
+        field[i] = field[i - WIDE]
+    }
+    fill(&field, 0, WIDE)
+    return true
+}
+/// The full rows go
+proc clear_rows() {
+    var gone: byte = 0
+    for r in 0..HIGH {
+        if take_row(r) {
+            gone += 1
+            copy(&goal, &field, 200)
+            draw_goal()
+        }
+    }
+    if gone != 0 {
+        lines += word(gone)
+        if gone == 4 { play(S_GONG) } else { play(S_DING) }
+        var up = word(level + 1)
+        if level < 9 && lines >= (up << 3) + up + up {
+            level += 1
+            play(S_READY)
+        }
+    }
+}
+/// One game; false: enough
+proc game() -> bool {
+    fill(&field, 0, 200)
+    lines = 0
+    score = 0
+    next_shown = false
+    draw_all()
+    next = 7
+    while next == 7 { next = random() & 7 }
+    while new_piece() {
+        var worth = word(level + (level << 1)) + 27         // 24 and 3 for each level, less what it falls by itself
+        if !next_shown { worth += 5 }
+        draw()
+        var since = now()
+        loop {
+            var k = key()
+            var falls = false
+            var alone = now() - since >= word(pace[level])
+            switch k {
+                '7' { if fits(turned, px - 1, py) { px -= 1 } }
+                '9' { if fits(turned, px + 1, py) { px += 1 } }
+                '8' { if fits(turned + 1 & 3, px, py) { turned = turned + 1 & 3 } }
+                '5' {
+                    while fits(turned, px, py + 1) { py += 1 }
+                    draw()
+                    break
+                }
+                '2' { falls = true }
+                '4' {
+                    if level < 9 { level += 1 }
+                    counts()
+                }
+                '1' {
+                    next_shown = !next_shown
+                    show_next()
+                }
+                '0' {
+                    help_shown = !help_shown
+                    help()
+                }
+                'E' {
+                    english = !english
+                    counts()
+                    help()
+                }
+                'P' {
+                    wait_key()
+                    since = now()
+                }
+                'Q' { return false }
+            }
+            if alone || falls {
+                since = now()
+                if !fits(turned, px, py + 1) { break }
+                py += 1
+                if alone && worth > 5 { worth -= 1 }
+            }
+            if k != 0 || alone { draw() }
+        }
+        stamp(&field[0])
+        score += worth
+        clear_rows()
+        counts()
+    }
+    play(S_OOPS)
+    return true
+}
+/// The level to begin with: a digit; false: enough
+proc ask_level() -> bool {
+    conout(26)
+    loop {
+        go(10, 28)
+        say(either("wa{ urowenx? (0-9) - ", "YOUR LEVEL? (0-9) - "))
+        var k = wait_key()
+        if k == 'Q' { return false }
+        if k == 13 { k = '0' }
+        if k == 'E' { english = !english }
+        if k >= '0' && k <= '9' {
+            level = k - '0'
+            return true
+        }
+    }
+}
+proc once_more() -> bool {
+    if score > best { best = score }
+    counts()
+    go(WELL_ROW + HIGH + 2, WELL_COL)
+    say(either(" e}e raz? (Y/N) - ", " ONCE MORE? (Y/N) - "))
+    loop {
+        var k = wait_key()
+        if k == 'Y' || k == 'D' || k == 13 { return true }
+        if k == 'N' || k == 'Q' { return false }
+    }
+}
+
+var old_glyphs: byte[256]
+data no_bios: byte[] = "BLOKI needs the C128's console\r\n$"
+data no_room: byte[] = "BLOKI needs 80 columns: MODE CO80 or MODE MONO first\r\n$"
+
+proc main() {
+    if !find_bios() {
+        bdos(9, (&no_bios[0]) as word)
+        return
+    }
+    var set = settings()
+    if *(set + 1) != 80 {
+        bdos(9, (&no_room[0]) as word)
+        return
+    }
+    get_glyphs(&old_glyphs[0], 32, 0x80)
+    set_glyphs(&letters[0], 32, 0x80, 0)
+    var cursor = *(set + 2)
+    *(set + 2) = cursor & 0x9F | 0x20           // no cursor
+    var colour = *(set + 3)
+    *(set + 3) = 5                              // green
+    set_screen()
+    english = *(0x82 as *byte) == 'E'
+    help_shown = true
+    start_clock()
+    while ask_level() {
+        if !game() { break }
+        if !once_more() { break }
+    }
+    *(set + 2) = cursor
+    *(set + 3) = colour
+    set_screen()
+    conout(26)
+    set_glyphs(&old_glyphs[0], 32, 0x80, 0)
+}
+
+// 60-7F: 8 x 8 points each, from the set CYRILLIC.FN1 (tools/mkfn1.py; kbd's console font, GPL), a row higher: as
+// high as our digits
+data letters: byte[] = {
+    0x9C, 0xB6, 0xB6, 0xF6, 0xB6, 0xB6, 0x9C, 0x00,   // 60 Ю
+    0x0E, 0x36, 0xC6, 0xFE, 0xC6, 0xC6, 0xC6, 0x00,   // 61 А
+    0xFC, 0xC0, 0xC0, 0xFC, 0xC6, 0xC6, 0xFC, 0x00,   // 62 Б
+    0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xFE, 0x06, 0x00,   // 63 Ц
+    0x3C, 0x6C, 0x6C, 0x6C, 0x6C, 0xFE, 0xC6, 0x00,   // 64 Д
+    0xFC, 0xC0, 0xC0, 0xF8, 0xC0, 0xC0, 0xFE, 0x00,   // 65 Е
+    0x10, 0x7C, 0xD6, 0xD6, 0x7C, 0x10, 0x38, 0x00,   // 66 Ф
+    0xFE, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0x00,   // 67 Г
+    0xC6, 0x6C, 0x38, 0x10, 0x38, 0x6C, 0xC6, 0x00,   // 68 Х
+    0xC6, 0xC6, 0xCE, 0xDE, 0xF6, 0xE6, 0xC6, 0x00,   // 69 И
+    0x38, 0xC6, 0xCE, 0xDE, 0xF6, 0xE6, 0xC6, 0x00,   // 6A Й
+    0xC6, 0xCC, 0xD8, 0xF8, 0xCC, 0xC6, 0xC6, 0x00,   // 6B К
+    0x3E, 0x76, 0x66, 0x66, 0x66, 0xE6, 0xC6, 0x00,   // 6C Л
+    0xC6, 0xFE, 0xD6, 0xC6, 0xC6, 0xC6, 0xC6, 0x00,   // 6D М
+    0xC6, 0xC6, 0xC6, 0xC6, 0xFE, 0xC6, 0xC6, 0x00,   // 6E Н
+    0x7C, 0xEE, 0xC6, 0xC6, 0xC6, 0xEE, 0x7C, 0x00,   // 6F О
+    0xFE, 0xC6, 0xC6, 0xC6, 0xC6, 0xC6, 0xC6, 0x00,   // 70 П
+    0x7E, 0xC6, 0xC6, 0x7E, 0x36, 0xE6, 0xC6, 0x00,   // 71 Я
+    0xFC, 0xC6, 0xC6, 0xFC, 0xC0, 0xC0, 0xC0, 0x00,   // 72 Р
+    0x7C, 0xC6, 0xC0, 0xC0, 0xC0, 0xC6, 0x7C, 0x00,   // 73 С
+    0x7E, 0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00,   // 74 Т
+    0xC6, 0xC6, 0xC6, 0x7E, 0x06, 0xC6, 0x7C, 0x00,   // 75 У
+    0xD6, 0xD6, 0x7C, 0x10, 0x7C, 0xD6, 0xD6, 0x00,   // 76 Ж
+    0xF8, 0xCC, 0xCC, 0xFC, 0xC6, 0xC6, 0xFC, 0x00,   // 77 В
+    0xC0, 0xC0, 0xF0, 0xD8, 0xCC, 0xCC, 0xF8, 0x00,   // 78 Ь
+    0xC2, 0xC2, 0xE2, 0xF2, 0xDA, 0xDA, 0xF2, 0x00,   // 79 Ы
+    0x3C, 0x66, 0x06, 0x3C, 0x06, 0xC6, 0x7C, 0x00,   // 7A З
+    0xD6, 0xD6, 0xD6, 0xD6, 0xD6, 0xD6, 0xFE, 0x00,   // 7B Ш
+    0x7C, 0xC6, 0x06, 0x7E, 0x06, 0xC6, 0x7C, 0x00,   // 7C Э
+    0xD6, 0xD6, 0xD6, 0xD6, 0xD6, 0xFE, 0x06, 0x00,   // 7D Щ
+    0xC6, 0xC6, 0xC6, 0x7E, 0x06, 0x06, 0x06, 0x00,   // 7E Ч
+    0xF0, 0x30, 0x38, 0x3C, 0x36, 0x36, 0x3C, 0x00    // 7F Ъ
+}
+
+// ------------------------------------------------------------- tests (tools/hzm.py --test; tests/test_hzm.py)
+
+test "the walls" {
+    fill(&field, 0, 200)
+    piece = 0                                   // four in a row
+    check fits(0, 0, 5) && !fits(0, 0xFF, 5)
+    check fits(0, 6, 5) && !fits(0, 7, 5)
+    check fits(0, 3, 18) && !fits(0, 3, 19)     // it is in its second row
+    check fits(1, 0xFF, 16) && !fits(1, 0xFF, 17)       // upright: in its second column
+    field[cell(7, 4)] = 1
+    check !fits(0, 3, 6) && fits(0, 5, 6) && fits(0, 0, 6)     // (columns 0 to 3)
+}
+test "every piece has four blocks, however turned" {
+    for p in 0..7 {
+        for t in 0..4 {
+            var bits = shape(p, t)
+            var n: byte = 0
+            repeat 16 {
+                if bits >= 0x8000 { n += 1 }
+                bits = bits << 1
+            }
+            check n == 4
+            check shape(p, 0) < 0x1000          // nothing in the first row when it comes
+        }
+    }
+}
+test "a full row goes" {
+    fill(&field, 0, 200)
+    for k in 0..WIDE { field[cell(19, k)] = 1 }
+    field[cell(18, 2)] = 1
+    field[cell(0, 9)] = 1
+    check !take_row(18) && take_row(19)
+    check field[cell(19, 2)] == 1 && field[cell(19, 3)] == 0
+    check field[cell(1, 9)] == 1 && field[cell(0, 9)] == 0
+    check !take_row(19)
+}

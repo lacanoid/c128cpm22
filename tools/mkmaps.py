@@ -92,7 +92,8 @@ MAPS = {
     ])]),
     "vdc": ("The video chip's own memory (64K)", [("Text", [
         (0xC000, 0xFFFF, "data", "Picture of the screen", "C= P, until SCREEN SAVE"),
-        (0x4000, 0xBFFF, "none", "", ""),
+        (0xA000, 0xBFFF, "data", "TWDESK's desktop", "while a program runs"),
+        (0x4000, 0x9FFF, "none", "", ""),
         (0x3000, 0x3FFF, "sys", "Second font", "MouseText, frames, icons"),
         (0x2000, 0x2FFF, "sys", "First font", "ASCII; 80-FF for 8-bit sets"),
         (0x1000, 0x1FFF, "none", "Spare", "TWIN draws here before it shows"),
@@ -100,14 +101,16 @@ MAPS = {
         (0x0000, 0x07FF, "prog", "Characters", "80 x 25, and a row of drive lights"),
     ]), ("GSX: 640 x 200", [
         (0xC000, 0xFFFF, "data", "Spare", "what dialogs cover; block copies"),
-        (0x9F40, 0xBFFF, "none", "", ""),
+        (0xA000, 0xBFFF, "data", "TWDESK's desktop", "while a program runs"),
+        (0x9F40, 0x9FFF, "none", "", ""),
         (0x8000, 0x9F3F, "prog", "Colours, 8000 bytes", "two for each 8 x 2 points"),
         (0x7E80, 0x7FFF, "none", "", ""),
         (0x4000, 0x7E7F, "prog", "Points, 16000 bytes", "80 a row"),
         (0x0000, 0x3FFF, "none", "The text, kept", "back when the program ends"),
     ]), ("Low-res: 160 x 100", [
         (0xC000, 0xFFFF, "data", "Picture of the screen", ""),
-        (0x9F40, 0xBFFF, "none", "", ""),
+        (0xA000, 0xBFFF, "data", "TWDESK's desktop", "while a program runs"),
+        (0x9F40, 0x9FFF, "none", "", ""),
         (0x8000, 0x9F3F, "prog", "Colours, 8000 bytes", "two points of any colour each"),
         (0x7E80, 0x7FFF, "none", "", ""),
         (0x4000, 0x7E7F, "sys", "F0h all over", "left half, right half"),

@@ -29,6 +29,8 @@ struct Event {
     button: byte
 }
 var event: Event
+var hi_plain: bool              // the driver was opened as workstation 2: two colours, none for cells (the program sets it)
+var hi_other: byte              // FFh there where letters are dark on a colour: their points are turned round
 var TWNC:  byte = 80
 var TWAT:  byte
 var TWFRM: byte
@@ -184,6 +186,8 @@ HGF4:   POP   BC
 }
 /// The text s (letters 01-7F, a 0 behind it) in the bitmap, its first letter's top row at `at`
 asm proc hi_letters(s: *byte in DE, at: word in HL) trusted {
+        LD    A,(HI_OTHER)
+        LD    (HLT9+1),A
         LD    C,0               ; the row
 HLT1:   PUSH  BC
         PUSH  DE
@@ -224,6 +228,7 @@ HLT8:   IN    A,(C)
         JR    NC,HLT8
         INC   C
         LD    A,(HL)
+HLT9:   XOR   0                 ; patched: HI_OTHER
         OUT   (C),A
         DEC   C
         JR    HLT6
@@ -240,9 +245,13 @@ asm proc hi_run(at: word in HL, c: byte in E, n: byte in D) trusted {
         POP   HL
         LD    B,8
 HRN1:   PUSH  BC
+        PUSH  HL
 HRN2:   LD    A,(0)             ; patched: this row of the letter
+        LD    HL,HI_OTHER
+        XOR   (HL)
         LD    E,A
         LD    B,1
+        POP   HL
         CALL  HIF1
         PUSH  HL
         LD    HL,(HRN2+1)       ; 128 further the next one
@@ -256,6 +265,10 @@ HRN2:   LD    A,(0)             ; patched: this row of the letter
 }
 /// So many rows of points of a box: its left side's (from `at` on), n blank bytes (two or more), its right side's
 asm proc hi_sides(at: word in HL, side: byte in E, n: byte in D, rows: byte in B) trusted {
+        LD    A,(HI_OTHER)
+        LD    (HSD3+1),A
+        XOR   E
+        LD    E,A
 HSD1:   PUSH  BC
         CALL  HIADR
         LD    A,31
@@ -266,7 +279,7 @@ HSD2:   IN    A,(C)
         RLA
         JR    NC,HSD2
         INC   C
-        XOR   A
+HSD3:   LD    A,0               ; patched: HI_OTHER
         OUT   (C),A
         LD    A,30
         CALL  HISEL
@@ -300,7 +313,11 @@ proc hi_attrs_at(row: byte, col: byte) -> word { return HI_ATTRS + word(row) * 3
 
 /// TWIN's attribute as this screen has colours: the letters' on black, or black on it
 proc hi_colours() -> byte {
-    if TWAT & 0x40 != 0 { return TWAT << 4 }
+    hi_other = 0
+    if TWAT & 0x40 != 0 {
+        if hi_plain { hi_other = 0xFF }
+        return TWAT << 4
+    }
     return TWAT & 15
 }
 // The box drawn last: from this row on it is still blank, in these colours, so blanks need not be written again
@@ -423,6 +440,7 @@ proc hi_move(k: *Kept, back: bool) {
         repeat lines { at += word(k.cols) }
         from = hi_attrs_at(k.row, k.col)
         lines = k.rows << 2
+        if hi_plain { break }
     }
     if !back { hi_free = at }
     hi_fresh.end = 0

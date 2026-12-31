@@ -356,32 +356,61 @@ BF1:    LD    HL,(VREC)
         CALL  RUTYP
         LD    HL,MDOTS
         CALL  BMSTR
-        LD    HL,BMSG           ; its length: the box 4 wider
+        LD    HL,BMSG           ; its length: the box 6 wider
         EX    DE,HL
         OR    A
         SBC   HL,DE
         LD    A,L
-        ADD   A,4
+        ADD   A,6
         LD    C,A
-        LD    B,3
         CALL  TWBEG
         LD    A,0Fh
         LD    (TWAT),A
-        LD    A,(TWNC)
-        SUB   C
-        SRL   A
-        LD    E,A
-        LD    D,11
+        CALL  BUSYSZ
         PUSH  DE
         CALL  VBOX
         POP   DE
         INC   D
         INC   E
         INC   E
+        CALL  BUSYHG
         LD    HL,BMSG
         CALL  VTEXT
         CALL  TWEND
         JP    HGON
+; BUSYSZ - the place of a busy box C wide (D, E, B, C as VBOX's): in the middle, 3 rows, but as large
+; as the one that is there at least (the user: no smaller one on top of another). BXW = 0: none is
+BUSYSZ: LD    A,(BXW)
+        OR    A
+        JR    NZ,BSZ1
+        LD    HL,3*256+11
+        LD    (BXTOP),HL
+BSZ1:   CP    C
+        JR    NC,BSZ2
+        LD    A,C
+BSZ2:   LD    C,A
+        LD    (BXW),A
+        LD    A,(TWNC)
+        SUB   C
+        SRL   A
+        LD    E,A
+        LD    HL,(BXTOP)
+        LD    D,L
+        LD    B,H
+        RET
+BXTOP:  DB    11,3              ; its first row, its rows
+BXW:    DB    0                 ; its width
+; BUSYHG - MouseText's hourglass at D, E, white in the boxes' colour; E 2 further (the user:
+; before the text of what is slow)
+BUSYHG: LD    A,8Fh             ; the second set
+        LD    (TWAT),A
+        LD    A,43h
+        CALL  VCELL
+        LD    A,0Fh
+        LD    (TWAT),A
+        INC   E
+        INC   E
+        RET
 ; BMSTR - the string HL to DE, 0 after it
 BMSTR:  LD    A,(HL)
         LD    (DE),A
@@ -394,19 +423,15 @@ BMSTR:  LD    A,(HL)
 BUSYBX: CALL  TWBEG
         LD    A,0Fh
         LD    (TWAT),A
-        LD    A,(TWNC)          ; 22 wide, rows 11-13
-        SUB   22
-        SRL   A
-        LD    E,A
-        LD    D,11
-        LD    BC,0316h
+        LD    C,22
+        CALL  BUSYSZ
         PUSH  DE
         CALL  VBOX
         POP   DE
         INC   D
         INC   E
         INC   E
-        INC   E
+        CALL  BUSYHG
         LD    HL,MREAD
         CALL  VTEXT
         LD    HL,NBUF
@@ -568,6 +593,10 @@ VWL:    CALL  TWEVNT
         AND   2                 ; a page on (upper half: back)
         JR    NZ,VWX
         LD    A,L
+        CP    2                 ; the frame's top has a close box, the last line the keys
+        JR    C,VWX
+        CP    24
+        JR    Z,VWX
         CP    12
         LD    A,'B'
         JR    C,VWK2
@@ -774,6 +803,9 @@ VDRAW:  CALL  TWBEG
         LD    C,A
         LD    B,23
         CALL  VBOX
+        LD    DE,0100h          ; (a click there: back)
+        LD    A,G_CLOSE
+        CALL  GCELL
         LD    HL,NBUF           ; the title: " NAME.EXT  text "
         LD    (HL),' '
         INC   HL
@@ -1404,6 +1436,14 @@ RU1A:   LD    A,(HL)
         CALL  RUTYP
         JR    RU1C
 RU1B:   CALL  RUNAM
+        LD    HL,INARG          ; its arguments (ASKARG)
+        LD    A,(HL)
+        OR    A
+        JR    Z,RU1C
+        LD    A,' '
+        LD    (DE),A
+        INC   DE
+        CALL  BMSTR
 RU1C:
         LD    HL,CMD1
         CALL  CMDEND
@@ -1551,6 +1591,7 @@ RUU1:   ADD   A,'0'
         POP   BC
         RET
 MTWRUN: DB    ":TWRUN "
+MRUNNL: DB    0Dh,0Ah,"$"
 MZ3ENV: DB    "Z3ENV"
 ZENV:   DW    0                 ; HL at our start
 HFUSR:  DB    0                 ; the user area we are in: 0 or (not 0) USR
@@ -1766,6 +1807,9 @@ LV1:    LD    A,(HL)
 LV2:    LD    A,(CMV3)
         OR    A
         JP    Z,0
+        LD    DE,MRUNNL         ; (CP/M 3's CCP starts no line of its own: what
+        LD    C,9               ; the program says has to be below, for TWDESK's
+        CALL  BDOS              ; look at the cursor afterwards)
         LD    HL,CMD1+1
         JP    C3CHN
         ENDIF

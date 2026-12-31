@@ -163,6 +163,28 @@ lit whole cells; a dashed level line spoiled the row beside it in a box. Where t
 
 It does not look at the screen's edges or at the clipping rectangle. For windows and menus over a picture; hiui.hz still does its own. Tried on the host only, no program uses it yet.
 
+**Two colours a cell, mixed: function 130** (ours, 2026-12-31; the user: "fast char cell aligned halftone fill. background,foreground,halftone value"). 16 colours
+become some hundreds this way: two of them and one of six halftones in each cell of 8 x 2 points.
+
+| | |
+| --- | --- |
+| control | 130; 1 point in; 1 + n numbers in |
+| points | the upper left corner of the first cell |
+| intin[0] | how high: pairs of rows; + 256 x (how many cells wide each number is, less one) |
+| intin[1..n] | a number for each piece across: the colour of the pattern's points, + 16 x the colour between them, + 256 x the filling: 1-6 halftones from thin to thick, 7 all, 8-13 hatches |
+
+The colours are the VDC's own numbers here (docs/VDCMODES.md), not GSX's. One number makes a box; 80 of them, once for each two rows, a picture of 80 x 100 cells
+(2.8 s in VICE, mostly the calls). It does not look at the screen's edges. CKGSX's sunset is drawn with it: some 40 mixtures.
+
+**Workstation 2: two colours** (2026-12-31; the user: "monochrome mode for bitmap as well, which skips attribute handling"). Function 1 with
+2 as its first number instead of 1. Colour 0 is black, all others are white; the cells' colours are set once and never looked at again. 14 to
+27% faster than colour in VICE, for lines, areas and letters (docs/SPEED.md "Drawing"): the rest of the time is the dots', which are the same.
+
+- GSXDRAW: View > Monochrome. A picture keeps its colours, they are only not shown.
+- With an ASSIGN.SYS that has a line for 1, a second one is needed: `02 A:DDC128`. Without the file it works by itself.
+- It is one driver: both halves are assembled a second time (`MONO` = 1), both kinds have the same addresses, and tools/mkprl.py puts the bytes that
+  differ behind each half as patches. So an `IF MONO` in ddcdraw.hz or ddcfast.s needs as many bytes either way.
+
 **Clipping, function 129** (2026-12-31), as GEM's `vs_clip`: control[0] = 129, one number, 1 and two corners in GSX's coordinates, or 0: the whole screen
 again. Nothing is drawn outside, whatever the call; clearing the screen (3) and the graphic cursor are not clipped, and opening ends it. The driver answers with the
 number: one that does not know the call gives no answer (control[4] stays 0). Lines that leave the rectangle are gone through point by point by the Z80, slower than others.
@@ -208,7 +230,7 @@ program started by GSX.COM, and GSXTEST, which has DRI's loader, with our GSX.SY
 The driver took 10.7 KB of the program's memory; now it takes 3. DDC128.PRL holds two programs:
 
 - **ddc128.hz**, 3 KB in the TPA: what needs CP/M (keys, the text screen, the escapes), and loading and calling the other.
-- **ddcdraw.hz**, 9.7 KB in bank 0: everything that draws. 20 bytes are left there.
+- **ddcdraw.hz**, 9.7 KB in bank 0: everything that draws. 1 byte is left there.
 
 **Where**: the sector cache keeps several places for each position on a track, side by side in memory. Its last set is
 10 KB in one piece (A800-CFFF; CP/M 3: 6000-87FF), and is lent to the driver (docs/DESIGN.md "Borrowing from the disk
@@ -239,7 +261,7 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
 - **Add**: arc, bar, circle, disc, lines, markers, polygon, text, wedge; a rubber band shows the next line.
 - **Color, Style**: a check mark shows the one in use. They change the current element; if there is none, they are for the next new one. The
   Style menu is the lines', fillings', markers' or letters', by the current element, or else by what was added last.
-- **View**: Grid (G), Redraw (R).
+- **View**: Grid (G), Redraw (R), Monochrome (black and white, drawn faster).
 - One element is the **current** one, with a dashed frame, its extent. PICK on an element makes it the current one, again: the one
   behind it. A grid of 20 x 10 points, to which points snap.
 - Nothing is drawn over the bar: the driver clips (function 129).

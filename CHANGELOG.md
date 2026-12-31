@@ -10,6 +10,20 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **TWDESK**: its menu Options is called Special now and has **Restart** (it asks first); Settings in the Desk menu is called Setup, as the program is.
   When it starts a program the mouse pointer goes away until the mouse moves.
   DEL goes up a folder now; SHIFT D puts files in the trash.
+  The boxes for what takes a while ("Reading A0:...", "Starting ...", copying) have an hourglass before the text,
+  and none is drawn on top of a larger one.
+  **It asks for arguments** when a program is opened, as GEM does for a .TTP; not for window programs (TWCLOCK, GSXDRAW, SETUP and so on).
+  After a program a click brings the desktop back too, not only a key, and the window is where it was saved.
+  A click on a desktop file's name counts as one on its icon. The text viewer has a close box.
+  **Documents have emblems** as programs do: a pencil for pictures, an owl for BBC BASIC, braces for sources, notes, letters, a camera and so on.
+  **Its picture is back at once** after a program (64K video chip): after 3 s from a 1581 instead of 9, on the desktop disk after half a second; then
+  it reads the rest.
+- **BLOKI**, falling blocks as they first were on a Soviet PDP-11, in user area 3: blocks of `[]`, the Russian texts in Cyrillic letters, the old keys (7 left,
+  9 right, 8 turn, 5 or SPACE drop) and the cursor keys. E changes to English, `BLOKI E` starts so.
+- **GSX in two colours**: View > Monochrome in GSXDRAW, workstation 2 for other programs; lines, areas and letters are drawn 14 to 27% faster.
+- **Some hundred colours in GSX programs**: cells of two colours mixed with a halftone (function 130 of our driver). CKGSX in user area 6 shows a sunset with it.
+- **A desktop disk**, `make desktop`: it starts in TWDESK in colour with the mouse on, programs and pictures in named folders, and TWDESK is its
+  shell: a program ends in the desktop at once, with no CCP in between. On ZPM3's BDOS, so it is one to build at home, not in images/.
 - **Menus and dialogs over a picture open in half the time** they took at first: a menu in 0.25 s.
 - **GSXDRAW has pull-down menus** at the top of the picture: File, Edit, Add, Color, Style, View, for mouse and keys, with shortcuts, check marks,
   and grey for what cannot be done now. A click on an element makes it the current one, TAB goes to the next. DR Draw's two lines of menus are gone.
@@ -21,14 +35,17 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The GSX driver can keep drawing inside a rectangle** (function 129, GEM's `vs_clip`): the first step to windows over a picture.
 - **The pointer in GSX programs and their dialogs** is a cross everywhere, and is drawn in half the time.
 - **The front window's title bar** is white down to its last row again, not only under the title (TWDESK, TWDEMO, the accessories).
-- **Find That Mine!** by Miguel Garcia (GPL), a minesweeper, in user area 3: `FTM`. On all disks but ZSDOS's.
+- **Find That Mine!** by Miguel Garcia (GPL), a minesweeper, in user area 3: `FTM`. On the CP/M 3 disks.
+- **ZSDOS's disk** has all eleven pictures for GSXDRAW now; CWORDLE and its word list made room for them.
 - **ZPM3's disk is without BBC BASIC and its samples**, to have some room again.
 
 ### Fixed
 
+- **A short message of a program started from TWDESK** on CP/M 3 was gone before it could be read.
 - **An unneeded warm boot at start** on CP/M 2.2, with `SET=NET` in CONFIG.INI and no NET.COM on the disk. In v0.10.
 - **In GSX programs, text, dashed lines and XOR over a box in the same colour** did not show, or lost their background; a line over a cell array's
   black cells lit whole cells; a dashed level line spoiled the row beside it in a box.
+- **In GSX programs, large letters and see-through hatches** could spoil the colours of the row of dots next to them.
 - **GSXDRAW's question before a changed picture is lost** had an empty button in the middle ("forget the picture"), and drawing it wrote
   over some memory. In v0.10.
 

@@ -12,6 +12,13 @@
 ;
 ; It loads the program itself, from RUNORG: at most 48K, and no program
 ; with RSXs (the CCP's loader attaches those).
+;
+; SHELL defined: deskccp.com, the desktop disk's CCP.COM (the user, 2026-12-31:
+; "can we make twdesk a proper shell, like instead of ccp?"; docs/TWIN.md
+; "TWDESK as the shell"). The BIOS keeps a copy of it, so each warm boot
+; has it at once. It says nothing: no command waits -> TWDESK; TWDESK's own
+; "program!TWDESK ..." -> the program, then TWDESK; anything else, and
+; after TWDESK's Quit -> Digital Research's CCP, DRICCP.COM.
 ;=====================================================================
         CPU   Z80
         ORG   0100h
@@ -19,6 +26,7 @@
 BDOS    EQU   5
 RUNORG  EQU   0C000h
 
+        IFNDEF SHELL
         LD    A,(0007h)         ; room up there?
         CP    (RUNORG+400h)>>8
         JR    C,NOROOM
@@ -47,12 +55,22 @@ NOROOM: LD    DE,MNOT
         CALL  BDOS
         JP    0
 MNOT:   DB    "TWRUN: for TWDESK on CP/M 3.",0Dh,0Ah,"$"
+        ELSEIF
+        LD    HL,IMG
+        LD    DE,RUNORG
+        LD    BC,IMGL
+        LDIR
+        JP    RUNORG
+        ENDIF
 
 IMG:
         PHASE RUNORG
         LD    SP,RSTACK
+        IFDEF SHELL
+        INCLUDE "deskccp.inc"
+        ENDIF
         LD    HL,LINE
-        CALL  SKIPB
+RUNLIN: CALL  SKIPB
         LD    A,(HL)            ; the user area, two digits
         SUB   '0'
         CP    2
@@ -79,7 +97,7 @@ IMG:
         JP    NC,BAD
         LD    (DRV),A
         INC   HL
-        CALL  SKIPB
+RUNPRG: CALL  SKIPB
         LD    (NAME),HL
         LD    DE,FCB            ; the program's name
         CALL  PARSE
@@ -95,17 +113,34 @@ IMG:
         LD    E,A
         LD    C,14
         CALL  BDOS
+        IFDEF SHELL
+        LD    A,(QUIET)         ; TWDESK: its start (twstart.z80) is behind us in
+        OR    A                 ; CCP.COM, which the BIOS keeps in memory: no disk
+        JP    NZ,NOTDSK
+        LD    HL,IMG+IMGL
+        LD    DE,0100h
+        LD    BC,0800h
+        LDIR
+        JP    LD2B
+NOTDSK:
+        ENDIF
         LD    A,(USR)           ; there, or in user 0
         CALL  OPEN
         JR    NZ,LOAD
         XOR   A
         CALL  OPEN
         JP    Z,NOTFND
-LOAD:   LD    HL,0100h
+LOAD:   LD    E,32              ; 4K a read: record by record it is slow
+        LD    C,44
+        CALL  BDOS
+        LD    HL,0100h
 LD1:    PUSH  HL
         LD    A,H               ; up to us
-        CP    RUNORG>>8
-        JP    NC,TOOBIG
+        CP    (RUNORG>>8)-0Fh
+        JR    C,LD1A
+        CALL  LONE
+        JP    TOOBIG
+LD1A:
         EX    DE,HL
         LD    C,26
         CALL  BDOS
@@ -115,12 +150,16 @@ LD1:    PUSH  HL
         POP   HL
         OR    A
         JR    NZ,LD2
-        LD    DE,128
+        LD    DE,4096
         ADD   HL,DE
         JR    LD1
-LD2:    LD    A,(0100h)         ; a RET first: RSXs behind it
+LD2:    CALL  LONE
+        LD    A,(0100h)         ; a RET first: RSXs behind it
         CP    0C9h
         JP    Z,TOOBIG
+        IFDEF SHELL
+LD2B:   CALL  DSTART
+        ENDIF
         LD    A,(USR)
         CALL  SETUSR
         LD    DE,0080h
@@ -163,6 +202,9 @@ TL3:    LD    (DE),A
         PUSH  HL
         JP    0100h
 
+LONE:   LD    E,1
+        LD    C,44
+        JP    BDOS
 ; OPEN - FCB in user area A: NZ if it is there
 OPEN:   CALL  SETUSR
         LD    HL,FCB+12
@@ -265,6 +307,11 @@ PEND:   OR    A
         CP    '['
         RET
 
+        IFDEF SHELL
+NOTFND  EQU   DFAIL
+TOOBIG  EQU   DFAIL
+BAD     EQU   DFAIL
+        ELSEIF
 NOTFND: LD    HL,(NAME)         ; "VI?", as the CCP
 NF1:    LD    A,(HL)
         CP    21h
@@ -287,6 +334,7 @@ SAY:    LD    C,9
 MQ:     DB    "?",0Dh,0Ah,"$"
 MBIG:   DB    "TWRUN: too big, or it has RSXs: start it from user 0.",0Dh,0Ah,"$"
 MBAD:   DB    "TWRUN uuD PROGRAM ...",0Dh,0Ah,"$"
+        ENDIF
 TCOM:   DB    "COM"
 USR:    DB    0
 DRV:    DB    0

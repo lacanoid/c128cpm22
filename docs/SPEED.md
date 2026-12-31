@@ -629,6 +629,27 @@ xychart-beta horizontal
   halftone box whose sides are inside of cells went from 446 ms to 330 (against the day before; not measured in v0.10).
 - CP/M 3 draws at the same speed: the driver does the work, the system is hardly in it.
 
+**In two colours** (workstation 2, docs/GRAPHICS.md; `CKDRAW M`; VICE, PAL, CP/M 2.2, 2026-12-31):
+
+| milliseconds | colour | two colours | |
+| --- | ---: | ---: | ---: |
+| clear the screen | 40.0 | 40.0 | |
+| slanted line, 600 x 100 dots | 159.9 | 127.6 | -20% |
+| upright line, 150 dots | 71.0 | 61.8 | -13% |
+| level line, 600 dots | 16.6 | 12.8 | -23% |
+| slanted line in XOR | 180.2 | 130.7 | -27% |
+| solid box, 400 x 150 | 61.9 | 48.9 | -21% |
+| box with a halftone, 400 x 150 | 199.7 | 163.5 | -18% |
+| filled triangle, 300 x 150 | 757.8 | 557.6 | -26% |
+| filled circle, radius 80 | 666.9 | 557.2 | -16% |
+| 40 letters, at a multiple of 8 dots | 102.8 | 88.3 | -14% |
+| 40 letters, anywhere else | 240.5 | 191.1 | -21% |
+| cell array of 4 colours, 200 x 100 | 182.0 | 141.6 | -22% |
+| a box of two colours mixed, 400 x 150 (function 130) | 82.4 | | |
+| a picture of 80 x 100 such cells | 2785.5 | | |
+
+(Letters off the cells take 10% longer than in the table above: a large letter's first and last row no longer spoils its neighbours' colours.)
+
 ### TWIN: text and picture
 
 ```mermaid

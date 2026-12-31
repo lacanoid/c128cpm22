@@ -94,7 +94,22 @@ var mark_size: byte = 1
 // ------------------------------------------------------------- colours
 
 // VDC colours are RGBI, red = 8
-data first_map: byte[] = { 0, 9, 5, 3, 7, 13, 11, 15, 15, 15, 15, 15, 15, 15, 15, 15 }
+// Two colours (workstation 2, ddcfast.s MONO): all but colour 0 are 15 and stay so. This program is assembled for that too, and
+// what differs, byte by byte, is a patch in the driver's file: so each IF MONO has as many bytes either way
+extern var first_map: byte[16]
+extern var LAST_MAP: byte       // colours from here on cannot be changed
+extern var LEVEL:    byte       // what `careful` is for a row alone: SHARED, but nothing is shared where there are no colours
+asm {
+        IF    MONO
+FIRST_MAP: DB 0,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15
+LAST_MAP: DB  0
+LEVEL:  DB    0
+        ELSE
+FIRST_MAP: DB 0,9,5,3,7,13,11,15,15,15,15,15,15,15,15,15
+LAST_MAP: DB  16
+LEVEL:  DB    80h
+        ENDIF
+}
 var map:   byte[16]
 var asked: word[48]             // red, green, blue of each as they were asked for: 0-1000
 
@@ -199,13 +214,10 @@ asm proc row_at(row: byte in A) -> word in HL keeps BC {
 proc clear() {
     paper = map[0]
     var at = BITMAP
-    repeat 64 {
-        VDC_FILL(at, 0, 0)
-        at += 256
-    }
-    at = ATTRS
-    repeat 32 {
-        VDC_FILL(at, paper << 4 | 15, 0)
+    repeat 96 {                                 // (the colours are behind it)
+        var with: byte = 0
+        if at >= ATTRS { with = paper << 4 | 15 }
+        VDC_FILL(at, with, 0)
         at += 256
     }
 }
@@ -232,9 +244,8 @@ BTO1:   RRCA
         DJNZ  BTO1
         RET
 }
-proc put(row: byte, col: byte, mask: byte) { SPAN(row, col + 1, 0, mask, 0) }
-
 var careful: byte               // SHARED for a line, a box's edge
+proc put(row: byte, col: byte, mask: byte) { SPAN(row, col + 1 | careful, 0, mask, 0) }
 
 /// The points x0 to x1 - 1 of a row.
 proc run(row: word, x0: word, x1: word) {
@@ -318,6 +329,7 @@ proc flush() {
     var mask = held_on | held_off
     if mask != 0 {
         pattern = held_on
+        careful = SHARED
         put(held_row, held_col, mask)
     }
     held_on = 0
@@ -373,7 +385,7 @@ proc line_to(x1: word, y1: word) {
         held_row = lo(y)
         held_col = lo(x1 >> 3)
         pattern = 0xFF
-        careful = SHARED
+        careful = LEVEL
         run(y, from, to)
         careful = 0
         return
@@ -458,7 +470,7 @@ struct Edge {                   // all with BIAS
     rest: word                  //   and 1 more when these add up to its rows
     sum:  word
 }
-var edges: Edge[76]
+extern var edges: Edge[76]      // (its memory: asm below)
 var n_edges: byte
 var order: byte[76]             // them by their first row
 
@@ -525,29 +537,29 @@ proc add_edge(i: byte, k: byte) {
         e.rest = rest
     }
 }
-data halftones: byte[] = {      // 1 the lightest
-    0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00,
+data tones: byte[] = {
+    0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00,     // 1-6 halftones, 1 the lightest
     0x88, 0x22, 0x88, 0x22, 0x88, 0x22, 0x88, 0x22,
     0x55, 0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22,
     0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA,
     0x77, 0xDD, 0x77, 0xDD, 0x77, 0xDD, 0x77, 0xDD,
-    0x77, 0xFF, 0xDD, 0xFF, 0x77, 0xFF, 0xDD, 0xFF
-}
-data hatches: byte[] = {        // upright, level, two slopes, both of each
-    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
+    0x77, 0xFF, 0xDD, 0xFF, 0x77, 0xFF, 0xDD, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,     // 7 all
+    0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,     // 8-13 hatches: upright, level, two slopes, both of each
     0xFF, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00,
     0x03, 0x0C, 0x30, 0xC0, 0x03, 0x0C, 0x30, 0xC0,
     0xC0, 0x30, 0x0C, 0x03, 0xC0, 0x30, 0x0C, 0x03,
     0xFF, 0x80, 0x80, 0x80, 0xFF, 0x80, 0x80, 0x80,
     0xC3, 0x3C, 0x3C, 0xC3, 0xC3, 0x3C, 0x3C, 0xC3
 }
-data all_ink: byte[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }
 /// The chosen filling's 8 rows (not hollow).
 proc tone() -> *byte {
-    if now.fill_kind == 1 { return &all_ink[0] }
-    var p = &hatches[0]
-    if now.fill_kind == 2 { p = &halftones[0] }
-    return p + ((now.fill_index - 1) << 3)
+    var n: byte = 7
+    if now.fill_kind != 1 {
+        n = lo(now.fill_index)
+        if now.fill_kind != 2 { n += 7 }
+    }
+    return &tones[0] + word(n - 1 << 3)
 }
 /// The chosen filling, in this row, from x0 to x1 - 1.
 proc fill_run(row: word, x0: word, x1: word) {
@@ -557,10 +569,10 @@ proc fill_run(row: word, x0: word, x1: word) {
 
 /// The points as a filled area with its outline.
 proc polygon() {
-    last_row = 0xFF                             // (the row before is not of this area)
     if n_pts < 2 { return }
     ink = map[lo(now.fill_colour)]
     n_edges = 0
+    RUNS_OUT()                                  // (the list is where the edges go)
     var i: byte = 0
     while i < n_pts {
         var next = i + 1
@@ -612,7 +624,7 @@ data sines: byte[] = {          // of 0-90 degrees, * 256
     136, 139, 143, 147, 150, 154, 158, 161, 165, 168, 171, 175, 178, 181, 184, 187,
     190, 193, 196, 199, 202, 204, 207, 210, 212, 215, 217, 219, 222, 224, 226, 228,
     230, 232, 234, 236, 237, 239, 241, 242, 243, 245, 246, 247, 248, 249, 250, 251,
-    252, 253, 254, 254, 255, 255, 255, 255, 255, 255, 255
+    252, 253, 254, 254, 255, 255
 }
 /// r * part / 256
 asm proc scale(r: word in DE, part: byte in A) -> word in HL keeps DE {
@@ -683,7 +695,6 @@ proc fast_box(row: word, end: word) {
     var to = clip.x + clip.wide
     if to > box_x1 { to = box_x1 }
     if to <= x0 { return }
-    flush()
     held_row = lo(row)
     ln_x = lo(end - row)
     var col = lo(x0 >> 3)
@@ -715,11 +726,11 @@ proc fast_box(row: word, end: word) {
 
 /// All kinds, from box_x0 to box_x1 - 1, row to end - 1.
 proc box(row: word, end: word) {
+    careful = LEVEL                             // a row alone: the one next to it has the same cells
     if mode == REPLACE || (now.fill_kind == 1 && mode == TRANSPARENT) {
         var below = clip.row + clip.high
         if end > below { end = below }
         if row < clip.row { row = clip.row }
-        careful = SHARED                        // a row alone: the one next to it has the same cells
         if row & 1 != 0 && end > row {
             fill_run(row, box_x0, box_x1)
             row += 1
@@ -736,6 +747,7 @@ proc box(row: word, end: word) {
         fill_run(row, box_x0, box_x1)
         row += 1
     }
+    careful = 0
 }
 /// An upright box: its runs, without looking for them; corners 0 and 2.
 proc bar() {
@@ -853,16 +865,16 @@ proc markers() {
     }
 }
 
-var glyph: byte[8]
+extern var glyph: byte[8]        // (these four are where an area's edges are: asm below)
 
 proc get_glyph(char: word) {
     fill(&glyph, 0, 8)
     if char <= 32 || char >= 127 { return }
     GET_ROWS(FONT + (char << 4))
 }
-var turned_glyph: byte[8]
-var stretched: byte[10]         // a glyph's row, text_size times as wide, from a cell's point on
-var covered:   byte[10]         // the points it has there
+extern var turned_glyph: byte[8]
+extern var stretched: byte[10]         // a glyph's row, text_size times as wide, from a cell's point on
+extern var covered:   byte[10]         // the points it has there
 
 extern proc STRETCH(to: *byte in HL, b: byte in A, n: byte in C) trusted
 
@@ -906,15 +918,16 @@ proc draw_glyph(x: word, row: word) {
         }
         else { left -= word(k) }
     }
-    if left >= WIDTH { return }
     fill(&turned_glyph, 0, 8)
     turn_glyph()
     var n = lo(left) & 7
     var col = lo(left >> 3)
     var cells = lo((times(8, k) + word(n) + 7) >> 3)
-    if col + cells > 80 { cells = 80 - col }
     STRETCH(&covered[0], 0xFF, n)
-    for c in 0..cells { covered[c] = covered[c] & clip_mask(col + c) }
+    for c in 0..cells { covered[c] = covered[c] & clip_mask(col + c) }  // (none outside of the screen)
+    var odd = lo(top) << 7                      // then its first and its last row share their cells with others
+    var rows = k << 3
+    careful = odd
     for i in 0..8 {
         STRETCH(&stretched[0], turned_glyph[i], n)
         repeat k {
@@ -925,6 +938,9 @@ proc draw_glyph(x: word, row: word) {
                 }
             }
             top += 1
+            rows -= 1
+            careful = 0
+            if rows == 1 { careful = odd }
         }
     }
 }
@@ -1072,6 +1088,19 @@ proc block_copy() {
     COPIES()
 }
 
+extern proc MIXES() trusted
+/// Function 130: cells of 8 x 2 points in two of the VDC's colours and a filling, so 16 colours become some hundreds. The first
+/// point is their upper left corner. int_in[0]: pairs of rows down, + 256 * how many cells more than one across each of the
+/// numbers behind it is for: a colour for the pattern's points, + 16 * the one between them, + 256 * the filling: 1-6 halftones, 7 all, 8-13
+/// hatches. A box is one number, a picture a call for each two rows. Quick, and no looking at the screen's edges.
+proc mixed() {
+    fetch(&ours[0], block[1] as *word, lo(ctl[3]))
+    bc_col = lo(pts_in[0] >> 3)
+    bc_row = lo(HEIGHT - 1 - pts_in[1]) & 0xFE
+    bc_n = lo(ctl[3] - 1) << 1
+    MIXES()
+}
+
 /// A new picture.
 proc reset() {
     fills_only()
@@ -1123,9 +1152,10 @@ proc within(n: word, high: byte, other: byte) -> word {
     if n == 0 || n > word(high) { return word(other) }
     return n
 }
+/// The colour that is asked for, which is the answer too
 proc colour_index() -> word {
-    if int_in[0] > 15 { return 15 }
-    return int_in[0]
+    answer(most_15(int_in[0]))
+    return int_out[0]
 }
 
 // ------------------------------------------------------------- colours
@@ -1133,7 +1163,7 @@ proc colour_index() -> word {
 /// Set colour representation, function 14: the nearest of the VDC's 16.
 proc set_colour() {
     var i = int_in[0]
-    if i > 15 { return }
+    if i >= word(LAST_MAP) { return }
     var p = &int_in[1]
     var to = &asked[0] + i + (i << 1)
     var most: word = 0
@@ -1172,7 +1202,6 @@ proc parts(to: *word, c: byte, weak: word, strong: word) -> *word {
 proc tell_colour() {
     var i = colour_index()
     ctl[4] = 4
-    int_out[0] = i
     var to = &int_out[1]
     if int_in[1] == 0 {
         var p = &asked[0] + i + (i << 1)
@@ -1261,6 +1290,16 @@ proc main(pb: *word) {
     interrupts_off()
 }
 
+/// How many times as large letters or markers of so many rows can be for the height that is asked for
+proc size_for(rows: word) -> byte {
+    var n: byte = 1
+    while n < 8 && pts_in[1] >= rows << 1 {
+        pts_in[1] -= rows
+        n += 1
+    }
+    return n
+}
+
 proc work() {
     var what = lo(ctl[0])
     switch what {
@@ -1270,27 +1309,23 @@ proc work() {
         DO_SPOT { spot() }
         6, 7, 8, 9, 10, 11 { draw(what) }
         109 { block_copy() }
+        130 { mixed() }
         129 { set_clip() }
         12 {
-            var h = pts_in[1]
-            text_size = 1
-            while text_size < 8 && h >= 14 {
-                h -= 7
-                text_size += 1
-            }
-            var k = text_size
+            var k = size_for(7)
+            text_size = k
             point_out(0, times(7, k), times(7, k))
             point_out(1, times(8, k), times(8, k))
         }
         13 {
             var a = int_in[0] + 450
+            var tenths: word = 0
             text_turn = 0
             while a >= 900 {
                 a -= 900
+                tenths += 900
                 text_turn = text_turn + 1 & 3
             }
-            var tenths: word = 0
-            repeat text_turn { tenths += 900 }
             answer(tenths)
         }
         14 { set_colour() }
@@ -1301,29 +1336,21 @@ proc work() {
         16 { point_out(0, 1, 0) }
         17 {
             now.line_colour = colour_index()
-            answer(now.line_colour)
         }
         18 {
             now.mark_type = within(int_in[0], 5, 3)
             answer(now.mark_type)
         }
         19 {
-            var h = pts_in[1]
-            mark_size = 1
-            while mark_size < 8 && h >= 10 {
-                h -= 5
-                mark_size += 1
-            }
+            mark_size = size_for(5)
             point_out(0, 0, times(5, mark_size))
         }
         20 {
             now.mark_colour = colour_index()
-            answer(now.mark_colour)
         }
         21 { answer(1) }
         22 {
             now.text_colour = colour_index()
-            answer(now.text_colour)
         }
         23 {
             now.fill_kind = int_in[0]
@@ -1336,7 +1363,6 @@ proc work() {
         }
         25 {
             now.fill_colour = colour_index()
-            answer(now.fill_colour)
         }
         26 { tell_colour() }
         32 {
@@ -1497,6 +1523,9 @@ RUNS_OUT:
 AREA:   CALL  RUNS_OUT
         LD    HL,AREAS
         JR    ON_8502
+; MIXES - function 130
+MIXES:  LD    HL,MIX
+        JR    ON_8502
 ; COPIES - block copies
 COPIES: LD    HL,COPYS
 ; ON_8502 - its routine at HL
@@ -1535,7 +1564,13 @@ BC_COL2: DB   0
 BC_ROW2: DB   0
 BC_HOW: DB    0
 BC_STORE: DW  0
-LIST:   DS    16*6
+; The list is empty while an area's edges are found and filled, letters come one at a time: so these are in the edges' memory
+EDGES:  DS    76*12
+LIST    EQU   EDGES
+GLYPH   EQU   LIST+16*6
+TURNED_GLYPH EQU GLYPH+8
+STRETCHED EQU TURNED_GLYPH+8
+COVERED EQU   STRETCHED+10
 
 ; ------------------------------------------------------------- the 8502's
         INCLUDE "ddcfast.inc"
@@ -1653,7 +1688,12 @@ SPF2:   LDX   ZE+5
 SPF3:   TXA
         LDY   #ZAT
         JSR   X_MANY
+        IF    MONO
+        RTS
+        NOP
+        ELSE
         LDA   ZPAPHI
+        ENDIF
         ORA   ZINK
         LDY   #ZCA
         JSR   X_MANY
@@ -1661,8 +1701,7 @@ SPF3:   TXA
         CMP   #$FF
         BNE   SPFX
         LDA   ZE+1
-        BMI   SPFX
-        JMP   SPFULL
+        BPL   SPFULL
 SPFX:   RTS
 SPSLOW: LDA   ZE+5              ; cell by cell
         STA   ZON
@@ -2101,6 +2140,57 @@ TX72:   LDA   ZC
         STA   ZR
         BNE   TX6
         RTS
+; MIX - OURS pairs of rows of cells, each number for OURS+1 more than one of them
+MIX:    LDA   BC_ROW
+        STA   ZROW
+MX1:    LDA   BC_COL
+        STA   ZCOL
+        JSR   X_ADDR
+        LDY   #ZAT
+        JSR   X_PNT
+        LDA   ZROW
+        AND   #7
+        STA   ZR
+        LDX   #0
+MX2:    LDA   OURS+3,X          ; its filling's row
+        ASL   A
+        ASL   A
+        ASL   A
+        ORA   ZR
+        TAY
+        LDA   TONES-8,Y
+        JSR   MXOUT
+        BNE   MX2
+        LDA   ZROW
+        INC   ZROW
+        LSR   A
+        BCC   MX1
+        LDY   #ZCA
+        JSR   X_PNT
+        LDX   #0
+MX3:    LDA   OURS+2,X
+        JSR   MXOUT
+        BNE   MX3
+        DEC   OURS
+        BNE   MX1
+        RTS
+; A in the next cells; on to the next number, Z = 1: that was the last
+MXOUT:  BIT   $D600
+        BPL   MXOUT
+        STA   $D601
+        LDA   OURS+1
+        BEQ   MXO2
+        LDY   #30               ; the VDC repeats it
+        STY   $D600
+MXO1:   BIT   $D600
+        BPL   MXO1
+        STA   $D601
+        INY
+        STY   $D600
+MXO2:   INX
+        INX
+        CPX   BC_N
+        RTS
 ; COPYS - BC_PAIRS pairs of rows, their points and their colours
 COPYS:  LDA   #$80              ; the VDC copies where it filled
         JSR   CPMODE
@@ -2111,7 +2201,11 @@ COPYS:  LDA   #$80              ; the VDC copies where it filled
         STA   ZSTORE
         LDA   BC_STORE+1
         STA   ZSTORE+1
-CP1:    LDA   #2
+        IF    MONO
+CP1:    LDA   #1
+        ELSE
+CP1:    LDA   #2                ; (the colours too)
+        ENDIF
         STA   ZK
 CP2:    LDA   BC_HOW
         CMP   #2

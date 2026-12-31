@@ -268,6 +268,32 @@ their web pages; not tried).
 **132 columns** (the user, 2026-12-30 and 31): a design, docs/WIDE.md: characters 5 points wide, one BIOS driver for the C128 and cpm128. Not built. First a small
 test for a real C128, CKWIDE: whether the chip can do it at all.
 
+**More fonts or tables in the VDC's memory?** (the user, 2026-12-31: "memory maps show some fonts in bank 0. can we put these in vdc?") The fonts in use
+are there; bank 0 has two copies, for FONT DEFAULT (1K) and MouseText. Of each character's 16 bytes in the VDC the lower 8 are never shown: 4K in all. TWDESK
+puts its emblems and state there. Moving the two copies would free some 2K of bank 0 on a machine with any VDC: worth it when bank 0 needs room.
+
+**80 x 50, twice the height** (the user, 2026-12-31): the VDC can show 400 lines interlaced (R8 = 3), so 50 rows of text, or 640 x 400 points. Most use for
+graphics; TWIN could have twice the room, and cpm128 can show it easily and without flicker (it takes the rows from R6). Against it: interlace flickers on
+a real monitor, and VICE does not show it exactly (docs/VDCMODES.md). So: TWIN and the console driver ask for the number of rows instead of
+knowing 25, first tried in cpm128; an optional mode on the C128 then, as 132 columns. Text and colours for 50 rows take 8000 bytes: only on a 64K VDC.
+640 x 400 in 16 colours: 32,000 bytes of points and, at 8 x 2, 16,000 of colours; that is all but 16K of the VDC's memory. With two colours
+640 x 400 is 32,000 bytes and 640 x 480 38,400. What it is for (the user): "a wonderful draw app" and "a nice tektronix terminal", whose 1024 x 780 points are much
+better off in 400 lines than in 200. Both begin at 640 x 200; the GSX driver could offer the high picture as workstation 3 (1 is colour, 2 two colours).
+
+**A Synclavier's terminal** (the user, 2026-12-31): its console was a VT100 with a graphics board that did a Tektronix terminal's graphics; probably Digital
+Engineering's Retro-Graphics (VT640, 640 x 480; from memory, to be looked up). TERM would need VT100 and Tektronix 4010 together, and the serial line: our RS-232
+was never tried on a real C128, and which speed a Synclavier wants has to be found out.
+
+**Screens that change their size** (the user, 2026-12-31: TWIN "say on unix"): cpm128 in a window that is made larger or smaller tells CP/M so. Needed: text
+screens of other sizes in cpm128's VDC and in the console driver; TWIN's `TWNC` is a variable already, its rows are not; an event "the screen
+changed" for programs, which lay out their windows again (TWDESK, TWDEMO first). The limit is 255 x 255 (the user), as TWIN's
+coordinates are bytes. An option of cpm128's, beside the VDC as it is now (the user: "vdc emulation is
+kind of cool"): text goes straight to the terminal's own cells, as
+ANSI codes, which nearly every Unix terminal understands (the user), so the VDC's 64K are no limit. For that
+the calls of twin.z80 that touch the VDC (text, boxes, attributes, save and restore, block copies) become a small layer with two versions: the C128's, as now, and
+one that hands each call to cpm128, which TWINIT chooses when it finds itself there; CONOUT the same. The glyphs of fonts 2 and 3 need Unicode
+characters for that (cpm128 has a table for most of them).
+
 ## .PIF files (the user's idea, 2026-12-29; the release after the coming one)
 
 As on Windows: a small text file, `NAME.PIF`, that describes a program, to fit new and old programs into the system. OPEN and

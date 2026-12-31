@@ -27,7 +27,7 @@ More to read, and sources:
 | --- | --- |
 | [readme.txt](readme.txt) | what is on cpm22.d81 and zsdos.d81, how to use it, whose programs they are; README.TXT on the disk |
 | [readme-cpm3.txt](readme-cpm3.txt) | the same for cpm3.d81 |
-| [free-src.zip](free-src.zip) | the sources of TE, KCALC, CAL, CWORDLE, BBC BASIC, CPMTRIS and FTM |
+| [free-src.zip](free-src.zip) | the sources of TE, KCALC, CAL, CWORDLE, BBC BASIC, CPMTRIS and FTM (FTM is on CP/M 3's disk) |
 | [fonts-src.zip](fonts-src.zip) | the fonts the language sets were made from |
 
 ## Starting

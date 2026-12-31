@@ -53,6 +53,94 @@ class Unix(unittest.TestCase):
             if old != "skipped":
                 self.assertEqual(old, new)
 
+    def test_desk_folder(self):
+        """TWDESK by the mouse: a folder, and out of it by ".."""
+        for img, folder in (image("cpm22.d81", "cpm22.d81"), "A1: Assemblers"), (image("cpm3/cpm3.d81", "cpm3.d81"), "A2: Applications"):
+            self.script("""wait 60
+type MODE CO80\\r
+type TWDESK A:\\r
+until Games
+wait
+dclick 19 5
+until """ + folder + """
+wait
+dclick 19 5
+until Games
+without """ + folder + """
+""", img)
+
+    def test_desk_back(self):
+        """a program from TWDESK and back: both windows as they were, at once: from the video chip's memory"""
+        for img, folder in (image("cpm22.d81", "cpm22.d81"), "A1: Assemblers"), (image("cpm3/cpm3.d81", "cpm3.d81"), "A2: Applications"):
+            self.script("""wait 60
+type MODE CO80\\r
+type TWDESK A:\\r
+until Games
+wait
+send m
+until M:
+wait
+send w
+send \\x18\\x18\\x18\\x18\\x04\\x04\\r
+wait
+send a
+wait
+send 6
+until A6: Demos
+wait
+dclick 32 5
+run 15
+send \\x1b
+until A6: Demos
+expect TWDESK 0.3
+wait
+expect A6: Demos
+expect 4 files
+expect \u2550\u2550]
+without key or a click
+rom
+""", img)
+
+    def test_desktop_disk(self):
+        """the desktop disk (make desktop; ZPM3 is not in the repository): it starts in TWDESK, its shell"""
+        imgs = [os.path.join(TOP, "build", "zpm3", n) for n in ("desktop.d81", "desktop-new.d81")]
+        imgs = sorted((i for i in imgs if os.path.exists(i)), key=os.path.getmtime)
+        if not imgs:
+            self.skipTest("make desktop")
+        img = imgs[-1]                          # (the new one while the other is in use)
+        self.script("""until README.TXT
+wait
+dclick 61 9
+until The desktop disk
+wait
+click 0 1
+until Applications
+dclick 36 9
+until A7: Pictures
+wait
+dclick 36 5
+run 20
+send \\x11
+until A7: Pictures
+wait
+dclick 59 20
+until (0-9)
+send 0
+until ENGLISH
+send q
+until A7: Pictures
+wait
+type Q
+until Leave the desktop?
+type \\r
+until A>
+type SHOW MEM\\r
+expect 60.25K
+type TWDESK\\r
+until Applications
+rom
+""", img)
+
     def desk(self, img):
         """in colour: the mouse is there in colour only, and a disk may start in monochrome"""
         return self.script("""wait 60
@@ -97,6 +185,31 @@ without Bad
         self.script(text, "-w", img)
         self.assertNotEqual(read(img), before)
         self.script("wait 60\ntype DIR *.BIN\\r\nexpect BACK\n", img)
+
+    def test_bloki(self):
+        """BLOKI: in Russian and in English; a piece dropped makes the score; screen and glyphs come back"""
+        self.script("""wait 60
+type MODE CO80\\r
+type USER 3\\r
+type BLOKI\\r
+expect (0-9)
+send 0
+until E: ENGLISH
+expect <!====================!>
+without LEVEL
+send e
+until LEVEL:
+until SHOW THE NEXT
+send 5
+run 2
+expect []
+expect 32
+send q
+until A>
+type DIR\\r
+expect BLOKI
+without []
+""", image("cpm22.d81", "cpm22.d81"))
 
     def test_gsx_keys(self):
         """keys and many of the timer's ticks while GSX has the disk cache's memory (v0.9 lost its way in both)"""

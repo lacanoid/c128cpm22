@@ -71,7 +71,8 @@ For programs: src/test/cpm/scr.hz unpacks a block.
 The keyboard's interrupt sees the key and leaves a request at FF9F. The next CONST does
 the work, when no one else is using the VDC (`SHOT` in src/bios/vdc.z80): the
 chip's own block copy moves 16K, the text or the low-res picture, to C000 in the video
-memory, and seven bytes about the mode go to A000. SCREEN.COM reads them there. CONMODE's
+memory, and seven bytes about the mode go to A000. SCREEN.COM reads them there. (TWDESK keeps its
+own picture behind them, A100-BFFF: docs/TWIN.md "Coming back at once".) CONMODE's
 version is 16 since then.
 
 ## TWCLOCK

@@ -426,7 +426,7 @@ The four fonts of colour mode (the user's numbering, 2026-12-20):
 | 3 | 80-FF | 1 | TWIN's glyphs at 95-DF, **E0-FE the applications'**, the pointer at FF |
 
 The rest of the second set (font 2's 00-3F, font 3's 80-94) is kept
-for the system. A program loads its own glyphs into the applications'
+for the system; TWDESK has its icons there while it runs (01-1E, 20-3F, 80-93). A program loads its own glyphs into the applications'
 codes (TWIN: TWAPPG; or CONMODE 3 with E = the code + the second set's
 offset, VDC 3000h); they stay, as a mode change writes only MouseText
 (40-5F) again.
