@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mac.py TAKE...: the takes M* of the film about cpm128 (docs/UNIX.md): not VICE but cpm128 itself, by one of its
-scripts, each picture put in a window as a terminal on a Mac shows it. The window is drawn here,
-what is in the window comes from cpm128, at the speed it had: a compiler is done in one picture.
+scripts: its own pictures, with nothing drawn around them (a drawn window looks like what it is: for a real one, film a real
+one), at the speed it had: a compiler is done in one picture. The shell's lines in MB, MF and MG are written here.
 
 Then build/film/TAKE/ is as record.py leaves it, for cut.py (crop "p"). Needs numpy, `make unix` and the disks."""
 import os
@@ -19,7 +19,7 @@ ROOT = os.path.dirname(HERE)
 BUILD = os.environ.get("CPMBUILD", os.path.join(ROOT, "build"))
 WORK = os.environ.get("FILMDIR", os.path.join(ROOT, "build/film"))
 MENLO = "/System/Library/Fonts/Menlo.ttc"
-W, H, X, Y, BAR = 1440, 1080, 80, 120, 40       # the picture; the window's inside, and its title bar
+W, H, X, Y = 1440, 1080, 80, 120                # the picture; where the shell's lines are
 
 
 def raw(args, size, data=None):
@@ -112,18 +112,12 @@ class Take:
             if r.returncode:
                 raise SystemExit(self.name + ": " + (r.stdout + r.stderr)[-1500:])
         glyphs = letters()
-        y, x = np.mgrid[0:H, 0:W]
-        desk = np.stack([30 + 50 * x / W, 60 + 50 * y / H, 110 + 60 * (1 - y / H)], -1)
-        desk[Y - BAR + 14:Y + 814, X - 8:X + 1288] *= .7                 # the shadow
-        desk[Y - BAR:Y, X:X + 1280] = 222
-        for i, c in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
-            desk[(x - X - 26 - i * 28) ** 2 + (y - Y + 20) ** 2 < 81] = c
+        desk = np.zeros((H, W, 3))
 
         def write(p, text, x0, y0, colour, back):
             for i, c in enumerate(text):
                 a = glyphs.get(c, glyphs["?"])[:, :, None]
                 p[y0:y0 + 32, x0 + i * 16:x0 + i * 16 + 16] = np.array(back) * (1 - a) + np.array(colour) * a
-        write(desk, self.title, X + 640 - len(self.title) * 8, Y - 36, (70, 70, 70), (222, 222, 222))
         out = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                                 "-i", "-", "-start_number", "0", "-compression_level", "1", self.dir + "/f/%05d.png"],
                                stdin=subprocess.PIPE)
@@ -132,8 +126,9 @@ class Take:
             p = desk.copy()
             if isinstance(what, int):
                 if last is None or last[0] != what:
-                    last = what, raw(["-i", "%s/p%05d.png" % (self.dir, what)], (400, 640, 3)).repeat(2, 0).repeat(2, 1)
-                p[Y:Y + 800, X:X + 1280] = last[1]
+                    last = what, raw(["-i", "%s/p%05d.png" % (self.dir, what), "-vf",
+                                           "scale=1920:1600:flags=neighbor,scale=1360:1020:flags=area"], (1020, 1360, 3))
+                p[30:1050, 40:1400] = last[1]
             else:
                 p[Y:Y + 800, X:X + 1280] = (24, 26, 32)
                 for i, line in enumerate(what):

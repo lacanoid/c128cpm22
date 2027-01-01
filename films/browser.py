@@ -1,47 +1,32 @@
 #!/usr/bin/env python3
-"""browser.py [FILE.SVG]: the take LS, a picture GSXDRAW saved as .SVG in a browser's window on a Mac. The window is drawn here; the
-picture is the file itself, as rsvg-convert shows it: from take LB's disk in drive B:, where the C128 wrote it. Needs numpy,
-librsvg, ffmpeg and build/cpmimg."""
+"""browser.py: the take LS, pictures our programs saved as .SVG in a real browser, 4 seconds each: balloons and the Amiga (GSXDRAW), a
+plot (GSXPLOT's .GEM, saved as .SVG by GSXDRAW). They are photographs of the browser's window, made on a Mac with Cmd-Shift-4,
+SPACE and a click: build/film/safari.png, safari-amiga.png, safari-ripple.png, the window as large in each. The files shown are as
+the C128's programs wrote them. Only the plain colour behind the window is from here. Needs numpy and ffmpeg."""
 import os
 import subprocess
-import sys
-import tempfile
 
 import numpy as np
 
 import paper
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-W, H, X, Y, BAR = 1440, 1080, 70, 90, 62
-WIDE, HIGH = W - 2 * X, H - 2 * Y - BAR
+W, H = 1440 * 2, 1080 * 2
+SECONDS = 4
 
 
-def run(*args, **kw):
-    return subprocess.run(args, check=True, capture_output=True, **kw).stdout
+def photo(name):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=0xb4bac4:s={W}x{H}", "-i",
+                          os.path.join(paper.WORK, name + ".png"), "-filter_complex",
+                          f"[1:v]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos[p];[0:v][p]overlay=(W-w)/2:(H-h)/2:format=rgb",
+                          "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(H, W, 3)
 
 
 def main():
-    svg = os.path.abspath(sys.argv[1]) if sys.argv[1:] else None
-    with tempfile.TemporaryDirectory() as d:
-        if not svg:
-            run(os.path.join(ROOT, "build/cpmimg"), os.path.join(paper.WORK, "LB/b.d81"), "get", "2:BALLOONS.SVG", cwd=d)
-            svg = os.path.join(d, next(f for f in os.listdir(d) if f.upper() == "BALLOONS.SVG"))
-        run("rsvg-convert", "-w", str(WIDE * 2), "-h", str(HIGH * 2), "--keep-aspect-ratio", "-b", "black", "-o", d + "/p.png", svg)
-        with open(d + "/w.svg", "w") as f:
-            f.write(f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{2 * W}" height="{2 * H}" viewBox="0 0 {W} {H}">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7fb5"/><stop offset="1" stop-color="#2c3e66"/></linearGradient></defs>
-<rect width="{W}" height="{H}" fill="url(#g)"/>
-<rect x="{X - 2}" y="{Y + 8}" width="{WIDE + 4}" height="{HIGH + BAR + 6}" rx="16" fill="#000" opacity=".35"/>
-<rect x="{X}" y="{Y}" width="{WIDE}" height="{HIGH + BAR}" rx="14" fill="#e9e9ec"/>
-<circle cx="{X + 28}" cy="{Y + BAR // 2}" r="9" fill="#ff5f57"/><circle cx="{X + 58}" cy="{Y + BAR // 2}" r="9" fill="#febc2e"/>
-<circle cx="{X + 88}" cy="{Y + BAR // 2}" r="9" fill="#28c840"/>
-<rect x="{X + 300}" y="{Y + 13}" width="{WIDE - 600}" height="36" rx="9" fill="#fff"/>
-<text x="{W // 2}" y="{Y + 38}" text-anchor="middle" font-family="Helvetica Neue" font-size="20" fill="#333">BALLOONS.SVG</text>
-<rect x="{X}" y="{Y + BAR}" width="{WIDE}" height="{HIGH - 14}" fill="#000"/>
-<image x="{X}" y="{Y + BAR}" width="{WIDE}" height="{HIGH - 14}" xlink:href="p.png"/></svg>''')
-        photo = np.frombuffer(run("ffmpeg", "-v", "error", "-i", "-", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
-                                  input=run("rsvg-convert", d + "/w.svg")), np.uint8).reshape(2 * H, 2 * W, 3)
-    paper.save("LS", paper.moving(photo, (.5, .5, 1), (.5, .5, .8), 8), paper.FPS)
+    def frames():
+        for name, a, b in ("safari", 1, .965), ("safari-amiga", .965, .93), ("safari-ripple", 1, .965):
+            yield from paper.moving(photo(name), (.5, .5, a), (.5, .5, b), SECONDS)
+    paper.save("LS", frames(), paper.FPS)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,8 @@ be made again when the programs have changed.
 | [record.py](record.py) | records takes: x128 at real speed, driven through VICE's monitor |
 | [narrate.py](narrate.py) | speaks the lines, with Kokoro's voices or the Mac's |
 | [paper.py](paper.py) | what the printer printed, as photographs of the paper on a desk: the takes UP, UQ, UR (the dots are real, the desk is not) |
-| [mac.py](mac.py) | the takes M*: cpm128 (docs/UNIX.md) by its scripts, each picture in a drawn window. What is in it is cpm128's own; the window is not a photograph of a Mac |
-| [browser.py](browser.py) | the take LS: a picture GSXDRAW saved as .SVG (from the take LB's drive B:), in a drawn browser window |
+| [mac.py](mac.py) | the takes M*: cpm128 (docs/UNIX.md) by its scripts, its own pictures without a window around them; the shell's lines are written by the script |
+| [browser.py](browser.py) | the take LS: pictures GSXDRAW and GSXPLOT saved, as .SVG in a browser, from real photographs of its window (build/film/safari*.png) |
 | [still.py](still.py) | the take DT: one picture of GSXDRAW in 640 x 400, from cpm128 |
 | [screens.py](screens.py) | the first and the last screen, and their tunes |
 | [cut.py](cut.py) | puts a film together |
