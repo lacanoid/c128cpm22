@@ -43,6 +43,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The desktop disk has an icon that installs it on the RAM disk** (REUINST.APP): all of it is copied to M:, and the C128 starts from there. It asks before, and before the restart.
   `REU INSTALL RESTART` is the command; ^C stops any REU INSTALL between two files.
   Its window and icons are then those on M:: a drive `@` in DESKTOP.INI is the one TWDESK started from.
+- GSXDRAW's example C128 is a real 128D now, with its mouse: proportions and every key are measured on photographs. New beside it: AMIGA, an
+  Amiga 1000 showing Boing (the desktop disk).
 - TWDESK starts when M: has an older TWDESK on it (an earlier REU INSTALL): it said "TWDESK.OVL is damaged, or of another TWDESK".
 - REU INSTALL reminds you at the end to save the REU's contents, if this is an emulator.
 - **An .APP file can be a command of its own**, without a program: `RUN=REU INSTALL RESTART`, with an icon in TWDESK (docs/CONFIG.md, HELP OPEN).

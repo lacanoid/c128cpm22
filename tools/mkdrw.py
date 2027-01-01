@@ -110,39 +110,200 @@ def house(d):
     d.markers(RED, 3, (80, 32), (152, 16), (216, 40), (480, 28), (560, 32))
 
 
+# ---- two computers of Commodore's, measured on photos (docs/REFERENCES.md), as one sits before them. What is black begins and
+# ends at multiples of 4: a cell is two rows high, and a black row takes the white one beside it with it
+
+def frame(d, x0, y0, x1, y1, fill, x=2):
+    """a black edge, something in it"""
+    d.bar(BLACK, x0, y0, x1, y1)
+    d.bar(WHITE, x0 + x, y0 + 4, x1 - x, y1 - 4, fill=fill)
+
+
+def monitor(d):
+    """the wall, a 1084S or 1081; its glass is 236-404, 216-336"""
+    d.bar(BLUE, 0, 148, 640, 356, fill=3)
+    d.bar(BLACK, 176, 148, 464, 180)
+    d.bar(BLACK, 200, 180, 440, 356)
+    d.bar(WHITE, 212, 180, 428, 358)
+    frame(d, 216, 200, 424, 352, 4)
+    d.bar(BLACK, 228, 208, 412, 344)
+    d.bar(WHITE, 230, 212, 410, 340, fill=2)
+    d.bar(BLACK, 236, 216, 404, 336)
+    for x in (282, 389):
+        d.bar(BLACK, x, 180, x + 1, 200)
+    d.bar(GREEN, 400, 188, 408, 192)
+
+
+def case(d, grooves):
+    """what both computers' cases have"""
+    d.polygon(WHITE, (184, 168.5), (455, 168.5), (439, 178.5), (200, 178.5), fill=5)
+    d.bar(WHITE, 225, 174, 415, 180, fill=3)
+    d.bar(WHITE, 184, 120, 456, 168)
+    for box in grooves:
+        d.bar(BLACK, *box)
+
+
+def mouse(d):
+    """a 1351, which looks as the Amiga's; its cable"""
+    d.lines(WHITE, (457, 132), (472, 130), (492, 120), (500, 104), (516, 92), (526, 80), (526, 64))
+    d.polygon(WHITE, (507, 62), (545, 62), (553, 24), (499, 24))
+    d.bar(WHITE, 499, 14, 554, 24, fill=4)
+    for x in (510, 528):
+        frame(d, x, 44, x + 15, 60, 5, x=1)
+
+
+def key_row(d, across, k, widths, y, fill=SOLID):
+    """keys side by side from k on; across(k, y) = where; y = their upper edge. Level; only the gaps lean"""
+    ks = [k]
+    for w in widths:
+        ks.append(ks[-1] + w)
+    a, b = round(across(k, y - 4)), round(across(ks[-1], y - 4))
+    d.bar(BLACK, a - 1, y - 12, b, y + 4)
+    d.bar(WHITE, a, y - 8, b - 1, y, fill=fill)
+    points = []
+    for i, c in enumerate(ks[1:-1]):                                    # one line, up and down; it turns in the black
+        e = [(across(c, y - 10) - 1, y - 10), (across(c, y) - 1, y)]
+        points += e[::-1] if i % 2 else e
+    if points:
+        d.lines(BLACK, *points)
+
+
+def key_bar(d, across, k0, k1, y):
+    """what joins two rows to a tall key"""
+    d.bar(WHITE, round(across(k0, y - 4)), y, round(across(k1, y - 4)) - 1, y + 4)
+
+
 def c128(d):
-    """the machine all this runs on"""
-    d.bar(BLUE, 0, 0, 640, 96, fill=4)
-    d.bar(WHITE, 176, 140, 464, 360)                                    # the monitor
-    d.bar(BLUE, 192, 168, 408, 344)
-    d.lines(CYAN, (192, 168), (192, 344), (408, 344), (408, 168), (192, 168))
-    d.text(CYAN, 208, 316, "CP/M 2.2 for the")
-    d.text(CYAN, 208, 296, "Commodore 128")
-    d.text(WHITE, 208, 256, "A>GSXDRAW C128")
-    d.disc(YELLOW, 300, 208, 26)
-    d.polygon(RED, (336, 184), (392, 184), (364, 240))
-    for y in (320, 296, 272):
-        d.circle(BLUE, 436, y, 8)
-    d.bar(RED, 424, 176, 448, 192)
-    d.text(BLUE, 296, 148, "C128")
-    d.bar(WHITE, 256, 120, 384, 140, fill=5)
-    d.polygon(WHITE, (72, 24), (104, 116), (536, 116), (568, 24))       # the keyboard
-    d.bar(WHITE, 72, 12, 568, 24, fill=5)
-    for row, (x, n) in enumerate(((104, 26), (112, 25), (120, 24), (128, 23))):
-        y = 36 + row * 16
-        for i in range(n):
-            if i not in (18, 19):
-                x0 = x - 8 + i * 16
-                d.bar(BLUE if i > 19 else MAGENTA, x0, y, x0 + 11, y + 11)
-    d.bar(BLUE, 128, 100, 376, 108)
-    d.bar(WHITE, 512, 140, 632, 200)                                    # the 1581
-    d.bar(BLUE, 528, 172, 616, 180)
-    d.bar(GREEN, 528, 152, 544, 160)
-    d.text(BLUE, 560, 148, "1581")
-    d.disc(YELLOW, 76, 264, 44, fill=6)                                 # a lamp
-    d.polygon(RED, (32, 256), (120, 256), (96, 312), (56, 312))
-    d.bar(YELLOW, 72, 144, 80, 256)
-    d.bar(YELLOW, 40, 132, 112, 144)
+    """the 128D all this runs on"""
+    monitor(d)
+    for i, s in enumerate(("CP/M 3 for the C128", "", "A>DIR", "A: TWDESK   COM", "A: GSXDRAW  COM", "A>")):
+        if s:
+            d.text(CYAN, 240, 316 - 16 * i, s)
+    d.bar(CYAN, 256, 236, 264, 252)
+    d.bar(BLUE, 296, 186, 302, 194)                                     # Commodore's name
+    d.bar(BLUE, 304, 186, 344, 194, fill=6)
+    case(d, ((184, 148, 354, 150), (354, 148, 454, 152)))
+    d.bar(WHITE, 395, 152, 416, 166, fill=5)                            # the hollow for the fingers
+    d.bar(WHITE, 395, 124, 416, 148, fill=6)
+    frame(d, 370, 152, 395, 164, SOLID)                                 # the lever
+    d.bar(RED, 192, 148, 208, 152)
+    d.bar(GREEN, 336, 148, 344, 152)
+    d.bar(BLACK, 192, 124, 240, 140)                                    # the badge
+    d.bar(WHITE, 195, 132, 237, 138, fill=6)
+    d.bar(WHITE, 195, 126, 237, 130, fill=4)
+    frame(d, 434, 124, 446, 136, 5)
+    d.bar(WHITE, 192, 112, 448, 120, fill=3)
+
+    def across(k, y):                                                   # k = keys from the left edge of the first one
+        return 320 + ((k + .9) / 22.35 - .5) * (304 - 32 * (y - 4) / 108)
+
+    d.polygon(WHITE, (168, 4), (471, 4), (455, 110), (184, 110), fill=6)
+    d.bar(WHITE, 168, 0, 472, 4)
+    for k in (0, 6, 12, 16.6):                                          # ESC to CAPS, HELP to NO SCROLL, the cursor keys, F1 to F7
+        key_row(d, across, k, [1] * 4, 92, 5)
+    for i, w in enumerate(([1] * 16, [1.5] + [1] * 13 + [1.5], [1] * 14 + [2], [1, 1.5] + [1] * 10 + [1.5, 1, 1])):
+        key_row(d, across, 0, w, 76 - 12 * i)                           # CONTROL, RESTORE; RETURN; C=, SHIFT
+    for i in range(3):
+        key_row(d, across, 16.6, [1] * 4, 76 - 12 * i)
+    key_row(d, across, 16.6, [2, 1, 1], 40)
+    key_bar(d, across, 19.6, 20.6, 40)                                  # ENTER
+    key_row(d, across, 3.6, [9], 28)
+    a, b = round(across(16.6, 88)), round(across(20.6, 88))             # its badge, over the function keys
+    d.bar(BLACK, a, 100, b, 108)
+    d.bar(WHITE, a + 4, 102, b - 4, 106, fill=4)
+    mouse(d)
+
+
+def tick(d, x, y, rows):
+    """the Amiga's tick in its white field, 24 points wide, x and y at whole cells: red, red and yellow, yellow, yellow and green, green; green
+    and blue, blue. Two colours mix only where a cell has no white, so those pieces fill their cells; GSX's own halftones have black
+    between their dots, so the dots are small areas. Of 8 rows the red is one row only"""
+    d.bar(WHITE, x - 1, y - 2, x + 25, y + 2 * rows + 2)
+    solid = [(GREEN, 0, 6, 12, 4, 14), (YELLOW, 4, 11, 19, 13, 21), (BLUE, 4, 1, 8, 0, 7)] + ([(RED, 8, 17, 24, 18, 24)] if rows == 10 else [])
+    for c, row, a0, b0, a1, b1 in solid:                                # two rows each: from, to in the lower one and in the upper one
+        d.polygon(c, (x + a0, y + 2 * row), (x + b0 - 1, y + 2 * row), (x + b1 - 1, y + 2 * row + 2), (x + a1, y + 2 * row + 2))
+    for ground, c, row, a in ((YELLOW, RED, 6, 16), (YELLOW, GREEN, 2, 8), (BLUE, GREEN, 2, 0)):
+        a, b = x + a, y + 2 * row
+        d.bar(ground, a, b, a + 8, b + 4)
+        whole = rows == 8 and c == RED
+        for k in (0, 4):
+            d.bar(c, a + k, b, a + k + 2, b + 2)
+            if not whole:
+                d.bar(c, a + k + 2, b + 2, a + k + 4, b + 4)
+        if whole:
+            d.bar(c, a, b + 2, a + 8, b + 4)
+
+
+def amiga(d):
+    """an Amiga 1000, and what everybody saw on it first"""
+    monitor(d)
+    d.bar(WHITE, 240, 220, 400, 332)
+    for x in range(248, 400, 16):                                       # the grid
+        d.lines(MAGENTA, (x, 232), (x, 328))
+    for y in range(232, 332, 16):
+        d.lines(MAGENTA, (248, y), (392, y))
+    for a, b in ((248, 240), (392, 400)):
+        d.lines(MAGENTA, (a, 232), (b, 222))
+    x0, y0, r, lean = 312, 278, 42, math.radians(17)
+    sx, sy = x0 + 20, y0 - 2                                            # its shadow, the grid seen through it
+    d.disc(WHITE, sx, sy, r, fill=5)
+    for x in (344, 360):
+        h = math.sqrt(r * r - (x - sx) ** 2) - 2
+        d.lines(BLACK, (x, sy - h), (x, sy + h))
+    for y in range(248, 313, 16):
+        d.lines(MAGENTA, (sx, y), (sx + math.sqrt(r * r - (y - sy) ** 2) + 2, y))
+    d.disc(WHITE, x0, y0, r)
+
+    def ball(lat, lon):
+        x, y = math.cos(math.radians(lat)) * math.sin(math.radians(lon)), math.sin(math.radians(lat))
+        return x0 + r * (x * math.cos(lean) + y * math.sin(lean)), y0 + r * (y * math.cos(lean) - x * math.sin(lean))
+
+    for i in range(8):
+        for j in range(8):
+            if (i + j) % 2:
+                a, b = -90 + 22.5 * i + 1, -90 + 22.5 * j + 1           # a little smaller: an edge belongs to the area
+                q = [ball(a, b), ball(a, b + 20), ball(a + 20, b + 20), ball(a + 20, b)]
+                d.polygon(RED, *(q[1:] if i == 0 else q[:3] if i == 7 else q))
+    d.bar(BLACK, 220, 184, 252, 196)                                    # AMIGA
+    d.bar(WHITE, 222, 188, 250, 192, fill=5)
+    d.bar(BLUE, 336, 186, 342, 194)
+    d.bar(BLUE, 344, 186, 376, 194, fill=6)
+    case(d, ((184, 132, 456, 134), (256, 132, 257, 168), (365, 132, 366, 168)))
+    d.bar(WHITE, 394, 140, 424, 162, fill=6)                            # the 3.5 inch drive, its button, its lamp
+    d.bar(BLACK, 378, 148, 438, 152)
+    d.bar(BLACK, 402, 148, 416, 156)
+    d.bar(BLACK, 427, 136, 441, 144)
+    d.bar(WHITE, 429, 138, 439, 142)
+    d.bar(GREEN, 440, 132, 448, 136)
+    d.bar(RED, 192, 132, 200, 136)
+    d.bar(BLACK, 189, 136, 219, 164)
+    tick(d, 192, 140, 10)
+    d.bar(BLACK, 223, 144, 251, 160)                                    # AMIGA
+    d.bar(WHITE, 225, 148, 249, 156, fill=5)
+    d.bar(BLUE, 192, 122, 198, 130)
+    d.bar(BLUE, 200, 122, 232, 130, fill=6)
+    for x in (192, 440):                                                # its feet: the keyboard goes under it
+        d.bar(WHITE, x, 108, x + 6, 120, fill=4)
+
+    def across(k, y):
+        return 320 + ((k + .9) / 21.6 - .5) * (300 - 30 * (y - 4) / 100)
+
+    d.polygon(WHITE, (170, 4), (469, 4), (455, 102), (185, 102), fill=6)
+    d.bar(WHITE, 170, 0, 470, 4)
+    d.bar(WHITE, 208, 96, 384, 100, fill=3)
+    for k, w in ((0, [1]), (1.5, [1.25] * 5), (8.1, [1.25] * 5), (14.85, [1.1])):     # ESC, F1 to F10, DEL
+        key_row(d, across, k, w, 88, 5)
+    key_row(d, across, 0, [1.3] + [1] * 13 + [1.65], 76)                # BACK SPACE
+    key_row(d, across, 0, [1.6] + [1] * 12 + [1.25, 1.1], 64)           # TAB, HELP
+    key_row(d, across, 0, [1, 1] + [1] * 11 + [1.85, 1.1], 52)          # CTRL, RETURN
+    key_row(d, across, -.15, [2.45] + [1] * 10 + [2.1, 1.05, 1.05], 40) # SHIFT, two of the cursor keys
+    key_row(d, across, 1.05, [1.25, 1.25, 7.65, 1.25, 1.25], 28)        # ALT, the Amigas, the space bar
+    key_row(d, across, 14.85, [1.1], 28)
+    key_bar(d, across, 13.6, 14.85, 52)
+    for i, w in enumerate(([1, 1, 1], [1, 1, 1], [1, 1, 1], [2, 1], [1, 2])):
+        key_row(d, across, 16.95, w, 76 - 12 * i)
+    tick(d, 424, 84, 8)
+    mouse(d)
 
 
 def system(d):
@@ -622,7 +783,7 @@ def plan(d):
 # the user chose the first eleven, 2026-12-30
 PICTURES = {"HOUSE": house, "C128": c128, "SYSTEM": system, "STAR": star, "HARBOUR": harbour, "STYLES": styles, "SPACE": space,
             "CITY": city, "BUSINESS": business, "HAT": hat, "BALLOONS": balloons,
-            "TRAIN": train, "DESERT": desert, "TOUCAN": toucan, "WAVE": wave, "CUBES": cubes, "PLAN": plan}
+            "TRAIN": train, "DESERT": desert, "TOUCAN": toucan, "WAVE": wave, "CUBES": cubes, "PLAN": plan, "AMIGA": amiga}
 
 
 def make(name):

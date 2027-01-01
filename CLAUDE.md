@@ -847,6 +847,10 @@ replaces it). GSXPLOT on 2.2 has accessories by `acc_keep` (hiacc.hz): HZEND mus
 and fills the gap before them. CONFIG asks about M: only when nothing says START= (config.hz offer_m; 9077 of 9216 bytes). TWDESK: 56 bytes left in its 15 pieces. CP/M 2.2's disk is
 full: MEMORY.ACC is on CP/M 3's only. MODE PAL / NTSC for 30 and 25 rows: planned (docs/PLAN.md). lsof's exit code is 1 when ANY listed file is not open: gate on its
 output (`[ -n "$(lsof ...)" ]`), a wrong gate overwrote the user's open desktop.d81.
+**Pictures C128 and AMIGA** (the user, 2027-01-01; tools/mkdrw.py): measured on photos (docs/REFERENCES.md); C128 has 9 bytes left of its 2K, AMIGA (4K) is on the desktop disk only.
+In colour, black drawn over one row of a white cell (two rows) turns the other row black too: a weakness of ddcdraw.hz, so black edges go at multiples of 4 (of 400). GSXDRAW selects the last
+element touched by the cursor when it opens: the dashed frame is not in the picture.
+Two colours mix only in cells without a third (white counts), and the driver's halftones have black between their dots: the Amiga's tick (mkdrw.py `tick`, the user's choice) is 8 points wide and its dots are small areas. Dotted lines as a beige tint: the user did not like them.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

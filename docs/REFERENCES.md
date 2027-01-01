@@ -125,3 +125,13 @@ What we could use of it: docs/GEM.md.
 
 - The PC version 3.12, by one of its authors, with pictures: https://vadim.oversigma.com/Tetris.htm; its screen on CGA to VGA cards: https://www.classicdosgames.com/game/Tetris.html
 - How its pieces turn and what they count: https://tetris.fandom.com/wiki/Tetris_(IBM_PC)
+
+## The pictures C128 and AMIGA
+
+Measured, not copied, on photos at Wikimedia Commons (tools/mkdrw.py):
+- [the 128D with a 1084S](https://commons.wikimedia.org/wiki/File:Commodore_128D-IMG_1726.jpg)
+- [its front, close](https://commons.wikimedia.org/wiki/File:Commodore_128D_computer_2.jpg)
+- [its keyboard from above](https://commons.wikimedia.org/wiki/File:C128D_keyboard_GER.JPG)
+- [the Amiga 1000](https://commons.wikimedia.org/wiki/File:Amiga_A1000_IMG_4275.jpg)
+- [its front, close](https://commons.wikimedia.org/wiki/File:Amiga_A1000_IMG_4280.jpg)
+- [its keyboard from above](https://commons.wikimedia.org/wiki/File:Amiga_1000_Mitsumi_keyboard_top.jpg)

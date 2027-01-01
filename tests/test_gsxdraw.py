@@ -145,7 +145,7 @@ class GsxDraw(unittest.TestCase):
         for name in mkdrw.PICTURES:
             with self.subTest(name):
                 data = mkdrw.make(name)
-                self.assertLessEqual(len(data), 2048)               # one block of the disk
+                self.assertLessEqual(len(data), 4096 if name == "AMIGA" else 2048)     # one block of the disk (AMIGA: the desktop disk only)
                 files = self.draw("FOP\r" + "FS\x15A.DRW\r", files=[("P.DRW", data)])
                 self.assertEqual(elements(files["A.DRW"]), elements(data))
 

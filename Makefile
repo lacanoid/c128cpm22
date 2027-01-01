@@ -516,13 +516,15 @@ GSXFILES = --cpmfile 6:CKGSX.COM=$(B)/ckgsx.com --cpmfile 2:GSXDRAW.COM=$(B)/gsx
 DRAWINGS = HOUSE HARBOUR C128 STAR SYSTEM STYLES SPACE CITY BALLOONS BUSINESS HAT WAVE
 # more of them where there is room: CP/M 3's disk, the desktop disk
 DRAWINGS3 = $(DRAWINGS) TRAIN DESERT TOUCAN CUBES PLAN
+# the desktop disk's (AMIGA takes 4K, CP/M 3's disk has 2K)
+DRAWINGS7 = $(DRAWINGS3) AMIGA
 FTLFILES = $(foreach f,$(TRANSLATORS),--cpmfile 4:$(call uc,$(f)).FTD=$(B)/$(f).ftd) $(foreach f,$(SAVERS),--cpmfile 4:$(call uc,$(f)).FTS=$(B)/$(f).fts)
 DRAWFILES = $(foreach f,$(DRAWINGS),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 DRAWFILES3 = $(foreach f,$(DRAWINGS3),--cpmfile 2:$(f).DRW=$(B)/$(f).DRW)
 # TERM: programs for other machines' screens (not on ZPM3's disk: full)
 TERMFILES = --cpmfile TERM.COM=$(B)/term.com --cpmfile VT52.PRL/S=$(B)/vt52.prl --cpmfile ANSI.PRL/S=$(B)/ansi.prl --cpmfile TEK.PRL/S=$(B)/tek.prl
-GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(SAVERS:%=$(B)/%.fts) $(B)/gsx.sys $(B)/ddc128.prl $(B)/ddc400.prl $(DRAWINGS3:%=$(B)/%.DRW)
-$(DRAWINGS3:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
+GSXDEPS = $(B)/term.com $(B)/vt52.prl $(B)/ansi.prl $(B)/tek.prl $(B)/ckgsx.com $(B)/gsxdraw.com $(TRANSLATORS:%=$(B)/%.ftd) $(SAVERS:%=$(B)/%.fts) $(B)/gsx.sys $(B)/ddc128.prl $(B)/ddc400.prl $(DRAWINGS7:%=$(B)/%.DRW)
+$(DRAWINGS7:%=$(B)/%.DRW): $(B)/%.DRW: tools/mkdrw.py | $(B)
 	$(PYTHON) tools/mkdrw.py $@
 SYSFILES = --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	--prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 \
@@ -1352,7 +1354,7 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(SOLFILE) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile META.PRL/S=$(B)/meta.prl --cpmfile REUINST.APP=$(B)/reuinst.app --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
 	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \
-	$(foreach f,$(DRAWINGS3),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
+	$(foreach f,$(DRAWINGS7),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
 	$(foreach f,$(PLOTS7),--cpmfile 7:$(call uc,$(f))=$(B)/$(f)) \
 	--cpmfile 14:CONFIG.INI=$(DT)/configdt.ini --cpmfile 14:DESKTOP.INI=$(DT)/desktpdt.ini
 
