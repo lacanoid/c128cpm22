@@ -47,10 +47,10 @@ and loads the directory names and our terminal description
 environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
-full, so it lacks TWWW, DUP, TERM, TWCLOCK, TWDEMO, CKHIRES, GSX with GSXDRAW and its
-pictures, SETDEF, PUZZLE.ACC, MINES.ACC and BBC BASIC with its samples (the user, 2026-12-31).
+full, so it lacks TWWW, DUP, TERM, TWCLOCK, all demos but CKTERM, GSX with GSXDRAW, GSXPLOT and the
+pictures, GPLOT, TWSOL, SETDEF, PUZZLE.ACC, MINES.ACC, MEMORY.ACC, EFFECTS.SFX, GAME.SFX and BBC BASIC with its samples (the user, 2026-12-31).
 
-`make desktop` puts the same BDOS and BIOS on a disk for the mouse, with TWDESK as the shell: docs/TWIN.md "The desktop disk".
+`make desktop` puts our CP/M 3 (DRI's BDOS) on a disk for the mouse, with TWDESK as the shell: docs/TWIN.md "The desktop disk".
 
 - ZPM3's data buffer must not be in common memory: its read then jumps to
   the copy without setting the byte count (BA28 in the BDOS; the write at

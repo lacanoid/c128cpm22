@@ -39,7 +39,7 @@ console's settings while CP/M runs, as MS-DOS's MODE does:
 | `MODE KEY name=text` | what a key types ("Function keys"); `MODE KEY` shows them all, `KEY name=` takes one away, `KEY OFF` all |
 | `MODE SHIFT L` / `R` | move the picture a character left / right |
 | `MODE SOUND VOL=n` / `ON` / `OFF` | the volume of all the sounds (0: none) |
-| `MODE BELL w ...` / `MODE CLICK w ...` | the ^G sound / the key click: a slot 0-47, `OFF`, or a change to that slot: `PITCH=Hz`, `WAVE=TRI\|SAW\|PULSE\|NOISE`, `LENGTH=frames`, `ATTACK=` `DECAY=` `SUSTAIN=` `RELEASE=` (0-15, the SID's) |
+| `MODE BELL w ...` / `MODE CLICK w ...` | the ^G sound / the key click: a slot 0-54, `OFF`, or a change to that slot: `PITCH=Hz`, `WAVE=TRI\|SAW\|PULSE\|NOISE`, `LENGTH=frames`, `ATTACK=` `DECAY=` `SUSTAIN=` `RELEASE=` (0-15, the SID's) |
 
 Several go in one line (`MODE CO40 COLOR WHITE,DBLUE CURSOR LINE`). All
 are checked first: on an error nothing changes. Changing colour mode or
@@ -52,7 +52,7 @@ BIOS+90 with the signature at BIOS+99 (our CP/M 3 build,
 docs/CPM3BIOS.md), also under XSUB (the fixed address E800); on another
 BIOS they say so and stop. `C=0` returns `HL` = the
 console's settings block, `DE` = the keyboard's, `BC` = the drives'
-devices and `A` = CONMODE's version (17); `C=1` programs the VDC from
+devices and `A` = CONMODE's version (18); `C=1` programs the VDC from
 the block, `C=2` sets the drives' devices (MODE DRIVE), `C=3` / `C=4`
 load / read glyphs (FONT.COM), `C=5` (version 4) puts the built-in font
 back (FONT DEFAULT; cold boot keeps a copy of 00-7F at D000 in bank 0),
@@ -162,7 +162,7 @@ to the characters written after the sequence.
 | Code | Function | Ours | CP/M 3 | ADM-31 |
 | --- | --- | --- | --- | --- |
 | ^C 03h, ^D 04h | line turnaround (half duplex) | - | - | yes |
-| ^G 07h | bell | yes: sound slot 0, a small bell (below, "Sounds") | yes | yes |
+| ^G 07h | bell | yes: sound slot 0, a soft note (below, "Sounds") | yes | yes |
 | ^H 08h | cursor left | yes | yes | yes |
 | ^I 09h | tab: in protect mode only, to the next unprotected field | - (the BDOS expands tabs to spaces) | - | yes |
 | ^J 0Ah | line feed (scrolls at the bottom) | yes | yes | yes |
@@ -473,7 +473,7 @@ The four fonts of colour mode (the user's numbering, 2026-12-20):
 | 3 | 80-FF | 1 | TWIN's glyphs at 95-DF, **E0-FE the applications'**, the pointer at FF |
 
 The rest of the second set (font 2's 00-3F, font 3's 80-94) is kept
-for the system; TWDESK has its icons there while it runs (01-1E, 20-3F, 80-93). A program loads its own glyphs into the applications'
+for the system; TWDESK has its icons there while it runs (01-3F, 80-94). A program loads its own glyphs into the applications'
 codes (TWIN: TWAPPG; or CONMODE 3 with E = the code + the second set's
 offset, VDC 3000h); they stay, as a mode change writes only MouseText
 (40-5F) again.

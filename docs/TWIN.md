@@ -291,7 +291,7 @@ src/test/cpm/twsol.hz, user area 3, 14K: Klondike in one window.
 - With the mouse: drag a card with those on it; or click it, then its place; the right button sends it to its pile. With keys: the cursor keys and SPACE, H, A, T, U,
   N (`HELP TWSOL`). The cursor of the keys is not shown while the mouse is used.
 - 256 moves can be taken back. A move is one record: from, to, how many cards, and whether one was turned over.
-- The clock stands still while a menu or an accessory is open. A won game ends with the cards jumping off the screen; a key stops them.
+- The clock stands still while a menu or an accessory is open. A won game says how long it took; a key or the button deals again.
 - tests/test_twsol.py has a model of the game that gets the same keys and must have the same cards after each; it plays six random games, and wins one.
 
 ## Answering at once
@@ -522,9 +522,9 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
 
 ## The desktop disk, and TWDESK as the shell (the user, 2026-12-31)
 
-`make desktop` builds `build/zpm3/desktop.d81`: ZPM3's BDOS on our BIOS, TWDESK at the start, the mouse on, folders with names, four programs
-on the desktop. Local, as ZPM3's disk is. Its settings, text and icons: src/help/configdt.ini, desktpdt.ini, readmedt.txt. In
-user area 0 only README.TXT and SETUP are to be seen; the rest has the SYS attribute (View > System files). A `.TXT` has no program in `[OPEN]`, so it
+`make desktop` builds `build/desktop/desktop.d81`, which is images/desktop.d81: our CP/M 3 (on ZPM3 at first; the user, 2027-01-01), TWDESK at the start, the mouse on, folders with names, four programs
+and REUINST.APP on the desktop. Its settings, text and icons: src/help/configdt.ini, desktpdt.ini, readmedt.txt. In
+user area 0 only README.TXT, SETUP and REUINST.APP are to be seen; the rest has the SYS attribute (View > System files). A `.TXT` has no program in `[OPEN]`, so it
 opens in TWDESK's viewer, which the mouse can use; VI is there for the prompt.
 
 **The shell** ("instead of ccp": TWDESK, program, TWDESK). The CCP.COM of that disk is ours (src/test/cpm/deskccp.inc in twrun.z80,
@@ -555,7 +555,7 @@ tests/test_unix.py clicks through it (test_desktop_disk), if the disk is there.
 - **The picture**: text and attributes, 4K, at A100-BFFF of the video chip's memory; behind it what TWDESK has to know again and a sum over it all. A 64K VDC
   only. No program of ours writes there but C= P's 7 bytes at A000; if one did, the sum is wrong and TWDESK starts as before.
 - **TWDESK.COM is a starter** (twstart.z80, 1.5K): it checks the sum, puts the picture back, then reads TWDESK itself, which is in TWDESK.OVL now, in
-  pieces of 1536 bytes (15 at most, 23040 bytes; 22826 are used). tools/mkovl.py makes both files.
+  pieces of 1536 bytes (15 at most, 23040 bytes; 22995 are used). tools/mkovl.py makes both files.
 - **"Loading ..."** (the user's idea): a box in the middle when a program starts, and only then is the picture kept. So when it comes back it says already what goes
   on, until TWDESK itself is there and draws its windows over it.
 - **In VICE, 1581**: the picture is back 3.2 s after the program's end, on the desktop disk after 0.5, and TWDESK answers after 6.3 s (9 before).

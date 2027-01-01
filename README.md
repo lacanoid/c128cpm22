@@ -5,37 +5,15 @@ written from scratch, with a fast 80-column screen, a desktop, colour
 graphics, compilers and a RAM disk. It boots from a 1581 diskette,
 or starts from BASIC as one program.
 
-| | |
-| :---: | :---: |
-| <a href="docs/pictures/twdesk.png"><img src="docs/pictures/twdesk.png" width="400" alt="TWDESK with two windows and the calculator"></a> | <a href="docs/pictures/lowres.png"><img src="docs/pictures/lowres.png" width="400" alt="Low-res graphics: Strength, a tarot card with a lady and a lion"></a> |
-| **TWDESK**, a desktop with icons, windows and a mouse | **Low-res graphics**, 160 x 100 in 16 colours |
-| <a href="docs/pictures/gsxdraw.png"><img src="docs/pictures/gsxdraw.png" width="400" alt="A harbour at night with a lighthouse and a ship"></a> | <a href="docs/pictures/gsxdialog.png"><img src="docs/pictures/gsxdialog.png" width="400" alt="A dialog with a list of pictures, drives and user areas"></a> |
-| **GSXDRAW**, a drawing program, 640 x 200 | ... with file dialogs |
-| <a href="docs/pictures/gsxtall.png"><img src="docs/pictures/gsxtall.png" width="400" alt="A city by the sea in white dots on black"></a> | <a href="docs/pictures/twmines.png"><img src="docs/pictures/twmines.png" width="400" alt="A field of mines in a window, partly uncovered"></a> |
-| ... and 640 x 400, colours as halftones | **TWMINES**, find the mines |
-| <a href="docs/pictures/gsxplot.png"><img src="docs/pictures/gsxplot.png" width="400" alt="A surface like a drop falling into water, as a net of lines"></a> | <a href="docs/pictures/twsol.png"><img src="docs/pictures/twsol.png" width="400" alt="Solitaire: seven columns of cards on green"></a> |
-| **GSXPLOT** plots functions, surfaces and data | **TWSOL**, solitaire |
-| <a href="docs/pictures/twin.png"><img src="docs/pictures/twin.png" width="400" alt="Overlapping windows in colour"></a> | <a href="docs/pictures/mandel.png"><img src="docs/pictures/mandel.png" width="400" alt="The Mandelbrot set"></a> |
-| **TWIN**, windows and menus in text mode | **MANDEL.C**, compiled and run on the C128 |
-| <a href="docs/pictures/cmenu.png"><img src="docs/pictures/cmenu.png" width="400" alt="The C menu"></a> | <a href="docs/pictures/vi.png"><img src="docs/pictures/vi.png" width="400" alt="vi with a C program"></a> |
-| **C**: edit, compile and run from one menu | **vi**, the Unix editor |
-| <a href="docs/pictures/notepad.png"><img src="docs/pictures/notepad.png" width="400" alt="The notepad on the desktop"></a> | <a href="docs/pictures/charmap.png"><img src="docs/pictures/charmap.png" width="400" alt="The character map"></a> |
-| **Notepad**, a desk accessory that keeps its pages | **Characters**, every font on the screen |
-| <a href="docs/pictures/copy.png"><img src="docs/pictures/copy.png" width="400" alt="A marked line of text with the mouse pointer"></a> | <a href="docs/pictures/kdrive.png"><img src="docs/pictures/kdrive.png" width="400" alt="A Commodore disk's files in a TWDESK window"></a> |
-| **Copy and paste** with the mouse, in any program | **Commodore disks** as drive K: on CP/M 3 |
-| <a href="docs/pictures/clock.png"><img src="docs/pictures/clock.png" width="400" alt="A castle over a lake in spring, with the time and date"></a> | <a href="docs/pictures/clocknight.png"><img src="docs/pictures/clocknight.png" width="400" alt="The same place on an autumn night, lights in the windows"></a> |
-| **TWCLOCK**, through the seasons ... | ... and through the night, with the real moon |
+> **Prototype software.** It is still being worked on and may contain bugs. Keep copies of disks that
+> matter to you, and please [report](https://github.com/lacanoid/c128cpm22/issues) what goes wrong.
 
-**BBSs of today**, called with NET and a WiC64:
+**[Screenshots](docs/SCREENSHOTS.md)** &nbsp;·&nbsp; **[Video: what it can do](https://www.youtube.com/watch?v=qqNss6PDRP0)** &nbsp;·&nbsp; **[Download](https://github.com/lacanoid/c128cpm22/releases)**
 
-| | |
-| :---: | :---: |
-| <a href="docs/pictures/bbs.png"><img src="docs/pictures/bbs.png" width="400" alt="A pirate made of coloured characters"></a> | <a href="docs/pictures/rcbox.png"><img src="docs/pictures/rcbox.png" width="400" alt="RC-BOX, a BBS on a CP/M computer"></a> |
-| Black Flag | RC-BOX, which runs on CP/M 2.2 itself |
-| <a href="docs/pictures/pharcyde.png"><img src="docs/pictures/pharcyde.png" width="400" alt="The Pharcyde's title picture"></a> | <a href="docs/pictures/archaic.png"><img src="docs/pictures/archaic.png" width="400" alt="Archaic Binary's title"></a> |
-| The Pharcyde | Archaic Binary |
-| <a href="docs/pictures/beers.png"><img src="docs/pictures/beers.png" width="400" alt="20 For Beers' title"></a> | <a href="docs/pictures/level29.png"><img src="docs/pictures/level29.png" width="400" alt="Level 29's title, drawn with lines"></a> |
-| 20 For Beers | Level 29 |
+<p align="center">
+<a href="https://www.youtube.com/watch?v=qqNss6PDRP0"><img src="https://img.youtube.com/vi/qqNss6PDRP0/maxresdefault.jpg" width="640" alt="Video: New CP/M for Commodore 128 - What it can do"></a><br>
+<a href="https://www.youtube.com/watch?v=qqNss6PDRP0"><b>&#9654; Watch the introduction</b></a>
+</p>
 
 ## What you get
 
@@ -71,13 +49,15 @@ or starts from BASIC as one program.
 - Language sets: Latin-1, -2 and -9, CP437, Greek, Cyrillic, Arabic, APL.
 
 **The programs**
+- **A desktop disk**, [desktop.d81](images/desktop.d81), that starts in TWDESK and is used with
+  the mouse: programs, games and pictures in folders, a double click opens them.
 - **TWDESK**: files as icons, folders, a trash can, and desk accessories: calculator,
   calendar, notepad, character map, key caps, sound board, control panel, puzzle, mines.
   Copy and paste between them and the prompt.
 - **BDS C** with a menu around `vi`, and example programs.
 - **BBC BASIC** with samples, from a drawing program to games.
 - Assemblers and debuggers (ASM, MAC, RMAC, LINK, DDT, ZSID), an
-  editor with menus, a calculator, games.
+  editor with menus, games.
 - **CBM** copies files to and from ordinary Commodore disks; on CP/M 3 such a
   disk can be a drive of its own, `K:`, to read and write ([how](docs/CBMDISK.md)).
 - A **printer** on the serial bus and **RS-232** on the user port
@@ -115,7 +95,13 @@ what each one is), or from the
 x128 -80col -drive8type 1581 -8 images/cpm22.d81 -reu -reusize 2048
 ```
 
-On a real C128: the disk in a 1581 as drive 8, the monitor on the
+The desktop disk wants a mouse, a 1351 in port 1; with `-mouse` VICE takes yours for it:
+
+```sh
+x128 -80col -drive8type 1581 -controlport1device 3 -mouse -8 images/desktop.d81 -reu -reusize 2048
+```
+
+On a real C128: the disk in a 1581 as drive 8 (`BOOT U9` starts from drive 9), the monitor on the
 80-column output, then reset. At `A>` type `HELP`, `MODE CO80` for colour,
 or `TWDESK`.
 

@@ -100,7 +100,7 @@ Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, about 250
-bytes free; bios8502.cfg), the sector cache 3000-CFFF, the
+bytes free; bios8502.cfg), the sector cache 3000-CEFF, the function keys CF00-CFFF, the
 font copy D000-D4FF (00-7F, whose inverse is 80-FF, and MouseText;
 D500-DBFF the clipboard), the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part 1300-1BFF** (src/bios/bank0.z80; its
@@ -220,7 +220,7 @@ A program that needs room in bank 0 can borrow the cache's last set of 40 sector
 3 6000-87FF; all but its last page, which is the function keys' (docs/CONSOLE.md). The GSX driver does (docs/GRAPHICS.md, with a picture).
 
 1. NLINE, a byte at 2606 (B85ORG+6), says how many sectors the cache may keep: 159, on CP/M 3 79. Another value: an older BIOS, or it
-   is lent already. Write 40 less there (CONMODE 7).
+   is lent already. Write 120 there, on CP/M 3 40 (CONMODE 7).
 2. Write 40 zeros to 1F20 + the new number: those places are empty when they come back. Writes go to the disk
    at once, so nothing is lost.
 3. The warm boot sets NLINE again (vdc.z80 CACHEB): nothing to give back. (Not in a build with LOWRES=0, where
@@ -284,12 +284,13 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   copies CPM22.SYS to bank 1 and goes on as `CPM` does.
   - **Without a diskette**: if the REU's M: is the start drive (`REU
     INSTALL`, or `REU BOOT ON`), the two drives change places: **A: is the RAM
-    disk, M: is drive 8**, and the sign-on says so. The BDOS logs in A: at
+    disk, M: is the disk drive** (8, if there is one), and the sign-on says so. The BDOS logs in A: at
     each warm boot, and CONFIG.INI, `$$$.SUB`, HELP and ZSDOS's path are on
     A:, so none of them had to change. SELDSK does it (diskdefs.z80 DSWAP);
     COLD decides (PRGFLG, set by the program). A start from the system disk
     never swaps.
-  - Otherwise A: is drive 8 as ever; with no disk in it the BDOS says "Bad
+  - Otherwise A: is drive 8 if there is one, else the drive the program
+    came from; with no disk in it the BDOS says "Bad
     Sector" until there is one.
   - Programs tell the RAM disk by its DPB: no directory checksum (CKS 0).
     REU and TWDESK do.
@@ -365,7 +366,7 @@ reserved sectors.
 ## Console speed
 
 5.1 times as fast as Commodore's CP/M 3 (1347 characters/s against
-263 through the BDOS; 987 in colour mode), `make speed`.
+263 through the BDOS; 987 in colour mode; before the faster BDOS), `make speed`.
 docs/SPEED.md has the tables, where the time goes and how it was
 measured.
 
@@ -422,8 +423,9 @@ CCP. Moving this code out of the resident BIOS saved about 1.7 KB
     (00-7F) plus reverse video (80-FF) by VDC block copy from the
     KERNAL's lower/upper case set at 3000h; the eight ASCII glyphs
     PETSCII lacks are bitmaps in vdc.z80. Both builds use this font
-    (alternate-set bit 0) and do reverse video through bit 7 of the
-    character. It relies on the KERNAL having loaded its fonts into the
+    (alternate-set bit 0). In monochrome reverse video is bit 7 of the
+    character; in colour it is the attribute's reverse bit, and 80-FF are
+    free for fonts. It relies on the KERNAL having loaded its fonts into the
     VDC, which it does at reset.
   - **Colours**: `ESC ESC ESC c`, c = 20h+n character colour, 30h+n
     background, n the VDC's RGBI value. From the CP/M 3 sources, not a

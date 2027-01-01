@@ -62,7 +62,7 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
 - **Interlaced**: two halves one behind the other, first the lines 0, 2, 4 ..., then 1, 3, 5 ... Not quite: see "Interlaced" below.
 - We put the bitmap at 4000h and the colours at 8000h (mode 12, the GSX driver) or C000h (CKHIRES). The text's memory
   0000-3FFF (text 0000, colours 0800, characters 2000) is left alone, so the text comes back as it was.
-- With 64K, A000-BFFF is TWDESK's (its picture, while a program runs) and C000-FFFF that of C= P, dialogs over a picture and block copies.
+- With 64K, A000-BFFF is TWDESK's (its picture, while a program runs; mode 8 reaches to BE3F) and C000-FFFF that of C= P, dialogs over a picture and block copies.
 
 ## Registers
 

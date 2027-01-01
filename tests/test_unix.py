@@ -396,8 +396,8 @@ rom
 """, img)
 
     def test_desktop_disk(self):
-        """the desktop disk (make desktop; ZPM3 is not in the repository): it starts in TWDESK, its shell"""
-        imgs = sorted(glob.glob(os.path.join(TOP, "build", "zpm3", "desktop*.d81")), key=os.path.getmtime)
+        """the desktop disk (make desktop): it starts in TWDESK, its shell"""
+        imgs = sorted(glob.glob(os.path.join(TOP, "build", "desktop", "desktop*.d81")), key=os.path.getmtime)
         if not imgs:
             self.skipTest("make desktop")
         img = imgs[-1]                          # (the new one while the other is in use)
@@ -428,11 +428,24 @@ until Leave the desktop?
 type \\r
 until A>
 type SHOW MEM\\r
-expect 60.25K
+expect 60K     programs
 type TWDESK\\r
 until Applications
 rom
 """, img)
+
+    def test_several_commands(self):
+        """CP/M 3: SHOW, SET and OPEN in the middle of a line: each command is done once, and no memory is lost"""
+        desk = os.path.join(TOP, "build", "desktop", "desktop.d81")
+        starts = [(image("cpm3/cpm3.d81", "cpm3.d81"), "wait 60\n")]
+        if os.path.exists(desk):
+            starts.append((desk, "until README.TXT\nwait\ntype Q\nuntil Leave the desktop?\ntype \\r\nuntil A>\n"))
+        for img, start in starts:
+            for line, n in ("DIR *.TXT ! SHOW MEM ! SHOW MEM", 2), ("SHOW MEM ! SET KEY F6=DIR^M ! OPEN SHOW MEM", 2), ("DIR *.TXT ! SHOW MEM", 1):
+                out = self.script(start + "type CLS\\r\nwait\ntype " + line + "\\r\nrun 40\ntext\n", img)
+                self.assertEqual(out.count("  programs"), n, out)
+                self.assertRegex(out.split("SHOW MEM")[-1], r"60K +programs")
+                self.assertRegex(out.rstrip(), r"A>$")
 
     def desk(self, img):
         """in colour: the mouse is there in colour only, and a disk may start in monochrome"""

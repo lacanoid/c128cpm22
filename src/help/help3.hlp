@@ -67,7 +67,7 @@ the files of the current one. PIP can copy between them:
 PIP X.TXT=X.TXT[G0] in user 3 copies X.TXT from user 0.
 A program in user 0 runs from the other user areas only if it has the
 SYS attribute: SET MODE.COM [SYS] (HELP SET). On this disk: 0 programs
-and HELP, 2 TWCLOCK, GSXDRAW, 4 fonts, sounds and desk accessories,
+and HELP, 2 TWCLOCK, GSXDRAW, 3 games, 4 fonts, sounds, accessories,
 {BBC}5 BBC BASIC and its samples,
 6 demos, 13 TWDESK's trash, 14 the settings (CONFIG.INI).
 @SUBMIT
@@ -159,7 +159,8 @@ Sources: https://github.com/lacanoid/c128cpm22
 @DISKS
 Disks
 
-  A:  drive 8      B:  drive 9      (HELP MODE: MODE DRIVE)
+  A:  the drive CP/M was started from, usually 8
+  B:  drive 9; drive 8 if CP/M was started from another (MODE DRIVE)
   M:  a RAM disk in the RAM expansion (HELP REU)
 
 1581 disks: this system's (770K) and Commodore's CP/M 3's. 1571 disks:

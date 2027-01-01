@@ -11,7 +11,7 @@
 #   make cpm3          CP/M 3:  build/cpm3/cpm3.d81
 #   make build/bdsc.d81    CP/M 2.2 with the BDS C compiler (build/cpm3/bdsc.d81: CP/M 3)
 #   make zpm3          ZPM3 + ZCCP:  build/zpm3/zpm3.d81
-#   make desktop       starts in TWDESK, for the mouse: build/zpm3/desktop.d81
+#   make desktop       starts in TWDESK, for the mouse: build/desktop/desktop.d81
 #   make images        the first three, with the default options, into images/
 #   make cpmimg        build/cpmimg: copy files to and from CP/M disk images
 #   make unix          build/cpm128: runs these disks in a terminal, without VICE (docs/UNIX.md)
@@ -177,7 +177,7 @@ $(B)/readme.txt: src/help/readme.txt | $(B)
 # it is kept as NAME-used.d81)
 images: src/help/readme.txt src/help/readme3.txt
 	mkdir -p images
-	for d in cpm22 bdsc diag cpm3/cpm3 cpm3/bdsc zsys/cpm22; do \
+	for d in cpm22 bdsc diag desktop/desktop cpm3/cpm3 cpm3/bdsc zsys/cpm22; do \
 	  if [ -f $(B)/$$d.d81 ]; then mv -f $(B)/$$d.d81 $(B)/$$d-used.d81; fi; done
 	$(MAKE) STOCK=1 $(B)/cpm22.d81 $(B)/cpm3/cpm3.d81
 	cp $(B)/cpm22.d81 images/cpm22.d81
@@ -189,6 +189,8 @@ images: src/help/readme.txt src/help/readme3.txt
 	$(MAKE) STOCK=1 $(B)/diag.d81
 	cp $(B)/diag.d81 images/diag.d81
 	cp $(B)/cpm3/bdsc.d81 images/bdsc-cpm3.d81
+	$(MAKE) STOCK=1 desktop
+	cp $(B)/desktop/desktop.d81 images/desktop.d81
 	cp src/help/readme.txt images/readme.txt
 	cp $(B)/cpm3/cpm3.d81 images/cpm3.d81
 	cp src/help/readme3.txt images/readme-cpm3.txt
@@ -475,7 +477,7 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 #      attribute (DIR leaves them out, XDIR [S] shows them)
 #   1  assemblers: DRI's, linker, debuggers, SAMPLE.ASM
 #   2  applications: TE, CAL; SamaruX (config.mk SAMARUX)
-#   3  games: BLOKI and TWMINES, ours (TWMINES not on ZSDOS's disk, which is full); CPMTRIS; TWSOL on our CP/M 3's; CWORDLE on the desktop disk
+#   3  games: BLOKI and TWMINES, ours (TWMINES not on ZSDOS's disk, which is full); CPMTRIS; TWSOL on our CP/M 3's
 #   4  data files of the system: language sets, sounds (FONT, SOUND,
 #      CONFIG and SETUP look there: src/test/cpm/sysopen.inc)
 #   5  BBC BASIC and its samples (each language its own area, the user;
@@ -723,7 +725,7 @@ UTILSUB = --sub "USER 1" --sub "ASM SAMPLE" --sub "LOAD SAMPLE" --sub SAMPLE \
 UTILUSER = 1
 endif
 $(B)/utiltest.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 UTIL" \
+	$(PYTHON) tools/mkd64.py $@ $(TESTSYS) --name "CPM22 UTIL" \
 	  $(UTILROOM) --sub HELP --sub "HELP PIP" --sub STAT --sub "PIP X.TXT=HELP.HLP[V]" \
 	  $(UTILSUB)
 
@@ -735,7 +737,7 @@ $(B)/utiltest.png: $(B)/utiltest.d81 tools/vicetest.sh
 # drivetest: a second 1581 as B: (device 9). drivetest-b.d81 is B:'s
 # disk; PIP copies to it, then the drive changes inside $$$.SUB.
 $(B)/drivetest.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 DRV" \
+	$(PYTHON) tools/mkd64.py $@ $(TESTSYS) --name "CPM22 DRV" \
 	  --sub "DIR B:" --sub "PIP B:=HELP.HLP[V]" --sub "B:" --sub DIR \
 	  --sub "TYPE ONB.TXT" --sub "A:STAT B:*.*"
 
@@ -746,7 +748,7 @@ $(B)/drivetest-b.d81: src/test/cpm/onb.txt tools/mkd64.py
 # cpm3disk: a CP/M 3 format 1581 disk (cpmimg format -3) as B:: our
 # BIOS tells it from ours at login and uses CP/M 3's DPB and mapping
 $(B)/cpm3disk.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 3DISK" \
+	$(PYTHON) tools/mkd64.py $@ $(TESTSYS) --name "CPM22 3DISK" \
 	  --sub "DIR B:" --sub "TYPE B:ONB.TXT" --sub "PIP B:=HELP.HLP[V]" \
 	  --sub "STAT B:*.*"
 
@@ -1030,7 +1032,7 @@ $(B)/reu3.png: $(B)/reu3.d64 $(B)/reutest.png
 	  SAMPLE.ASM src/help/sample.asm
 
 $(B)/reu3back.d81: $(SYSDEPS)
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 REU3" --sub "DIR M:" \
+	$(PYTHON) tools/mkd64.py $@ $(TESTSYS) --name "CPM22 REU3" --sub "DIR M:" \
 	  --sub "PIP A:=M:KEYFIG.TXT[V]"
 
 $(B)/reu3back.png: $(B)/reu3back.d81 $(B)/reu3.png
@@ -1315,11 +1317,11 @@ $(B)/zpm3/zpm3.d81: $(B)/zpm3/cpm3.prg $(B)/zpm3/loader.bin $(B)/zpm3/bios8502.b
 	$(addprefix $(B)/zpm3/,$(addsuffix .com,$(ZTOOLS)) tcap.z3t)
 	$(PYTHON) tools/mkd64.py $@ $(C3DISK)
 
-# make desktop: a disk to be used with the mouse, starting in TWDESK (the user, 2026-12-31): build/zpm3/desktop.d81.
-# ZPM3's BDOS and our BIOS; TWDESK is the shell itself (deskccp.inc), DRI's CCP for a prompt. Local as
-# ZPM3's disk is. User area 0 shows folders, README and SETUP: the rest there has the SYS attribute, which DRI's CCP wants
+# make desktop: a disk to be used with the mouse, starting in TWDESK (the user, 2026-12-31): build/desktop/desktop.d81.
+# On our CP/M 3 since 2027-01-01 (the user; ZPM3 before, which could not be given away); TWDESK is the shell itself (deskccp.inc), DRI's CCP
+# for a prompt. User area 0 shows folders, README and SETUP: the rest there has the SYS attribute, which DRI's CCP wants
 # anyway to find a program from another area. src/help/configdt.ini, desktpdt.ini: settings, names, icons on the desktop.
-DT = $(B)/zpm3
+DT = $(B)/desktop
 DTUTIL = DIR TYPE ERASE RENAME PIP DATE SUBMIT
 DTOURS = TWRUN MODE CLS FONT REU REBOOT SOUND XDIR NET SCREEN VI TWDESK OPEN SET SHOW DUP HELP
 .PHONY: desktop
@@ -1331,7 +1333,7 @@ $(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt: $(DT)/%: src/help/%
 	$(crlf) $< $@
 $(DT)/helpdt.hlp: src/help/help.hlp src/help/help3.hlp tools/mkhelp3.py $(CFG)
 	mkdir -p $(@D)
-	$(PYTHON) tools/mkhelp3.py -o SX -o GSP -o SOL -o CWD -o BBC src/help/help.hlp src/help/help3.hlp $@
+	$(PYTHON) tools/mkhelp3.py -o SX -o GSP -o SOL -o BBC src/help/help.hlp src/help/help3.hlp $@
 # its CCP.COM: TWDESK is the shell (deskccp.inc), DRI's CCP comes when a prompt is wanted
 # TWDESK.COM, its start, is behind the shell: the BIOS keeps CCP.COM in memory, 4K at most
 $(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.com
@@ -1341,13 +1343,13 @@ $(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.c
 	cat $(DT)/deskccp.bin $(B)/twdesk.com > $@
 	test `wc -c < $@` -le 4096
 $(DTDISK): ACCNAMES += memory
-$(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin $(DT)/config.com $(DT)/helpdt.hlp $(C3DEPS) \
+$(DTDISK): $(DT)/deskccp.com $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3CONF) $(DT)/helpdt.hlp $(B)/ddc400.prl $(C3DEPS) \
 	$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt $(B)/twclock.com $(B)/twclock.scr $(FREEDEPS) $(B)/reuinst.app $(addprefix $(B)/,$(PLOTS7))
-	$(PYTHON) tools/mkd64.py $@ --boot $(DT)/loader.bin --prg "BIOS8502=$(DT)/bios8502.bin,$(B85_LOAD)" --name "DESKTOP" --cpm1581 \
-	--shared CPM3.SYS=$(DT)/cpm3.prg --cpmfile CCP.COM/S=$(DT)/deskccp.com --cpmfile DRICCP.COM/S=$(C3UTIL)/CCP.COM \
+	$(PYTHON) tools/mkd64.py $@ --boot $(B3)/loader.bin --prg "BIOS8502=$(B3)/bios8502.bin,$(B85_LOAD)" --name "DESKTOP" --cpm1581 \
+	--shared CPM3.SYS=$(B3)/cpm3.prg --cpmfile CCP.COM/S=$(DT)/deskccp.com --cpmfile DRICCP.COM/S=$(C3UTIL)/CCP.COM \
 	$(foreach f,$(DTUTIL),--cpmfile $(f).COM/S=$(C3UTIL)/$(f).COM) \
 	$(foreach f,$(DTOURS),--cpmfile $(f).COM/S=$(B)/$(shell echo $(f) | tr A-Z a-z).com) --cpmfile CBM.COM/S=$(B3)/cbm.com \
-	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(DT)/config.com --cpmfile HELP.HLP/S=$(DT)/helpdt.hlp \
+	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl --cpmfile CONFIG.COM/S=$(C3CONF) --cpmfile HELP.HLP/S=$(DT)/helpdt.hlp \
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
 	--cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \

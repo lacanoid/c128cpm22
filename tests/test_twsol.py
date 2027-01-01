@@ -289,8 +289,10 @@ class Twsol(unittest.TestCase):
         g.do(path[-1])
         self.assertTrue(g.won())
         self.go(start + g.keys)
-        self.assertIn("All home, in ", self.rows[24])
-        cards, hidden = self.go(start + g.keys + b"x")               # a key while the cards jump: a new game, without a question
+        text = "\n".join(self.rows)
+        self.assertIn("Congratulations!", text)
+        self.assertRegex(text, r"All home, in \d\d:\d\d")
+        cards, hidden = self.go(start + g.keys + b"\r")              # OK: a new game, without a question
         self.assertEqual([len(p) for p in cards], [24, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7])
         self.assertIn("Moves 0000", self.rows[0])
 

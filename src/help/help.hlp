@@ -391,7 +391,8 @@ Sources: https://github.com/lacanoid/c128cpm22
 @DISKS
 Disks
 
-  A:  drive 8, a 1581 or 1571     B:  drive 9, the same
+  A:  the drive CP/M was started from, usually 8 (a 1581 or 1571)
+  B:  drive 9; drive 8 if CP/M was started from another
 
 The system disk is a 1581 disk that is a CBM-DOS disk and a CP/M disk
 at once: the C128 boots it (tracks 1-2 hold CPM and CPM22.SYS), CP/M
@@ -524,8 +525,7 @@ if you build CP/M yourself), and enters it.
 To 512K M: is a CP/M 3 RAM disk and CP/M 3 reads it too. A larger
 one is ours: CP/M 3 clears it, and what follows it up to 512K.
 M: keeps its files through a reset, not without power. The C128 still
-boots from the disk in drive 8; BOOT ON only changes the drive CP/M
-starts on.
+boots from a disk; BOOT ON only changes the drive CP/M starts on.
 @CLS
 CLS - clears the screen
 
@@ -658,7 +658,8 @@ CTRL C stops a long one. 1/2 is 0.5 here (in gnuplot 0).
 {GSP}
 {GSP}RETURN or a click opens the menus. Plot > Settings: titles, from where to
 {GSP}where, how many points. Style: lines, points, boxes ... View: the grid,
-{GSP}monochrome, 640 x 400; the cursor keys show a surface from elsewhere.
+{GSP}monochrome, 640 x 400 (if DDC400.PRL is on the disk); the cursor keys
+{GSP}show a surface from elsewhere.
 {GSP}Plot > Command takes all that GPLOT knows: a = 3, f(x) = a*x, print f(2).
 {GSP}File > Save commands writes such, for GPLOT too; Save picture a .GEM file;
 {GSP}Open in GSXDRAW goes on there with it. CTRL C or ESC stops.
@@ -756,7 +757,7 @@ Other languages: a line for each type in CONFIG.INI, for example
   [COMPILE]
   PAS=PC *!LINK *      * is the name; ! goes between the steps
 MAC finds Z80.LIB only if it is in your user area.
-See also ASM, MAC, OPEN.
+See also OPEN.
 @SET
 SET - the settings, one word for each thing
 
@@ -980,7 +981,7 @@ CKGSX - pictures drawn with GSX
   begins a new one. 1-7 colour, C clear, ESC back.
 
 It needs a VDC with 64K, and GSX.SYS and DDC128.PRL, which are in user
-area 0.
+area 0. CKGSX 400 needs DDC400.PRL, which is not on every disk.
 @CKHIRES
 CKHIRES - hi-res modes and test cards
 

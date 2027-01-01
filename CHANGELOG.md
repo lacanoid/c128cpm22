@@ -3,13 +3,13 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
-## Unreleased
+## v0.11 (2027-01-01): GSXDRAW with menus and files for other programs, plots, a Tektronix terminal, games
 
 ### Programs
 
 - **New pictures with the release**: CKTERM has the tarot's XI, Strength, with her lion, its cub and a butterfly; TWCLOCK a castle over a lake through the year.
 - **New examples for GSXDRAW**: TRAIN, DESERT, TOUCAN, and three in black and white, WAVE, CUBES and PLAN. A picture saved in monochrome opens so.
-  (DESERT, TOUCAN, CUBES and PLAN are on the CP/M 3 and desktop disks only.)
+  (TRAIN, DESERT, TOUCAN, CUBES and PLAN are on the CP/M 3 and desktop disks only.)
 - **GSXDRAW opens `.GEM` pictures**, the drawings of GEM Draw and Ventura's clip art: lines, areas, curves, circles, text. A double click in TWDESK does it too. It is read by
   a translator that is loaded only then (docs/FTL.md).
 - **... and `.WMF` pictures**, 16-bit Windows' clip art: pale colours become halftones. Both are checked with files of our own making only, not yet with one
@@ -68,7 +68,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **CKHIRES has a menu**: pick any of 19 screen modes and say whether it looks right (Q or ESC ends); `W` writes the answers to MODES.TXT. New are text in 80 x 30, 80 x 50 and 80 x 60, and
   pictures of 640 x 240 and 640 x 480, to try out (docs/VDCMODES.md).
 - **CWORDLE is on no disk any more** (its word list and license are large): `cwordle.com` is in images/free-src.zip. KCALC is no longer on ZSDOS's.
-- **640 x 400 points in two colours for GSX programs**, a first try: a second driver, DDC400.PRL, on the diagnostics disk; `CKGSX 400` there shows it. The
+- **640 x 400 points in two colours for GSX programs**, a first try: a second driver, DDC400.PRL, on the CP/M 2.2 and diagnostics disks; `CKGSX 400` there shows it. The
   picture is interlaced; it was not seen on a real C128 yet (docs/GRAPHICS.md).
 - **TWDESK says "Loading ..."** in the middle of the screen when a program starts, and again as soon as its picture is back.
 - **TWDESK**: its menu Options is called Special now and has **Restart** (it asks first); Settings in the Desk menu is called Setup, as the program is.
@@ -92,8 +92,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **640 x 400 in GSXDRAW**: View > 640 x 400, twice the rows, in black and white, interlaced (DDC400.PRL); the menus are half as high there.
 - **GSX in two colours**: View > Monochrome in GSXDRAW, workstation 2 for other programs; lines, areas and letters are drawn 14 to 27% faster.
 - **Some hundred colours in GSX programs**: cells of two colours mixed with a halftone (function 130 of our driver). CKGSX in user area 6 shows a sunset with it.
-- **A desktop disk**, `make desktop`: it starts in TWDESK in colour with the mouse on, programs and pictures in named folders, and TWDESK is its
-  shell: a program ends in the desktop at once, with no CCP in between. On ZPM3's BDOS, so it is one to build at home, not in images/.
+- **A desktop disk**, `desktop.d81`: it starts in TWDESK in colour with the mouse on, programs and pictures in named folders, and TWDESK is its
+  shell: a program ends in the desktop at once, with no CCP in between. On CP/M 3 with our BIOS.
 - **Menus and dialogs over a picture open in half the time** they took at first: a menu in 0.25 s.
 - **GSXDRAW has pull-down menus** at the top of the picture: File, Edit, Add, Color, Style, View, for mouse and keys, with shortcuts, check marks,
   and grey for what cannot be done now. A click on an element makes it the current one, TAB goes to the next. DR Draw's two lines of menus are gone.
@@ -109,14 +109,14 @@ released yet is under "Unreleased". Dates are when the work was done.
   disk, which has no room.
 - **MINES.ACC**, the same as a desk accessory: 12 x 12 squares in a small window over any TWIN program, or over a picture in GSXDRAW.
 - **TWSOL** is solitaire for TWIN, with white cards that show as many signs as they say, and jacks, queens and kings: cards dragged with the mouse, the right button sends one to its pile, or all by keys; moves can be taken back, one or three cards
-  are turned over, and a won game ends as it should. On CP/M 3's disk and the desktop disk, user area 3.
+  are turned over. On CP/M 3's disk and the desktop disk, user area 3.
 - **GSXPLOT**: GPLOT with menus, dialogs and colours, on the graphics screen: functions, surfaces turned by the cursor keys, files of data, monochrome, 640 x 400.
   Every menu makes one of gnuplot's commands. On CP/M 3's disk and the desktop disk, user area 2.
 - **GPLOT saves**: `save "FILE.PLT"` writes the settings and the last plot; `set style function boxes` sets the style for all curves.
 - **GSXDRAW saves `.WMF` and `.SVG`** for other programs: Windows' clip art, and web browsers and drawing programs of today. Type the name with it: `HOUSE.SVG`. The picture
   itself stays what it was, and is still to be saved. (By WMF.FTS and SVG.FTS; not on ZPM3's disk.)
 - **`ED` is no longer on the disks**, to make room: `VI` is there.
-- **ZSDOS's disk** has all eleven pictures for GSXDRAW now; CWORDLE and its word list made room for them.
+- **ZSDOS's disk** has all the pictures for GSXDRAW that CP/M 2.2's has; CWORDLE and its word list made room for them.
 - **ZPM3's disk is without BBC BASIC and its samples**, to have some room again.
 
 ### System

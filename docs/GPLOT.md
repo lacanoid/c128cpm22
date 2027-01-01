@@ -59,6 +59,8 @@ The desktop disk has eight more in Pictures (user area 7; src/gplot): a double c
 | Style | lines, points, both, dots, impulses, boxes |
 | View | grid, names, monochrome, 640 x 400; the cursor keys turn a surface |
 
+640 x 400 needs the driver DDC400.PRL, which is not on the CP/M 3 disk: copy it there from cpm22.d81, user area 0.
+
 Every menu makes a command as above and runs it, so what is saved is a script for GPLOT, and for gnuplot too. "Command" takes any of them; `print` answers in a box.
 
 **The names offered** (the user, 2027-01-01): Save begins with the plot's own name (the file it was opened from or saved as; PLOT if it has none), a picture with the first

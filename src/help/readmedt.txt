@@ -3,7 +3,7 @@ The desktop disk
 
 This disk starts in TWDESK, a desktop with windows and icons, and is made
 to be used with a mouse: a Commodore 1351 in port 1. The system under it is
-ZPM3, a CP/M 3, with the new BIOS from https://github.com/lacanoid/c128cpm22.
+CP/M 3 with the new BIOS from https://github.com/lacanoid/c128cpm22.
 
 With the mouse
 --------------
@@ -37,12 +37,11 @@ Settings       CONFIG.INI, DESKTOP.INI
 
 The icon REUINST.APP copies all of this to the RAM disk M: (a REU of 1 MB or
 more) and restarts the C128, which then works from there, much faster. The
-disk has to stay in drive 8 for starting.
+disk has to stay in the drive for starting.
 
 The commands for the A> prompt are here too, but not shown: View > System
 files shows them.
 
-CPMTRIS is a free program, GPL 3 (GPL3.TXT beside it);
-their sources are free-src.zip in the project's images folder. BBC BASIC is
-(C) R.T. Russell. ZPM3 is by Simeon Cran: pass it on only as it was found,
-so keep this disk to yourself.
+CPMTRIS is a free program, GPL 2 or later (GPL3.TXT beside it); its
+source is in free-src.zip in the project's images folder. BBC BASIC is
+(C) R.T. Russell. CP/M 3 is Digital Research's, free to pass on since 2022.

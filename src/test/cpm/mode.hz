@@ -284,7 +284,7 @@ data help_text: byte[] = "MODE - console settings (C128 CP/M)\r\n" +
     "                     COPY=OFF: no copy (left) and paste (right)\r\n" +
     "  MODE SOUND w ...   OFF ON VOL=0-15: the volume of all sounds\r\n" +
     "  MODE BELL w ...    the ^G sound; MODE CLICK w ...: key click\r\n" +
-    "                     w: a slot 0-47 (SOUND lists them), OFF,\r\n" +
+    "                     w: a slot 0-54 (SOUND lists them), OFF,\r\n" +
     "                     or PITCH=Hz WAVE=TRI|SAW|PULSE|NOISE\r\n" +
     "                     LENGTH=frames ATTACK= DECAY= SUSTAIN=\r\n" +
     "                     RELEASE= (0-15): change that slot\r\n" +

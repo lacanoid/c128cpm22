@@ -62,7 +62,7 @@ FILMS = {
         ('SD', 143, 162, [], {'fast': 4}),
         ('YA', 36, 50, ['j19'], {'fast': 2.5}),
         ('LF', 63, 70, [], {'fast': 1.5}),
-        ('LE', 147, 156, [], {'fast': 2}),
+        ('LE', 62, 77, [], {'fast': 3}),
         ('QD', 43, 49.5, ['j24']),
         ('MA', 3, 9.8, ['j25'], {'crop': 'p'}),
         ('TH', 36, 40, ['j20'], {'crop': 'f'}),
@@ -298,8 +298,7 @@ FILMS = {
         ('LG', 87, 97, ['z8'], {'crop': 'f', 'fast': 1.45}),
         ('LG', 69, 84, [], {'crop': 'f', 'fast': 3.5}),
         ('LD', 50, 75, ['z9'], {'fast': 6}),
-        ('LE', 60, 78, ['z10'], {'fast': 5}),
-        ('LE', 147, 158, ['z11'], {'fast': 1.5}),
+        ('LE', 60, 78, ['z10'], {'fast': 4}),
         ('LF', 44, 58, ['z12'], {'fast': 2.3}),
         ('LF', 63, 72, ['z13'], {'fast': 2}),
         ('LH', 49, 73, ['z14'], {'fast': 4}),
@@ -435,7 +434,7 @@ ABOUT = {
         "New in version 0.11 of CP/M for the Commodore 128: a better drawing program that saves pictures for today's web browsers, "
         "a plotter for functions and landscapes, a Tektronix terminal, mines, solitaire and falling blocks, and more.",
         [(0, "Strength"), (1, "Drawing, and a calculator on top"), (4, "For a web browser"), (6, "The plotter"), (9, "A Tektronix terminal"),
-         (11, "Mines and solitaire"), (14, "Falling blocks"), (16, "The desktop, a castle clock")]),
+         (11, "Mines, solitaire, falling blocks"), (15, "The desktop, a castle clock")]),
     'whats-new-0.10': (
         "New in version 0.10 of CP/M for the Commodore 128: programs made for other computers' screens, a drawing program with "
         "file dialogs and pictures, the same disks on a Mac or on Linux, and more.",

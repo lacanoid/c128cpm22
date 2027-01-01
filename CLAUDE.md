@@ -403,8 +403,8 @@ hard-disk and REU support.
   changes it assembles to the author's .COM (tests/test_mktris.py).
 - **Mouse hidden until it moves**: CONMODE 10 E = 4 (TWFILES, the
   user; TWDEMO stays with E = 1: "twdemo is fine").
-- **README.md** (the user, 2026-12-27): features first, with screenshots
-  (docs/pictures, taken in VICE), docs listed most important first;
+- **README.md** (the user, 2026-12-27): features first; the introduction
+  (YouTube) at the top, screenshots in docs/SCREENSHOTS.md since 2027-01-01 (the user; docs/pictures, taken in VICE), docs listed most important first;
   images/README.md says what each image is. Keep both up to date.
 - **images/**: a built system disk (`make images`) and readme.txt are
   committed (the user asked); README.TXT is on the disk too.
@@ -683,6 +683,10 @@ EI, RETI, so a second tick can come in a caller's stub before its DI (TRINT now 
 **REPORT.COM** (2026-12-29; report.hz, askdrive.s, docs/REPORT.md, tests/test_report.py; diag.d81 only, form in .github/ISSUE_TEMPLATE): for people with a real C128. **The Z80 cannot
 read bank 0 below 1000**: PALNTS (0A03) read that way made all C128s NTSC (fixed: SNDINI counts lines). Before `UI` or `UJ` to a 1581: go to another track (its track buffer is lost
 otherwise), then an empty command 6 (BIOS8502 closes its channels, forgets its drive code). Raw sector reads use FE00, the 2.2 BIOS's own buffer: write out before, HOME after.
+**CP/M 3's waiting commands** (`A ! B ! C`; 2027-01-01): a page below the BDOS; the SCB has it at 11h and the place reached at 15h (the done ones stay in front of it). handover.hz read
+it from the start: SHOW in the middle of a line ran forever, 256 bytes lost each time. Fixed (test_several_commands; z80run.c's BDOS 49, file WAITING). Test lines of THREE commands.
+Test disks fill up with the system disk: the ones that write use TESTSYS. Cards that jump at a won game: dropped (the user), a box and a fanfare instead.
+**v0.11 released 2027-01-01** (build 152). Before images go out, `slow` = FFh in BIOS8502 (after the bytes 01 02 04 ... 80) on copies shows how a drive without burst, an SD2IEC, would do. Films: films/still.py for 640 x 400 (VICE's screenshots show it doubled), browser.py for .SVG.
 **v0.9 released 2026-12-29** (build 104). The system disk has 74K free, the test disks
 less: a full one looks like a failing driver (CKLEND.DAT short), so they leave the clock out. `SET=NET` works in VICE with
 `-userportdevice 23` on 2.2 and 3. Film voices: Kokoro (Apache 2.0, on this Mac, British voices) instead of Isha and
@@ -783,7 +787,7 @@ TERM CPC gives a window its own colour only by inverse letters. Real programs tr
 **TWDESK** (the user, 2026-12-31): menu Special (was Options) with Restart (the user's word; reboot.inc), Desk > Setup, DEL up a folder, SHIFT D the trash, no pointer when a
 program starts (twshell.inc PTROFF: CONMODE 10 E = 4). cpm128's scripts go on after a REBOOT as if nothing was: see one in VICE.
 **The desktop disk** (the user, 2026-12-31: "desktop disk, with gui programs", "zpm3 core", "like a mac, by clicking", "at least like atari st or pc gem", "twdesk a
-proper shell, instead of ccp"): `make desktop`, build/zpm3/desktop.d81, local; docs/TWIN.md "The desktop disk". TWDESK asks a .COM for arguments, not GUI programs. After a change in
+proper shell, instead of ccp"): `make desktop`, build/desktop/desktop.d81, on our CP/M 3 and in images/ since 2027-01-01 (the user; ZPM3 before); docs/TWIN.md "The desktop disk". TWDESK asks a .COM for arguments, not GUI programs. After a change in
 twdesk.z80 try a folder by double click (test_desk_folder): a routine put in front of a label broke the fall into it (pushed in 88ccb1a). For this release too (the user): `.GEM`
 and then `.WMF` files in GSXDRAW, as loadable translators ("file translator libraries ... loadable"), perhaps modules made by HZ/M.
 **TWDESK's picture back at once; document emblems** (2026-12-31; docs/TWIN.md): TWDESK.COM is a starter (twstart.z80), the program in TWDESK.OVL (15 pieces of 1536: 249

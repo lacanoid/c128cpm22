@@ -54,7 +54,7 @@ Saving: `ftl_ready(&file, "FTS", 0)` loads the translator, then the program make
 
 ## Writing one
 
-src/ftl/NAME.hz, a `driver` in HZ/M; add NAME to `TRANSLATORS` in the Makefile. gem.hz and wmf.hz are the examples, 7K each. One that saves is src/ftl/NAMEsave.hz, in `SAVERS`: gemsave.hz, wmfsave.hz, svgsave.hz, 4K each; page.hz has what the last two share: the page of 8192 x 5120 units, circles, markers. shapes.hz has what both readers
+src/ftl/NAME.hz, a `driver` in HZ/M; add NAME to `TRANSLATORS` in the Makefile. gem.hz and wmf.hz are the examples, 8K each, the limit. One that saves is src/ftl/NAMEsave.hz, in `SAVERS`: gemsave.hz, wmfsave.hz, svgsave.hz, 4K each; page.hz has what the last two share: the page of 8192 x 5120 units, circles, markers. shapes.hz has what both readers
 need: the file byte by byte, the picture's place on the surface, thick lines, curves, circles, letters as elements. Up to 8192 bytes the file takes 8K on
 the disk. tests/gemfile.py and tests/wmffile.py write files for tests/test_ftl.py and tests/test_wmf.py, which open them with GSXDRAW on the host.
 

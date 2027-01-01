@@ -3,13 +3,13 @@
 //
 //   OPEN LETTER.TXT        with the program [OPEN] in CONFIG.INI names for .TXT
 //                          (DRW=2:GSXDRAW: it is in user area 2)
-//   OPEN CWORDLE           a program from any user area: that one is current while it runs, and
+//   OPEN BLOKI             a program from any user area: that one is current while it runs, and
 //                          the old one again afterwards
 //   OPEN TE LETTER.TXT     with something after its name: the user area stays, the file is there
 //   OPEN B:   OPEN .       a window of TWDESK with that drive
 //   OPEN TE.APP            installs TE as its description says (appfile.hz)
 //
-// [RUN] in CONFIG.INI sets things up before a program starts: CWORDLE=CO40 or X=USER 3 CO80.
+// [RUN] in CONFIG.INI sets things up before a program starts: BLOKI=CO40 or X=USER 3 CO80.
 // NAME.APP beside NAME.COM can say it too, and more. Only the BDOS's user area and drive are changed, not the CCP's, so
 // the warm boot at the program's end brings the old ones back.
 

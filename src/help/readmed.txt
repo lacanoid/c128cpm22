@@ -31,6 +31,7 @@ THE SCREEN
              timer interrupt (keyboard, cursor, sounds) costs
   CKOPS      the time of each operation: scrolling, clearing, the cursor ...
   CKCUR      asks for the cursor's place (ESC ?) and checks the answer
+  CKGSX      pictures with GSX; CKGSX 400: 640 x 400 points in two colours
   CKDRAW     how long GSX's drawing takes, and menus over a picture (80 columns)
   CKTWIN     how long the same menus take on the text screen
   CKUI       menus, a dialog, a list, alerts (80 or 40 columns, colour)

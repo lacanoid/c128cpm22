@@ -18,7 +18,7 @@ Parameter Block (DPB); the BIOS maps records to the device. Limits:
 
 | Drive | What |
 | --- | --- |
-| A:, B: | 1581 or 1571, devices 8 and 9 (`fd1581.z80`, MODE DRIVE changes them); on a 1581 our format or CP/M 3's |
+| A:, B: | 1581 or 1571: A: is the drive CP/M was started from, B: drive 8; started from 8 they are 8 and 9 (`fd1581.z80`; MODE DRIVE changes them); on a 1581 our format or CP/M 3's |
 | C:, D: | hard-disk partitions, `NHDPART` of them (config.mk: 0 for now, up to 4 for C:-F:): no driver yet, so none are built in until there is one |
 | M: | REU RAM disk in CP/M 3's layout, there when the REU has a `CPM` partition or 64K or more free for one (below, "The EBR") |
 
@@ -149,7 +149,7 @@ nothing tried:
   serial protocol from BIOS8502 ourselves, no ROM needed. It can be tested in
   VICE against a drive with a JiffyDOS ROM (roms/JiffyDOS_1581.bin).
 - **As it is, it may work with cpm22.d81 mounted** (2026-12-29): with every drive taken for one without burst from the start, CP/M starts from a
-  1581 in VICE through U1 alone, and passes the whole read and write test (cpmtest.d81) through U1 and U2. VICE's own drive without drive emulation (`-trapdevice8`) shows rubbish; that is VICE's shortcut, not a test.
+  1581 in VICE through U1 alone, and passes the whole read and write test (cpmtest.d81) through U1 and U2. Again 2027-01-01, CP/M 3 too: it starts and copies to a second such drive. VICE's own drive without drive emulation (`-trapdevice8`) shows rubbish; that is VICE's shortcut, not a test.
 - VICE has no SD2IEC, as far as we know: the image and the U1/U2 code can be
   tried there on a CMD HD, the speed only on the real thing.
 
@@ -194,7 +194,8 @@ do not use a large M: and CP/M 3's M: in the same REU.
 partition over 512K stays a 512K disk until it is formatted.
 
 Label byte 14 = `M`: cold boot starts on M: (`REU BOOT ON`). It is on
-the disk, so a new or cleared M: starts on A: again.
+the disk, so a new or cleared M: starts on A: again. Without it, CONFIG asks at
+the start if M: has programs (CONFIG.md).
 
 CP/M 3 decides 128K or 512K from the REU's status register and never
 uses more than 512K. Our SPT is 64 (8 KB tracks); CP/M 3's is 2
@@ -267,9 +268,9 @@ what fits. `REU INSTALL RESTART` asks before it begins, and at the end whether t
 docs/CONFIG.md); ^C between two files stops both. When the files are copied it reminds people with an emulator to
 save the REU's contents (the user, 2027-01-01): in VICE `-reuimage FILE -reuimagerw`. src/test/cpm/reu.z80.
 
-The C128 itself always boots from the disk in drive 8, and the BDOS
-logs in A: at each warm boot whatever the current drive is: starting on
-M: does not make the disk unnecessary.
+By itself the C128 looks for a boot disk in drive 8 only; `BOOT U9` starts
+from another. The BDOS logs in A: at each warm boot whatever the current drive
+is: starting on M: does not make the disk unnecessary (cpm22.prg and cpm3.prg do: DESIGN.md).
 
 ### Transfers
 

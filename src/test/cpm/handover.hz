@@ -133,11 +133,23 @@ proc submit(p: *byte) -> bool {
     set_user(home)
     return r
 }
+/// CP/M 3: a word of the system control block.
+asm proc scb_word(at: byte in A) -> word in HL trusted {
+        LD    (SCBW),A
+        XOR   A
+        LD    (SCBW+1),A
+        LD    DE,SCBW
+        LD    C,49
+        JP    5
+SCBW:   DB    0,0,0,0
+}
 /// CP/M 3: the commands that wait behind this one, after a line's end `to`. A line with several commands would
-/// take their place (TWDESK's way back, say). DRI's CCP has them in an RSX without a name, a RETURN after each;
-/// ZPM3's in the buffer its environment tells of.
+/// take their place (TWDESK's way back, say). DRI's CCP has them in a page of their own below the BDOS, as an RSX, a RETURN after each;
+/// the system control block says where (11h: the page, 15h: the place in it; the ones before that are done). ZPM3's are
+/// in the buffer its environment tells of.
 proc add_waiting(to: *byte, start: *byte) {
     var q = (*(6 as *word) & 0xFF00) as *byte
+    var page = q
     if zccp() {
         repeat 4096 {
             q += 8
@@ -149,10 +161,13 @@ proc add_waiting(to: *byte, start: *byte) {
         q = (*(q as *word)) as *byte
         if *q == ';' { q += 1 }
     } else {
-        if *(q + 16) != 0 || *(q + 9) != 0xC3 { return }
-        q += 0x19
+        page = scb_word(0x11) as *byte
+        q = scb_word(0x15) as *byte
+        if page as word == 0 || (q as word) & 0xFF00 != page as word { return }
+        if *q == 13 { q += 1 }                  // (it stands behind the one being done)
     }
     if *q == 0 { return }
+    if !zccp() { *(page + 14) = 0xFF }           // they go into a new page: this one is done with
     var p = to
     if zccp() { *p++ = ';' } else { *p++ = '!' }
     while *q != 0 && (p - start) as word < 125 {

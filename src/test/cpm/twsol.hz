@@ -725,63 +725,15 @@ proc choose(place: byte, n: byte) {
     }
 }
 
-// the end: the cards jump from their piles, kings first, until a key is pressed
-var jump_row: word              // in sixteenths of a row
-var jump_col: byte
+/// The end: a fanfare, and a box with the time; OK deals again
+const WON_AT = 30                       // where the time goes in the text
+var won_text: byte[37]
 proc celebrate() {
     TWSND(S_WON)
     make_time()
-    ui_start()
-    ui_put(" All home, in ")
-    ui_put(&time_text[0])
-    ui_put(". A key, or the button: once more")
-    TWBEG()
-    ui_write(24, 0, 80, A_STATUS)
-    TWEND()
-    var rank: byte = 13
-    while rank != 0 {
-        for p in PILE..COLUMN {
-            count[p]--
-            var c = *card_at(p, count[p])
-            var speed: word = 0
-            var up = false
-            var by: byte = 1 + (random() & 1)
-            if random() & 3 != 0 || p == PILE { by = 0 - by }
-            jump_row = 16
-            jump_col = place_col(p)
-            loop {
-                TWBEG()
-                draw_card(c, lo(jump_row >> 4), jump_col, HIGH, NORMAL)
-                TWEND()
-                if TWDLY(1) {
-                    if TWCST() != 0 { TWCIN() }
-                    return
-                }
-                jump_col += by
-                if jump_col > 80 - WIDE { break }
-                if up {
-                    if speed < 4 { up = false } else {
-                        speed -= 4
-                        jump_row -= under16(jump_row - 16, speed)
-                    }
-                } else {
-                    speed += 4
-                    jump_row += speed
-                    if jump_row >= 288 {            // the ground: LAST - HIGH
-                        jump_row = 288
-                        up = true
-                        speed -= speed >> 2
-                    }
-                }
-            }
-        }
-        rank--
-    }
-    TWDLY(100)
-}
-proc under16(a: word, b: word) -> word {
-    if a < b { return a }
-    return b
+    copy(&won_text[0], "Congratulations!\0All home, in      \0", 37)
+    copy(&won_text[WON_AT], &time_text[0], 5)
+    ui_alert(&won_text[0], "OK\0")
 }
 proc after_move() {
     if won || !is_won() { return }

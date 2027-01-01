@@ -30,7 +30,8 @@ switches to colour, MODE CO40 to 40 columns on the same monitor.
 
 Drives
 ------
-A:  the disk in drive 8 (a 1581 or 1571), B: drive 9 (MODE DRIVE)
+A:  the drive CP/M was started from, usually 8 (a 1581 or 1571)
+B:  drive 9, or 8 if A: is another (MODE DRIVE)
 M:  a RAM disk in the REU (1700, 1750, 1764 or bigger). A new one has
     1024K if the REU has the room; REU SIZE n changes it, 64 to 4096K.
     Up to 512K it is Commodore's CP/M 3's RAM disk too: files put there

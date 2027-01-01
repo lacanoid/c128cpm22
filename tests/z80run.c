@@ -401,6 +401,15 @@ static void bdos(void) {
     case 104: case 105: if (!cpm3) die("CP/M 3's clock"); /* the date, hour, minute: the file SCBTIME */
         { static u8 scb[4]; if (r[1] == 105) { memcpy(M + f, scb, 4); M[f + 4] = 0; break; }
           memcpy(scb, M + f, 4); snprintf(n, sizeof n, "%s/SCBTIME", dir); h = fopen(n, "wb"); fwrite(scb, 1, 4, h); fclose(h); break; }
+    case 49: { /* CP/M 3: a word of the system control block. The commands still waiting: the file WAITING, a | where the CCP is,
+                  a CR after each command, put into a page of their own as the CCP does */
+        u16 v = 0; char w[200], *at; if (!cpm3 || M[f + 1]) die("the SCB");
+        snprintf(n, sizeof n, "%s/WAITING", dir); h = fopen(n, "rb");
+        if (h) {
+            w[fread(w, 1, sizeof w - 1, h)] = 0; fclose(h); at = strchr(w, '|'); if (!at) die("WAITING"); memmove(at, at + 1, strlen(at));
+            strcpy((char *)M + 0xD819, w); v = M[f] == 0x11 ? 0xD800 : M[f] == 0x15 ? 0xD819 + (at - w) : 0;
+        }
+        r[7] = r[5] = v; r[4] = r[0] = v >> 8; return; }
     case 47: snprintf(n, sizeof n, "%s/CHAIN", dir); h = fopen(n, "wb"); if (!h) die("chain"); fwrite(M + dma, 1, strlen((char *)M + dma), h); fclose(h); break;
     case 13: case 14: case 25: case 29: case 32: break;
     case 18: res = swild ? snext(dir, f, dma) : 255; break;

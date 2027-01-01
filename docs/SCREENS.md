@@ -77,8 +77,8 @@ version is 16 since then.
 
 ## TWCLOCK
 
-A clock to leave running, in a shop window say: a fair with a big wheel and a carousel,
-by a river (each release has another place, below), the time in large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
+A clock to leave running, in a shop window say: a castle over a lake, with two
+stone lions on the shore (each release has another place, below), the time in large digits, the date and a month's calendar. In user area 2 (not on the ZPM3 disk,
 which is full); low-res, so it needs the 64K video chip.
 
     TWCLOCK [hh:mm] [d.m.yyyy] [CAL | NOCAL] [ANALOG] [DEMO]

@@ -320,7 +320,6 @@ z7 George Or a whole landscape. The cursor keys turn it round.
 z8 Emma It can be a Tektronix terminal, as scientists had them in the seventies. Glowing green lines included.
 z9 George And games. Find the mines, and mind where you step.
 z10 Emma Solitaire, with proper white cards.
-z11 George And yes. If you win, they jump.
 z12 Emma Falling blocks, as they began in Moscow, in 1984. In Russian, of course.
 z13 George One key, and it looks as it did on a PC.
 z14 Emma Folders have numbers now, and files have little pictures. So you see what is what.

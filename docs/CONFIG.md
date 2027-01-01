@@ -44,7 +44,7 @@ DELAY=20
 | `[CLOCK]` | `SET=NET` | the clock from the internet, through a WiC64; `SET=NET +1`, an hour later (below) |
 | `[OPEN]` | `TXT=VI` | OPEN and TWDESK open `.TXT` files with VI |
 | `[COMPILE]` | `PAS=PC *!LINK *` | how COMPILE makes a program from a `.PAS` file (below) |
-| `[RUN]` | `CWORDLE=CO40` | what OPEN sets up before it starts that program: `CO80`, `CO40`, `BW80` (`MONO`), `BW40`, `USER 5` |
+| `[RUN]` | `BLOKI=CO40` | what OPEN sets up before it starts that program: `CO80`, `CO40`, `BW80` (`MONO`), `BW40`, `USER 5` |
 
 The lines are MODE's words: a section only puts its word before each of
 its lines (`KBD`, `SOUND`, `MOUSE`, `DRIVE`, `OPEN`), so `DELAY=20` in
@@ -87,7 +87,7 @@ A command as the Mac's (the user, 2026-12-29; `src/test/cpm/open.hz`):
 | | |
 | --- | --- |
 | `OPEN LETTER.TXT` | the file with its program, from `[OPEN]` |
-| `OPEN CWORDLE` | a program from any user area, which is the current one while it runs; then you are back where you were |
+| `OPEN BLOKI` | a program from any user area, which is the current one while it runs; then you are back where you were |
 | `OPEN TE LETTER.TXT` | with something after the name the user area stays, as the file is there |
 | `OPEN 2:TE` | the one in user area 2, as CONFIG.INI can say it |
 | `OPEN B:`, `OPEN .` | TWDESK with that drive, or the current one |

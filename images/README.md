@@ -8,9 +8,10 @@ one program.
 
 | File | What it is |
 | --- | --- |
-| [cpm22.d81](cpm22.d81) | **CP/M 2.2**, the main disk: the fastest screen, and all the programs (TWDESK, vi, BBC BASIC, assemblers, games) |
-| [cpm3.d81](cpm3.d81) | **CP/M 3**: 60K for programs instead of 52K, a clock, disks changed without ^C; without the assemblers and games |
-| [zsdos.d81](zsdos.d81) | as cpm22.d81, but with ZSDOS 1.1 and ZCPR 1.0 in place of Digital Research's BDOS and CCP, and with ZSDOS's tools |
+| [cpm22.d81](cpm22.d81) | **CP/M 2.2**, the main disk: the fastest screen, and most programs (TWDESK, vi, BBC BASIC, assemblers, games) |
+| [cpm3.d81](cpm3.d81) | **CP/M 3**: 60K for programs instead of 52K, a clock, disks changed without ^C; with the plotters and solitaire, without the assemblers |
+| [desktop.d81](desktop.d81) | **the desktop**: starts in TWDESK in colour, for a mouse (a 1351 in port 1): GSXDRAW, GSXPLOT, a clock, games, pictures and BBC BASIC in folders, opened by a double click. On CP/M 3 |
+| [zsdos.d81](zsdos.d81) | as cpm22.d81, but with ZSDOS 1.1 and ZCPR 1.0 in place of Digital Research's BDOS and CCP, and with ZSDOS's tools; without TWMINES and 640 x 400 in GSXDRAW |
 | [bdsc.d81](bdsc.d81) | **the C compiler** BDS C with a menu, vi and examples, on CP/M 2.2. It starts CP/M itself: type `C` |
 | [bdsc-cpm3.d81](bdsc-cpm3.d81) | the same on CP/M 3 |
 | [diag.d81](diag.d81) | **diagnostics**: test programs for the disks, screen, keyboard, mouse and sound. **Have a real C128?** `REPORT` checks it and writes REPORT.TXT for us: [how to send it](../docs/REPORT.md). It starts CP/M 2.2 |

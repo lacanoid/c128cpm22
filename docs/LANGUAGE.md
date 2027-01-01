@@ -175,7 +175,7 @@ VWR1:   IN    A,(C)
 - Which local lives where is found by trying: each proc is made again and again with
   one local moved or parked on the stack, as long as bytes and cycles (loops count more) get fewer; from several
   starts, as one alone often ends too early. Up to eight procs are made at a time, each in a process
-  of its own (`HZM_JOBS=1`: one by one, with the same result). TWDEMO, the longest, takes 11 seconds.
+  of its own (`HZM_JOBS=1`: one by one, with the same result). TWDEMO takes 11 seconds.
 - What it must do well, as these are most of what we write by hand: a tail call as
   `JP`, `RET cc`, `DJNZ`, `INC (HL)`, comparing with 0, walking through a struct with
   `INC HL`, `JR` where it reaches.

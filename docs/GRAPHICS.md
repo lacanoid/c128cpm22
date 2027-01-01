@@ -144,7 +144,7 @@ What the Z80 still does: GSX's calls, clipping of lines, the corners of circles,
   are looked at first (`careful`), as for level lines. All patterns repeat after 4 rows, so 4 bytes say them. Cell arrays are boxes too.
 
 So the driver needs a BIOS8502 of build 98 or later; with an older one it says it cannot open. The host's Z80 runner has a small 8502 for it (tests/z80run.c,
-each instruction counted as 4 cycles, so its times are rough). Free: 20 bytes in the driver's bank 0 part, 4 at 0800, 4 at 0B00, 3 at 0D00.
+each instruction counted as 4 cycles, so its times are rough). Free: 1 byte in the driver's bank 0 part, 4 at 0800, none at 0B00, 5 at 0D00.
 
 **The same picture, but for three old faults** (some 200 random sequences of calls were compared point by point with the driver before; tests/test_gsx.py has the faults now):
 text, dashes and XOR over a box *in their own colour* lost their paper or did not show at all; a line over a cell array's cells of colour 0
@@ -300,7 +300,7 @@ The table about slanted lines above was measured before the move.
 
 ### GSXDRAW (the user's idea and name; first version 2026-12-29)
 
-`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 25 KB in HZ/M.
+`GSXDRAW [NAME]`, user area 2 (`DRW=2:GSXDRAW` in CONFIG.INI tells TWDESK and OPEN, wherever the picture is); src/test/cpm/gsxdraw.hz, 26.5 KB in HZ/M.
 A small drawing program. The first one worked as DR Draw does ("first version like dr draw", the user), from DR Draw's manual (docs/REFERENCES.md).
 Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus and dialogs on the hi-res screen"); what it can do was the same at first.
 
@@ -325,7 +325,7 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
 - **Zoom** (2026-12-31): `+` shows the picture twice as large, once more four times, with the cursor in the middle; `-` goes back; 1, 2 and 4 are these sizes at once (the user's keys); H puts the cursor's place in the middle. In the View menu:
   Zoom in, Zoom out, Whole picture, Look elsewhere (it asks for the new middle). So the picture is up to 2560 x 800 points (1600 with 640 x 400), and all works there as before. The grid gets finer with
   it, so that points can be set where the small picture has none. The view does not move by itself: what is to be longer than it is begun small. A picture that is opened is seen whole.
-  The core does the counting (function 131 below); GSXDRAW cuts lines and areas at the view's edge, as the driver goes along each point of a line that is
+  The core does the counting (function 131 above); GSXDRAW cuts lines and areas at the view's edge, as the driver goes along each point of a line that is
   not wholly on the screen (STAR at four times: 31 s before, 10 after, on the host's count), and draws letters larger than size 8 as boxes, dot by dot.
 - A grid of 20 x 10 points, to which points snap; 10 x 5 and 5 x 2.5 of the small picture's when zoomed.
 - Nothing is drawn over the bar: the driver clips (function 129).
@@ -355,9 +355,10 @@ style, number of points, group (0: none; since v0.11), a byte without a meaning,
 
 **Example pictures** (2026-12-30, the user), beside it in user area 2: HOUSE, HARBOUR, SPACE, CITY, BALLOONS, C128,
 SYSTEM (a diagram), BUSINESS (bars and a pie), HAT (a surface), STAR (lines only), STYLES (every
-filling, line, marker and colour with its number), TRAIN; and on the CP/M 3 and desktop disks DESERT and TOUCAN. **In black and white**
+filling, line, marker and colour with its number); on the CP/M 3 and desktop disks also TRAIN, DESERT and TOUCAN, on the desktop disk
+(there in user area 7) AMIGA, which takes 4K. **In black and white**
 (2026-12-31, the user: "make some picture for monochrome mode as well"): WAVE, and there also CUBES (a heap of blocks in three patterns) and PLAN (a house).
-They are patterns and lines, with black as a colour of its own. tools/mkdrw.py makes them, each a few lines of Python; one block of the disk
+They are patterns and lines, with black as a colour of its own. tools/mkdrw.py makes them, each a few lines of Python; the others one block of the disk
 each. Not on ZPM3's disk. What drawing them showed: a cell of 8 x 2 points has two colours, so solid shapes look best with sides at
 multiples of 8; a text has a black ground, and its place should be a multiple of 8 on a solid shape; the last 8 points at the
 right edge share their cells with the program's own white frame.
@@ -388,7 +389,7 @@ to text with ESC V 0 while the driver is in memory lent by the disk cache: only 
 1. DR Draw with it.
 2. The mouse is there. DRI's own driver for the Amstrad PCW that came with DR Draw had a mouse and a tablet
    ([John Elliott](https://seasip.info/Cpm/gsxint.html)), by the same call that ours answers with the mouse and the cursor keys.
-3. **GSXDRAW** much better, in the release after this one: file dialogs, desk accessories, .GEM and .WMF files are done; .IMG (GEM's packed points) is not. Later: the printer as device 21, a picture saved as a file.
+3. **GSXDRAW**: file dialogs, desk accessories, .GEM and .WMF files are done; .IMG (GEM's packed points) is not. Later: the printer as device 21, a picture saved as a file.
 
 DRI's sources (disks/gsx, not committed) say "confidential" in each file, and DRDOS's permission does not
 name GSX. We read them to know the interface; no code of theirs goes into ours.

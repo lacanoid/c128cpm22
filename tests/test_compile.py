@@ -186,8 +186,10 @@ class Handover(unittest.TestCase):
         self.assertIn("{TWCLOCK}", self.ccp("SHOW TIME\r", have)[0].replace("{TWCLOCK }", "{TWCLOCK}"))
 
     # ---- CP/M 3
-    def cpm3(self, prog, tail, files=()):
+    def cpm3(self, prog, tail, files=(), waiting=None):
         d = tempfile.mkdtemp(dir=self.dir)
+        if waiting:
+            write(d + "/WAITING", waiting)
         for n, p in files:
             shutil.copy(p, f"{d}/{n}")
         write(d + "/keys", "")
@@ -206,6 +208,9 @@ class Handover(unittest.TestCase):
                                   ("set", "PATH M:,*", "SETDEF M:,*"), ("show", "", "DRISHOW "), ("show", "B:[DRIVE]", "DRISHOW B:[DRIVE]"),
                                   ("show", "PATH", "SETDEF"), ("show", "TERM", "MODE"), ("show", "TIME", "DATE")):
             self.assertEqual(self.cpm3(prog, tail, have), wants, tail)
+        # the commands behind it go along, those before it do not (the CCP's place in them: |)
+        for waiting, rest in (("| DIR\r", "! DIR"), (" DIR \r SET X |\r TYPE A\r DIR\r", "! TYPE A! DIR"), (" DIR \r SET X|\r", ""), ("|", "")):
+            self.assertEqual(self.cpm3("set", "MOUSE ON", have, waiting), "MODE MOUSE ON" + rest, waiting)
 
 
 if __name__ == "__main__":
