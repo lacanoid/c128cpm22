@@ -883,6 +883,8 @@ Charmap      the fonts on the screen now, with codes; TAB: the other set
 Control      pointer, volume, key click and repeat, lights, scrolling, the
              time, until the power is off; Desk > Setup keeps them
 Keycaps      what each key types; hold SHIFT or CONTROL
+Mines        find the mines; SPACE uncovers, F or the right button: a flag;
+             N again, 1 2: 15 or 24 of them
 Notepad      8 pages that stay as you left them (NOTEPAD.TXT, user 14).
              TAB next page, ^P the one before, ^Y cuts a line; ^B marks
 Puzzle       fifteen tiles; S shuffles

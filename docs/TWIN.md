@@ -273,8 +273,14 @@ src/test/cpm/twmines.hz, user area 3, 12K. A program with one window, menus, acc
 
 ### TWSOL (2027-01-01, the user: "solitaire!")
 
-src/test/cpm/twsol.hz, user area 3, 12K: Klondike in one window.
+src/test/cpm/twsol.hz, user area 3, 14K: Klondike in one window.
 
+- **White cards** (the user: "make them look like cards", "make them white, with many symbols"). A cell of the VDC has one ink of its own and the background of the whole
+  screen. So the screen's background is white here; red and black signs are ink on it, and the table is cells full of green. A card is 8 x 6 cells: its rank and suit
+  in the first row, which is all that is seen of a covered one, then as many signs as it says, where real cards have them. The middle ones of a ten are half a row lower,
+  so they have glyphs of their own. Jack, queen and king are drawn once, the left half of the upper half, and turned by the program.
+- **TWIN on a white background**: a program that defines PAPER (twin.z80, TWPAPR) has the colours of menus, dialogs and accessories turned round as they are drawn.
+  Reverse white becomes black on white, grey and white text white on black, light colours dark ones. Other programs have not one byte of it.
 - `TWSOL` turns one card over at a time, `TWSOL 3` three. The stock can be gone through as often as one likes.
 - With the mouse: drag a card with those on it; or click it, then its place; the right button sends it to its pile. With keys: the cursor keys and SPACE, H, A, T, U,
   N (`HELP TWSOL`). The cursor of the keys is not shown while the mouse is used.
@@ -350,7 +356,11 @@ whole numbers, decimal and hex side by side.
     are read from the keyboard's matrix ten times a second.
   - SOUNDS.ACC: the sound slots that have a name as buttons; B and K choose
     the bell and the key click.
-  tests/test_accs.py runs all five on the host (the calendar against Python's).
+  - MINES.ACC (2027-01-01, the user: "twmines could be a desk accessory"): 12 x 12
+    squares, 15 or 24 mines; TWMINES has the large fields. No glyphs of its own,
+    as they would take the place of the program's. The right button is a button for
+    accessories over a picture too (hiui.hz `wait_event`), where it is ESC otherwise.
+  tests/test_accs.py runs these six on the host (the calendar against Python's).
 - TWDEMO has them in its Desk menu too (2026-12-30), by twacc.hz.
 - Not there: accessories in SETUP.
 

@@ -8,8 +8,10 @@
 //   keys:  the cursor keys, SPACE takes a card and puts it down; H to its pile, A all that can go there, T the next card, U takes a move
 //          back; N a new game, 1 and 3 how many cards are turned over, G and D the menus, Q ends
 //
-// A cell has one colour, and ink on coloured paper is always black: so the red suits are on light red paper, the black ones on white.
-// The signs are glyphs of our own (font 2's 60-7F: the large ones; font 3's E0-F3: the small ones).
+// The VDC has one background for the whole screen and one ink for each cell. Here the background is white, so a card is white with red or
+// black on it, the table is cells full of green, and TWIN's own colours are turned round (PAPER, twin.z80).
+// The signs are glyphs of our own: font 2's 00-2F jack, queen and king, 30-3F the suits half a row lower (the ten), 60-7F the large
+// ones; font 3's E0-FE the small ones.
 
 program twsol
 stack 256
@@ -205,9 +207,19 @@ proc undo() {
 
 const SIGN   = 0xE0             // the small glyphs: rank - 1; SUIT + suit
 const SUIT   = 0xED
-const G_EDGE  = 0xF1
-const G_BACK  = 0xF2
-const G_ROUND = 0xF3
+const SMALL  = 0xF1             // the suits on a card, two glyphs each
+const G_BACK  = 0xF9
+const G_ROUND = 0xFA
+const G_CORNER = 0xFB           // four: up left, up right, down left, down right
+const G_LINE  = 0x4C            // MouseText's line above
+const LOWER  = 0x30             // four for each suit, half a row lower: upper left, right, lower left, right
+const FACES  = 0x00             // 16 each, 4 x 4
+const LARGE  = 0x60
+
+const BLACK  = 0
+const RED    = 8
+const GREEN  = 0x44             // paper, white on it
+const BLUE   = 0x42
 data pips: byte[] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x07,     // spades
     0x00, 0x03, 0x0F, 0x3F, 0x7F, 0xFF, 0xFF, 0xFF,
@@ -260,13 +272,76 @@ data signs: byte[] = {
     0xFF, 0x6C, 0xFE, 0xFE, 0x7C, 0x38, 0x10, 0x00,     // hearts
     0xFF, 0x38, 0x38, 0xD6, 0xFE, 0xD6, 0x38, 0x00,     // clubs
     0xFF, 0x10, 0x38, 0x7C, 0xFE, 0x7C, 0x38, 0x10,     // diamonds
-    0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,     // the edge of a card
     0x00, 0x7E, 0x5A, 0x66, 0x66, 0x5A, 0x7E, 0x00,     // a back
-    0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C      // round again
+    0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C,     // round again
+    0xFC, 0xE0, 0xC0, 0x80, 0x80, 0x00, 0x00, 0x00,     // a card's corners: the table's green
+    0x3F, 0x07, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x80, 0x80, 0xC0, 0xE0, 0xFC,
+    0x00, 0x00, 0x00, 0x01, 0x01, 0x03, 0x07, 0x3F 
+}
+data face_art: byte[] = {                       // jack, queen, king: the left half of the upper half, 16 rows of 16 points
+    0x00, 0x00, 0x01, 0xFF, 0x07, 0xFF, 0x0A, 0xAA, 0x07, 0xFF, 0x06, 0x00, 0x04, 0x60, 0x0C, 0x20,     // jack
+    0x0C, 0x01, 0x0C, 0x01, 0x06, 0x07, 0x01, 0x00, 0x07, 0xC0, 0x1A, 0xBF, 0x2D, 0x55, 0x55, 0x6A,     // jack
+    0x00, 0x11, 0x00, 0x1B, 0x00, 0x1F, 0x00, 0xFF, 0x03, 0x80, 0x06, 0x00, 0x0E, 0x70, 0x0C, 0x20,     // queen
+    0x1C, 0x01, 0x1C, 0x00, 0x1E, 0x07, 0x0D, 0x00, 0x0A, 0xF0, 0x35, 0x5F, 0x5A, 0x8A, 0xAA, 0xA5,     // queen
+    0x02, 0x11, 0x03, 0x3B, 0x03, 0xFF, 0x02, 0xD6, 0x03, 0xFF, 0x02, 0x00, 0x02, 0x70, 0x02, 0x20,     // king
+    0x02, 0x01, 0x02, 0x7F, 0x02, 0xE0, 0x01, 0x57, 0x0F, 0x55, 0x15, 0xAA, 0x2A, 0xD5, 0x2A, 0xBF      // king
+}
+data suit_art: byte[] = {                       // the suits, two glyphs each
+    0x01, 0x07, 0x1F, 0x3F, 0x3D, 0x01, 0x07, 0x00, 0x80, 0xE0, 0xF8, 0xFC, 0xBC, 0x80, 0xE0, 0x00,     // spades
+    0x0C, 0x3E, 0x3F, 0x1F, 0x07, 0x01, 0x00, 0x00, 0x30, 0x7C, 0xFC, 0xF8, 0xE0, 0x80, 0x00, 0x00,     // hearts
+    0x03, 0x03, 0x3E, 0x7E, 0x3D, 0x01, 0x07, 0x00, 0xC0, 0xC0, 0x7C, 0x7E, 0xBC, 0x80, 0xE0, 0x00,     // clubs
+    0x01, 0x07, 0x1F, 0x3F, 0x1F, 0x07, 0x01, 0x00, 0x80, 0xE0, 0xF8, 0xFC, 0xF8, 0xE0, 0x80, 0x00      // diamonds
+}
+// where a card's suits are, from the two on: a bit for each row, bit 1 the first one below the sign; at both sides, in the middle
+data at_sides:  byte[] = { 0, 0, 0x22, 0x22, 0x2A, 0x2A, 0x2A, 0x36, 0x36 }
+data at_middle: byte[] = { 0x22, 0x2A, 0, 0x08, 0, 0x04, 0x14, 0x08, 0 }
+
+var glyphs: byte[128]
+/// A face is the same on the left and the right, and upside down below
+proc make_face(n: byte) {
+    var p = &face_art[0] + (word(n) << 5)
+    for row in 0..16 {
+        for side in 0..2 {
+            var b = *(p + side)
+            var back: byte = 0                      // its points turned round
+            var rest = b
+            repeat 8 {
+                back = back << 1 | rest & 1
+                rest = rest >> 1
+            }
+            var r = row & 7
+            var at: byte = 0
+            if row >= 8 { at = 32 }
+            glyphs[at + (side << 3) + r] = b
+            glyphs[at + 24 - (side << 3) + r] = back
+            at = 96 - at
+            glyphs[at + (side << 3) + 7 - r] = b
+            glyphs[at + 24 - (side << 3) + 7 - r] = back
+        }
+        p += 2
+    }
+    TWAPPG(&glyphs[0], 16, FACES + (n << 4))
+}
+proc make_glyphs() {
+    TWAPPG(&pips[0], len(pips) >> 3, LARGE)
+    TWAPPG(&signs[0], SUIT + 4 - SIGN, SIGN)
+    TWAPPG(&signs[0] + 136, 6, G_BACK)
+    TWAPPG(&suit_art[0], 8, SMALL)
+    for n in 0..3 { make_face(n) }
+    fill(&glyphs, 0, 128)
+    for suit in 0..4 {
+        for i in 0..16 {
+            var at = suit << 5 | i & 8 | i & 7
+            if i & 4 != 0 { at += 12 } else { at += 4 }
+            glyphs[at] = suit_art[suit << 4 | i]
+        }
+    }
+    TWAPPG(&glyphs[0], 16, LOWER)
 }
 const WIDE  = 8                 // a card's cells
-const HIGH  = 5
-const FIRST = 7                 // the columns' first row
+const HIGH  = 6
+const FIRST = 8                 // the columns' first row
 const LAST  = 24                // behind it
 
 const NORMAL  = 0               // how a card is marked: on its first row
@@ -286,49 +361,96 @@ proc place_col(place: byte) -> byte {
     return 2 + (i << 3) + (i << 1) + i
 }
 proc table(row: byte, col: byte, high: byte, wide: byte) {
-    TWCH = 0x56                                     // MouseText's checkerboard
-    TWAT = 0x84
+    TWCH = ' '
+    TWAT = GREEN
     VBAR(row, col, high, wide)
+}
+proc pair(glyph: byte, row: byte, col: byte) {
+    VCELL(glyph, row, col)
+    VCELL(glyph + 1, row, col + 1)
 }
 /// A card at a place on the screen, only its first `high` rows; 0: its back
 proc draw_card(c: byte, row: byte, col: byte, high: byte, mark: byte) {
-    var a: byte = 0x4F
-    if c & 0x10 != 0 { a = 0x49 }
     if c == 0 {
-        TWAT = 0x83
-        if mark == UNDER { TWAT = 0x8D }
+        TWAT = 0x82
+        if mark == UNDER { TWAT = 0x8A }
         TWCH = G_BACK
         VBAR(row, col, high, WIDE)
         return
     }
-    var line = a
-    if mark == UNDER { line = 0x4D }
-    if mark == TAKEN { line = 0x47 }
-    TWAT = line | 0x80
-    TWCH = G_EDGE
+    var ink: byte = BLACK
+    if c & 0x10 != 0 { ink = RED }
+    TWAT = ink | 0x80
+    if mark == UNDER { TWAT = BLUE | 0x80 }
+    if mark == TAKEN { TWAT = 0xC1 }
+    TWCH = G_LINE
     VBAR(row, col, 1, WIDE)
-    var suit = SUIT + (c >> 4)
-    var rank = SIGN - 1 + (c & 15)
-    VCELL(rank, row, col + 1)
-    VCELL(suit, row, col + 2)
+    var suit = c >> 4
+    var rank = c & 15
+    VCELL(SIGN - 1 + rank, row, col + 1)
+    VCELL(SUIT + suit, row, col + 2)
+    if mark == NORMAL {
+        TWAT = 0x84
+        VCELL(G_CORNER, row, col)
+        VCELL(G_CORNER + 1, row, col + 7)
+    }
     if high == 1 { return }
-    TWAT = a
+    TWAT = ink
     TWCH = ' '
     VBAR(row + 1, col, high - 1, WIDE)
-    if high < HIGH - 1 { return }
-    TWAT = a | 0x80
-    var glyph = 0x60 + ((c >> 4) << 3)
-    for i in 0..4 {
-        VCELL(glyph + i, row + 2, col + 2 + i)
-        VCELL(glyph + 4 + i, row + 3, col + 2 + i)
+    TWAT = ink | 0x80
+    var glyph: byte
+    if rank == 1 {
+        glyph = LARGE + (suit << 3)
+        for r in 2..4 {
+            if r < high {
+                pair(glyph, row + r, col + 2)
+                pair(glyph + 2, row + r, col + 4)
+            }
+            glyph += 4
+        }
+    } else if rank > 10 {
+        glyph = FACES + (rank - 11 << 4)
+        for r in 1..5 {
+            if r < high {
+                pair(glyph, row + r, col + 2)
+                pair(glyph + 2, row + r, col + 4)
+            }
+            glyph += 4
+        }
+    } else {
+        glyph = SMALL + (suit << 1)
+        var sides = at_sides[rank - 2]
+        var middle = at_middle[rank - 2]
+        for r in 1..high {
+            sides = sides >> 1
+            middle = middle >> 1
+            if sides & 1 != 0 {
+                pair(glyph, row + r, col + 1)
+                pair(glyph, row + r, col + 5)
+            }
+            if middle & 1 != 0 { pair(glyph, row + r, col + 3) }
+        }
+        if rank == 10 && high == HIGH {
+            glyph = LOWER + (suit << 2)
+            pair(glyph, row + 1, col + 3)
+            pair(glyph + 2, row + 2, col + 3)
+            pair(glyph, row + 4, col + 3)
+            pair(glyph + 2, row + 5, col + 3)
+        }
+    }
+    if high == HIGH {
+        TWAT = 0x84
+        VCELL(G_CORNER + 2, row + HIGH - 1, col)
+        VCELL(G_CORNER + 3, row + HIGH - 1, col + 7)
     }
 }
 /// No card: only where one may lie
 proc draw_empty(row: byte, col: byte, sign: byte) {
     TWCH = ' '
-    TWAT = 0x04
+    TWAT = GREEN
+    if by_keys && place_drawn == spot { TWAT = BLUE }
     VBAR(row, col, HIGH, WIDE)
-    if by_keys && place_drawn == spot { TWAT = 0x0D } else { TWAT = 0x05 }
     TWFRM = 1
     VBOX(row, col, HIGH, WIDE)
     if sign != 0 {
@@ -342,10 +464,10 @@ proc mark_of(place: byte, n: byte) -> byte {
     if by_keys && place == spot && (place < COLUMN || n == spot_card) { return UNDER }
     return NORMAL
 }
-/// Of a column's face-down cards at least two are seen, all if there is room: how many rows
+/// Of a column's face-down cards at least one is seen, all if there is room: how many rows
 proc hidden_rows(place: byte) -> byte {
     var up = count[place] - hidden[place]
-    return lesser(hidden[place], 15 - up)
+    return lesser(hidden[place], 14 - up)
 }
 proc lesser(a: byte, b: byte) -> byte {
     if a < b { return a }
@@ -645,8 +767,8 @@ proc celebrate() {
                 } else {
                     speed += 4
                     jump_row += speed
-                    if jump_row >= 304 {            // the ground: LAST - HIGH
-                        jump_row = 304
+                    if jump_row >= 288 {            // the ground: LAST - HIGH
+                        jump_row = 288
                         up = true
                         speed -= speed >> 2
                     }
@@ -900,11 +1022,13 @@ proc accessory(n: byte) {
 }
 proc quit() {
     TWSOFF(&old_sounds[0])
+    *(get_mode() as *byte + 4) = old_paper
     close_screen()
     bdos(2, 0x1A)
     exit()
 }
 var old_sounds: byte[240]
+var old_paper:  byte
 var opened: byte
 
 proc give_up() -> bool { return !began || ui_alert("Give up this game?\0", "Yes\0No\0") == 1 }
@@ -980,12 +1104,13 @@ proc main() {
     three = *(0x5D as *byte) == '3'
     open_screen()
     get_mode().columns = 80
+    old_paper = *(get_mode() as *byte + 4)
+    *(get_mode() as *byte + 4) = 15                 // white
     set_mode()
     TWCOLS(80)
     mouse(1)
     TWSON(&old_sounds[0])
-    TWAPPG(&pips[0], len(pips) >> 3, 0x60)
-    TWAPPG(&signs[0], len(signs) >> 3, SIGN)
+    make_glyphs()
     TWTOD()
     TWTIME = 1
     seed = word(clock_seconds()) << 7 | 1
@@ -1011,5 +1136,8 @@ proc main() {
         }
         after_move()
     }
+}
+asm {
+PAPER   EQU   1                 ; (twin.z80: the background is white)
 }
 include "twin.z80"

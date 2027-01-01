@@ -1,0 +1,620 @@
+;=====================================================================
+; mines.z80 - MINES.ACC, a desk accessory (accapi.inc): find the mines, as
+; TWMINES, in a small window (the user, 2027-01-01)
+;
+; Keys: the cursor keys, SPACE or RETURN uncovers, F puts a flag or takes
+; it away, N again, 1 2 few or many mines, ESC or Q closes. Or the mouse: left
+; uncovers, right a flag; the last line begins again; the close box; the
+; title bar drags it. A number with as many flags round it uncovers its
+; other neighbours. The first square and those round it have no mine.
+;
+; No glyphs of its own: they would take the place of the program's.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+N       EQU   12                ; squares a row, rows (at most 14)
+FROW    EQU   2                 ; the first one's place in the window
+FCOL    EQU   2
+HIGH    EQU   N+3
+WIDE    EQU   2*N+4
+TCOL    EQU   10
+G_MINE  EQU   0A7h              ; TWIN's bullet and triangle (font 3)
+G_FLAG  EQU   0ACh
+S_TICK  EQU   38
+S_TADA  EQU   42
+S_OOPS  EQU   24
+S_CLCK  EQU   1
+
+; a square's byte; 16 a row, those at the edge are EDGE
+MINE    EQU   7                 ; (bits)
+SEEN    EQU   6
+FLAG    EQU   5
+EDGE    EQU   4                 ; the rest: mines round it, 0-8
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Mines",0
+
+START:  LD    HL,4*256+26       ; row, column
+        LD    (WPOS),HL
+        LD    BC,0DC06h         ; the BIOS's timer: a different start each time
+        IN    L,(C)
+        INC   C
+        IN    H,(C)
+        LD    A,H
+        OR    L
+        JR    NZ,STA1
+        INC   L
+STA1:   LD    (SEED),HL
+        LD    A,15
+        LD    (MINES),A
+        LD    A,(N/2)*16+N/2
+        LD    (HERE),A
+        CALL  CLEAR
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JP    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        LD    A,B
+        LD    (BUTT),A
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,WCLOSE
+        CALL  DRAG
+        JR    LOOP
+LP2:    CP    HIGH-1
+        JR    Z,AGAIN
+        SUB   FROW
+        CP    N
+        JR    NC,LOOP
+        INC   A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        LD    D,A               ; the square: row * 16 + column, from 1
+        LD    A,E
+        SUB   FCOL
+        CP    2*N
+        JR    NC,LOOP
+        SRL   A
+        INC   A
+        OR    D
+        LD    C,0               ; (the keys' cursor goes)
+        CALL  GO
+        LD    A,(BUTT)
+        AND   2
+        JR    NZ,DOFLAG
+DOSTEP: CALL  STEP
+        JR    LOOP
+DOFLAG: CALL  PFLAG
+        JR    LOOP
+AGAIN:  CALL  CLEAR
+        CALL  ATWBEG
+        CALL  DRAWA
+        CALL  ATWEND
+        JR    LOOP
+
+KEY:    LD    HL,(SEED)         ; (when it is pressed is random too)
+        LD    A,R
+        XOR   L
+        LD    L,A
+        OR    H
+        JR    Z,KEY0
+        LD    (SEED),HL
+KEY0:   LD    A,C
+        CALL  UPPER
+        CP    1Bh
+        JP    Z,WCLOSE
+        CP    'Q'
+        JP    Z,WCLOSE
+        CP    'N'
+        JR    Z,AGAIN
+        LD    B,15
+        CP    '1'
+        JR    Z,KEY3
+        LD    B,24
+        CP    '2'
+        JR    NZ,KEY4
+KEY3:   LD    A,B
+        LD    (MINES),A
+        JR    AGAIN
+KEY4:   CP    ' '
+        JR    Z,KEY5
+        CP    0Dh
+        JR    Z,KEY5
+        CP    'F'
+        JR    Z,KEY6
+        LD    HL,CURS
+        LD    B,4
+KEY1:   CP    (HL)
+        INC   HL
+        JR    Z,KEY2
+        INC   HL
+        DJNZ  KEY1
+        JP    LOOP
+KEY2:   LD    C,(HL)
+        LD    A,(SHOWN)         ; the first key only shows it
+        OR    A
+        LD    A,(HERE)
+        JR    Z,KEY7
+        ADD   A,C               ; the next one, round the edges
+        LD    B,A
+        AND   0Fh
+        JR    NZ,KEY8
+        LD    A,B
+        ADD   A,N
+        LD    B,A
+        JR    KEY9
+KEY8:   CP    N+1
+        JR    NZ,KEY9
+        LD    A,B
+        SUB   N
+        LD    B,A
+KEY9:   LD    A,B
+        CP    10h
+        JR    NC,KEY10
+        ADD   A,N*16
+KEY10:  CP    (N+1)*16
+        JR    C,KEY7
+        SUB   N*16
+KEY7:   LD    C,1
+        CALL  GO
+        JP    LOOP
+CURS:   DB    13h,-1, 04h,1, 05h,-16, 18h,16
+KEY5:   LD    A,(HERE)
+        LD    C,1
+        CALL  GO
+        JP    DOSTEP
+KEY6:   LD    A,(HERE)
+        LD    C,1
+        CALL  GO
+        JP    DOFLAG
+
+; GO - the cursor to square A, seen if C = 1
+GO:     LD    B,A
+        LD    HL,(HERE)         ; L = the old one, H = was it seen
+        LD    A,B
+        LD    (HERE),A
+        LD    A,C
+        LD    (SHOWN),A
+        PUSH  HL
+        CALL  ATWBEG
+        POP   HL
+        LD    A,H
+        OR    A
+        LD    A,L
+        CALL  NZ,DRAWS
+        LD    A,(SHOWN)
+        OR    A
+        LD    A,(HERE)
+        CALL  NZ,DRAWS
+        JP    ATWEND
+
+; SQ - HL = square A's byte; keeps A, BC
+SQ:     LD    DE,FIELD
+        LD    L,A
+        LD    H,0
+        ADD   HL,DE
+        RET
+
+; CLEAR - an empty field; the mines are laid at the first step
+CLEAR:  LD    HL,FIELD
+        LD    B,0
+CLR1:   LD    A,L               ; (the square's number: FIELD is at a page)
+        AND   0Fh
+        DEC   A
+        CP    N
+        JR    NC,CLR2
+        LD    A,L
+        SUB   10h
+        CP    N*16
+        JR    NC,CLR2
+        XOR   A
+        JR    CLR3
+CLR2:   LD    A,1<<EDGE
+CLR3:   LD    (HL),A
+        INC   L
+        DJNZ  CLR1
+        XOR   A
+        LD    (LAID),A
+        LD    (OVER),A
+        LD    (FLAGS),A
+        LD    A,N*N
+        LD    (COVER),A
+        RET
+
+; RND - A, HL = a random number (not 0)
+RND:    LD    HL,(SEED)         ; xorshift
+        LD    A,H
+        RRA
+        LD    A,L
+        RRA
+        XOR   H
+        LD    H,A
+        LD    A,L
+        RRA
+        LD    A,H
+        RRA
+        XOR   L
+        LD    L,A
+        XOR   H
+        LD    H,A
+        LD    (SEED),HL
+        RET
+
+; LAY - MINES mines, none at HERE or round it
+LAY:    LD    A,1
+        LD    (LAID),A
+        LD    A,(MINES)
+        LD    B,A
+LAY1:   CALL  RND
+        LD    C,A
+        CALL  SQ
+        LD    A,(HL)
+        AND   (1<<MINE)|(1<<EDGE)
+        JR    NZ,LAY1
+        LD    A,(HERE)
+        CP    C
+        JR    Z,LAY1
+        EX    DE,HL
+        LD    HL,ROUND
+LAY2:   LD    A,(HL)            ; next to HERE?
+        OR    A
+        JR    Z,LAY3
+        INC   HL
+        ADD   A,C
+        PUSH  HL
+        LD    HL,HERE
+        CP    (HL)
+        POP   HL
+        JR    NZ,LAY2
+        JR    LAY1
+LAY3:   EX    DE,HL
+        SET   MINE,(HL)
+        LD    DE,ROUND
+LAY4:   LD    A,(DE)
+        OR    A
+        JR    Z,LAY5
+        INC   DE
+        ADD   A,C
+        LD    L,A
+        INC   (HL)              ; (the count; at the edge nobody looks)
+        JR    LAY4
+LAY5:   DJNZ  LAY1
+        RET
+ROUND:  DB    -17,-16,-15,-1,1,15,16,17,0
+
+; STEP - uncover HERE
+STEP:   LD    A,(OVER)
+        OR    A
+        RET   NZ
+        LD    A,(HERE)
+        CALL  SQ
+        BIT   FLAG,(HL)
+        RET   NZ
+        PUSH  HL
+        LD    A,(LAID)
+        OR    A
+        CALL  Z,LAY
+        CALL  ATWBEG
+        POP   HL
+        BIT   SEEN,(HL)
+        JR    NZ,STP2
+        LD    A,L
+        CALL  UNCOV
+        JR    STP5
+STP2:   LD    A,(HL)            ; a number: as many flags round it?
+        AND   0Fh
+        LD    C,A
+        LD    B,L
+        LD    DE,ROUND
+STP3:   LD    A,(DE)
+        INC   DE
+        OR    A
+        JR    Z,STP4
+        ADD   A,B
+        LD    L,A
+        LD    A,(HL)
+        AND   (1<<FLAG)|(1<<EDGE)
+        CP    1<<FLAG
+        JR    NZ,STP3
+        DEC   C
+        JR    STP3
+STP4:   LD    A,C
+        OR    A
+        JR    NZ,STP5
+        LD    DE,ROUND
+STP6:   LD    A,(DE)
+        INC   DE
+        OR    A
+        JR    Z,STP5
+        ADD   A,B
+        PUSH  BC
+        PUSH  DE
+        CALL  UNCOV
+        POP   DE
+        POP   BC
+        JR    STP6
+STP5:   CALL  ATWEND
+        LD    A,(OVER)
+        OR    A
+        LD    E,S_OOPS
+        JR    NZ,ENDED
+        LD    A,(MINES)         ; only the mines left?
+        LD    HL,COVER
+        CP    (HL)
+        LD    E,S_TICK
+        JP    NZ,ATWSND
+        LD    (FLAGS),A
+        LD    A,2
+        LD    (OVER),A
+        LD    E,S_TADA
+ENDED:  PUSH  DE
+        CALL  ATWBEG
+        CALL  DRAWA
+        CALL  ATWEND
+        POP   DE
+        JP    ATWSND
+
+; UNCOV - square A and, where there is no mine round it, all that follows
+; from that
+UNCOV:  CALL  SQ
+        LD    A,(HL)
+        AND   (1<<SEEN)|(1<<FLAG)|(1<<EDGE)
+        RET   NZ
+        BIT   MINE,(HL)
+        JR    Z,UNC1
+        LD    A,L
+        LD    (BURST),A
+        LD    A,1
+        LD    (OVER),A
+        RET
+UNC1:   LD    DE,QUEUE          ; those whose neighbours are still to be seen
+        CALL  UNC5
+UNC2:   LD    HL,QUEUE
+        OR    A
+        SBC   HL,DE
+        RET   Z
+        DEC   DE
+        LD    A,(DE)
+        LD    C,A
+        LD    L,A
+        LD    H,FIELD/256
+        LD    A,(HL)
+        AND   0Fh
+        JR    NZ,UNC2
+        LD    HL,ROUND
+UNC3:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    Z,UNC2
+        PUSH  HL
+        ADD   A,C
+        LD    L,A
+        LD    H,FIELD/256
+        LD    A,(HL)
+        AND   (1<<SEEN)|(1<<FLAG)|(1<<EDGE)
+        CALL  Z,UNC5
+        POP   HL
+        JR    UNC3
+UNC5:   SET   SEEN,(HL)         ; square HL is seen; into the queue at DE
+        LD    A,L
+        LD    (DE),A
+        INC   DE
+        LD    HL,COVER
+        DEC   (HL)
+        PUSH  BC
+        PUSH  DE
+        CALL  DRAWS
+        POP   DE
+        POP   BC
+        RET
+
+; PFLAG - a flag at HERE, or away
+PFLAG:  LD    A,(OVER)
+        OR    A
+        RET   NZ
+        LD    A,(HERE)
+        CALL  SQ
+        BIT   SEEN,(HL)
+        RET   NZ
+        LD    A,(HL)
+        XOR   1<<FLAG
+        LD    (HL),A
+        LD    HL,FLAGS
+        INC   (HL)
+        BIT   FLAG,A
+        JR    NZ,PFL1
+        DEC   (HL)
+        DEC   (HL)
+PFL1:   CALL  ATWBEG
+        LD    A,(HERE)
+        CALL  DRAWS
+        CALL  COUNT
+        CALL  ATWEND
+        LD    E,S_CLCK
+        JP    ATWSND
+
+SHOWW:  CALL  WBOX
+        RET   C
+        CALL  DRAWA
+        CALL  ATWEND
+        OR    A
+        RET
+DRAWA:  LD    A,11h
+DRA1:   PUSH  AF
+        CALL  DRAWS
+        POP   AF
+        INC   A
+        LD    B,A
+        AND   0Fh
+        CP    N+1
+        LD    A,B
+        JR    NZ,DRA1
+        ADD   A,16-N
+        CP    (N+1)*16
+        JR    C,DRA1
+        LD    A,A_WFR           ; the last line
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+1
+        LD    HL,THELP
+        CALL  TEXT
+; COUNT - the line over the field: mines without a flag, or how it ended
+COUNT:  LD    A,A_NUM
+        CALL  AATTR
+        LD    A,(OVER)
+        LD    HL,TLOST
+        DEC   A
+        JR    Z,CNT2
+        LD    HL,TWON
+        DEC   A
+        JR    Z,CNT2
+        LD    HL,(FLAGS)        ; (L)
+        LD    A,(MINES)
+        SUB   L
+        JR    NC,CNT1
+        XOR   A
+CNT1:   LD    H,'0'-1
+CNT3:   INC   H
+        SUB   10
+        JR    NC,CNT3
+        ADD   A,10+'0'
+        LD    L,H
+        LD    H,A
+        LD    (TNUM),HL
+        LD    HL,TLEFT
+CNT2:   LD    DE,1*256+FCOL
+        JP    TEXT
+
+; DRAWS - square A, two cells: covered ones light and dark as a chessboard,
+; in blues, as greys are turned round where the screen is white (TWSOL)
+DRAWS:  CALL  SQ
+        LD    C,A
+        LD    B,(HL)
+        LD    A,C               ; where: D = row, E = column
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        ADD   A,FROW-1
+        LD    D,A
+        XOR   C
+        AND   1                 ; (an odd row + column)
+        OR    42h
+        LD    L,A               ; L = the attribute, H = the character
+        LD    H,' '
+        LD    A,C
+        AND   0Fh
+        ADD   A,A
+        ADD   A,FCOL-2
+        LD    E,A
+        LD    A,(OVER)
+        BIT   SEEN,B
+        JR    NZ,DRS5
+        CP    1                 ; lost: the mines are shown
+        JR    Z,DRS2
+        CP    2                 ; won: all of them have a flag
+        JR    Z,DRS1
+        BIT   FLAG,B
+        JR    Z,DRS8
+DRS1:   LD    HL,(G_FLAG*256)+0C9h      ; black on red
+        JR    DRS8
+DRS2:   BIT   MINE,B
+        JR    NZ,DRS3
+        BIT   FLAG,B
+        JR    Z,DRS8
+        LD    HL,'X'*256+49h    ; a flag where there is none
+        JR    DRS8
+DRS3:   BIT   FLAG,B
+        JR    NZ,DRS1
+        LD    HL,(G_MINE*256)+8Fh
+        LD    A,(BURST)
+        CP    C
+        JR    NZ,DRS8
+        LD    L,0CDh            ; the one that went off: on yellow
+        JR    DRS8
+DRS5:   LD    A,B
+        AND   0Fh
+        LD    HL,' '*256+03h
+        JR    Z,DRS8
+        LD    HL,INKS-1
+        ADD   A,L
+        LD    L,A
+        JR    NC,DRS6
+        INC   H
+DRS6:   LD    L,(HL)
+        LD    A,B
+        AND   0Fh
+        ADD   A,'0'
+        LD    H,A
+DRS8:   LD    A,(SHOWN)         ; the keys' cursor: on light cyan
+        OR    A
+        JR    Z,DRS9
+        LD    A,(HERE)
+        CP    C
+        JR    NZ,DRS9
+        LD    A,L
+        AND   80h
+        OR    47h
+        LD    L,A
+DRS9:   PUSH  HL
+        LD    A,L
+        PUSH  DE
+        CALL  AATTR
+        POP   DE
+        POP   HL
+        LD    A,H
+        PUSH  HL
+        PUSH  DE
+        CALL  CELL
+        POP   DE
+        POP   HL
+        INC   E
+        LD    A,L
+        AND   7Fh
+        PUSH  DE
+        CALL  AATTR
+        POP   DE
+        LD    A,' '
+        JP    CELL
+INKS:   DB    3,5,9,11,13,7,15,14
+
+        INCLUDE "accwin.inc"
+
+TITLE:  DB    " Mines ",0
+THELP:  DB    " N new  1 2 how many  F ",0
+TLEFT:  DB    "Mines left: "
+TNUM:   DB    "00      ",0
+TLOST:  DB    "A mine! N: once more",0
+TWON:   DB    "All found! N: again ",0
+WPOS:   DW    0
+SEED:   DW    0
+HERE:   DB    0                 ; the cursor; SHOWN follows
+SHOWN:  DB    0
+BUTT:   DB    0
+MINES:  DB    0
+FLAGS:  DB    0
+COVER:  DB    0                 ; squares not uncovered
+LAID:   DB    0
+OVER:   DB    0                 ; 1 lost, 2 won
+BURST:  DB    0
+CODEND: EQU   $
+FIELD   EQU   (CODEND+255)/256*256      ; not in the file
+QUEUE   EQU   FIELD+256
+        IF    QUEUE+N*N > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

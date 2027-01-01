@@ -48,7 +48,7 @@ environment; CKSPEED: BDOS about 1030 characters a second. Tried: SETPATH
 SDZ ZSHOW ZFILER ZHELP IF, several commands a line, M:, DATE, XDIR,
 VI. SETUP's "Use". Not tried: the other Z-System programs. The disk is
 full, so it lacks TWWW, DUP, TERM, TWCLOCK, TWDEMO, CKHIRES, GSX with GSXDRAW and its
-pictures, SETDEF, PUZZLE.ACC and BBC BASIC with its samples (the user, 2026-12-31).
+pictures, SETDEF, PUZZLE.ACC, MINES.ACC and BBC BASIC with its samples (the user, 2026-12-31).
 
 `make desktop` puts the same BDOS and BIOS on a disk for the mouse, with TWDESK as the shell: docs/TWIN.md "The desktop disk".
 

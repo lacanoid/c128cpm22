@@ -195,18 +195,19 @@ class Twsol(unittest.TestCase):
         """the screen shows these cards: each one's rank and suit, face down where they are"""
         for p in range(COLUMN, PLACES):
             col, n, h = 2 + 11 * (p - COLUMN), len(g.cards[p]), g.hidden[p]
-            row = 7
-            for i in range(max(h - (15 - (n - h)), 0), n):
+            row = 8
+            for i in range(max(h - (14 - (n - h)), 0), n):
                 text = self.rows[row][col:col + 8]
                 if i < h:
-                    self.assertEqual(text, "\xf2" * 8, (p, i))
+                    self.assertEqual(text, "\xf9" * 8, (p, i))
                 else:
                     c = g.cards[p][i]
                     self.assertEqual(text[1:3], chr(0xDF + (c & 15)) + chr(0xED + (c >> 4)), (p, i))
-                    self.assertEqual(text[0] + text[3:], "\xf1" * 6)
-                    ink = self.colors[row][col]
-                    marks = [0xC0 | 13] if g.shown and (p, i) == (g.spot, g.card) else [0xC9 if c & 16 else 0xCF]
-                    self.assertIn(ink, [0xC7] if g.held and g.held[0] == p and i >= g.held[1] else marks, (p, i))
+                    ink = self.colors[row][col + 1]
+                    plain = ink in (0x80, 0x88)     # round corners, unless it is marked
+                    self.assertEqual(text[0] + text[3:], "\xfbLLLL\xfc" if plain else "LLLLLL")
+                    marks = [0xC2] if g.shown and (p, i) == (g.spot, g.card) else [0x88 if c & 16 else 0x80]
+                    self.assertIn(ink, [0xC1] if g.held and g.held[0] == p and i >= g.held[1] else marks, (p, i))
                 row += 1
 
     def test_deal(self):

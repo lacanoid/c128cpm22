@@ -518,7 +518,7 @@ send \\x1b
 run 5
 send D
 run 3
-send \\x18\\x18\\r
+send \\x18\\x18\\x18\\r
 run 12
 send Written over a picture
 run 3

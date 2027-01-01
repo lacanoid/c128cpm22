@@ -151,7 +151,7 @@ GREEK.FN1 CYRILLIC.FN1 ARABIC.FN1 APL.FN1
                      forms)
 ALARMS.SFX, GAME.SFX sounds for SOUND
 BBS.LST              the boards for NET BBS; TWCLOCK.SCR the clock's pictures
-CALC CALENDAR CHARMAP CONTROL KEYCAPS NOTEPAD PUZZLE SOUNDS (.ACC)
+CALC CALENDAR CHARMAP CONTROL KEYCAPS MINES NOTEPAD PUZZLE SOUNDS (.ACC)
                      the small programs in TWDESK's Desk menu
 
 User 13 is TWDESK's trash. User 14 (settings):

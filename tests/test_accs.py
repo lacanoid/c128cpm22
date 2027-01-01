@@ -1,4 +1,4 @@
-"""CALENDAR.ACC, PUZZLE.ACC, KEYCAPS.ACC, CONTROL.ACC and SOUNDS.ACC
+"""CALENDAR.ACC, PUZZLE.ACC, MINES.ACC, KEYCAPS.ACC, CONTROL.ACC and SOUNDS.ACC
 (src/test/cpm) on the host: their keys, and what they show."""
 import calendar
 import datetime
@@ -24,7 +24,7 @@ class Accs(unittest.TestCase):
         cls.d = cls.tmp.name
         cls.run_ = os.path.join(cls.d, "accrun")
         subprocess.run([CC, "-O1", "-w", "-o", cls.run_, os.path.join(ROOT, "tests/accrun.c")], check=True)
-        for n in ("calendar", "puzzle", "keycaps", "control", "sounds"):
+        for n in ("calendar", "puzzle", "mines", "keycaps", "control", "sounds"):
             p = os.path.join(cls.d, n)
             subprocess.run([ASL, "-q", "-i", os.path.join(ROOT, "src/test/cpm"), "-i", os.path.join(ROOT, "src/bios"),
                             "-o", p + ".p", os.path.join(ROOT, "src/test/cpm", n + ".z80")], check=True)
@@ -139,6 +139,68 @@ class Accs(unittest.TestCase):
         lines = self.show("puzzle", keys)
         self.assertEqual(self.tiles(lines), b)
         self.assertIn(f"{moves} moves", lines[18])
+
+    # ---- the mines
+    def mines(self, keys):
+        """what each square shows, by (row, column) from 1: '#' covered, 'F' flag, '*' mine, 'X' wrong flag, ' ' or a number"""
+        lines = self.show("mines", keys + "f" * 2)          # (F twice: nothing changes; the cursor stays)
+        out = {}
+        for r in range(1, 13):
+            for c in range(1, 13):
+                y, x = 4 + 1 + r, 26 + 2 * c
+                ch, a = lines[y][x], self.at[y][x]
+                if a == 0x47 and ch == " ":                 # the cursor's square
+                    ch = "?"
+                elif ch == " ":
+                    ch = "#" if a & 0x40 else " "
+                out[r, c] = {"\xa7": "*", "\xac": "F"}.get(ch, ch)
+        return out, lines
+
+    def test_mines(self):
+        def near(p):
+            return [(r, c) for r in range(p[0] - 1, p[0] + 2) for c in range(p[1] - 1, p[1] + 2)
+                    if (r, c) != p and 1 <= r <= 12 and 1 <= c <= 12]
+
+        def to(a, b):
+            return (DOWN if b[0] > a[0] else UP) * abs(b[0] - a[0]) + (RIGHT if b[1] > a[1] else LEFT) * abs(b[1] - a[1])
+
+        rnd = random.Random(7)
+        seen = set()
+        for first, n in (("1", 15), ("2", 24), ("n", 15), ("2n", 24)):
+            start = first + " "                             # the middle: never a mine, nor its neighbours
+            at, keys = (6, 6), start
+            field, lines = self.mines(start)
+            self.assertIn("Mines left: %d" % n, lines[5])
+            self.assertTrue(all(field[p] not in "#*" for p in near(at)))
+            while "A mine!" not in lines[5]:                # anywhere, until it goes off
+                left = [p for p in field if field[p] == "#"]
+                p = rnd.choice(left)
+                keys += to(at, p) + " "
+                at = p
+                field, lines = self.mines(keys)
+            mines = {p for p in field if field[p] == "*"} | {at}
+            self.assertEqual(len(mines), n)
+            seen.add(frozenset(mines))
+            for p, ch in field.items():
+                if ch in " 12345678":
+                    self.assertEqual(int(ch.strip() or 0), sum(q in mines for q in near(p)), p)
+                if ch == " ":
+                    self.assertTrue(all(field[q] not in "#*" for q in near(p)), p)
+            # the same field again, without stepping on one; a flag on each mine, and numbers that uncover the rest
+            at, keys = (6, 6), start
+            for p in sorted(mines):
+                keys += to(at, p) + "f"
+                at = p
+            field, lines = self.mines(keys)
+            self.assertIn("Mines left: 00", lines[5])
+            for p in sorted(field):
+                if p not in mines:
+                    keys += to(at, p) + " " * rnd.choice((1, 2))
+                    at = p
+            field, lines = self.mines(keys)
+            self.assertIn("All found!", lines[5])
+            self.assertEqual({p for p in field if field[p] == "F"}, mines)
+        self.assertEqual(len(seen), 4)
 
     # ---- key caps
     def test_keycaps(self):

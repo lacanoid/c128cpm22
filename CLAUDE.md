@@ -823,6 +823,9 @@ fetch-refs.sh and free-src.zip too; `UI_FULL` = 0 leaves lists and fields out of
 **TWSOL and GSXPLOT** (the user: "both in, for v0.11"; 2027-01-01): twsol.hz (docs/TWIN.md), gsxplot.hz over plotter.hz, GPLOT's engine (docs/GPLOT.md). On CP/M 3's disk, in CWORDLE's
 place, and the desktop disk; 2.2's has 8K free, TWSOL needs 12. The desktop's help is helpdt.hlp. tests/test_gsxplot.py: turn the mouse on first; its save test drops a file: use a folder.
 HZ/M bug found by the cards' colours: a local given a value while another was parked in its register, used only at a jump target behind a RET (hzmgen.py plan(), `live`; test_parked_left).
+**White cards, MINES.ACC** (the user, 2027-01-01; docs/TWIN.md): TWSOL's screen has a white background, `PAPER` in twin.z80 turns TWIN's colours round for it; an accessory that wants its
+squares told apart there uses colours, not greys (mines.z80). In hiui.hz the right button is ESC, but a button while an accessory runs (`hi_time`). In VICE the faked mouse clicks
+too early for GSXPLOT's menus: the program draws some seconds after a key or a menu.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

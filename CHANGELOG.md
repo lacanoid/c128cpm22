@@ -73,7 +73,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The front window's title bar** is white down to its last row again, not only under the title (TWDESK, TWDEMO, the accessories).
 - **TWMINES** finds mines, in a TWIN window: three sizes, the mouse (left uncovers, right flags) or keys, a clock, the desk accessories. User area 3, not on ZSDOS's
   disk, which has no room.
-- **TWSOL** is solitaire for TWIN: cards dragged with the mouse, the right button sends one to its pile, or all by keys; moves can be taken back, one or three cards
+- **MINES.ACC**, the same as a desk accessory: 12 x 12 squares in a small window over any TWIN program, or over a picture in GSXDRAW.
+- **TWSOL** is solitaire for TWIN, with white cards that show as many signs as they say, and jacks, queens and kings: cards dragged with the mouse, the right button sends one to its pile, or all by keys; moves can be taken back, one or three cards
   are turned over, and a won game ends as it should. On CP/M 3's disk and the desktop disk, user area 3.
 - **GSXPLOT**: GPLOT with menus, dialogs and colours, on the graphics screen: functions, surfaces turned by the cursor keys, files of data, monochrome, 640 x 400.
   Every menu makes one of gnuplot's commands. On CP/M 3's disk and the desktop disk, user area 2.

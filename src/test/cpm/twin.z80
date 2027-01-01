@@ -405,6 +405,46 @@ TWC1:   LD    (IY+0),L
         DJNZ  TWC1
         RET
 
+; A = TWAT. A program whose screen has a white background defines PAPER: the
+; colours meant for a black one are turned round (TWSOL; accessories too)
+TWATR   MACRO
+        IFDEF PAPER
+        CALL  TWPAPR
+        ELSE
+        LD    A,(TWAT)
+        ENDIF
+        ENDM
+        IFDEF PAPER
+TWPAPR: PUSH  BC
+        LD    A,(TWAT)
+        LD    C,A
+        AND   0Fh
+        LD    B,A
+        BIT   6,C
+        JR    Z,TWP2
+        SUB   0Eh               ; on grey: dark grey on white; on white: black
+        JR    C,TWP3            ; (on another colour: now white, not black)
+        XOR   1
+        LD    B,A
+        RES   6,C
+        JR    TWP4
+TWP2:   CP    0Eh               ; grey, white: white on black
+        JR    C,TWP1
+        LD    B,0
+        SET   6,C
+        JR    TWP4
+TWP1:   CP    3                 ; light colours: the dark ones
+        JR    C,TWP3
+        RES   0,B
+TWP4:   LD    A,C
+        AND   0F0h
+        OR    B
+        LD    C,A
+TWP3:   LD    A,C
+        POP   BC
+        RET
+        ENDIF
+
 ;---------------------------------------------------------------------
 ; VBAR - rows D.. (B of them), columns E.. (C, at least 1): TWCH in
 ; TWAT. Keeps BC, DE, HL.
@@ -418,7 +458,7 @@ VBR1:   CALL  VPOS
         LD    A,(TWCH)
         CALL  VFILL
         CALL  VATR
-        LD    A,(TWAT)
+        TWATR
         CALL  VFILL
         POP   BC
         INC   D
@@ -460,7 +500,7 @@ VRW2:   POP   DE
         PUSH  HL
         CALL  VATR
         LD    B,C
-        LD    A,(TWAT)
+        TWATR
         CALL  VFILL
         POP   HL
         POP   BC
@@ -599,7 +639,7 @@ VCELL:  PUSH  HL
         CALL  VPUTB
         CALL  VATR
         CALL  VADR
-        LD    A,(TWAT)
+        TWATR
         CALL  VPUTB
         POP   HL
         RET
@@ -638,7 +678,7 @@ VTX2:   LD    C,E
         JR    Z,VTX3
         CALL  VATR
         LD    B,C
-        LD    A,(TWAT)
+        TWATR
         CALL  VFILL
 VTX3:   POP   HL
         POP   DE

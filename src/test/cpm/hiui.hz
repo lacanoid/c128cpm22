@@ -610,7 +610,7 @@ proc hi_follow() {
         TWEND()
     }
 }
-/// The next one's kind, as twin.hzi's. The right button is ESC.
+/// The next one's kind, as twin.hzi's. The right button is ESC, but for an accessory it is a button.
 proc wait_event() -> byte {
     loop {
         var k = hi_key()
@@ -630,9 +630,11 @@ proc wait_event() -> byte {
             event.col = col
             var other = now ^ hi_held
             hi_held = now
-            if other & 1 != 0 {
-                event.button = 1
-                if now & 1 != 0 { return EVDOWN }
+            var ours = other & 1                    // (a desk accessory gets the right one too: hi_time)
+            if hi_time { ours = other }
+            if ours != 0 {
+                event.button = now
+                if now & ours != 0 { return EVDOWN }
                 return EVUP
             }
             if other & now & 2 != 0 {

@@ -226,7 +226,7 @@ CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/
 $(B)/twdesk.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
 # desk accessories (docs/TWIN.md): code at C000
-ACCNAMES = calc calendar charmap control keycaps notepad puzzle sounds
+ACCNAMES = calc calendar charmap control keycaps mines notepad puzzle sounds
 ACCS = $(foreach f,$(ACCNAMES),$(B)/$(f).acc)
 $(B)/keycaps.acc: src/bios/kbtab.z80
 $(B)/calendar.acc $(B)/control.acc: src/test/cpm/clkdate.inc src/test/cpm/systime.inc
@@ -1257,11 +1257,11 @@ $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py
 # (the disk is full: only the demo people look at)
 $(B)/zpm3/zpm3.d81: DEMOS = ckterm
 $(B)/zpm3/zpm3.d81: C3NAME = ZPM3
-# (full: without SETDEF, as ZPM3 has its own path, PUZZLE.ACC; and without BBC BASIC and its samples, the user)
+# (full: without SETDEF, as ZPM3 has its own path, PUZZLE.ACC, MINES.ACC; and without BBC BASIC and its samples, the user)
 $(B)/zpm3/zpm3.d81: C3FILES := $(filter-out SETDEF,$(C3FILES))
 $(B)/zpm3/zpm3.d81: GSXFILES :=
 $(B)/zpm3/zpm3.d81: C3OURS := $(filter-out TWWW DUP,$(C3OURS))
-$(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle,$(ACCNAMES))
+$(B)/zpm3/zpm3.d81: ACCNAMES := $(filter-out puzzle mines,$(ACCNAMES))
 $(B)/zpm3/zpm3.d81: BBCFILES :=
 $(B)/zpm3/zpm3.d81: C3GAMES = $(BLOKIFILE) $(MINESFILE)
 $(B)/zpm3/zpm3.d81: C3HELP = $(B)/zpm3/help.hlp
