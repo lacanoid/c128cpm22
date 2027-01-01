@@ -234,6 +234,21 @@ text
     def test_start_from_m_3(self):
         self.start_from_m(image("cpm3/cpm3.d81", "cpm3.d81"))
 
+    def test_no_reu(self):
+        """without an REU the first command works: CONFIG asks the BIOS for M: at the start (2.2 stayed on that drive, "Bad Sector")"""
+        for img in image("cpm22.d81", "cpm22.d81"), image("cpm3/cpm3.d81", "cpm3.d81"):
+            for reu in "0", "512":
+                out = self.script("until A>\nwait 1\ntype DIR ZZ.*\\r\nwait 3\ntext\n", "-reu", reu, img)
+                self.assertIn("NO FILE", out.upper(), (img, reu))
+
+    def test_reu_install(self):
+        """REU INSTALL copies, whatever is in the bytes of page 0 nobody sets (0023h = FF: it hung in VICE, v0.11's first images)"""
+        d = os.path.join(self.dir, "r.d81")
+        shutil.copy(image("cpm22.d81", "cpm22.d81"), d)
+        subprocess.run([os.path.join(TOP, "build", "cpmimg"), d, "put", os.path.join(TOP, "build", "reu.com") + "=REU.COM"], check=True, stdout=subprocess.DEVNULL)
+        for byte in ("FF", "00"):
+            self.script("wait 60\npoke 23 %s\ntype REU INSTALL\\r\nuntil files copied to M:\nrom\n" % byte, "-reu", "512", d)
+
     def another_overlay(self, img):
         """a TWDESK.OVL of another version on M:, the current drive (REU INSTALL from an older disk): TWDESK takes the one on A:,
         at the start and for its Preferences; with none that fits it says so"""

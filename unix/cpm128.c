@@ -658,6 +658,7 @@ static int script(FILE *f) {
         else if (!strcmp(w, "regs")) regs(stdout);
         else if (!strcmp(w, "go")) seconds(*a ? atof(a) : 60);
         else if (!strcmp(w, "dump")) { unsigned at = 0, len = 128, b = 1; sscanf(a, "%x %x %x", &at, &len, &b); for (unsigned i = 0; i < len; i += 16) { printf("%04X", (at + i) & 65535); for (int j = 0; j < 16; j++) printf(" %02X", ram[b & 1][(at + i + j) & 65535]); puts(""); } }
+        else if (!strcmp(w, "poke")) { unsigned at, v, b = 1; if (sscanf(a, "%x %x %x", &at, &v, &b) < 2) fail("poke ADDRESS BYTE [BANK]: ", a); else ram[b & 1][at & 65535] = v; }
         else if (!strcmp(w, "rom")) { if (badrom > 1) fail("the Z80 was in its ROM: a program has lost its way", ""); }
         else if (!strcmp(w, "time")) printf("%.3f\n", (double)cyc / 2 / SEC);
         else if (!strcmp(w, "quit")) break;

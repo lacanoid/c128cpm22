@@ -18,8 +18,9 @@ Starting it
 -----------
 - Boot: put the disk in drive 8 and switch the C128 on (or reset it).
 - From BASIC: RUN"CPM" (also after FAST, also with JiffyDOS).
+- From another drive: BOOT U9, or RUN"CPM",U9. It is A: then.
 - cpm22.prg (images/) is all of CP/M in one program: LOAD and RUN it.
-  After REU INSTALL it needs no disk: the RAM disk is A:, drive 8 is M:.
+  After REU INSTALL it needs no disk: the RAM disk is A:, the disk drive M:.
 - VICE: x128 -80col -drive8type 1581 -8 cpm22.d81
   Add -reu -reusize 2048 for the RAM disk M:.
 

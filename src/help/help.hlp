@@ -385,7 +385,7 @@ disk I/O for it.
 Starting it: put the system disk in drive 8 and turn on or reset (it
 boots), or from BASIC: RUN"CPM".
 CPM22.PRG is all of CP/M in one program. After REU INSTALL it starts
-without a disk: the RAM disk is A: then, drive 8 is M:.
+without a disk: the RAM disk is A: then, the drive M:.
 See also DISKS, KEYS, CODES.
 Sources: https://github.com/lacanoid/c128cpm22
 @DISKS

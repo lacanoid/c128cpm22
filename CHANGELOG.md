@@ -121,6 +121,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### System
 
+- **CP/M can be started from any drive**: A: is the drive it was started from (`BOOT U9`, `RUN"CPM",U9`), and B: is drive 8 then. Until now A: was always
+  drive 8. `cpm22.prg` and `cpm3.prg` may be on any disk, so they use drive 8 if there is one, and else the drive they came from.
 - **With programs on the RAM disk M:, the boot asks whether to start from there** (Y; any other key or 5 seconds: no). `START=A:` in CONFIG.INI turns it off.
 - **A softer bell and new sounds**: ^G is one soft note. Programs have 24 sounds to play, for opening, closing, done, the trash, a question, a warning, won and lost,
   and laser, sonar, explosion, teleport and others for games. They are in SYSTEM.SFX (user area 4), loaded at each start; `SOUNDS=NAME` in CONFIG.INI takes another file.
@@ -130,6 +132,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Fixed
 
+- **CP/M 2.2 without an REU said "Bad Sector" at the first command**, since the start asks about M: (not in a released version).
+- **`REU INSTALL` could hang** before the first file, or get M:'s size wrong, since `REU INSTALL RESTART` was added (not in a released version).
 - **`FONT CP437` and other fonts, and `SOUND` with a file, said "no such file"** when typed in user area 0, the usual one. In v0.10.
 - **On CP/M 3 and ZPM3 the commands waiting behind OPEN, SET, SHOW or COMPILE** (`COMPILE X.ASM!X`) could get lost.
 - **A short message of a program started from TWDESK** on CP/M 3 was gone before it could be read.

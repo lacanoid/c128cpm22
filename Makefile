@@ -773,7 +773,7 @@ $(B)/drivetest.png: $(B)/drivetest.d81 $(B)/drivetest-b.d81 tools/vicetest.sh
 # swaptest: CKSWAP.COM waits while tools/vicetest-swap.py puts another
 # disk in drive 9; then DIR, TYPE and PIP must see the new disk
 $(B)/swaptest.d81: $(SYSDEPS) $(B)/ckswap.com
-	$(PYTHON) tools/mkd64.py $@ $(SYSDISK) --name "CPM22 CKSWAP" \
+	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin $(subst $(NOTTEST),,$(SYSFILES)) --name "CPM22 CKSWAP" \
 	  --cpmfile CKSWAP.COM=$(B)/ckswap.com \
 	  --sub "DIR B:" --sub CKSWAP --sub "DIR B:" --sub "TYPE B:TWO.TXT" \
 	  --sub "PIP B:Z.TXT=SAMPLE.ASM[G1]" --sub "DIR B:"

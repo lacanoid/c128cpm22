@@ -837,6 +837,9 @@ drawing; menus never read the disk; keys and clicks break into a redraw. `cpm128
 desktop disk has plots in user area 7, no CWORDLE. Since GSXPLOT and GSXDRAW read the accessories' names at the start, scripts must wait 8 s before the first key.
 TWDESK: what must survive a program is in PICTB (twdesk.z80; APPT was missing until 2027-01-01: DESKTOP.INI got rubbish); a drive `@` in DESKTOP.INI = where TWDESK started, M: or A:.
 cpm128 writes to the disk file with `-w` only.
+**Starting from drive 9** (2027-01-01, the user's SD2IEC): docs/DESIGN.md; FFF4 = the drive CP/M came from. **cpm128 has a 512K REU unless told `-reu 0`, and does the disk
+commands itself: try without an REU, type a command after the start, and boot `cpmtest.d81` in VICE (tools/vicetest.sh, tests/check_cpmtest.py) before images are pushed.** Images of
+97746da to 3cff632 failed at the first command without an REU (SELDSK moved to a drive that is not there), and REU INSTALL could hang (HL lost): no test had seen either.
 In films/record.py keep `self.opts` (change single entries): without -80col and -drive8type 1581 VICE stays black. gsxdraw.com: limit 26624 now.
 **GSXPLOT saves .GEM** (the user, 2027-01-01: "you can use GSX metafile"; docs/GRAPHICS.md "A picture in a file"): META.PRL, GSX workstation 31, src/gsx/meta.hz; its whole
 length with variables must stay within 0C00h (4 bytes left), the first driver's room. gemhead.hz is shared with GEM.FTS. With GSX loaded on CP/M 2.2 the CCP is overwritten: go on through `$$$.SUB`

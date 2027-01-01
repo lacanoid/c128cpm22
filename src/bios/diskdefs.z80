@@ -174,8 +174,7 @@ SELDSK:
 SELSW:  LD   A,(DSWAP)
         XOR  C
         LD   C,A
-SELD1:  LD   (CURDRV),A
-        LD   B,E                ; bit 0: logged in already (DE is lost)
+SELD1:  LD   B,E                ; bit 0: logged in already (DE is lost)
         LD   L,A
         ADD  HL,HL              ; *2
         LD   DE,DRVTAB
@@ -184,7 +183,10 @@ SELD1:  LD   (CURDRV),A
         INC  HL
         LD   H,(HL)
         LD   L,A                ; HL = DPH (0 if unused)
-        LD   A,C                ; A: or B: logged in for the first time?
+        OR   H
+        RET  Z                  ; no such drive: the old one stays (a program that only
+        LD   A,C                ; asks, as CONFIG for M:, must not leave the BDOS there)
+        LD   (CURDRV),A         ; A: or B: logged in for the first time?
         CP   2
         RET  NC
         BIT  0,B

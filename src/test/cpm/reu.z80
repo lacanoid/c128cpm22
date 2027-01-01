@@ -668,6 +668,7 @@ INST:   CALL  SELM
         OR    A
         LD    DE,MISA
         JP    Z,DONE
+        PUSH  HL                ; M:'s DPH, for MROOM
         LD    A,(INSF)          ; back from SIZE: asked already
         OR    A
         JR    NZ,INA3
@@ -692,7 +693,7 @@ INA1:   LD    A,(DE)
         JP    NZ,DONE
 INA2:   LD    DE,MCRLF
         CALL  PSTR
-INA3:
+INA3:   POP   HL
         CALL  MROOM
         LD    C,13              ; the disks as they are now
         CALL  BDOS
@@ -1565,7 +1566,7 @@ MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
         DB    "Over 512K CP/M 3 cannot read M: (and clears it).",0Dh,0Ah,"$"
 
 EBROK:  DB    0
-MISA:   DB    "The RAM disk is A: now, drive 8 is M:. PIP A:=M:*.* copies.",0Dh,0Ah,"$"
+MISA:   DB    "The RAM disk is A: now, the drive is M:. PIP A:=M:*.* copies.",0Dh,0Ah,"$"
 NBOOT:  DB    0
 RDRV:   DB    0                 ; the RAM disk's drive (SELM)
 PAD:    DB    0

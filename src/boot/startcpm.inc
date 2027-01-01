@@ -29,7 +29,13 @@ SETLFS  = $FFBA
 SETNAM  = $FFBD
 LOAD    = $FFD5
 BSOUT   = $FFD2
+LISTEN  = $FFB1
+SECOND  = $FF93
+CIOUT   = $FFA8
+UNLSN   = $FFAE
+STATUS  = $90
 FA      = $BA                   ; current device
+STARTDEV = $FFF4                ; for the BIOS: the drive CP/M was started from (0: 8)
 MMUCR   = $FF00
 PCRA    = $D501                 ; .. PCRD = $D504
 RCR     = $D506
@@ -37,6 +43,25 @@ RCR     = $D506
 ; ldcpm: load CPM22.SYS from device FA (8 if 0) into bank 1 and start
 ; CP/M; returns (with a message printed) only if the load fails.
 ldcpm:
+.ifdef ONEFILE                  ; the program may be on any disk: if there is a
+        lda     FA              ; drive 8, CP/M's disk is in that
+        cmp     #9
+        bcc     @dev8
+        lda     #0
+        sta     STATUS
+        lda     #8
+        jsr     LISTEN
+        lda     #$6F
+        jsr     SECOND
+        lda     #13             ; an empty command: only a character that
+        jsr     CIOUT           ; nobody takes shows it, as all drives
+        jsr     UNLSN           ; answer to LISTEN
+        bit     STATUS
+        bmi     @dev8           ; nobody there
+        lda     #8
+        sta     FA
+@dev8:
+.endif
 .ifndef ONEFILE                 ; (onefile.s has both in it)
         lda     #0              ; BIOS8502: to bank 0
         ldx     #<b85nam
@@ -82,6 +107,8 @@ ldcpm:
         sta     $FFD0,x
         dex
         bpl     @cp
+        lda     FA              ; the drive this came from: A: (bios.z80 COLD)
+        sta     STARTDEV
         jmp     $FFD0           ; enable_z80
 
 .ifndef ONEFILE
@@ -157,7 +184,7 @@ common:
         .byte   $32, $02, $FF   ; FFEE LD (0FF02h),A  CR = PCRB: bank 1 RAM
         .byte   $C3             ; FFF1 JP INITORG     the cold-boot code
         .word   INITORG
-        .byte   0, 0, 0, 0, 0   ; FFF4
+        .byte   0, 0, 0, 0, 0   ; FFF4 STARTDEV
         .byte   $40             ; FFF9 RTI
         .word   $FFF9           ; FFFA NMI   (RAM vectors: no ROM mapped
         .word   $FFF9           ; FFFC RESET  while BIOS8502 runs)

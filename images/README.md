@@ -34,6 +34,8 @@ More to read, and sources:
 
 - **A C128**: the disk in drive 8, the monitor on the 80-column output, then
   switch on or reset. From BASIC: `RUN"CPM"`.
+  Another drive: `BOOT U9`, or `RUN"CPM",U9`; that drive is A: then
+  (`cpm22.prg` and `cpm3.prg`: only if there is no drive 8).
 - **VICE**, with a RAM disk:
 
   ```sh

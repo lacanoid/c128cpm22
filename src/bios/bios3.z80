@@ -534,6 +534,7 @@ COLD:   CALL B85INIT            ; 8502 calls, page 0/1 to bank 1
         LD   A,0FFh             ; no disk, no CCP.COM: BOOT asks for it
         LD   (SCBERM),A
         CALL CLKINI
+        CALL STDEV
         CALL KBINIT
         LD   HL,SIGNON
         CALL CPUTS
@@ -572,9 +573,22 @@ CPUTS:  LD   A,(HL)
         POP  HL
         INC  HL
         JR   CPUTS
+; STDEV - A: is the drive CP/M was started from (src/boot/startcpm.inc: the KERNAL's
+; current device), B: then drive 8. Started from 8, or not known: 8 and 9
+STARTDEV EQU 0FFF4h
+STDEV:  LD   A,(STARTDEV)
+        CP   F81DEV+1
+        RET  C
+        CP   31
+        RET  NC
+        LD   (FDDEV),A
+        LD   A,F81DEV
+        LD   (FDDEV+1),A
+        RET
+
 SIGNON: DB   "CP/M 3 for the Commodore 128",0
 SIGNM:  DB   ", M: ",0
-SIGNSW: DB   "It is A:, and drive 8 is M:",0Dh,0Ah,0
+SIGNSW: DB   "It is A:, the disk drive is M:",0Dh,0Ah,0
 SIGNMK: DB   "K",0
         include "buildno.inc"
 SIGNE:  DB   ", ",BUILDT,0Dh,0Ah,0

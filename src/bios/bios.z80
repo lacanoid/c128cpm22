@@ -301,6 +301,7 @@ CGFX:   PUSH BC
         DJNZ CGFX
         CALL FNTHI              ; 80-FF for the mode at cold boot
         CALL SNDINI             ; the sounds (sound.z80)
+        CALL STDEV
         CALL KBINIT
         LD   HL,SIGNON
         CALL CPUTS
@@ -368,6 +369,19 @@ CBAD:   CALL CPUTS              ; no: stop here
 CBCMD:  DB   CBCMDE-CBCMD-2,"A:CONFIG BOOT",0
 CBCMDE:
 
+; STDEV - A: is the drive CP/M was started from (src/boot/startcpm.inc: the KERNAL's
+; current device), B: then drive 8. Started from 8, or not known: 8 and 9
+STARTDEV EQU 0FFF4h
+STDEV:  LD   A,(STARTDEV)
+        CP   F81DEV+1
+        RET  C
+        CP   31
+        RET  NC
+        LD   (FDDEV),A
+        LD   A,F81DEV
+        LD   (FDDEV+1),A
+        RET
+
 CPUTS:  LD   A,(HL)             ; print HL, 0-terminated
         OR   A
         RET  Z
@@ -426,7 +440,7 @@ CDGNZ:  DB   0
 
 SIGNM:  DB   "M: ",0
 SIGNMK: DB   "K RAM disk",0
-SIGNSW: DB   "It is A:, and drive 8 is M:",0Dh,0Ah,0
+SIGNSW: DB   "It is A:, the disk drive is M:",0Dh,0Ah,0
 SIGNM3: DB   " (CP/M 3 format)",0
         IFNDEF ZSYS
 ZSYS    EQU  0

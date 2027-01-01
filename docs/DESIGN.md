@@ -263,6 +263,10 @@ The system disk, `build/cpm22.d81`, is a normal CBM-DOS disk:
   (SETBNK 1: the KERNAL's bank 1 is 7Fh, all RAM). Any drive the KERNAL
   can load from works: 1541, 1571, 1581, SD2IEC.
 
+- **The drive CP/M was started from is A:** (2027-01-01; the user's SD2IEC is device 9): the loader leaves the KERNAL's current device (FA) at FFF4, the
+  BIOS's cold boot (STDEV) puts it in FDDEV. B: is drive 8 then; started from 8, or if the byte is 0, they are 8 and 9 as ever. `BOOT U9`,
+  `RUN"CPM",U9`. After a reset, and REBOOT, the C128 looks on drive 8 by itself. CONFIG.INI's `[DRIVES] A=` still has the last word.
+  The one-file programs may come from any CBM disk, so they ask for drive 8 first (an empty command) and take their own drive only if nobody answers.
 - **`CPM`**: the same loader as a program (src/boot/cpmprg.s), the
   first file in the directory: `RUN"CPM"` (or `LOAD"CPM",8` and `RUN`,
   or shift+RUN/STOP) starts CP/M from BASIC, also from a disk or drive

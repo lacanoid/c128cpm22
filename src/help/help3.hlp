@@ -153,7 +153,7 @@ in bank 0. The Z80 runs CP/M, the 8502 does the disk I/O for it.
 CPM3.SYS is the system: it is loaded when the C128 starts. Don't erase
 or copy it. CCP.COM must be on the disk too.
 CPM3.PRG is all of the system in one program. After REU INSTALL it starts
-without a disk: the RAM disk is A: then, drive 8 is M:.
+without a disk: the RAM disk is A: then, the drive M:.
 See also DISKS, KEYS, CODES.
 Sources: https://github.com/lacanoid/c128cpm22
 @DISKS

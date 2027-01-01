@@ -70,6 +70,7 @@ One command a line, `#` a comment. The exit code is 1 when something was not as 
 | `disk DEVICE IMAGE` | another disk in a drive |
 | `break ADDR`, `watch LO [HI]`, `go [S]` | stop there; tell what is written there; go on |
 | `regs`, `dump ADDR LEN BANK`, `time` | addresses and lengths in hex |
+| `poke ADDR BYTE BANK` | a byte of memory, in hex: what a real C128 may have there at power-on, where cpm128 has 0 (without BANK: 1) |
 | `rom` | fails if the Z80 was in its own ROM: then a program has lost its way |
 
     printf 'wait\ntype MODE CO80\\r\ntype TWDESK\\r\ndclick 3 3\npng a.png\n' | build/cpm128 -s - build/cpm22.d81
