@@ -1,7 +1,8 @@
 # Planned films
 
 Made: five for v0.9 (2026-12-29): drawing, the-web, short-ways, disks-and-paper, whats-new-0.9; three for v0.10 (2026-12-31):
-whats-new-0.10, other-programs, on-a-mac, and the introduction again. Their lines are in narration.txt, the scenes in films.py.
+whats-new-0.10, other-programs, on-a-mac, and the introduction again; three for v0.11 (2027-01-01): whats-new-0.11, the
+introduction and drawing again, with GSXDRAW's new menus. Their lines are in narration.txt, the scenes in films.py.
 
 ## With each release
 

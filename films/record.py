@@ -145,6 +145,8 @@ class Take:
             return
         if n[0] == "K":
             self.sys, img = "cpm3", "cpm3/cpm3.d81"
+        if n[0] == "L":                         # what is new in 0.11, on CP/M 3; in drive 9 pictures too large for its disk
+            self.sys, img = "cpm3", "cpm3/cpm3.d81"
         if n[0] == "F":
             img = "bdsc.d81"
         if n == "XR":
@@ -181,6 +183,9 @@ class Take:
             subprocess.run([os.path.join(BUILD, "cpmimg"), b, "format"], check=True, stdout=subprocess.DEVNULL)
             self.put(b, *[os.path.join(self.dir, "g", f) for f in sorted(os.listdir(self.dir + "/g"))])
             self.opts += ["-drive9type", "1581", "-9", b]
+        if n[0] == "L":
+            self.drive9()
+            self.put(self.dir + "/b.d81", "-u", "2", os.path.join(BUILD, "AMIGA.DRW"))
         if n[0] == "D" or n == "CB":
             self.drive9()
         if n[0] == "Q":
@@ -299,6 +304,57 @@ class Take:
             self.mon("> %x %02x" % (kbuf + (h & 15), ord(self.typing[0])), .008)
             self.mon("> %x %02x" % (kbuf + 16, h + 1 & 15), .008)
             self.typing = self.typing[1:]
+
+    def solitaire(self):
+        """TWSOL: a game that can be won, as keys: the cards are read from its memory, and played by its test's player"""
+        import types
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_twsol as sol
+        at = symbols("twsol.lst")
+        for _ in range(40):
+            self.mon("x", .3)
+            count = self.read("ram01", at["COUNT"], 13)
+            m = self.read("ram01", at["CARDS"], 32 * 13)
+            cards = [tuple(m[32 * p:][:count[p]]) for p in range(13)]
+            hidden = tuple(self.read("ram01", at["HIDDEN"], 13))
+            found = sol.Twsol.win(types.SimpleNamespace(go=lambda s: (cards, hidden)), b"", False)
+            if found:
+                g = sol.Game(cards, hidden)
+                for step in found[2]:
+                    g.do(step)
+                print(self.name, len(found[2]), "moves,", len(g.keys), "keys")
+                return [("+.5", "k:" + g.keys.decode("latin1"))]
+            self.keys("n")
+            time.sleep(2)
+        raise RuntimeError("no game could be won")
+
+    def mines(self):
+        """TWMINES, small, after its first square: clicks on all that is clear, two flags on the way"""
+        at, r = symbols("twmines.lst")["FIELD"], []
+        f = self.read("ram01", at, 32 * 11)
+        shut = {(y, x) for y in range(1, 10) for x in range(1, 10) if not f[32 * y + x] & 0x40}
+        bad = {p for p in shut if f[32 * p[0] + p[1]] & 0x80}
+        clear, here, flags = shut - bad, (5, 5), 2
+
+        def near(p):
+            return [(p[0] + i, p[1] + k) for i in (-1, 0, 1) for k in (-1, 0, 1) if i or k]
+        while clear:
+            p = min(clear, key=lambda q: (abs(q[0] - here[0]) + abs(q[1] - here[1]), q))
+            todo = [p]
+            b = [q for q in near(p) if q in bad and q not in shut - bad]
+            if flags and b:
+                flags -= 1
+                bad.discard(b[0])
+                r += [("+.15", "g:%d,%d,6" % (29 + 2 * b[0][1], 8 + b[0][0])), ("+.15", "b:r"), ("+.2", "b:0")]
+            r += [("+.15", "g:%d,%d,6" % (29 + 2 * p[1], 8 + p[0])), ("+.15", "b:l"), ("+.2", "b:0")]
+            here = p
+            while todo:                         # what opens with it
+                q = todo.pop()
+                if q in clear:
+                    clear.discard(q)
+                    if not f[32 * q[0] + q[1]] & 15:
+                        todo += near(q)
+        return r
 
     def event(self, what, t):
         k, _, v = what.partition(":")
@@ -430,7 +486,7 @@ class Take:
                     at, what = events.pop(0)
                     if t - at > .15 and self.filming:   # late: all the rest too
                         events = [(a if isinstance(a, str) else a + t - at, w) for a, w in events]
-                    self.event(what, t)
+                    events[0:0] = getattr(self, what)() if what in ("solitaire", "mines") else self.event(what, t) or []
                     since = still = t
                 if self.up and t > self.up:
                     self.event("kpu:", t)

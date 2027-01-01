@@ -13,6 +13,7 @@ j7 George Copy and paste works in every program. Even in those from the seventie
 j8 Emma And you can type less. One key, and a whole command is there.
 j9 George There is a drawing program, too. You draw with the mouse, and it is all in high resolution.
 j23 Emma Or start with one of the pictures on the disk.
+j26 Emma Or type a function, and the plotter draws it for you.
 j10 Emma And Digital Research's DR Graph, from the eighties, turns numbers into charts.
 j11 George Disks from a Commodore 64 are drives, too. To read, and to write.
 j12 Emma You see it here in our CP/M 3. That one comes on a disk of its own.
@@ -193,11 +194,17 @@ q1 George How do you draw on a computer that knows only text? In 1982, Digital R
 q2 Emma It is called GSX. A program says "line", or "circle", and a driver draws it. On any computer.
 q3 George This is our driver, for the Commodore 128. Six hundred and forty dots across, in sixteen colours.
 q4 Emma Its two processors share the work. The Z80 runs the program, and the 8502 fills the boxes.
-q5 George And this is GSX Draw. You choose from a menu, and draw with the mouse.
-q6 Emma Bars, lines, circles, polygons, and text in eight sizes.
-q7 George Everything you draw stays a thing of its own. So you can move it later, or give it another colour.
-q8 Emma Or copy it. Now there are two suns.
-q9 George Save it, and it is a file on your desktop. A double click opens it again.
+q20 George And this is GSX Draw. It has real menus now, right over the picture.
+q21 Emma Pick a shape, click where it goes, and choose a colour. A house is soon built.
+q22 George Draw a box round it, and make it one thing. Then copy the whole house.
+q23 Emma Now there are neighbours.
+q24 George Save it. The program writes files as GEM did, on the Atari ST and the PC.
+q25 Emma In black and white, colours turn into patterns of dots.
+q26 George And with twice as many lines, they get finer still.
+q27 Emma On the desktop, a double click opens a picture.
+q28 George You can zoom in, up to four times. And keep a calculator on top.
+q29 Emma Or save it for a web browser of today.
+q30 George And this is GSX Plot. Type a function, and look at it from another side.
 q10 Emma Old programs draw, too. This is DR Graph, from Digital Research. It never knew a Commodore 128.
 q11 George Here it compares five versions of CP/M. The long bar is ours.
 q12 Emma The driver and GSX Draw are on the disk. For DR Graph, bring your own copy.
@@ -299,3 +306,23 @@ n9 George It found two bugs on its first day.
 n10 Emma You can put your own files on the disk, and edit them there.
 n11 George And take them back. To the Mac, or to the 128.
 n12 Emma Or just look around, before you find one.
+
+# The films of v0.11
+
+# What is new in 0.11
+z1 George CP/M for the Commodore 128 has a new version. This one took some strength.
+z2 Emma Look, an Amiga. Drawn on a Commodore 128. They are family, after all.
+z3 George The calculator and the other helpers now open on top of a picture, too.
+z4 Emma Take several things at once, and change them together.
+z5 George Then save the picture for a modern web browser. Here it is, on a Mac.
+z6 Emma There is a plotter. You type a function, and it draws it.
+z7 George Or a whole landscape. The cursor keys turn it round.
+z8 Emma It can be a Tektronix terminal, as scientists had them in the seventies. Glowing green lines included.
+z9 George And games. Find the mines, and mind where you step.
+z10 Emma Solitaire, with proper white cards.
+z11 George And yes. If you win, they jump.
+z12 Emma Falling blocks, as they began in Moscow, in 1984. In Russian, of course.
+z13 George One key, and it looks as it did on a PC.
+z14 Emma Folders have numbers now, and files have little pictures. So you see what is what.
+z15 George The clock has moved to a castle by a lake.
+z16 Emma It is free, and it is waiting for you. Tell us what you make with it.

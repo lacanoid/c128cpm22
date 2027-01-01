@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """screens.py [FILM...]: the first screen of each film (or those named) and the common last one, with
-their tunes, in build/film/screens/. Behind the text runs take CA's low-res
+their tunes, in build/film/screens/. Behind the text runs take LI's low-res
 page. The letters are the C128 fonts' source font8x8 (refs/fonts)."""
 import array
 import glob
@@ -19,7 +19,7 @@ import films  # noqa: E402
 W, H, RATE = 1440, 1080, 48000
 OUT = os.path.join(cut.WORK, "screens")
 CYAN, WHITE, YELLOW = (85, 255, 255), (255, 255, 255), (255, 255, 85)
-BEHIND = 97.6                   # take CA: the picture is there
+BEHIND = 41.8                   # take LI: the picture is there
 
 
 def font():
@@ -91,7 +91,7 @@ CLOSE = (arp(0, [65, 69, 72, 77, 72, 69, 65, 69]) + arp(4 * Q, [67, 71, 74, 79, 
 
 
 def film(start, length, png, wav, out, fade):
-    cut.pictures("CA", start, start + length, out + ".txt")
+    cut.pictures("LI", start, start + length, out + ".txt")
     cut.ffmpeg("-f", "concat", "-safe", "0", "-i", out + ".txt", "-loop", "1", "-t", str(length), "-i", png,
                "-i", wav, "-filter_complex",
                f"[0:v]fps=30,format=rgb24,{cut.CROP['f']}[p];"
@@ -114,5 +114,5 @@ if __name__ == "__main__":
         film(BEHIND, 4.6, f"{OUT}/{k}.png", OUT + "/open.wav", f"{OUT}/first_{k}.mp4", .4)
     layer(g, [(name, 6, WHITE, 545), ("Free and open source,", 4, CYAN, 635),
               ("with disk images to download", 4, CYAN, 680), ("github.com/lacanoid/c128cpm22", 5, YELLOW, 745),
-              ("\xa9 MMXXVI", 5, WHITE, 820)], (505, 890), OUT + "/last.png")
+              ("\xa9 MMXXVII", 5, WHITE, 820)], (505, 890), OUT + "/last.png")
     film(BEHIND + 4.6, 7, OUT + "/last.png", OUT + "/close.wav", OUT + "/last.mp4", 1)

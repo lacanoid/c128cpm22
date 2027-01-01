@@ -6,7 +6,7 @@ many seconds of the scene. Options: fast=n, that many times as fast (then
 without the C128's sound); crop, the part of the picture (cut.py CROP); vol,
 the C128's volume."""
 
-RELEASE = "v0.10"               # the CP/M in the films, for their names and texts
+RELEASE = "v0.11"               # the CP/M in the films, for their names and texts
 
 TITLES = {
     'desk-accessories': 'The desk accessories',
@@ -27,12 +27,13 @@ TITLES = {
     'disks-and-paper': 'Copy a disk, print a picture',
     'whats-new-0.9': 'What is new in 0.9',
     'whats-new-0.10': 'What is new in 0.10',
+    'whats-new-0.11': 'What is new in 0.11',
     'other-programs': "Other people's programs",
     'on-a-mac': 'The same disk, on a Mac',
 }
 
 # As one would watch them (playlist.py): what it is, using it, disks, pictures, the net, programming, fun.
-ORDER = ['introduction', 'whats-new-0.10', 'whats-new-0.9', 'power-on', 'the-desktop', 'desk-accessories', 'copy-and-paste', 'short-ways',
+ORDER = ['introduction', 'whats-new-0.11', 'whats-new-0.10', 'whats-new-0.9', 'power-on', 'the-desktop', 'desk-accessories', 'copy-and-paste', 'short-ways',
          'commodore-disk', 'disks-and-paper', 'the-console', 'drawing', 'calling-a-bbs', 'the-web', 'c-compiler',
          'bbc-basic', 'other-programs', 'games-and-music', 'the-clock', 'on-a-mac']
 
@@ -42,16 +43,15 @@ FILMS = {
         ('OA', 29.6, 38, ['j2']),
         ('race', 0, 8, ['j3']),
         ('CA', 51, 58, ['j4']),
-        ('CA', 98.5, 105, [], {'crop': 'f'}),
+        ('LI', 46, 52.5, [], {'crop': 'f'}),
         ('XB', 44, 58, ['j5'], {'fast': 1.5}),
         ('DH', 48, 57, ['j6'], {'fast': 1.5}),
         ('DP', 44, 50, []),
         ('PA', 37, 46.5, ['j7']),
         ('SA', 76, 95, ['j8'], {'fast': 2.5}),
-        ('GB', 97, 121, ['j9'], {'crop': 'f', 'fast': 4}),
-        ('GG', 48, 50.5, ['j23'], {'crop': 'f'}),
-        ('GG', 99, 101.5, [], {'crop': 'f'}),
-        ('GD', 110, 126, ['j10'], {'crop': 'f', 'fast': 2.5}),
+        ('LB', 97, 145, ['j9'], {'crop': 'f', 'fast': 7}),
+        ('LA', 70, 82, ['j23'], {'crop': 'f', 'fast': 3}),
+        ('LC', 146, 168, ['j26'], {'crop': 'f', 'fast': 4}),
         ('KA', 71, 97, ['j11', 'j12'], {'fast': 2.3}),
         ('UB', 184, 235, ['j13'], {'fast': 9}),
         ('UP', 0, 5, ['j14'], {'crop': 'p'}),
@@ -61,7 +61,8 @@ FILMS = {
         ('HF', 40.5, 46.5, ['j18']),
         ('SD', 143, 162, [], {'fast': 4}),
         ('YA', 36, 50, ['j19'], {'fast': 2.5}),
-        ('YB', 44, 54, [], {'fast': 2.5}),
+        ('LF', 63, 70, [], {'fast': 1.5}),
+        ('LE', 147, 156, [], {'fast': 2}),
         ('QD', 43, 49.5, ['j24']),
         ('MA', 3, 9.8, ['j25'], {'crop': 'p'}),
         ('TH', 36, 40, ['j20'], {'crop': 'f'}),
@@ -199,15 +200,22 @@ FILMS = {
         ('GA', 57.5, 72, ['q2'], {'crop': 'f', 'fast': 1.5}),
         ('GA', 73, 86, ['q3'], {'crop': 'f', 'fast': 1.4}),
         ('GA', 88.6, 97.4, ['q4'], {'crop': 'f'}),
-        ('GB', 32, 46.5, ['q5'], {'fast': 2}),
-        ('GB', 54, 90.5, ['q6'], {'crop': 'f', 'fast': 4}),
-        ('GB', 97, 121, [], {'crop': 'f', 'fast': 4}),
-        ('GB', 125, 157, [], {'crop': 'f', 'fast': 7}),
-        ('GB', 160, 199, ['q7'], {'crop': 'f', 'fast': 3.5}),
-        ('GB', 207, 259, ['q8'], {'crop': 'f', 'fast': 6}),
-        ('GB', 264, 282, [], {'crop': 'f', 'fast': 4}),
-        ('GC', 45, 66, ['q9'], {'fast': 3}),
-        ('GC', 84.5, 90.5, [], {'crop': 'f', 'fast': 1.5}),
+        ('DA', 72, 84, ['q20'], {'crop': 'f', 'fast': 2}),
+        ('DA', 84, 100, ['q21'], {'crop': 'f', 'fast': 3}),
+        ('DA', 100, 203, [], {'crop': 'f', 'fast': 14}),
+        ('DA', 213, 237, ['q22'], {'crop': 'f', 'fast': 5}),
+        ('DA', 237, 249, ['q23'], {'crop': 'f', 'fast': 4}),
+        ('DA', 252, 275, ['q24'], {'crop': 'f', 'fast': 3.5}),
+        ('DA', 290, 299, ['q25'], {'crop': 'f', 'fast': 2.2}),
+        ('DT', 0, 4.5, ['q26'], {'crop': 'p'}),
+        ('DB', 50, 64, ['q27'], {'fast': 3.5}),
+        ('DB', 94, 104, [], {'crop': 'f', 'fast': 3}),
+        ('LB', 146, 164, ['q28'], {'crop': 'f', 'fast': 3.4}),
+        ('LA', 114, 130, [], {'crop': 'f', 'fast': 5}),
+        ('LB', 184, 190, ['q29'], {'crop': 'f', 'fast': 2}),
+        ('LS', 0, 5, [], {'crop': 'p'}),
+        ('LC', 86, 96, ['q30'], {'crop': 'f', 'fast': 1.7}),
+        ('LC', 146, 168, [], {'crop': 'f', 'fast': 6}),
         ('GD', 56, 100, ['q10'], {'fast': 5}),
         ('GD', 110, 126, ['q11'], {'crop': 'f', 'fast': 2}),
         ('GE', 59, 92, ['q12'], {'crop': 'f', 'fast': 3.5}),
@@ -277,6 +285,27 @@ FILMS = {
         ('XC', 23, 33, ['x11'], {'fast': 1.5}),
         ('GA', 88.6, 96, ['x12'], {'crop': 'f'}),
     ],
+    'whats-new-0.11': [
+        ('LI', 46, 53, ['z1'], {'crop': 'f'}),
+        ('LA', 70, 86, ['z2'], {'crop': 'f', 'fast': 3}),
+        ('LA', 108, 130, ['z3'], {'crop': 'f', 'fast': 3.6}),
+        ('LB', 97, 145, ['z4'], {'crop': 'f', 'fast': 9}),
+        ('LB', 184, 190, ['z5'], {'crop': 'f', 'fast': 1.1}),
+        ('LS', 0, 6, [], {'crop': 'p'}),
+        ('LC', 86, 96, ['z6'], {'crop': 'f', 'fast': 2.4}),
+        ('LC', 146, 168, ['z7'], {'crop': 'f', 'fast': 4.5}),
+        ('LC', 225, 241, [], {'crop': 'f', 'fast': 5}),
+        ('LG', 87, 97, ['z8'], {'crop': 'f', 'fast': 1.45}),
+        ('LG', 69, 84, [], {'crop': 'f', 'fast': 3.5}),
+        ('LD', 50, 75, ['z9'], {'fast': 6}),
+        ('LE', 60, 78, ['z10'], {'fast': 5}),
+        ('LE', 147, 158, ['z11'], {'fast': 1.5}),
+        ('LF', 44, 58, ['z12'], {'fast': 2.3}),
+        ('LF', 63, 72, ['z13'], {'fast': 2}),
+        ('LH', 49, 73, ['z14'], {'fast': 4}),
+        ('TH', 36, 46, ['z15'], {'crop': 'f', 'fast': 2}),
+        ('TI', 37, 42, ['z16'], {'crop': 'f'}),
+    ],
     'whats-new-0.10': [
         ('CA', 98.5, 105.5, ['v1'], {'crop': 'f'}),
         ('QD', 42.5, 52.7, ['v2']),
@@ -328,7 +357,7 @@ ABOUT = {
         "A Commodore 128 from 1985, and a new CP/M for it: five times as fast on the screen as Commodore's own, "
         "with colour, a desktop, copy and paste, Commodore disks as drives, the Internet, C and BASIC.",
         [(0, "A new CP/M"), (2, "Speed and colour"), (5, "The desktop, copy and paste"), (10, "Drawing and charts"),
-         (14, "Commodore disks, copies, paper"), (17, "The Internet"), (19, "C, BASIC, assembler"), (22, "Games, and other computers' programs"),
+         (13, "Commodore disks, copies, paper"), (16, "The Internet"), (18, "C, BASIC, assembler"), (21, "Games, and other computers' programs"),
          (25, "On a Mac, and a clock"), (28, "How to start it")]),
     'the-console': (
         "The 80-column screen of the Commodore 128 under CP/M: more than 1300 characters a second, sixteen colours, "
@@ -389,8 +418,8 @@ ABOUT = {
          (5, "Beethoven")]),
     'drawing': (
         "Graphics under CP/M on a Commodore 128: GSX, Digital Research's graphics system of 1982, with a driver for the "
-        "C128's 80-column chip; GSXDRAW, a drawing program with a mouse; and DR Graph, unchanged from the 1980s.",
-        [(0, "What GSX is"), (4, "Drawing with GSXDRAW"), (11, "From the desktop"), (13, "DR Graph")]),
+        "C128's 80-column chip; GSXDRAW, a drawing program with menus and a mouse; GSXPLOT, a plotter; and DR Graph, unchanged from the 1980s.",
+        [(0, "What GSX is"), (4, "Drawing a house"), (7, "A copy, a file, black and white"), (12, "From the desktop, zoom, a web browser"), (18, "A plotter, and DR Graph")]),
     'the-web': (
         "A web browser for CP/M on a Commodore 128. It uses a WiC64 (WiFi on the user port) and cbmproxy, a small free "
         "program on another computer: https://github.com/lacanoid/cbmproxy",
@@ -402,6 +431,11 @@ ABOUT = {
         "Copying whole disks with one drive or two, and printing the screen on a Commodore printer, under CP/M on a "
         "Commodore 128.",
         [(0, "Two drives"), (4, "One drive"), (7, "Print the screen"), (11, "As text")]),
+    'whats-new-0.11': (
+        "New in version 0.11 of CP/M for the Commodore 128: a better drawing program that saves pictures for today's web browsers, "
+        "a plotter for functions and landscapes, a Tektronix terminal, mines, solitaire and falling blocks, and more.",
+        [(0, "Strength"), (1, "Drawing, and a calculator on top"), (4, "For a web browser"), (6, "The plotter"), (9, "A Tektronix terminal"),
+         (11, "Mines and solitaire"), (14, "Falling blocks"), (16, "The desktop, a castle clock")]),
     'whats-new-0.10': (
         "New in version 0.10 of CP/M for the Commodore 128: programs made for other computers' screens, a drawing program with "
         "file dialogs and pictures, the same disks on a Mac or on Linux, and more.",
