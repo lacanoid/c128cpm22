@@ -28,7 +28,7 @@ limit 8192
 const ESC = 27
 
 const BITMAP = 0x4000           // in the VDC, as low-res has them
-const ATTRS  = 0xC000           // (E000 behind a picture of 480 lines)
+const ATTRS  = 0xC000           // (D800 behind a picture of 480 lines)
 
 // flags of a mode
 const COLOUR = 1                // with attributes
@@ -209,12 +209,22 @@ proc draw_lines(m: *Mode, first: word, by: byte) {
     }
 }
 
+/// Where an interlaced picture's second half is: the VDC goes on with the second field one row of cells later than the
+/// first one ends (docs/VDCMODES.md "Interlaced")
+proc second(m: *Mode) -> word {
+    var at: word = BITMAP
+    var row = word(m.cells) << 1                // of cells: half its lines, 2 of 4 or 4 of 8
+    if m.lines == 8 { row = row << 1 }
+    repeat m.rows + 1 { at += row }
+    return at
+}
 /// All of the picture. The VDC reads an interlaced one as two halves: the lines 0, 2, 4 ...,
 /// behind them 1, 3, 5 ...
 proc draw(m: *Mode) {
     vdc_address(BITMAP)
     if m.flags & LACE != 0 {
         draw_lines(m, 0, 2)
+        vdc_address(second(m))
         draw_lines(m, 1, 2)
     } else {
         draw_lines(m, 0, 1)
@@ -696,7 +706,10 @@ proc send(m: *Mode) {
     if card.lace {
         for half in 0..2 {
             p = image
-            if half != 0 { p += word(m.cells) }
+            if half != 0 {
+                p += word(m.cells)
+                vdc_address(second(m))
+            }
             margin(m)
             repeat 200 {
                 vdc_put(p, m.cells)
@@ -795,13 +808,28 @@ proc dark() {
     vdc_set(25, vdc_get(25) & 0xBF)
 }
 
+/// The colours. Each field of an interlaced picture has its own, one behind the other, and the VDC begins with the second
+/// row of them; VICE takes the first row of cells from the first one, so that one is there twice.
+proc paint(m: *Mode, kind: byte) {
+    var at = paint_at
+    var n: byte = 1
+    if m.flags & (LACE + TEXT) == LACE { n = 3 }
+    repeat n {
+        if kind == 1 { colours(m) } else { card_colours(m, 0x0F, kind == 2) }
+        if paint_at == at { paint_at += word(m.cells) } else {
+            repeat m.rows { paint_at += word(m.cells) }
+        }
+    }
+    paint_at = at
+}
+
 proc show(m: *Mode, picture: byte) {
     dark()
     card.cells = m.cells
     card.lace = m.flags & LACE != 0
     tall = m.rows == 30 || m.rows == 60 || m.rows == 120
     paint_at = ATTRS
-    if m.rows == 60 { paint_at = 0xE000 }
+    if m.rows == 60 { paint_at = 0xD800 }
     var kind = picture
     if m.flags & TEXT != 0 { kind = 4 }
     switch kind {
@@ -809,16 +837,16 @@ proc show(m: *Mode, picture: byte) {
         2 {
             round_card(m)
             send(m)
-            card_colours(m, 0x0F, true)
+            paint(m, 2)
         }
         3 {
             head_card()
             send(m)
-            card_colours(m, 0x0F, false)
+            paint(m, 3)
         }
         else {
             draw(m)
-            colours(m)
+            paint(m, 1)
         }
     }
 
@@ -849,8 +877,12 @@ proc show(m: *Mode, picture: byte) {
     vdc_set(7, lo(sync))
     vdc_set(9, m.lines - 1)
     if m.flags & LACE != 0 { vdc_set(8, 3) } else { vdc_set(8, 0) }
-    vdc_set(12, hi(BITMAP))
-    vdc_set(13, lo(BITMAP))
+    var from: word = BITMAP
+    if m.flags & (LACE + TEXT) == LACE {        // the VDC shows a field from half a cell less one line on
+        repeat (m.lines >> 1) - 1 { from -= word(m.cells) }
+    }
+    vdc_set(12, hi(from))
+    vdc_set(13, lo(from))
     vdc_set(20, hi(paint_at))
     vdc_set(21, lo(paint_at))
     var r25 = old[15] & 0x0F                    // the fine scrolling stays

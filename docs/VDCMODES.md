@@ -19,22 +19,23 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
 | 5 | 320 x 200 | two | - | 8000 | - | 16K | right |
 | 6 | 320 x 200 | 16 | 8 x 8 | 8000 | 1000 | 16K | right |
 | 7 | **320 x 200** | 16 | 8 x 2 | 8000 | 4000 | 16K | right |
-| 8 | 640 x 400 interlaced (our DDC400.PRL, GSXDRAW's View menu) | two | - | 32000 | - | 64K | **wrong** |
-| 9 | 640 x 400 interlaced | 16 | 8 x 8 | 32000 | 4000 | 64K | **wrong** |
-| 10 | 640 x 400 interlaced | 16 | 8 x 4 | 32000 | 8000 | 64K | **wrong** |
-| 11 | 320 x 400 interlaced | 16 | 8 x 8 | 16000 | 2000 | 64K | **wrong** |
+| 8 | 640 x 400 interlaced (our DDC400.PRL, GSXDRAW's View menu) | two | - | 32000 | - | 64K | right |
+| 9 | 640 x 400 interlaced | 16 | 8 x 8 | 32000 | 2 x 4000 | 64K | looks right (the user: "kind of ok") |
+| 10 | 640 x 400 interlaced | 16 | 8 x 4 | 32000 | 2 x 8000 | 64K | looks right (the user: "kind of ok") |
+| 11 | 320 x 400 interlaced | 16 | 8 x 8 | 16000 | 2 x 2000 | 64K | looks right (the user: "kind of ok") |
 | 12 | **160 x 100** ("low-res", ESC V 1) | 16, any point any colour | 4 x 2 is a point | (8000, always F0h) | 8000 | 64K | right |
 | 13 | text, 40 x 25 | 16, or two | 8 x 8 | 1000 | 1000 | 16K | right |
 | 14 | 320 x 200 | 16 | 8 x 4 | 8000 | 2000 | 16K | right |
 | 15 | text, 80 x 30, PAL | 16, or two | 8 x 8 | 2400 | 2400 | 16K | right |
-| 16 | text, 80 x 60 interlaced, PAL | 16, or two | 8 x 8 | 4800 | 4800 | 64K | **wrong** |
+| 16 | text, 80 x 60 interlaced, PAL | 16, or two | 8 x 8 | 4800 | 4800 | 64K | looks right (the user: "kind of ok") |
 | 17 | 640 x 240, PAL | two | - | 19200 | - | 64K | right |
 | 18 | 640 x 240, PAL | 16 | 8 x 2 | 19200 | 9600 | 64K | right |
-| 19 | 640 x 480 interlaced, PAL | two | - | 38400 | - | 64K | **wrong** |
-| 20 | 640 x 480 interlaced, PAL | 16 | 8 x 8 | 38400 | 4800 | 64K | **wrong** |
-| 21 | text, 80 x 50 interlaced | 16, or two | 8 x 8 | 4000 | 4000 | 64K | **wrong** |
+| 19 | 640 x 480 interlaced, PAL | two | - | 38400 | - | 64K | right (as 20) |
+| 20 | 640 x 480 interlaced, PAL | 16 | 8 x 8 | 38400 | 2 x 4800 | 64K | looks right (the user: "kind of ok") |
+| 21 | text, 80 x 50 interlaced | 16, or two | 8 x 8 | 4000 | 4000 | 64K | looks right (the user: "kind of ok") |
 
-- **Right**: in modes 1 to 7 and 14 every point of a test picture was compared with a screenshot; 0, 12 and 13 are
+- **Right**: in modes 1 to 7 and 14 every point of a test picture was compared with a screenshot, in 8 to 11 and 20 too (2027-01-01: each field's screenshot,
+  without a point that differs; of 11 the upper field only); 0, 12 and 13 are
   in daily use. **None of this was tried
   on a real C128 yet**, and on 16K none of the pictures: "16K" says only that they fit.
 - Two colours: for the whole screen. 16 colours: any two of them in each cell.
@@ -58,7 +59,7 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
   other way round than in the VIC's screen memory).
 - **Colour numbers** are RGBI: 8 red, 4 green, 2 blue, 1 bright. 0 black, 1 dark grey, 14 light grey, 15 white; not
   the VIC's numbers.
-- **Interlaced**: two halves one behind the other, first the lines 0, 2, 4 ..., then 1, 3, 5 ...
+- **Interlaced**: two halves one behind the other, first the lines 0, 2, 4 ..., then 1, 3, 5 ... Not quite: see "Interlaced" below.
 - We put the bitmap at 4000h and the colours at 8000h (mode 12, the GSX driver) or C000h (CKHIRES). The text's memory
   0000-3FFF (text 0000, colours 0800, characters 2000) is left alone, so the text comes back as it was.
 - With 64K, A000-BFFF is TWDESK's (its picture, while a program runs) and C000-FFFF that of C= P, dialogs over a picture and block copies.
@@ -86,6 +87,26 @@ Across:
 | --- | --- | --- | --- | --- | --- | --- |
 | 640 | 7Fh | 50h | 66h | 78h | 7Dh | 64h |
 | 320 | 3Fh | 28h | 36h | 89h | 3Eh | 36h |
+
+## Interlaced
+
+Until 2027-01-01 we put the second half straight behind the first and called VICE wrong. The user saw that the two fields were one row of letters
+apart and asked whether we set the VDC right: we did not. L = lines in a cell (R9 + 1), R = R6, W = bytes in a line; what VICE 3.10 shows, measured with a bitmap whose
+lines carry their numbers:
+
+| | Upper lines (0, 2, 4 ...) | Lower lines (1, 3, 5 ...) |
+| --- | --- | --- |
+| bitmap, in lines from R12, R13 on | L/2 - 1, and on | (R + 1) x L/2 further |
+| colours, in rows from R20, R21 on | 1, and on (but the first row of cells has row 0) | R + 1, and on |
+
+- So 640 x 400 in cells of 8: R12, R13 = the picture - 3 x 80, and line 1 is 51 x 4 x 80 = **16320** bytes behind line 0, not 16000. In cells of 4 lines: 1 line, 101 x 2 x 80 = 16160.
+- **Each field has colours of its own**: they are needed twice, R rows apart, so an interlaced picture could have two colours a cell in each field. Write the first row once more
+  in front of them.
+- With a program for the real chip it agrees: Fred Bowen's 640 x 480 (Commodore; REFERENCES.md) has R9 = 6, R6 = 76 and puts the second field 21360 bytes = 267
+  lines behind the first, where a field has 266; VICE shows his fields 267 lines apart. That a field begins with line L/2 - 1 is known from VICE only: on a real C128 the picture
+  may be 3 lines lower, with rubbish above it. **Nobody has looked there yet.**
+- Text has none of this: both fields read the same letters and colours.
+- A screenshot of VICE's has one field only.
 
 What helps:
 

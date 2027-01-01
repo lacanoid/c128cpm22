@@ -133,7 +133,7 @@ expressions (float.hz, expr.hz) are for TWCALC too, if decimal numbers turn out 
   lacks two of the calls it wants (VFRAME, TWOFF).
 - **GSX's calls 122 and 123** (pointer on, off) in our driver: no room. Its bank 0 part has 1 byte left, its other part's page is nearly full. hiui.hz has a pointer
   of its own meanwhile. Room could come from larger letters drawn by the 8502 instead of DRAW_GLYPH (374 bytes).
-- **640 x 400 on a real C128**: DDC400.PRL is there to be tried; VICE shows it wrong.
+- **640 x 400 on a real C128**: DDC400.PRL is there to be tried: is the picture's first line at the top, and do the fields meet? (VDCMODES.md "Interlaced")
 
 ## A spreadsheet and a word processor for TWIN (the user's idea, 2026-12-29)
 
@@ -307,7 +307,7 @@ puts its emblems and state there. Moving the two copies would free some 2K of ba
 
 **80 x 50, twice the height** (the user, 2026-12-31): the VDC can show 400 lines interlaced (R8 = 3), so 50 rows of text, or 640 x 400 points. Most use for
 graphics; TWIN could have twice the room, and cpm128 can show it easily and without flicker (it takes the rows from R6). Against it: interlace flickers on
-a real monitor, and VICE does not show it exactly (docs/VDCMODES.md). So: TWIN and the console driver ask for the number of rows instead of
+a real monitor (docs/VDCMODES.md). So: TWIN and the console driver ask for the number of rows instead of
 knowing 25, first tried in cpm128; an optional mode on the C128 then, as 132 columns. Text and colours for 50 rows take 8000 bytes: only on a 64K VDC.
 640 x 400 in 16 colours: 32,000 bytes of points and, at 8 x 2, 16,000 of colours; that is all but 16K of the VDC's memory. With two colours
 640 x 400 is 32,000 bytes and 640 x 480 38,400. What it is for (the user): "a wonderful draw app" and "a nice tektronix terminal", whose 1024 x 780 points are much

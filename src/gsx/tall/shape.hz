@@ -5,7 +5,8 @@ var twice: byte = 1             // letters: a row of theirs is so many of ours. 
 var down:  byte                 //   and with the size
 const WIDTH  = 640
 const HEIGHT = 400
-const PAGES  = 125
+const HALF   = 16320           // from a row of the first half to the next one in the second: 50 + 1 rows of cells, 4 lines each (ddcfast.s)
+const PAGES  = 127
 const SHARED = 0                // (no colours, so nothing is shared)
 const MARK   = 10
 const REACH   = 8

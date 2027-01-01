@@ -87,7 +87,7 @@ class Run:
     def tall(self):
         """DDC400's picture: 400 rows, the even ones first, then the odd ones; a point is 1 or 0"""
         v = self.vdc
-        return ["".join(eight(v[0x4000 + (r & 1) * 16000 + (r >> 1) * 80 + c], 1) for c in range(80)) for r in range(400)]
+        return ["".join(eight(v[0x4000 + (r & 1) * 16320 + (r >> 1) * 80 + c], 1) for c in range(80)) for r in range(400)]
 
     def rows(self):
         v = self.vdc

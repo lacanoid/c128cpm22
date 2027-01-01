@@ -2,6 +2,7 @@
 const TALL   = 0
 const WIDTH  = 640
 const HEIGHT = 200
+const HALF   = 0                // (not interlaced)
 const PAGES  = 96               // of the VDC's memory: the bitmap, then the colours
 const SHARED = 0x80             // the other row of these cells is not ours
 const MARK   = 5                // a marker's rows

@@ -709,7 +709,7 @@ drawing 1.11 times, 54% of the lines; the assembler one is gone.
 The user: comments in .hz sources, please. Pop-up
 accessories on CP/M 3 (an RSX, the user: "try") are still to do.
 **GSX and hi-res modes** (the user, 2026-12-28): docs/GRAPHICS.md. CKHIRES.COM (ckhires.hz, test disk) shows 12
-modes and two test cards (the user's idea): 640 x 200 and 320 x 200 are exact in VICE, interlaced ones not. Next:
+modes and two test cards (the user's idea): 640 x 200 and 320 x 200 are exact in VICE, interlaced ones too since 2027-01-01. Next:
 **DDC128.PRL is built** (2026-12-29; src/gsx/ddc128.hz, tests/test_gsx.py, GSXTEST in VICE on 2.2 and 3); our own
 GSX.SYS + GSX.COM (loader, /A as GENGRAF) work too (gsx.hz, gsxload.hz, tests/test_gsxcore.py; same picture as DRI's; not on the disks yet); slanted lines by the 8502 measured: 1.3-1.8 times the Z80 (docs/GRAPHICS.md; sources in build/line8502), not built; **the driver runs in bank 0** (the user's idea, 2026-12-29): ddc128.hz (TPA, 2.6 KB) + ddcdraw.hz (bank 0, 9.4 KB), in 10 KB lent by the disk cache (NLINE at 2606, back at a warm boot by CACHEB; docs/DESIGN.md "Borrowing from the disk cache"; CKLEND checks it); z80run.c -v has bank 0 and a timer interrupt; asl: put parentheses around comparisons joined by `||`; next the 8502's lines there (880 bytes free), the mouse, DR Graph;  the user: a DR Draw clone, terminal translators, KEYFIG-like keys, Amstrad programs (docs/PLAN.md).
 docs/VDCMODES.md: the modes with numbers (the user: like the IBM PC BIOS; for other projects, KINO too). Bugs fixed in HZ/M: `&a[0] + n` lost
@@ -794,7 +794,7 @@ leaves holes at its edge.
 **BLOKI** (the user: "make our own tetris game ... like original tetris from russian PDP 11"; bloki.hz; that name because "Tetris" is a trademark). FTM only on the CP/M 3
 disks now, CWORDLE not on ZSDOS's.
 **File translators, 640 x 400, .APP** (the user, 2026-12-31; docs/FTL.md, docs/GRAPHICS.md, docs/CONFIG.md): `.GEM` and `.WMF` by GEM.FTD, WMF.FTD (src/ftl; shapes.hz is shared; 8192
-bytes at most, or 2K more of disk). DDC400.PRL = the driver with TALL=1 (interlaced; VICE shows it wrong; diag disk, `CKGSX 400`). HZ/M drops `if CONST {}` at once: names in it need not exist.
+bytes at most, or 2K more of disk). DDC400.PRL = the driver with TALL=1 (interlaced; the second half 16320 bytes behind the first, docs/VDCMODES.md "Interlaced": our mistake until 2027-01-01, not VICE's; diag disk, `CKGSX 400`). HZ/M drops `if CONST {}` at once: names in it need not exist.
 `.APP`: appfile.hz (OPEN), APPT in twdesk.z80 (60 bytes left there), deskccp.inc's AFTER. `*x as *byte` is `*(x as *byte)` in HZ/M: put parentheses. A chained line with `!` replaces the waiting ones on
 CP/M 3 (add_waiting). shell.hz's open_data never tried user 4 from user 0 (FONT CP437 at A> failed in v0.10): try programs from user area 0 AND another. CWORDLE is on CP/M 3's disk only.
 **Faster BDOS, accessories over a picture, Tektronix** (2026-12-31): tools/bdospatch.py (BDOSFAST; the BDOS's inside addresses move: BDKEY, BDKEYI in bios.z80; its entry must stay a JP). hiacc.hz

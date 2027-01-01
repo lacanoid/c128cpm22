@@ -1175,7 +1175,7 @@ proc turn(row: word, col: byte, bits: byte) {
     var at = row_at(lo(row)) + BITMAP + word(col)
     if TALL != 0 {
         at = row_at(lo(row >> 1)) + BITMAP + word(col)
-        if row & 1 != 0 { at += 16000 }
+        if row & 1 != 0 { at += HALF }
     }
     VDC_FILL(at, VDC_READ(at) ^ bits, 1)
 }
@@ -2303,7 +2303,7 @@ MXO2:   INX
 COPYS:  LDA   #$80              ; the VDC copies where it filled
         JSR   CPMODE
         IF    TALL
-        LDA   #$BD              ; behind the bitmap
+        LDA   #$BE              ; behind the bitmap
         ELSE
         LDA   #$9F              ; behind the colours
         ENDIF

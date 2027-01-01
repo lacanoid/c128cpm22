@@ -20,6 +20,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - `OPEN 2:NAME` takes the program in user area 2.
 - **Dragging a desk accessory moves an outline**, and the window is drawn where it is let go: much faster. Over a picture too.
 - cpm128: the clock chip as it is: writing only the seconds does not stop it (TWCLOCK stood still on CP/M 3), and noon is not midnight.
+- **Interlaced pictures are right in VICE now**: 640 x 400 in GSXDRAW, GSXPLOT and CKGSX 400, and CKHIRES's interlaced modes. The two fields were one row of letters apart:
+  the video chip leaves a gap between the two halves of such a picture, and wants its colours twice (docs/VDCMODES.md "Interlaced").
 - **GSXPLOT saves a plot as a `.GEM` picture**, and File > Open in GSXDRAW goes on there with it. It is done by a GSX driver, META.PRL, that draws into a file as GEM's
   metafiles do (workstation 31; docs/GRAPHICS.md), so other GSX programs can use it.
 - **GSXPLOT shows that it is working things out**, with a line of dots: a plot with many sines looked stuck for half a minute. Grid, Names, Monochrome and 640 x 400 draw the
@@ -54,7 +56,7 @@ released yet is under "Unreleased". Dates are when the work was done.
   pictures of 640 x 240 and 640 x 480, to try out (docs/VDCMODES.md).
 - **CWORDLE is on no disk any more** (its word list and license are large): `cwordle.com` is in images/free-src.zip. KCALC is no longer on ZSDOS's.
 - **640 x 400 points in two colours for GSX programs**, a first try: a second driver, DDC400.PRL, on the diagnostics disk; `CKGSX 400` there shows it. The
-  picture is interlaced; VICE does not show it right, and it was not seen on a real C128 yet (docs/GRAPHICS.md).
+  picture is interlaced; it was not seen on a real C128 yet (docs/GRAPHICS.md).
 - **TWDESK says "Loading ..."** in the middle of the screen when a program starts, and again as soon as its picture is back.
 - **TWDESK**: its menu Options is called Special now and has **Restart** (it asks first); Settings in the Desk menu is called Setup, as the program is.
   When it starts a program the mouse pointer goes away until the mouse moves.
@@ -74,7 +76,7 @@ released yet is under "Unreleased". Dates are when the work was done.
   grid; a picture is up to 2560 x 800 points that way. GSX programs can do the same: function 131 of our GSX.SYS (docs/GRAPHICS.md).
 - Text in 640 x 400 is no longer twice as wide as it should be. Larger .GEM and .WMF pictures can be opened: 4K of memory were set aside twice.
 - **Colors as halftones** in GSXDRAW's Monochrome and 640 x 400: a solid filling is as light as its color, from dark blue to light yellow. Until now all were white.
-- **640 x 400 in GSXDRAW**: View > 640 x 400, twice the rows, in black and white, interlaced (DDC400.PRL). VICE does not show it right; the menus are half as high there.
+- **640 x 400 in GSXDRAW**: View > 640 x 400, twice the rows, in black and white, interlaced (DDC400.PRL); the menus are half as high there.
 - **GSX in two colours**: View > Monochrome in GSXDRAW, workstation 2 for other programs; lines, areas and letters are drawn 14 to 27% faster.
 - **Some hundred colours in GSX programs**: cells of two colours mixed with a halftone (function 130 of our driver). CKGSX in user area 6 shows a sunset with it.
 - **A desktop disk**, `make desktop`: it starts in TWDESK in colour with the mouse on, programs and pictures in named folders, and TWDESK is its

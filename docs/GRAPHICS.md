@@ -11,16 +11,14 @@ low-res, and first a list of useful modes. Every mode of ours has to work in VIC
 | --- | --- |
 | 640 x 200: two colours; colours by cells 8, 4 and 2 lines high | **exact** |
 | 320 x 200: two colours; colours by cells 8, 4 and 2 lines high | **exact** |
-| 640 x 400 and 320 x 400 interlaced | **not right** |
+| 640 x 400 and 320 x 400 interlaced | right (2027-01-01); it flickers |
 
 "Exact": each point of the test picture was compared with a screenshot. Going into a mode and
 back to the text works on CP/M 2.2 and CP/M 3, and the text comes back as it was.
 
-**Interlaced**: the bitmap is not read line by line but as two halves, first the lines 0, 2,
-4 ..., then 1, 3, 5 ... Stored so, both fields appear, but VICE begins them some lines too late: the
-first at line 6, the second at 15. With cells 4 lines high it goes wrong altogether. Whether a real
-VDC does the same is not known, so nothing was shifted to suit VICE. For later; a try on a real C128
-(CKHIRES, modes 8-11) would tell.
+**Interlaced**: the bitmap is read as two halves, first the lines 0, 2, 4 ..., then 1, 3, 5 ..., with a gap of one row of cells between them
+(VDCMODES.md "Interlaced"). Until 2027-01-01 we left no gap, and blamed VICE for two fields that did not meet; the user asked "are you sure you are setting
+the VDC quite right?" Not seen on a real C128 yet (CKHIRES, modes I to L).
 
 CKHIRES has three pictures, chosen with 1, 2 and 3: points and lines, and two test cards like
 television's (the user's idea), which show if circles are round. The round card took between 8 and
@@ -217,10 +215,10 @@ The user: "try making 640x400 monochrome graphics mode". It is a second driver, 
 - Two colours, points as wide as they are high, so circles are round without halving. Text is 8 x 8 points at the start: 80 x 50 letters. When a program asks for a height
   (function 12) of 14 rows or more, letters are twice as high as their points say, so 80 in a line, as on 200 rows. (Until zoom was built they were twice as wide too.)
 - The same sources as DDC128's with TALL = 1 (`src/gsx/tall/shape.hz`; `flat/` has the 200 rows), all that is only for one of them in `if TALL != 0`.
-- The VDC interlaces (R8 = 3; mode 8 in VDCMODES.md): rows 0, 2, 4 ... are 16000 bytes at 4000h, rows 1, 3, 5 ... the next 16000. A row's
+- The VDC interlaces (R8 = 3; mode 8 in VDCMODES.md): rows 0, 2, 4 ... are 16000 bytes at 4000h, rows 1, 3, 5 ... 16000 more, 16320 behind the first ones (VDCMODES.md "Interlaced"). A row's
   ninth bit travels in bit 7 of the byte with the cell's number.
 - It has no function 130 (cells of two colours) and answers 2 where a program asks for the number of colours.
-- **VICE does not show it right**, and it was never seen on a real C128: there it should flicker as all interlaced pictures do. cpm128 shows it (docs/UNIX.md).
+- VICE shows it since 2027-01-01; it was never seen on a real C128. It flickers as all interlaced pictures do. cpm128 shows it (docs/UNIX.md).
   What is drawn is checked point by point in tests/test_gsx400.py.
 - In GSXDRAW: **View > 640 x 400** (the user, 2026-12-31), and the same again to go back. Its bar, menus, dialogs and accessories (hiui.hz
   `hi_screen(3)`) have 8 rows of points a line there too, so they are half as high: "we can have smaller menus for now", "we'll fix this better in
@@ -314,7 +312,7 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
 - **Add**: arc, bar, circle, disc, lines, markers, polygon, text, wedge; a rubber band shows the next line.
 - **Color, Style**: a check mark shows the one in use. They change what is selected; if there is nothing, they are for the next new one. The
   Style menu is the lines', fillings', markers' or letters', by the current element, or else by what was added last.
-- **View**: Grid (G), Redraw (R), Monochrome (black and white, drawn faster), 640 x 400 (twice the rows, in black and white; not right in VICE).
+- **View**: Grid (G), Redraw (R), Monochrome (black and white, drawn faster), 640 x 400 (twice the rows, in black and white; it flickers).
 - **Selected** is what has a dashed frame, its extent; if it is several elements, each has a handle at each corner (a frame takes 80 ms, handles are quick). PICK on an element selects it, again: the one behind it. **Several**
   (the user, 2026-12-31): PICK with SHIFT held, or `*`, adds the element at the cursor or takes it out again. The mouse moved with its button
   held draws a box, and what is wholly inside is selected (with SHIFT: too); a box round nothing selects nothing. By keys: X and two corners. ^A selects all.

@@ -533,11 +533,12 @@ static void covered(int cell, int *ch, int *at) {
 static int dark;                        /* live: the half of the time when what blinks is off */
 static void pixels(int y, u8 *o) {
     int w = vr[1] + vr[27], h = cheight(), r = y / h, l = y % h, twice = vr[25] & 16 ? 2 : 1, cur = vr[14] << 8 | vr[15], on = (vr[10] >> 5 & 3) != 1 && !(vr[10] & 64 && dark);
+    int lace = (vr[8] & 3) == 3 && vr[25] & 128;               /* as VICE 3.10 was seen to do it: docs/VDCMODES.md "Interlaced" */
     for (int c = 0; c < vr[1]; c++) {
-        int at = vr[25] & 64 ? vm[((vr[20] << 8 | vr[21]) + r * w + c) & 65535] : vr[26] >> 4, a = (vr[12] << 8 | vr[13]) + r * w + c, fg, bg = vr[26] & 15, ch = vm[a & 65535]; u8 b;
+        int at = vr[25] & 64 ? vm[((vr[20] << 8 | vr[21]) + (lace && y >= h ? r + 1 + (y & 1) * vr[6] : lace ? (y & 1) * (vr[6] + 1) : r) * w + c) & 65535] : vr[26] >> 4, a = (vr[12] << 8 | vr[13]) + r * w + c, fg, bg = vr[26] & 15, ch = vm[a & 65535]; u8 b;
         if (nopointer && vr[25] & 64 && !(vr[25] & 128)) covered(a, &ch, &at);
         fg = at & 15;
-        if (vr[25] & 128) { a = (vr[12] << 8 | vr[13]) + ((vr[8] & 3) == 3 ? (y >> 1) * w + (y & 1 ? high() / 2 * w : 0) : y * w) + c; /* (interlaced: the even rows, then the odd ones) */ b = vm[a & 65535]; if (vr[25] & 64) { bg = at >> 4; } }
+        if (vr[25] & 128) { a = (vr[12] << 8 | vr[13]) + (lace ? (y >> 1) + (y & 1 ? (vr[6] + 1) * h / 2 : 0) + h / 2 - 1 : y) * w + c; b = vm[a & 65535]; if (vr[25] & 64) { bg = at >> 4; } }
         else {
             b = l > (vr[23] & 31) ? 0 : vm[(fontat(vr[25] & 64 ? at >> 7 : 0) + ch * (h > 16 ? 32 : 16) + l) & 65535];
             if (vr[25] & 64) { if (at & 32 && l == (vr[29] & 31)) b = 255; if (at & 16 && dark) b = 0; if (at & 64) b = ~b; }

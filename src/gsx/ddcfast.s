@@ -17,7 +17,10 @@
 ; on. That one's bytes, where they differ, are patches in the driver's file (tools/mkprl.py); ddc128.hz puts them in for workstation 2.
 ; So what ddcdraw.hz calls must be at the same places in both.
 ; With TALL = 1 too it is DDC400's, 640 x 400 points, interlaced: `row` has 9 bits, the ninth is bit 7 of `col`; the bitmap is two halves
-; of 16000 bytes, the rows 0, 2, 4 ... and 1, 3, 5 ...
+; of 16000 bytes, the rows 0, 2, 4 ... and 1, 3, 5 ..., HALF from one to the other: the VDC goes on with the second field one row of
+; cells later than the first one ends (docs/VDCMODES.md "Interlaced")
+HALF    = (50+1)*4*80
+FIRST   = $4000-3*80            ; ... and shows a field from its fourth line on
         .setcpu "6502"
 P       = $FD09
 VR      = $D600
@@ -257,27 +260,27 @@ up:     jsr     flush
         tax
         bne     up2
         jsr     ninth           ; (row 256 to 255: X = 0 for row 0 of 256)
-up2:    lda     #<(16000-80)
-        ldx     #>(16000-80)
+up2:    lda     #<(HALF-80)
+        ldx     #>(HALF-80)
         bne     step
-up1:    lda     #<(-16000)
-        ldx     #>(-16000)
+up1:    lda     #<(-HALF)
+        ldx     #>(-HALF)
         bne     step
 down:   jsr     flush
 next:   lda     row             ; (C = 1 when it comes back: the second of two rows)
         inc     row
         lsr
         bcs     dn1
-        lda     #<16000
-        ldx     #>16000
+        lda     #<HALF
+        ldx     #>HALF
         jsr     step
         sec
         rts
 dn1:    lda     row
         bne     dn2
         jsr     ninth
-dn2:    lda     #<(80-16000)
-        ldx     #>(80-16000)
+dn2:    lda     #<(80-HALF)
+        ldx     #>(80-HALF)
         jsr     step
         clc
         rts
@@ -360,8 +363,8 @@ a3:     asl
         sta     at+1
         plp
         bcc     a2
-        lda     #<16000
-        ldx     #>16000
+        lda     #<HALF
+        ldx     #>HALF
         jsr     step
 a2:     rts
         .else
@@ -555,6 +558,14 @@ t2:     bit     VR
         lda     #8
         jsr     vdcr
         lda     #3
+        sta     VD
+        lda     #12
+        jsr     vdcr
+        lda     #>FIRST
+        sta     VD
+        lda     #13
+        jsr     vdcr
+        lda     #<FIRST
         sta     VD
 t3:     lda     #$A5
         sta     P

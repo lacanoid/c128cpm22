@@ -50,7 +50,7 @@ const HI_SPARE  = 0xC000
 include "c128.inc"
 extern var CMV3: byte
 
-const HI_HALF = 16000           // hi_tall: the odd rows of points are so far behind the even ones
+const HI_HALF = 16320           // hi_tall: the odd rows of points are so far behind the even ones
 var UI_ROWS: byte = 25          // lines of text (twui.hz)
 var hi_step:  word = 80         // from a row of points to the next, and from that one
 var hi_step2: word = 80

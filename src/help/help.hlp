@@ -959,7 +959,7 @@ Zoom in and out (+ and -, round the cross), or 1, 2, 4: so many times as
 large; Look elsewhere (H: the cross's place is the middle). The grid gets
 finer, too;
 Monochrome, where colors are halftones; 640 x 400, twice the rows, where
-DDC400.PRL is on the disk (not right in VICE).
+DDC400.PRL is on the disk (interlaced: it flickers).
 It needs a VDC with 64K.
 @CKGSX
 CKGSX - pictures drawn with GSX
@@ -967,7 +967,7 @@ CKGSX - pictures drawn with GSX
   CKGSX   boxes, as many a second as go; lines, bars and charts, over
           and over. A key: the next picture. ESC or Q ends
   CKGSX 400  the same with 640 x 400 points, in two colours. A real C128
-          shows it interlaced: it flickers. VICE does not show it right
+          shows it interlaced: it flickers
 
   M: draw. The mouse or the cursor keys move the cross, the left button
   or space draws a line to it from the last point, the right button
