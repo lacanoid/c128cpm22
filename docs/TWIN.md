@@ -237,11 +237,13 @@ colours. Around menus and dialogs the program calls `hi_begin` and `hi_end`: a c
 
 ### Accessories over a picture
 
-The .ACC files open over a picture too (2026-12-31; `uses "hiacc.hz"`, GSXDRAW's Desk menu): the same files, all eight. `acc_find` makes the menu's items,
+The .ACC files open over a picture too (2026-12-31; `uses "hiacc.hz"`, GSXDRAW's and GSXPLOT's Desk menus): the same files. `acc_find` makes the menu's items,
 `acc_run(n, room)` runs one.
 
 - An accessory is code for C000, where GSX.SYS and its driver may be, or the program's own things. BFC0-D1FF, 4672 bytes, go to `room`, memory that the program can spare just
   then, and come back afterwards. Meanwhile BDOS calls go past GSX, and GSX is not called.
+- A program that needs its memory only up to an address sets `acc_keep` to it: what is above is not kept, so less `room` does. GSXPLOT keeps what is below GSX;
+  on CP/M 2.2 that is 2.5K instead of 4.6. `acc_fits(room)` says whether it goes: if not, the menu shows no accessories (the user: "it should hide them").
 - It calls TWIN by a table of jumps (accapi.inc). Here the table leads to hiui.hz's drawing: letters and frames go into the bitmap, from the video chip's own font.
 - What the window covers is kept in the video chip's memory and is the same to the point afterwards (tests/test_unix.py compares).
 - **^W, then the cursor keys**, or the mouse on the title, moves the window: an outline (table entry AOUTL, version 3), a thin XORed
@@ -354,6 +356,11 @@ whole numbers, decimal and hex side by side.
 - **The one used last is not read again** (the user, 2027-01-01): twacc.inc takes a sum of its name and its memory (0.1 s) when it ends and when one is
   wanted; if both are the same it is started as it is. So an accessory must set all its variables at its start, not count on what the file has in them.
   Over a picture (hiacc.hz) it is read each time, as the program's own memory goes back there.
+- **MEMORY.ACC** (the user, 2027-01-01: "memory inspector ... shows hex, ascii or mixed. go-to address. search"): looks only, changes nothing. Three
+  memories (M or TAB): bank 1, what programs see; bank 0, the system's, by CONMODE 8; the VDC's own. Three views (V): 16 bytes a row in hex and as text, 32 in
+  hex, 64 as text. G: an address; F: bytes in hex (`C3 03`), else a text, capitals or not (`'` in front: what follows is a text, `'FACE`); N: the next one.
+  Cursor keys: a row, a page. C000-D1FF of bank 1 is the accessory itself, left out when finding. Below 1000 bank 0 shows the Z80's ROM; on CP/M 3
+  DC00-DFFF shows the sounds, as CONMODE does. On CP/M 3's and the desktop disk: CP/M 2.2's is full.
 - **Where TWDESK looks** (the Desk menu is made from the directory, 12 at most):
   user areas 4 and 0 on A:, else on the drive TWDESK was started from, else on
   M:. An .ACC file opened from a folder runs too (2026-12-27).

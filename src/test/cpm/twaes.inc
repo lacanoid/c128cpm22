@@ -527,9 +527,27 @@ BR1:    PUSH  AF
         LD    (TWAT),A
         LD    HL,MNAME
         CALL  VTEXT
+        LD    A,(0007h)         ; the memory a program has, in K (the user)
+        DEC   A
+        RRCA
+        RRCA
+        AND   3Fh
+        LD    HL,MMEMK
+        LD    (HL),'0'-1
+BRM1:   INC   (HL)
+        SUB   10
+        JR    NC,BRM1
+        ADD   A,'0'+10
+        INC   HL
+        LD    (HL),A
+        DEC   HL
+        LD    DE,002Dh
+        CALL  VTEXT
         XOR   A
         LD    (LSEC),A
         JP    BARCK1
+
+MMEMK:  DB    "00K free",0
 
 ; BARCLK - the clock on the bar, when a second went by
 BARCLK: LD    BC,TOD10+1

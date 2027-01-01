@@ -509,6 +509,7 @@ static void mstart(void) {
     static const u8 set[] = { 1, 80, 0x60, 15, 0, 102, 60, 8, 0, 1 }, dev[] = { 8, 9, 0, 0x90 };
     memcpy(M + 0xF000, set, 10); if (getenv("MONO")) M[0xF000] = 0; M[0xF010] = 20; M[0xF011] = 3; memcpy(M + 0xF020, dev, 4);
     memset(M + 0xE836, 0, 64); memcpy(M + 0xE800 + (cpm3 ? 99 : 54), "C128\x11", 5);
+    ww(0xF60A, 0xF620); ww(0xF60C, 0xF620); ww(0xF62B, 32);         /* drive M:'s DPB: a disk, not the RAM disk (CONFIG would ask) */
     M[0xE806] = 0xC3; ww(0xE807, 0xF300); if (cpm3) { M[0xF300] = 0x21; ww(0xF301, 0xF350); memcpy(B0 + 0xF350, cst, sizeof cst); } else memcpy(M + 0xF300, cst, sizeof cst);
     memcpy(M + 0xF500, "CRT   \x03\0LPT   \0\0RS232 \0\0\0", 25);
     M[4] = 0; memset(M + 0xD200, 0, 256); M[0xD200] = 0xC3; M[0xD206] = 127;

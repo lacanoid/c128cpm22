@@ -22,6 +22,12 @@ released yet is under "Unreleased". Dates are when the work was done.
 - cpm128: the clock chip as it is: writing only the seconds does not stop it (TWCLOCK stood still on CP/M 3), and noon is not midnight.
 - **Save boxes offer a name**: GSXPLOT the plot's own (HILLS.GEM, and HILLS2.GEM if that is there), GSXDRAW PICTURE.GEM for a new picture. It is marked: typing another
   one takes its place.
+- **GSXPLOT has the desk accessories too**, over the plot, on CP/M 2.2 as well. In GSXPLOT and GSXDRAW they are left out of the menu when a picture leaves
+  no room for them.
+- **The free memory is shown** at the top right: in GSXDRAW and GSXPLOT what is left for the picture or plot, beside its name; in TWDESK what a program can have.
+- **TAB in TWDESK goes on to the desktop** after the last window: the cursor keys then choose among its icons.
+- **MEMORY.ACC, a desk accessory that looks at the memory** (CP/M 3 and desktop disks): in hex, as text or both; what programs see, the system's bank 0, the
+  video chip's own; go to an address, find bytes or a text. It changes nothing.
 - **Interlaced pictures are right in VICE now**: 640 x 400 in GSXDRAW, GSXPLOT and CKGSX 400, and CKHIRES's interlaced modes. The two fields were one row of letters apart:
   the video chip leaves a gap between the two halves of such a picture, and wants its colours twice (docs/VDCMODES.md "Interlaced").
 - **GSXPLOT saves a plot as a `.GEM` picture**, and File > Open in GSXDRAW goes on there with it. It is done by a GSX driver, META.PRL, that draws into a file as GEM's
@@ -39,6 +45,7 @@ released yet is under "Unreleased". Dates are when the work was done.
   Its window and icons are then those on M:: a drive `@` in DESKTOP.INI is the one TWDESK started from.
 - **An .APP file can be a command of its own**, without a program: `RUN=REU INSTALL RESTART`, with an icon in TWDESK (docs/CONFIG.md, HELP OPEN).
 - The desktop disk has eight more plots for GSXPLOT, in Pictures: RIPPLE, SADDLE, EGGBOX, BELLS, BEATS, SPRING, MONTHS, HEART. CWORDLE made room for them.
+- cpm128: `-reufile FILE` keeps the REU's contents from one run to the next.
 - cpm128: `-answers` tells how long each key and click waits for an answer on the screen.
 - TWDESK puts the text screen back if a program leaves another one on.
 - **Desk accessories in GSXDRAW**: a Desk menu opens the calculator, notepad, calendar, puzzle and the others in a window over the picture, which is the same
@@ -110,6 +117,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### System
 
+- **With programs on the RAM disk M:, the boot asks whether to start from there** (Y; any other key or 5 seconds: no). `START=A:` in CONFIG.INI turns it off.
 - **A softer bell and new sounds**: ^G is one soft note. Programs have 24 sounds to play, for opening, closing, done, the trash, a question, a warning, won and lost,
   and laser, sonar, explosion, teleport and others for games. They are in SYSTEM.SFX (user area 4), loaded at each start; `SOUNDS=NAME` in CONFIG.INI takes another file.
   TWDESK now says when a copy is done or a file is in the trash. EFFECTS.SFX has 53 more sounds on the CP/M 3 disk: `SOUND EFFECTS`. GAME.SFX is there only now, too.

@@ -319,6 +319,79 @@ asm proc is_drive(d: byte in C) -> bool in NZ trusted {
 is_drive_1:
         JP    (HL)
 }
+/// Is it there, and the RAM disk? (That has no check vector; of the one-file .prg M: is a disk drive.)
+asm proc is_ram(d: byte in C) -> bool in Z trusted {
+        CALL  is_drive
+        JR    NZ,IRM1
+        INC   A
+        RET
+IRM1:   LD    DE,10             ; its DPB; CP/M 3: 12
+        LD    A,(CMV3)
+        OR    A
+        JR    Z,IRM2
+        LD    E,12
+IRM2:   ADD   HL,DE
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        LD    HL,11
+        ADD   HL,DE
+        LD    A,(HL)            ; CKS: 0, or 8000h
+        INC   HL
+        BIT   7,(HL)
+        JR    NZ,IRM3
+        OR    (HL)
+        RET
+IRM3:   XOR   A
+        RET
+}
+/// A key, or 0 after 300 frames: 5 or 6 seconds. (The clock may stand still: it was never set.)
+asm proc key_soon() -> byte in A trusted {
+        LD    HL,300
+KSN1:   PUSH  HL
+        LD    E,0FFh
+        LD    C,6
+        CALL  5
+        POP   HL
+        OR    A
+        RET   NZ
+        LD    BC,0D012h         ; the raster's bit 7 goes up once in a frame
+        IN    A,(C)
+        LD    D,A
+        LD    A,(KSNW)
+        CPL
+        AND   D
+        LD    E,A
+        LD    A,D
+        LD    (KSNW),A
+        BIT   7,E
+        JR    Z,KSN1
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,KSN1
+        RET
+KSNW:   DB    0FFh
+}
+const DRIVE_M = 12
+/// Programs on M: and nobody said where to start: a question, which goes away by itself (the user)
+proc offer_m() {
+    if !boot || start_ != 0 || *(CCP_DRIVE as *byte) & 15 != 0 || !is_ram(DRIVE_M) { return }
+    set_user(0)
+    fill(&config, 0, 36)
+    config.drive = DRIVE_M + 1
+    copy(&config.name[0], "????????COM", 11)
+    bdos(26, 0x80)
+    var there = bdos(17, (&config) as word) != 0xFF
+    set_user(home)
+    if !there { return }
+    say("M: has programs. Start from M:? (Y/N) ")
+    if upper(key_soon()) == 'Y' {
+        start_ = DRIVE_M + 1
+        say("Y")
+    }
+    say("\r\n")
+}
 /// CP/M 3's search path, without the drives that are not there: the CCP would stop at one for good.
 proc set_path() {
     var at: byte = 0x4C
@@ -373,7 +446,14 @@ proc main() {
     if !open_file("CONFIG.INI") {
         set_user(0)                                     // (there until v0.4)
         if !open_file("CONFIG.INI") {
-            if boot { load_sounds() } else { say("CONFIG: no CONFIG.INI on A:, user 14 or 0.\r\n") }
+            if boot {
+                load_sounds()
+                offer_m()
+                if start_ != 0 {
+                    set_start()
+                    exit()
+                }
+            } else { say("CONFIG: no CONFIG.INI on A:, user 14 or 0.\r\n") }
             set_user(home)
             back_to_ccp()
         }
@@ -394,6 +474,7 @@ proc main() {
     if font[0] != 0 { load_font() }
     set_user(home)
     if cpm3 { set_path() }
+    offer_m()
     if boot {
         if start_ != 0 { set_start() }
         if shell_[0] != 0 || clock_ {

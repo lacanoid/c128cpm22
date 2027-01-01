@@ -16,7 +16,7 @@
 
 program gsxdraw
 stack 200
-limit 26880
+limit 27392
 
 uses "shell.hz"
 const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
@@ -1112,6 +1112,7 @@ proc menu_bar() {
     ui_start()
     ui_put(&its_name[0])
     ui_write(0, 71, ui_length(&its_name[0]), UI_PLAIN)
+    bar_free_was = 0xFFFF
 }
 proc has_name() {
     for i in 0..8 {
@@ -1127,11 +1128,15 @@ proc desk_menu() {
     desk_items[1].label = ""
     var most = acc_find(&desk_items[2], DO_ACCESSORY)
     if most != 0 { most += 1 }
-    set_menu(0, " Desk ", &desk_items[0], most + 1)
+    desk_count = most + 1
+    set_menu(0, " Desk ", &desk_items[0], desk_count)
 }
+var desk_count: byte
 /// Menu n: what was chosen, 0 nothing. The cursor is where the mouse went meanwhile.
 proc choose(n: byte, by_key: bool) -> byte {
     style_menu()
+    menus[0].count = 1                              // accessories only if there is room for one beside the picture
+    if last as word + 2 + ACC_SIZE <= roof && acc_fits((last as word + 2) as *byte) { menus[0].count = desk_count }
     hi_begin()
     var was_x = hi_spot.x
     var was_y = hi_spot.y
@@ -2207,6 +2212,7 @@ proc main() {
             frame()
         }
         prompt(&say_idle)
+        bar_free(roof - last as word - 2)
         points[0] = x
         points[1] = y
         ints[0] = 1

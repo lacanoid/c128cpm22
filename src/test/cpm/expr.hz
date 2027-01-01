@@ -28,7 +28,7 @@ struct Call {                   // what is done after a function's end, and what
 }
 var names:   Named[40]
 var names_n: byte
-var pool:    byte[1536]         // codes
+var pool:    byte[1152]         // codes
 var pool_at: *byte              //   the next one goes here
 var wrong:   *byte              // what is wrong; 0: nothing
 var vals:    Float[40]          // eval's answer is vals[0]

@@ -38,6 +38,7 @@ mailbox at FD08) is done here at once, on the image. 8502 code of our programs (
 | `-s FILE` | do a script (below), `-s -` from standard input |
 | `-w` | changes go to the image files; without it they are forgotten at the end |
 | `-reu K` | the REU's size, 0 none (512) |
+| `-reufile FILE` | what the REU holds at the start, if the file is there (VICE's format); with `-w` it is written back at the end: two runs are two cold boots |
 | `-speed N` | in a terminal: N times a C128's speed, see above |
 | `-show HOW` | in a terminal: `text`, `iterm` or `kitty`, see above |
 | `-print FILE` | what is printed |

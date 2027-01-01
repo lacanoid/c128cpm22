@@ -842,6 +842,11 @@ In films/record.py keep `self.opts` (change single entries): without -80col and 
 length with variables must stay within 0C00h (4 bytes left), the first driver's room. gemhead.hz is shared with GEM.FTS. With GSX loaded on CP/M 2.2 the CCP is overwritten: go on through `$$$.SUB`
 (handover.hz submit), not to_ccp. Plots stay in memory, so Grid, Names, saving only draw again. "It started when I moved the mouse": it was computing in silence (BEATS 35 s in VICE);
 it shows dots now. Test scripts: give a surface 50 s before the next key, or the keys land in its title.
+**Offered names, accessories over a plot, M: at boot, MEMORY.ACC** (the user, 2027-01-01): a save box always offers a name (filebox.hz `file_offer`; `ui_fresh`: marked, a letter
+replaces it). GSXPLOT on 2.2 has accessories by `acc_keep` (hiacc.hz): HZEND must stay <= B4FC there, or six curves no longer fit (test_styles). HZ/M puts page-aligned arrays first
+and fills the gap before them. CONFIG asks about M: only when nothing says START= (config.hz offer_m; 9077 of 9216 bytes). TWDESK: 56 bytes left in its 15 pieces. CP/M 2.2's disk is
+full: MEMORY.ACC is on CP/M 3's only. MODE PAL / NTSC for 30 and 25 rows: planned (docs/PLAN.md). lsof's exit code is 1 when ANY listed file is not open: gate on its
+output (`[ -n "$(lsof ...)" ]`), a wrong gate overwrote the user's open desktop.d81.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

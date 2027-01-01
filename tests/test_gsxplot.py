@@ -213,6 +213,31 @@ run 30
         self.assertIn("PLOT.GEM", names)
         self.assertIn("PLOT2.GEM", names)
 
+    def test_accessory(self):
+        """a desk accessory over a plot (CP/M 2.2: the least room): the plot is there afterwards, and its points: Grid draws it again"""
+        self.script("""send \\r
+run 40
+png %s
+send \\r
+run 2
+send \\x18\\x18\\x18\\r
+run 12
+png %s
+send \\x1b
+run 30
+png %s
+send g
+run 60
+send g
+run 60
+png %s""".replace("\\\\", "\\") % tuple(self.p(x) for x in "abcd"), "", 12)
+        a, b, c, d = (self.colours(x) for x in "abcd")
+        differ = lambda p, q: [y for y in range(8, 200) if p[y] != q[y]]
+        self.assertTrue(differ(a, b))
+        self.assertEqual(differ(a, c), [])
+        self.assertEqual(differ(a, d), [])
+        self.assertTrue(any(x != a[7][479] for r in a[1:7] for x in r[472:552]))      # (the free memory, top right)
+
     def test_hills(self):
         """the example, by a key, by the button; it is saved, and what is saved draws the same"""
         self.script("""png %s

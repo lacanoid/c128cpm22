@@ -24,7 +24,7 @@ class Accs(unittest.TestCase):
         cls.d = cls.tmp.name
         cls.run_ = os.path.join(cls.d, "accrun")
         subprocess.run([CC, "-O1", "-w", "-o", cls.run_, os.path.join(ROOT, "tests/accrun.c")], check=True)
-        for n in ("calendar", "puzzle", "mines", "keycaps", "control", "sounds"):
+        for n in ("calendar", "puzzle", "mines", "keycaps", "control", "sounds", "memory"):
             p = os.path.join(cls.d, n)
             subprocess.run([ASL, "-q", "-i", os.path.join(ROOT, "src/test/cpm"), "-i", os.path.join(ROOT, "src/bios"),
                             "-o", p + ".p", os.path.join(ROOT, "src/test/cpm", n + ".z80")], check=True)
@@ -238,6 +238,46 @@ class Accs(unittest.TestCase):
         self.assertIn("conmode 9 2", self.log)
         self.assertRegex(lines[16], r"Volume 11 +Bell SOUND2 +Key click SOUND3")
         self.assertRegex(self.show("sounds", "n")[16], r"Key click none")
+
+
+    # ---- the memory
+    def memory(self, keys):
+        """its rows: {address: the text behind it}, and the row for questions"""
+        lines = self.show("memory", keys)
+        rows = [x[4:78] for x in lines[4:20]]
+        return {int(x[1:5], 16): x[5:] for x in rows}, lines[20][3:77].strip(), lines[3]
+
+    def test_memory(self):
+        rows, _, head = self.memory("gC000\r")
+        self.assertIn("Bank 1", head)
+        self.assertEqual(sorted(rows), list(range(0xC000, 0xC100, 16)))
+        with open(os.path.join(self.d, "memory.acc"), "rb") as f:
+            code = f.read()
+        dots = lambda b: "".join(chr(c) if 32 <= c < 127 else "." for c in b)
+        for a, x in rows.items():
+            b = code[a - 0xC000:][:16]
+            self.assertEqual(x[2:51].split(), ["%02X" % c for c in b])
+            self.assertEqual(x[52:68].rstrip(), dots(b).rstrip())
+        rows = self.memory("gC000\rv")[0]
+        self.assertEqual(rows[0xC020].replace(" ", ""), code[32:64].hex().upper())
+        rows = self.memory("gC000\rvv")[0]
+        self.assertEqual(rows[0xC040][2:66].rstrip(), dots(code[64:128]).rstrip())
+        for keys, first in ("\x18", 16), ("\x05", 0xFFF0), ("\x04", 256), ("\x04\x04\x13", 256), ("vd", 512), ("u", 0xFF00), ("gxyz\r", 0), ("g12\x1b", 0), ("g12\x083\r", 0x13):
+            self.assertEqual(min(self.memory(keys)[0], key=lambda a: (a - first) % 65536), first, repr(keys))
+            self.assertIn(first, self.memory(keys)[0])
+            self.assertNotIn((first - 1) % 65536, self.memory(keys)[0])
+
+    def test_memory_find(self):
+        for keys, at in ("mfsound3\r", 0xDEAC), ("mf'Sound\rnn", 0xDEA4), ("mf53 4f 55 4e 44 34\r", 0xDEB4), ("mfsound\rnnnnn", 0xDE94):
+            rows, said, head = self.memory(keys)
+            self.assertIn("Bank 0", head)
+            self.assertIn(at, rows, (keys, said))
+            self.assertIn("Found at %04X" % at, said)
+        self.assertEqual(self.memory("mfnowhere\r")[1], "Not found.")
+        self.assertEqual(self.memory("fbank 1: what\r")[1], "Not found.")          # (its own texts are left out)
+        rows, _, head = self.memory("\t\tg1234\r")
+        self.assertIn("VDC", head)
+        self.assertEqual(rows[0x1234][2:51].split(), ["%02X" % ((a * 7 >> 1) & 255) for a in range(0x1234, 0x1244)])
 
 
 if __name__ == "__main__":

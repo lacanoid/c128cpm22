@@ -1,0 +1,656 @@
+;=====================================================================
+; memory.z80 - MEMORY.ACC, a desk accessory (accapi.inc): looks at the
+; memory (the user, 2027-01-01: "shows hex, ascii or mixed. go-to address.
+; search"). It changes nothing.
+;
+; Three memories: bank 1 (what programs see), bank 0 (the system's, by the
+; BIOS's CONMODE 8), the VDC's own. Three views: 16 bytes a row in hex and
+; as text, 32 in hex, 64 as text. Keys: the cursor keys (a row, a page), U,
+; D a page, G an address, V the view, M or TAB the memory, F find, N again,
+; ESC closes. Or the mouse: the words below, the upper and lower half.
+; C000-D1FF of bank 1 is the accessory itself: finding skips it.
+;=====================================================================
+        CPU   Z80
+        INCLUDE "accapi.inc"
+        ORG   ACCORG
+
+HIGH    EQU   20
+WIDE    EQU   76
+TCOL    EQU   34
+VROWS   EQU   16                ; rows of bytes, from row 2 on
+PROMPT  EQU   HIGH-2            ; the row for questions
+VDCA    EQU   0D600h
+FLEN    EQU   32                ; the longest text to find
+BLOCK   EQU   128               ; read at once
+
+        JP    START
+        DB    "TWAC",ACCVER
+        DB    "Memory",0
+        INCLUDE "accwin.inc"
+
+START:  LD    HL,2*256+2        ; row, column
+        LD    (WPOS),HL
+        CALL  SHOWW
+        RET   C                 ; no room to save the screen
+LOOP:   CALL  ATWEVT
+        CP    1
+        JR    Z,KEY
+        CP    2
+        JR    NZ,LOOP
+        CALL  WHIT              ; a button: D = row, E = column here
+        LD    A,E
+        CP    WIDE
+        JR    NC,LOOP
+        LD    A,D
+        OR    A
+        JR    NZ,LP2
+        LD    A,E               ; the title: the close box, or drag it
+        CP    2
+        JP    C,WCLOSE
+        CALL  DRAG
+        JR    LOOP
+LP2:    CP    HIGH-1
+        JR    Z,LP4
+        JR    NC,LOOP
+        CP    2+VROWS/2         ; the upper half: back
+        LD    C,'U'
+        JR    C,KEY
+        LD    C,'D'
+        JR    KEY
+LP4:    LD    HL,WORDS          ; a word below: its key
+LP5:    LD    A,(HL)
+        INC   HL
+        LD    C,(HL)
+        INC   HL
+        CP    E
+        JR    C,LP5
+        LD    A,C
+        OR    A
+        JR    Z,LOOP
+KEY:    LD    A,C
+        CP    1Bh
+        JP    Z,WCLOSE
+        CALL  UPPER
+        LD    HL,KEYS
+        LD    B,KEYN
+KEY1:   CP    (HL)
+        INC   HL
+        LD    E,(HL)
+        INC   HL
+        LD    D,(HL)
+        INC   HL
+        JR    Z,KEY2
+        DJNZ  KEY1
+        JR    LOOP
+KEY2:   LD    HL,LOOP
+        PUSH  HL
+        PUSH  DE
+        RET
+KEYS:   DB    05h
+        DW    UP1
+        DB    18h
+        DW    DOWN1
+        DB    13h
+        DW    UPP
+        DB    04h
+        DW    DOWNP
+        DB    'U'
+        DW    UPP
+        DB    'D'
+        DW    DOWNP
+        DB    'G'
+        DW    GOTO
+        DB    'V'
+        DW    NVIEW
+        DB    'M'
+        DW    NMEM
+        DB    09h
+        DW    NMEM
+        DB    'F'
+        DW    FIND
+        DB    'N'
+        DW    AGAIN
+KEYN    EQU   ($-KEYS)/3
+
+; a row or a page on or back
+DOWN1:  CALL  PERROW
+        JR    MOVE
+UP1:    CALL  PERROW
+        JR    BACK
+DOWNP:  CALL  PAGE
+MOVE:   LD    DE,(TOP)
+        ADD   HL,DE
+        JR    SETTOP
+UPP:    CALL  PAGE
+BACK:   EX    DE,HL
+        LD    HL,(TOP)
+        OR    A
+        SBC   HL,DE
+SETTOP: LD    (TOP),HL
+        CALL  ATWBEG
+        CALL  BYTES
+        JP    ATWEND
+PAGE:   CALL  PERROW
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        RET
+PERROW: LD    A,(VIEW)          ; HL = 16, 32, 64
+        LD    HL,16
+PRW1:   OR    A
+        RET   Z
+        ADD   HL,HL
+        DEC   A
+        JR    PRW1
+
+NVIEW:  LD    HL,VIEW
+        JR    NEXT3
+NMEM:   LD    HL,MEM
+NEXT3:  INC   (HL)              ; 0, 1, 2, 0
+        LD    A,(HL)
+        CP    3
+        JR    C,NXT1
+        LD    (HL),0
+NXT1:   CALL  ATWBEG
+        CALL  INFO
+        CALL  BYTES
+        JP    ATWEND
+
+; GOTO - an address in hex
+GOTO:   LD    HL,QGOTO
+        CALL  ASK
+        RET   C
+        LD    DE,FIELD
+        LD    HL,0
+GTO1:   LD    A,(DE)
+        INC   DE
+        OR    A
+        JR    Z,SETTOP
+        CALL  HEXV
+        JR    C,GTO2
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        OR    L
+        LD    L,A
+        JR    GTO1
+GTO2:   LD    HL,MNOHEX
+        JP    TELL
+
+; FIND - bytes in hex ("C3 03 E8": digits in pairs), or else a text, large
+; and small letters alike; ' in front: a text in any case. AGAIN - the next
+FIND:   LD    HL,QFIND
+        CALL  ASK
+        RET   C
+        LD    HL,FIELD          ; hex?
+        LD    DE,PAT
+        LD    B,0
+FND1:   LD    A,(HL)
+        OR    A
+        JR    Z,FND3
+        INC   HL
+        CP    ' '
+        JR    Z,FND1
+        CALL  HEXV
+        JR    C,FND4
+        LD    C,A
+        LD    A,(HL)
+        INC   HL
+        CALL  HEXV
+        JR    C,FND4
+        SLA   C
+        SLA   C
+        SLA   C
+        SLA   C
+        OR    C
+        LD    (DE),A
+        INC   DE
+        INC   B
+        JR    FND1
+FND3:   LD    A,B
+        OR    A
+        RET   Z
+        LD    (PLEN),A
+        XOR   A
+        LD    (FOLD),A
+        JR    AGAIN
+FND4:   LD    HL,FIELD          ; a text
+        LD    A,(HL)
+        CP    "'"
+        JR    NZ,FND5
+        INC   HL
+FND5:   LD    DE,PAT
+        LD    B,0
+FND6:   LD    A,(HL)
+        OR    A
+        JR    Z,FND7
+        CALL  UPPER
+        LD    (DE),A
+        INC   HL
+        INC   DE
+        INC   B
+        JR    FND6
+FND7:   LD    A,B
+        OR    A
+        RET   Z
+        LD    (PLEN),A
+        LD    A,1
+        LD    (FOLD),A
+AGAIN:  LD    A,(PLEN)
+        OR    A
+        JR    Z,FIND
+        LD    HL,MLOOK
+        CALL  TELL
+        LD    HL,(TOP)
+        INC   HL
+        LD    (AT),HL
+        LD    HL,65535/SCAN+1   ; blocks: all the memory
+        LD    (LEFT),HL
+        CALL  ATWBEG            ; (the VDC is ours meanwhile)
+        LD    A,(PAT)           ; D, E: the first byte, large and small
+        LD    D,A
+        LD    E,A
+        LD    A,(FOLD)
+        OR    A
+        JR    Z,AGN1
+        LD    A,D
+        CP    'A'
+        JR    C,AGN1
+        CP    'Z'+1
+        JR    NC,AGN1
+        OR    20h
+        LD    E,A
+AGN1:   PUSH  DE
+        LD    HL,(AT)
+        LD    B,BLOCK
+        CALL  FETCH
+        POP   DE
+        LD    HL,BUF
+        LD    B,SCAN
+AGN2:   LD    A,(HL)
+        CP    D
+        JR    Z,AGN5
+        CP    E
+        JR    Z,AGN5
+AGN3:   INC   HL
+        DJNZ  AGN2
+        LD    HL,(AT)
+        LD    BC,SCAN
+        ADD   HL,BC
+        LD    (AT),HL
+        LD    HL,(LEFT)
+        DEC   HL
+        LD    (LEFT),HL
+        LD    A,H
+        OR    L
+        JR    NZ,AGN1
+        CALL  ATWEND
+        LD    HL,MNOT
+        JP    TELL
+AGN5:   PUSH  BC                ; the first byte is there: the others?
+        PUSH  DE
+        PUSH  HL
+        LD    DE,PAT
+        LD    A,(PLEN)
+        LD    B,A
+AGN6:   LD    C,(HL)
+        LD    A,(FOLD)
+        OR    A
+        LD    A,C
+        CALL  NZ,UPPER
+        LD    C,A
+        LD    A,(DE)
+        CP    C
+        JR    NZ,AGN7
+        INC   HL
+        INC   DE
+        DJNZ  AGN6
+AGN7:   POP   HL
+        POP   DE
+        POP   BC
+        JR    NZ,AGN3
+        PUSH  HL                ; its address
+        PUSH  BC
+        LD    BC,BUF
+        OR    A
+        SBC   HL,BC
+        LD    BC,(AT)
+        ADD   HL,BC
+        LD    (FOUND),HL
+        LD    A,(MEM)           ; our own place: what we look for is there
+        OR    A
+        JR    NZ,AGN8
+        LD    A,H
+        CP    ACCORG>>8
+        JR    C,AGN8
+        CP    ACCEND>>8
+        JR    NC,AGN8
+        POP   BC
+        POP   HL
+        JR    AGN3
+AGN8:   POP   BC
+        POP   HL
+        LD    HL,(FOUND)
+        LD    (TOP),HL
+        CALL  BYTES
+        CALL  ATWEND
+        LD    HL,(FOUND)
+        LD    DE,MFND1
+        LD    A,H
+        CALL  HEX2
+        LD    A,L
+        CALL  HEX2
+        LD    HL,MFND
+
+; TELL - the text HL in the questions' row
+TELL:   PUSH  HL
+        CALL  ATWBEG
+        CALL  CLEAR
+        POP   HL
+        LD    DE,PROMPT*256+3
+        CALL  TEXT
+        JP    ATWEND
+CLEAR:  LD    HL,(WPOS)
+        LD    DE,PROMPT*256+1
+        ADD   HL,DE
+        EX    DE,HL
+        LD    BC,1*256+WIDE-2
+        JP    AVBAR
+
+; ASK - the question HL, a line typed to FIELD; C = 1: ESC, or nothing
+ASK:    LD    (QUEST),HL
+        XOR   A
+        LD    (FLD),A
+        LD    (FIELD),A
+ASK1:   CALL  ATWBEG
+        CALL  CLEAR
+        LD    DE,PROMPT*256+3
+        LD    HL,(QUEST)
+        CALL  TEXT
+        LD    A,A_NUM
+        CALL  AATTR
+        LD    DE,PROMPT*256+QCOL
+        LD    HL,FIELD
+        CALL  TEXT
+        LD    A,A_NUM+40h       ; the cursor
+        CALL  AATTR
+        LD    A,(FLD)
+        ADD   A,QCOL
+        LD    E,A
+        LD    D,PROMPT
+        LD    A,' '
+        CALL  CELL
+        LD    A,A_BOX
+        CALL  AATTR
+        CALL  ATWEND
+ASK2:   CALL  ATWEVT
+        CP    1
+        JR    NZ,ASK2
+        LD    A,(FLD)
+        LD    E,A
+        LD    D,0
+        LD    HL,FIELD
+        ADD   HL,DE
+        LD    A,C
+        CP    1Bh
+        JR    Z,ASK9
+        CP    0Dh
+        JR    Z,ASK8
+        CP    8
+        JR    Z,ASK5
+        CP    7Fh
+        JR    Z,ASK5
+        CP    ' '
+        JR    C,ASK2
+        LD    A,E
+        CP    FLEN-1
+        JR    NC,ASK2
+        LD    (HL),C
+        INC   HL
+        INC   E
+        JR    ASK6
+ASK5:   LD    A,E
+        OR    A
+        JR    Z,ASK2
+        DEC   HL
+        DEC   E
+ASK6:   LD    (HL),0
+        LD    A,E
+        LD    (FLD),A
+        JR    ASK1
+ASK8:   LD    A,E
+        OR    A
+        JR    NZ,ASK10
+ASK9:   CALL  ASK10
+        SCF
+        RET
+ASK10:  CALL  ATWBEG
+        CALL  CLEAR
+        CALL  ATWEND
+        OR    A
+        RET
+
+SHOWW:  CALL  WBOX
+        RET   C
+        LD    A,A_WFR
+        CALL  AATTR
+        LD    DE,(HIGH-1)*256+3
+        LD    HL,KEYHLP
+        CALL  TEXT
+        CALL  INFO
+        CALL  BYTES
+        CALL  ATWEND
+        OR    A
+        RET
+
+; INFO - which memory, which view
+INFO:   LD    A,A_NUM
+        CALL  AATTR
+        LD    A,(MEM)
+        LD    HL,NMEMS
+        LD    DE,1*256+3
+        CALL  NTH
+        LD    A,(VIEW)
+        LD    HL,NVIEWS
+        LD    DE,1*256+52
+        CALL  NTH
+        LD    A,A_BOX
+        JP    AATTR
+NTH:    LD    B,A               ; the text A of those at HL
+        INC   B
+NTH1:   DEC   B
+        JP    Z,TEXT
+NTH2:   LD    A,(HL)
+        INC   HL
+        OR    A
+        JR    NZ,NTH2
+        JR    NTH1
+
+; BYTES - the rows from TOP on
+BYTES:  LD    HL,(TOP)
+        LD    D,2
+BYT1:   PUSH  DE
+        PUSH  HL
+        CALL  ROW
+        POP   DE
+        PUSH  HL
+        CALL  PERROW
+        ADD   HL,DE
+        POP   DE
+        EX    DE,HL             ; HL = LINE, DE = the next row's address
+        EX    (SP),HL           ; (the row, D)
+        PUSH  DE
+        LD    D,H
+        LD    E,1
+        LD    HL,LINE
+        PUSH  DE
+        CALL  TEXT
+        POP   DE
+        POP   HL
+        POP   BC
+        INC   D
+        LD    A,D
+        CP    2+VROWS
+        JR    C,BYT1
+        RET
+
+; ROW - LINE = the row of address HL: 74 characters, 0
+ROW:    PUSH  HL
+        LD    HL,LINE
+        LD    B,WIDE-2
+ROW1:   LD    (HL),' '
+        INC   HL
+        DJNZ  ROW1
+        LD    (HL),B
+        POP   HL
+        LD    DE,LINE+2
+        LD    A,H
+        CALL  HEX2
+        LD    A,L
+        CALL  HEX2
+        PUSH  HL
+        CALL  PERROW
+        LD    B,L
+        POP   HL
+        PUSH  BC
+        CALL  FETCH
+        POP   BC
+        LD    HL,BUF
+        LD    DE,LINE+8
+        LD    A,(VIEW)
+        CP    1
+        JR    Z,ROWH
+        JR    NC,ROWT
+ROWM:   LD    A,(HL)            ; mixed: 16 in hex, in two halves, as text
+        INC   HL
+        CALL  HEX2
+        INC   DE
+        LD    A,B
+        CP    9
+        JR    NZ,RWM1
+        INC   DE
+RWM1:   DJNZ  ROWM
+        LD    HL,BUF
+        LD    DE,LINE+58
+        LD    B,16
+ROWT:   LD    A,(HL)            ; text: what is none is a dot
+        INC   HL
+        CP    7Fh
+        JR    NC,RWT1
+        CP    ' '
+        JR    NC,RWT2
+RWT1:   LD    A,'.'
+RWT2:   LD    (DE),A
+        INC   DE
+        DJNZ  ROWT
+        RET
+ROWH:   DEC   DE                ; hex: 32, a space after each 8
+RWH1:   LD    A,(HL)
+        INC   HL
+        CALL  HEX2
+        LD    A,B
+        DEC   A
+        AND   7
+        JR    NZ,RWH2
+        INC   DE
+RWH2:   DJNZ  RWH1
+        RET
+
+; FETCH - BUF = the B bytes at HL of the memory MEM
+FETCH:  LD    DE,BUF
+        LD    A,(MEM)
+        OR    A
+        JR    NZ,FET1
+        LD    C,B
+        LD    B,A
+        LDIR
+        RET
+FET1:   DEC   A
+        JR    NZ,FET2
+        LD    C,8
+        JP    ACONMD
+FET2:   LD    A,18
+        CALL  DROSL             ; (accwin.inc: register A, C = the data's)
+        OUT   (C),H
+        LD    A,19
+        CALL  DROSL
+        OUT   (C),L
+        EX    DE,HL
+        LD    E,B
+FET3:   LD    A,31
+        CALL  DROSL
+        IN    A,(C)
+        LD    (HL),A
+        INC   HL
+        DEC   E
+        JR    NZ,FET3
+        RET
+
+; HEX2 - A as two digits at DE; HEXV - A's value, C = 1: no digit
+HEX2:   PUSH  AF
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        CALL  HEX1
+        POP   AF
+HEX1:   AND   0Fh
+        ADD   A,90h
+        DAA
+        ADC   A,40h
+        DAA
+        LD    (DE),A
+        INC   DE
+        RET
+HEXV:   CALL  UPPER
+        SUB   '0'
+        RET   C
+        CP    10
+        CCF
+        RET   NC
+        SUB   7
+        CP    10
+        RET   C
+        CP    16
+        CCF
+        RET
+
+TITLE:  DB    " Memory ",0
+NMEMS:  DB    "Bank 1: what programs see    ",0
+        DB    "Bank 0: the system's         ",0
+        DB    "The VDC's: screen and letters",0
+NVIEWS: DB    "hex and text",0
+        DB    "hex         ",0
+        DB    "text        ",0
+KEYHLP: DB    " Up  Down  Go to  View  Memory  Find  Next ",0
+WORDS:  DB    2,0, 7,'U', 13,'D', 20,'G', 26,'V', 34,'M', 40,'F', 46,'N', 255,0
+QGOTO:  DB    "Go to address:",0
+QFIND:  DB    "Find, text or hex:",0
+QCOL    EQU   22
+MNOHEX: DB    "An address is in hex, as C000.",0
+MLOOK:  DB    "Looking...",0
+MNOT:   DB    "Not found.",0
+MFND:   DB    "Found at "
+MFND1:  DB    "0000, the first byte shown.  N: the next one",0
+WPOS:   DW    0
+TOP:    DW    0
+MEM:    DB    0                 ; 0 bank 1, 1 bank 0, 2 the VDC's
+VIEW:   DB    0                 ; 0 both, 1 hex, 2 text
+PLEN:   DB    0                 ; what to find: its length, 1: a text, itself
+FOLD:   DB    0
+PAT:    DS    FLEN
+AT:     DW    0
+LEFT:   DW    0
+FOUND:  DW    0
+QUEST:  DW    0
+FLD:    DB    0
+FIELD:  DS    FLEN
+LINE:   DS    WIDE
+BUF:    DS    BLOCK
+SCAN    EQU   BLOCK-FLEN        ; looked at in a block: a find fits behind
+        DB    0
+        IF    $ > ACCEND
+          ERROR "too long for an accessory"
+        ENDIF

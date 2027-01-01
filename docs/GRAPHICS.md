@@ -306,7 +306,8 @@ Since 2026-12-31 it has TWIN's menu bar over the picture (docs/TWIN.md "Menus an
 
 - **PICK** is the space bar or the left button, **DONE** RETURN or the right one.
 - **A menu** opens by a click on its title or its first letter, the last one again by DONE. An item: a click, its key, its first letter.
-- **Desk**: About, and the desk accessories on the disk, in windows over the picture ([TWIN.md](TWIN.md) "Accessories over a picture").
+- **Desk**: About, and the desk accessories on the disk, in windows over the picture ([TWIN.md](TWIN.md) "Accessories over a picture"); none when the picture leaves no room for
+  them. Top right: the memory left for the picture, and its name.
 - **File**: New (^N), Open (^O), Save (^W), Exit (^Q), with file dialogs and alerts. The picture's name is at the bar's right end; a new one is offered
   as PICTURE.GEM, PICTURE2.GEM ...
 - **Edit**: Undelete (U), Move (M), Copy, Scale, Front, Back, Group (^G), Ungroup (^U), Delete (DEL), Select in a box (X), Select all (^A), Next element (TAB). What cannot be done now is grey.

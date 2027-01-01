@@ -149,6 +149,91 @@ until Games
 without """ + folder + """
 """, img)
 
+    def test_desk_tab(self):
+        """TWDESK: TAB goes from the windows to the desktop, where the cursor keys and RETURN open a drive, and on to the windows"""
+        self.script("""wait 60
+type MODE CO80\\r
+type TWDESK A:\\r
+until Games
+expect K free
+wait
+send m
+until K used, 5
+wait
+send \\t
+until Games
+wait
+send \\t
+run 2
+send \\x18\\x18\\r
+until K used, 5
+wait
+send x
+wait
+without K used, 5
+expect Games
+send \\t
+run 2
+send \\x18\\x18\\r
+until K used, 5
+rom
+""".replace("\\\\", "\\"), image("cpm22.d81", "cpm22.d81"))
+
+    def start_from_m(self, img):
+        """the question at a cold boot: Y, another key, none"""
+        q = "Start from M:?"
+        out = self.script("""wait 60
+type CONFIG BOOT\\r
+wait
+without QQ
+type PIP M:=CLS.COM\\r
+wait
+type CONFIG BOOT\\r
+until QQ
+run 8
+type CLS\\r
+run 3
+without QQ
+type CONFIG BOOT\\r
+until QQ
+send n
+run 2
+type DIR CONFIG.COM\\r
+expect CONFIG   COM
+type CLS\\r
+type CONFIG BOOT\\r
+until QQ
+send y
+run 4
+type DIR\\r
+expect M: CLS
+text
+""".replace("\\\\", "\\").replace("QQ", q), img)
+        self.assertIn("M>", out)
+
+    def test_start_from_m_boot(self):
+        """two real cold boots with the same REU: the question, and the answer no; with START=A: none"""
+        reu, disk = os.path.join(self.dir, "x.reu"), image("cpm22.d81", "cpm22.d81")
+        d = os.path.join(self.dir, "d.d81")
+        shutil.copy(disk, d)
+        self.script("until A>\\nwait\\ntype PIP M:=CLS.COM\\\\r\\nwait\\n".replace("\\\\", "\\").replace("\\n", "\n"), "-w", "-reufile", reu, d)
+        self.script("until Start from M:?\nrun 2\nsend n\nuntil A>\nrom\n", "-reufile", reu, d)
+        self.script("until Start from M:?\nrun 8\nexpect A>\nrom\n", "-reufile", reu, d)
+        self.script("until Start from M:?\nrun 2\nsend Y\nuntil M>\nrom\n", "-reufile", reu, d)
+        ini = os.path.join(self.dir, "c.ini")
+        with open(ini, "wb") as f:
+            f.write(b"[DRIVES]\r\nSTART=A:\r\n\x1a")
+        img = os.path.join(TOP, "build", "cpmimg")
+        subprocess.run([img, d, "era", "14:CONFIG.INI"], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([img, d, "put", "-u", "14", ini + "=CONFIG.INI"], check=True, stdout=subprocess.DEVNULL)
+        self.script("until A>\nrun 9\nwithout Start from M:?\nrom\n", "-reufile", reu, d)
+
+    def test_start_from_m_22(self):
+        self.start_from_m(image("cpm22.d81", "cpm22.d81"))
+
+    def test_start_from_m_3(self):
+        self.start_from_m(image("cpm3/cpm3.d81", "cpm3.d81"))
+
     def test_desk_back(self):
         """a program from TWDESK and back: both windows as they were, at once: from the video chip's memory"""
         for img, folder in (image("cpm22.d81", "cpm22.d81"), "A1: Assemblers"), (image("cpm3/cpm3.d81", "cpm3.d81"), "A2: Applications"):

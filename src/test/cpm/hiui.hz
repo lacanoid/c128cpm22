@@ -700,3 +700,29 @@ asm proc hi_key() -> byte in A trusted {
         LD    E,0FFh
         JP    5
 }
+
+// ------------------------------------------------------------- free memory
+
+var bar_free_was: word           // what is shown, FFFFh: nothing
+/// "12.3K free" in the bar, left of the name at its end; only drawn when it changed
+proc bar_free(bytes: word) {
+    var tenths = ((bytes & 1023) * 10) >> 10
+    var k = lo(bytes >> 10)
+    var now = word(k) << 4 | tenths
+    if now == bar_free_was { return }
+    bar_free_was = now
+    var tens: byte = '0'
+    while k >= 10 {
+        k -= 10
+        tens++
+    }
+    if tens == '0' { tens = ' ' }
+    ui_start()
+    *ui_end = tens
+    *(ui_end + 1) = '0' + k
+    *(ui_end + 2) = '.'
+    *(ui_end + 3) = '0' + lo(tenths)
+    ui_end += 4
+    ui_put("K free")
+    ui_write(0, 59, 10, UI_PLAIN)
+}

@@ -68,6 +68,10 @@ at the UK Mirror Service.
 
 No data sheet of the 8563 VDC was found.
 
+For the VDC's interlaced modes (docs/VDCMODES.md):
+[Fred Bowen's 640 x 480 program](https://www.commodore-128.org/index.php?msg=2623) on the commodore-128.org forum, and how VICE draws them,
+[vdc.c](https://raw.githubusercontent.com/VICE-Team/svn-mirror/main/vice/src/vdc/vdc.c).
+
 ## Reading
 
 - *Commodore 128 Programmer's Reference Guide*: the MMU, the

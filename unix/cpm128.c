@@ -206,6 +206,8 @@ static void tick(void) {
 
 /* ------------------------------------------------------------------ the REU */
 static u8 *reu, rr[16]; static u32 reusize = 512 << 10;
+static const char *reufile;             /* -reufile: what is in it at the start, and with -w kept there at the end */
+static void reukeep(void) { FILE *h = fopen(reufile, "wb"); if (!h || fwrite(reu, 1, reusize, h) != reusize || fclose(h)) perror(reufile); }
 static void reugo(u8 c) {
     u32 a = rr[4] | rr[5] << 8, b = rr[6] | rr[7] << 8 | rr[8] << 16, n = rr[9] | rr[10] << 8;
     u8 keep[16], fix = rr[0xF]; memcpy(keep, rr, 16);
@@ -842,6 +844,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-w")) saving = 1;
         else if (!strcmp(argv[i], "-ntsc")) { SEC = 1022727; HZ = 60; }
         else if (!strcmp(argv[i], "-reu") && i + 1 < argc) reusize = atoi(argv[++i]) << 10;
+        else if (!strcmp(argv[i], "-reufile") && i + 1 < argc) reufile = argv[++i];
         else if (!strcmp(argv[i], "-chargen") && i + 1 < argc) rom = argv[++i];
         else if (!strcmp(argv[i], "-print") && i + 1 < argc) { if (!(printer = fopen(argv[++i], "wb"))) { perror(argv[i]); return 2; } }
         else if (!strcmp(argv[i], "-speed") && i + 1 < argc) speed = atof(argv[++i]);
@@ -852,10 +855,15 @@ int main(int argc, char **argv) {
         else if (argv[i][0] != '-' && n < 4) im[n++] = argv[i];
         else { n = 0; break; }
     }
-    if (!n) { fprintf(stderr, "usage: cpm128 [-s SCRIPT] [-w (changes go to the images)] [-reu K (0: none)] [-speed N (1: a C128's)]\n"
+    if (!n) { fprintf(stderr, "usage: cpm128 [-s SCRIPT] [-w (changes go to the images)] [-reu K (0: none)] [-reufile FILE] [-speed N (1: a C128's)]\n"
         "              [-print FILE] [-chargen FILE] [-show text|iterm|kitty] [-ntsc] [-stats] [-profile] [-answers] IMAGE [IMAGE for drive 9 ...]\n"); return 2; }
     for (int i = 0; i < n; i++) if (!insert(8 + i, im[i])) return 2;
     if (reusize) reu = calloc(1, reusize);
+    if (reu && reufile) {
+        FILE *h = fopen(reufile, "rb");
+        if (h) { if (fread(reu, 1, reusize, h) != reusize) fprintf(stderr, "%s: shorter than the REU (-reu K)\n", reufile); fclose(h); }
+        if (saving) atexit(reukeep);
+    }
     if (top) prof = calloc(1 << 17, sizeof *prof);
     boot(rom);
     if (scr) { FILE *f = strcmp(scr, "-") ? fopen(scr, "r") : stdin; if (!f) { perror(scr); return 2; } sname = scr; n = script(f); }

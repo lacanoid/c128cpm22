@@ -4818,14 +4818,36 @@ CLOSET: CALL  SELOFF
         CP    0FFh
         JR    Z,BOING
         JP    WCLOSE
-NEXTWN: CALL  SELOFF
+; TAB: the next window, and after the last one the desktop's icons (the user)
+NEXTWN: LD    HL,TABN
+        LD    A,(SELW)
+        CP    SDESK
+        JR    Z,NXT3            ; from the desktop: the windows again
+        LD    BC,NWIN*256       ; C = how many there are
+NXT1:   LD    A,B
+        DEC   A
+        CALL  WADDR
+        LD    A,(IX+4)
+        OR    A
+        JR    Z,NXT2
+        INC   C
+NXT2:   DJNZ  NXT1
+        INC   (HL)
+        LD    A,(HL)
+        CP    C
+        JR    C,NXT4
+        LD    (HL),0
+        JP    KICON
+NXT3:   LD    (HL),0
+NXT4:   CALL  SELOFF
         JP    NEXTW
+TABN:   DB    0                 ; windows since the desktop
 REREAD: CALL  GETTOP
         CP    0FFh
         JR    Z,BOING
         CALL  WXADR
         LD    A,(IY+0)
-        JR    RELDRV
+        JP    RELDRV
 FULLT:  CALL  GETTOP
         CP    0FFh
         JR    Z,BOING
@@ -6391,9 +6413,6 @@ VTRUNC: DB    0
 MODEP:  DW    0
 OLDMD:  DB    0,0,0
 OLDMS:  DB    0
-CMD2:   DB    0,"A:TWDESK "
-CMD2N   EQU   10
-        DS    118
 HFCB:   DB    0,"TWDESK  COM"
         DS    24
 PFCB:   DB    1,"DESKTOP INI"
@@ -6403,7 +6422,10 @@ CFCB:   DB    1,"CONFIG  INI"
 SFCB:   DB    1,"$$$     SUB"
         DS    24
 INBSZ   EQU   48
+CMD2:   DB    0,"A:TWDESK "
+CMD2N   EQU   10
 PRGEND:                         ; from here on not in the file
+        DS    118               ; (CMD2's)
 CMD1:   DS    256               ; (CP/M 3: both commands)
 WXT:    DS    16*NWIN
 WTT:    DS    24*NWIN

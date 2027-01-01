@@ -36,7 +36,7 @@ DELAY=20
 | | `SOUNDS=ALARMS` | a `.SFX` file on A:, user 4 or 0, instead of SYSTEM.SFX, the programs' sounds (docs/CONSOLE.md "Sounds"); `SOUNDS=OFF`: the BIOS's own few |
 | `[MOUSE]` | `MOUSE=ON`, `SHAPE=ARROW`, `COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
 | `[DRIVES]` | `A=8`, `B=10` | the devices of A: and B: |
-| | `START=M:` | the first drive; without it, as `REU BOOT` says |
+| | `START=M:` | the first drive; without it, as `REU BOOT` says, or the question about M: (below) |
 | `[SYSTEM]` | `SHELL=TWDESK` | a command to start with, instead of the `A>` prompt (below) |
 | | `PATH=M:,A:` | CP/M 3: the drives where commands are looked for (below) |
 | | `PRT=4` | the printer's device; `PRT=4,ASCII`, `PRT=OFF` ([DEVICES.md](DEVICES.md)) |
@@ -53,6 +53,9 @@ its lines (`KBD`, `SOUND`, `MOUSE`, `DRIVE`, `OPEN`), so `DELAY=20` in
 first section are whole MODE settings: an old `CONFIG.SYS` works as it is
 after `REN CONFIG.INI=CONFIG.SYS`. A section with another name is left
 alone.
+
+**Start from M:?** When the system starts from A:, nothing says `START=` and there are programs (`.COM`, user area 0) on the RAM disk, CONFIG asks (the user,
+2027-01-01). Y goes on from M:; any other key, or none for 5 seconds, from A:. `START=A:` turns the question off. `REU BOOT ON` starts from M: without asking.
 
 **[CLOCK]** sets the system's clock at each cold boot (the user, 2026-12-29). `SET=NET` asks the WiC64 for the time (docs/NETWORK.md),
 as `NET TIME SET` does; the hours after it (`+1`, `-3:30`) correct it, as the WiC64 does not know about summer time everywhere. CONFIG starts

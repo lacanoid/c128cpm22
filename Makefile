@@ -228,6 +228,7 @@ $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/acca
 # desk accessories (docs/TWIN.md): code at C000
 ACCNAMES = calc calendar charmap control keycaps mines notepad puzzle sounds
 ACCS = $(foreach f,$(ACCNAMES),$(B)/$(f).acc)
+# (MEMORY.ACC: CP/M 3's and the desktop disk only, the others are full)
 $(B)/keycaps.acc: src/bios/kbtab.z80
 $(B)/calendar.acc $(B)/control.acc: src/test/cpm/clkdate.inc src/test/cpm/systime.inc
 $(B)/%.acc: src/test/cpm/%.z80 src/test/cpm/accapi.inc src/test/cpm/accwin.inc | $(B)
@@ -1187,7 +1188,8 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
-C3DEPS = $(CFG) $(PLOTDEPS) $(B)/gsxplot.com $(B)/meta.prl $(B)/twmines.com $(B)/twsol.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+$(B3)/cpm3.d81: ACCNAMES += memory
+C3DEPS = $(CFG) $(B)/memory.acc $(PLOTDEPS) $(B)/gsxplot.com $(B)/meta.prl $(B)/twmines.com $(B)/twsol.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -1336,6 +1338,7 @@ $(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.c
 	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(DT)/deskccp.p $(DT)/deskccp.bin
 	cat $(DT)/deskccp.bin $(B)/twdesk.com > $@
 	test `wc -c < $@` -le 4096
+$(DTDISK): ACCNAMES += memory
 $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin $(DT)/config.com $(DT)/helpdt.hlp $(C3DEPS) \
 	$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt $(B)/twclock.com $(B)/twclock.scr $(FREEDEPS) $(B)/reuinst.app $(addprefix $(B)/,$(PLOTS7))
 	$(PYTHON) tools/mkd64.py $@ --boot $(DT)/loader.bin --prg "BIOS8502=$(DT)/bios8502.bin,$(B85_LOAD)" --name "DESKTOP" --cpm1581 \

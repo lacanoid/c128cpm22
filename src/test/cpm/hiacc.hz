@@ -2,7 +2,9 @@
 // text screen, in windows that move over the picture. `uses` it after shell.hz, hiui.hz and twui.hz.
 //
 //     acc_find(&items[2], ACCESSORY)           items for a menu (acclist.hz)
-//     acc_run(n, room)                         runs one. room: ACC_SIZE bytes below ACC_FROM, free just now
+//     acc_fits(room)                           can one run? Else it should not be in the menu
+//     acc_run(n, room)                         runs one. room: ACC_SIZE bytes below ACC_FROM, free just now; less if acc_keep
+//                                              says from where on memory has anything to keep (GSXPLOT: nothing below GSX)
 //
 // An accessory is code for C000h. GSX.SYS, its driver and the program's own things may be there: they are put into `room`
 // meanwhile, and BDOS calls go past GSX. Nothing calls GSX until the accessory's window is closed.
@@ -278,12 +280,26 @@ TWCM:   JP    CMCALL
         INCLUDE "twclip.inc"
 }
 
+var acc_keep: word              // what is below need not be kept; 0: ACC_FROM, all of it
+/// From here on it is kept
+proc acc_kept() -> word {
+    if acc_keep < ACC_FROM { return ACC_FROM }
+    if acc_keep > ACC_TO { return ACC_TO }
+    return acc_keep
+}
+/// Is there memory for an accessory, with GSX where it is?
+proc acc_fits(room: *byte) -> bool {
+    var top = (*(6 as *word)) as *byte              // GSX.SYS: JP to itself, JP to the BDOS
+    return *(top + 3) == 0xC3 && *((top + 4) as *word) >= ACC_TO && room as word <= ACC_FROM - (ACC_TO - acc_kept())
+}
 /// Accessory n over the picture. `room` as above.
 proc acc_run(n: byte, room: *byte) -> byte {
     var top = (*(6 as *word)) as *byte              // GSX.SYS: JP to itself, JP to the BDOS
     var past = *((top + 4) as *word)
-    if *(top + 3) != 0xC3 || past < ACC_TO || room as word > ACC_FROM - ACC_SIZE { return ACC_NO_ROOM }
-    copy(room, ACC_FROM as *byte, ACC_SIZE)
+    if !acc_fits(room) { return ACC_NO_ROOM }
+    var from = acc_kept()
+    var n_kept = ACC_TO - from
+    if n_kept != 0 { copy(room, from as *byte, n_kept) }
     *(6 as *word) = past
     var user = bdos(32, 0xFF)
     var f = 0x5C as *Fcb
@@ -311,7 +327,7 @@ proc acc_run(n: byte, room: *byte) -> byte {
         hi_end()
         hi_time = false
     }
-    copy(ACC_FROM as *byte, room, ACC_SIZE)
+    if n_kept != 0 { copy(from as *byte, room, n_kept) }
     *(6 as *word) = top as word
     bdos(26, 0x80)
     return how
