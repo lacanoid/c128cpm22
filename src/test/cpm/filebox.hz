@@ -23,8 +23,7 @@ var file_home:  byte            // the user area we were started in
 var file_type:  *byte
 
 var file_names:  byte[2048]     // 16 bytes each, as twui.hz's lists have them: "NAME.TYP"
-var file_drives: byte[256]      // "A:"
-var file_users:  byte[256]      // "0"
+var file_both:   byte[256]      // 16 each, as lists are: "A:", and from the eighth on "0"
 var file_list:   List
 var file_dlist:  List
 var file_ulist:  List
@@ -145,7 +144,7 @@ proc file_start() {
     file_drive = bdos(25, 0)
     if CMV3 != 0 { bdos(45, 0xFF) }
     for i in 0..16 {
-        file_number(&file_users[0] + (word(i) << 4), i)
+        file_number(&file_both[8] + (word(i) << 4), i)
         if file_select(i, 1) != 0 { drvs[i] = 1 }
     }
     file_select(file_drive, 1)
@@ -154,14 +153,14 @@ proc file_start() {
     file_dlist.count = 0
     for i in 0..16 {
         if drvs[i] != 0 {
-            var p = &file_drives[0] + (word(file_dlist.count) << 4)
+            var p = &file_both[0] + (word(file_dlist.count) << 4)
             *p = i + 'A'
             *(p + 1) = ':'
             file_dlist.count++
         }
     }
-    file_dlist.items = &file_drives[0]
-    file_ulist.items = &file_users[0]
+    file_dlist.items = &file_both[0]
+    file_ulist.items = &file_both[8]
     file_ulist.count = 16
     file_list.items = &file_names[0]
 }
@@ -173,7 +172,7 @@ proc file_end() {
 /// Drive n is the chosen one in the list.
 proc file_at_drive(n: byte) {
     file_drive = n
-    for i in 0..file_dlist.count { if file_drives[word(i) << 4] == n + 'A' { file_dlist.chosen = i } }
+    for i in 0..file_dlist.count { if file_both[word(i) << 4] == n + 'A' { file_dlist.chosen = i } }
 }
 
 // ------------------------------------------------------------- names
@@ -283,7 +282,7 @@ proc file_box(title: *byte, button: *byte, type: *byte) -> bool {
                 ui_show()
             }
             'D' {
-                file_drive = file_drives[word(file_dlist.chosen) << 4] - 'A'
+                file_drive = file_both[word(file_dlist.chosen) << 4] - 'A'
                 file_read()
             }
             'U' {

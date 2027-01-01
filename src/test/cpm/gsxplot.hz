@@ -24,6 +24,7 @@ uses "float.hz"
 uses "expr.hz"
 const BESIDE = true
 uses "plotter.hz"
+uses "handover.hz"
 
 const ESC = 27
 
@@ -32,9 +33,7 @@ const ESC = 27
 const FULL = 60
 var control: word[12]
 var ints:    word[80]
-var spots:  word[120]          // FULL places
-var ints_out:   word[80]
-var points_out: word[24]
+var spots:  word[120]          // FULL places; the answers come here, too: nobody reads more than the first
 var block: word[5]
 
 proc gsx(function: word, n_points: word, n_ints: word) {
@@ -51,9 +50,13 @@ proc set(function: word, value_: word) {
 // Lines are kept until there is one that does not go on, or another pen: one call for all of them.
 var n_line: byte
 var line_x: word                // the last place
+var as_marks: bool              // they are places of signs
 var line_y: word
 proc flush() {
-    if n_line > 1 { gsx(6, word(n_line), 0) }
+    if as_marks {
+        gsx(7, word(n_line), 0)
+        as_marks = false
+    } else if n_line > 1 { gsx(6, word(n_line), 0) }
     n_line = 0
 }
 /// The tube's places as GSX has them; the picture is below the bar and the line for messages
@@ -68,6 +71,16 @@ proc put_place(x: word, y: word) {
 proc move(x: word, y: word) {
     flush()
     put_place(x, y)
+}
+data mark_kinds: byte[] = { 2, 5, 3, 4, 1, 2 }              // plus, cross, star, box, dot
+proc mark_at(x: word, y: word, n: byte) {
+    if !as_marks {
+        flush()
+        set(18, word(mark_kinds[n]))
+        as_marks = true
+    }
+    put_place(x, y)
+    if n_line == FULL { flush() }
 }
 proc to(x: word, y: word) {
     if n_line == 0 { put_place(line_x, line_y) }
@@ -110,6 +123,7 @@ proc pen(n: byte) {
         if hi_plain { dash = dashes[n] }
     }
     set(17, word(colour))
+    set(20, word(colour))
     set(15, word(dash))
 }
 proc solid() {
@@ -121,14 +135,16 @@ proc new_page() {
     on_page = false
     drawn = false
     gsx(3, 0, 0)
-    menu_bar()
+    if !saving { menu_bar() }
     pen(PLAIN)
 }
 
 // ------------------------------------------------------------- what is said
 
 /// Row 1
+var saving: bool                // the plot goes into a file: GSX has another driver then, and there is no picture to write on
 proc message(s: *byte) {
+    if saving { return }
     ui_start()
     ui_put(" ")
     ui_put(s)
@@ -136,9 +152,13 @@ proc message(s: *byte) {
 }
 var n_dots: byte
 proc working(first: bool) {
-    if first {
-        message("The heights ... ^C stops")
-        n_dots = 28
+    if saving {
+        bdos(6, '.')
+        return
+    }
+    if first || n_dots == 79 {
+        message("Working it out ... ^C stops")
+        n_dots = 30
         return
     }
     TWAT = 0x07
@@ -152,7 +172,7 @@ proc get_key() -> byte {
 }
 // what print and wrong commands say, for a box: lines with a 0 behind each
 const WIDEST = 66
-var said:   byte[560]
+// (`said` is the file list's memory: no file dialog is open then, and no surface is being worked out)
 var said_n: word
 var said_w: byte                // letters in the last line
 var said_l: byte                // lines
@@ -161,14 +181,14 @@ proc say_text(s: *byte) {
     while *p != 0 {
         if said_w == WIDEST { new_line() }
         if said_l == 8 { return }
-        said[said_n] = *p++
+        file_names[said_n] = *p++
         said_n += 1
         said_w++
     }
 }
 proc new_line() {
     if said_w == 0 { return }
-    said[said_n] = 0
+    file_names[said_n] = 0
     said_n += 1
     said_w = 0
     said_l++
@@ -223,6 +243,8 @@ var desk_items: Item[15]
 data file_items: Item[] = {
     { "Open commands...", 'O' },
     { "Save commands...", DO_SAVE },
+    { "Save picture...", 'V' },
+    { "Open in GSXDRAW...", 'I' },
     { "", 0 },
     { "Plot a data file...", 'D' },
     { "", 0 },
@@ -274,7 +296,7 @@ proc menu_bar() {
 proc is_surface() -> bool { return last[0] == 's' }
 proc item_state(k: byte) -> byte {
     switch k {
-        'R', DO_SAVE { if last[0] == 0 { return UI_OFF } }
+        'R', 'V', 'I', DO_SAVE { if last[0] == 0 { return UI_OFF } }
         K_LEFT, K_RIGHT, K_UP, K_DOWN { if !is_surface() { return UI_OFF } }
         'G' { if grid { return UI_CHECKED } }
         'N' { if !no_key { return UI_CHECKED } }
@@ -346,32 +368,33 @@ proc ask(name: *byte, hint: *byte, to_: *byte) -> bool {
     return ok && *to_ != 0
 }
 
-var s_title: byte[41]
-var s_x:     byte[41]
-var s_y:     byte[41]
-var s_ranges: byte[78]          // 26 each: from:to
-var s_samples: byte[5]
-var s_rows:    byte[5]
-var s_view:    byte[9]
+// The fields of the settings are in the file list's memory, behind what is said
+const S_TITLE   = 600
+const S_X       = 641
+const S_Y       = 682
+const S_RANGES  = 723           // 26 each: from:to
+const S_SAMPLES = 801
+const S_ROWS    = 806
+const S_VIEW    = 811
 data set_parts: Part[] = {
     { UI_TEXT,  2, 3, 9, "Title", 0, "", 0 },
-    { UI_EDIT,  2, 13, 41, "", 0, &s_title[0], 40 },
+    { UI_EDIT,  2, 13, 41, "", 0, &file_names[S_TITLE], 40 },
     { UI_TEXT,  3, 3, 9, "Across", 0, "", 0 },
-    { UI_EDIT,  3, 13, 41, "", 0, &s_x[0], 40 },
+    { UI_EDIT,  3, 13, 41, "", 0, &file_names[S_X], 40 },
     { UI_TEXT,  4, 3, 9, "Up", 0, "", 0 },
-    { UI_EDIT,  4, 13, 41, "", 0, &s_y[0], 40 },
+    { UI_EDIT,  4, 13, 41, "", 0, &file_names[S_Y], 40 },
     { UI_TEXT,  6, 3, 9, "x from:to", 0, "", 0 },
-    { UI_EDIT,  6, 13, 16, "", 0, &s_ranges[0], 24 },
+    { UI_EDIT,  6, 13, 16, "", 0, &file_names[S_RANGES], 24 },
     { UI_TEXT,  7, 3, 9, "y from:to", 0, "", 0 },
-    { UI_EDIT,  7, 13, 16, "", 0, &s_ranges[26], 24 },
+    { UI_EDIT,  7, 13, 16, "", 0, &file_names[S_RANGES + 26], 24 },
     { UI_TEXT,  8, 3, 9, "z from:to", 0, "", 0 },
-    { UI_EDIT,  8, 13, 16, "", 0, &s_ranges[52], 24 },
+    { UI_EDIT,  8, 13, 16, "", 0, &file_names[S_RANGES + 52], 24 },
     { UI_TEXT,  6, 31, 16, "Points a curve", 0, "", 0 },
-    { UI_EDIT,  6, 48, 6, "", 0, &s_samples[0], 4 },
+    { UI_EDIT,  6, 48, 6, "", 0, &file_names[S_SAMPLES], 4 },
     { UI_TEXT,  7, 31, 16, "Lines, surface", 0, "", 0 },
-    { UI_EDIT,  7, 48, 6, "", 0, &s_rows[0], 4 },
+    { UI_EDIT,  7, 48, 6, "", 0, &file_names[S_ROWS], 4 },
     { UI_TEXT,  8, 31, 16, "Height, turn", 0, "", 0 },
-    { UI_EDIT,  8, 48, 6, "", 0, &s_view[0], 6 },
+    { UI_EDIT,  8, 48, 6, "", 0, &file_names[S_VIEW], 6 },
     { UI_BUTTON, 10, 15, 10, "OK", 'O', "", 0 },
     { UI_BUTTON, 10, 31, 10, "Cancel", 'C', "", 0 },
 }
@@ -393,11 +416,12 @@ proc run(p: *byte) {                                // one line; what was said c
         run_files()
     }
     flush()
+    if saving { return }                            // (what is wrong is said when it is drawn on the screen again)
     new_line()
     message("")
     if said_n != 0 {
-        said[said_n] = 0
-        alert(&said[0], &ok_only)
+        file_names[said_n] = 0
+        alert(&file_names[0], &ok_only)
     }
 }
 proc made_now() {
@@ -407,16 +431,22 @@ proc made_now() {
 /// The last plot once more, with what has changed
 proc again() {
     if last[0] == 0 || stopped { return }
-    message("Working it out ... ^C stops")
     make()
     put_("replot")
     made_now()
 }
+/// The same once more: nothing else has changed than how it looks
+proc redo() {
+    if last[0] == 0 || stopped { return }
+    wrong = 0 as *byte
+    if !redraw() { again() }
+    flush()
+}
 proc settings_box() {
-    copy(&s_title, &title, 41)
-    copy(&s_x, &label_x, 41)
-    copy(&s_y, &label_y, 41)
-    var p = &s_ranges[0]
+    copy(&file_names[S_TITLE], &title, 41)
+    copy(&file_names[S_X], &label_x, 41)
+    copy(&file_names[S_Y], &label_y, 41)
+    var p = &file_names[S_RANGES]
     for i in 0..3 {
         out_ = p
         if ranges[i].set_low || ranges[i].set_high { put_range(&ranges[i]) }
@@ -429,9 +459,9 @@ proc settings_box() {
         if q as word > p as word { *(q - 2) = 0 }
         p += 26
     }
-    number_to(word(samples), &s_samples[0])
-    number_to(word(rows), &s_rows[0])
-    var v = number_to(tilt, &s_view[0])
+    number_to(word(samples), &file_names[S_SAMPLES])
+    number_to(word(rows), &file_names[S_ROWS])
+    var v = number_to(tilt, &file_names[S_VIEW])
     *v = ','
     number_to(turn, v + 1)
     set_box.title = "Settings"
@@ -444,10 +474,10 @@ proc settings_box() {
     ui_close()
     hi_end()
     if !ok { return }
-    copy(&title, &s_title, 41)
-    copy(&label_x, &s_x, 41)
-    copy(&label_y, &s_y, 41)
-    p = &s_ranges[0]
+    copy(&title, &file_names[S_TITLE], 41)
+    copy(&label_x, &file_names[S_X], 41)
+    copy(&label_y, &file_names[S_Y], 41)
+    p = &file_names[S_RANGES]
     for i in 0..3 {
         make()
         if *p == 0 { put_("un") }
@@ -464,11 +494,11 @@ proc settings_box() {
     }
     make()
     put_("set samples ")
-    put_(&s_samples[0])
+    put_(&file_names[S_SAMPLES])
     put_("; set isosamples ")
-    put_(&s_rows[0])
+    put_(&file_names[S_ROWS])
     put_("; set view ")
-    put_(&s_view[0])
+    put_(&file_names[S_VIEW])
     made_now()
     again()
 }
@@ -491,6 +521,7 @@ proc put_file() {
     put_("\"")
 }
 var key_name: byte[18]
+data gem_types:  byte[] = "GEM"
 data plt_types:  byte[] = "PLT"
 data data_types: byte[] = "DATTXTCSV"
 
@@ -507,9 +538,9 @@ proc keep_text() {
 proc open_screen(number_: byte) -> bool {
     for i in 0..10 { ints[i] = 1 }
     ints[0] = word(number_)
-    ints_out[0] = 0
+    spots[0] = 0
     gsx(1, 0, 10)
-    if ints_out[0] == 0 { return false }
+    if spots[0] == 0 { return false }
     hi_screen(number_)
     spots[0] = 0                                   // letters of 8 points
     spots[1] = 1180
@@ -525,8 +556,73 @@ proc show_in(number_: byte) -> bool {
     var ok = open_screen(number_)
     if !ok { open_screen(1) }
     new_page()
-    again()
+    redo()
     return ok
+}
+/// The last plot once more, into a .GEM file: GSX's workstation 31 (src/gsx/meta.hz)
+data in_file: byte[] = "Saving the picture ...\r\n$"
+/// False: there is none, and why was said. `go_on`: the screen is not wanted again
+proc save_picture(go_on: bool) -> bool {
+    write_name(&file, &key_name[0])
+    var two = hi_plain
+    var number_: byte = 1
+    if two { number_ = 2 }
+    if hi_tall { number_ = 3 }
+    gsx(2, 0, 0)
+    bdos(9, (&in_file) as word)
+    for i in 0..10 { ints[i] = 1 }
+    ints[0] = 31
+    spots[0] = 0
+    gsx(1, 0, 10)
+    var why: *byte = "META.PRL, the driver for it, is\0not on this disk.\0"
+    if spots[0] != 0 {
+        var n: word = 0
+        while key_name[n + 1] != 0 {
+            ints[n] = word(key_name[n + 1])
+            n += 1
+        }
+        control[5] = 100                            // its name
+        gsx(5, 0, n)
+        ints[0] = 0
+        if two { ints[0] = 1 }
+        control[5] = 102                            // black and white, or not
+        gsx(5, 0, 1)
+        set(22, 7)
+        saving = true
+        stopped = false
+        redo()
+        saving = false
+        var all = drawn
+        if !all { gsx(3, 0, 0) }                    // (stopped: not the half of it)
+        gsx(2, 0, 0)
+        why = 0 as *byte
+        stopped = !all
+        if spots[0] == 0 && all { why = "The picture was not saved:\0is the disk full?\0" }
+    }
+    var ok = why as word == 0 && !stopped
+    stopped = false
+    if ok && go_on { return true }
+    show_in(number_)
+    if why as word != 0 { alert(why, &ok_only) }
+    return ok
+}
+/// GSXDRAW with the picture that was just saved: by OPEN, which knows where it is
+proc open_it() {
+    write_name(&file, &key_name[0])
+    file_end()
+    if file_user != file_home {                     // the CCP's user area becomes the picture's
+        set_user(file_user)
+        *(4 as *byte) = *(4 as *byte) & 15 | file_user << 4
+    }
+    home = file_user
+    make()
+    put_("\x01A:OPEN")                              // (the first byte is for the length)
+    put_(&key_name[0])
+    *out_ = 0
+    if CMV3 != 0 { chain(&made[1]) }
+    made[0] = length(&made[1])
+    submit(&made[0])                                // (not to_ccp(): GSX is where the CCP was)
+    exit()
 }
 /// The surface is seen from elsewhere
 proc turn_it(k: byte) {
@@ -549,8 +645,12 @@ proc turn_it(k: byte) {
     made_now()
     again()
 }
+proc may_write() -> bool {
+    if bdos(17, (&file) as word) == 0xFF { return true }
+    return alert("There is a file of this name.\0", "Replace\0Cancel\0") == 1
+}
 /// False: the end
-proc command(k: byte) -> bool {
+proc do_it(k: byte) -> bool {
     switch k {
         'O' {
             if ask_file("Open commands", "Open", &plt_types) {
@@ -564,14 +664,17 @@ proc command(k: byte) -> bool {
         }
         DO_SAVE {
             if ask_file("Save commands", "Save", &plt_types) {
-                if bdos(17, (&file) as word) != 0xFF {
-                    if alert("There is a file of this name.\0", "Replace\0Cancel\0") != 1 { return true }
-                }
+                if !may_write() { return true }
                 make()
                 put_("save ")
                 put_file()
                 message("Saving ...")
                 made_now()
+            }
+        }
+        'V', 'I' {
+            if ask_file("Save picture", "Save", &gem_types) && may_write() {
+                if save_picture(k == 'I') && k == 'I' { open_it() }
             }
         }
         'D' {
@@ -593,7 +696,6 @@ proc command(k: byte) -> bool {
             }
             hi_end()
             if ok {
-                message("Working it out ... ^C stops")
                 make()
                 if k == 'S' { put_("splot ") } else { put_("plot ") }
                 if k == 'S' { put_(&surface_text[0]) } else { put_(&plot_text[0]) }
@@ -605,7 +707,6 @@ proc command(k: byte) -> bool {
             var ok = ask("Command", "as GPLOT has them: a = 3    f(x) = a*x    print f(2)    help", &command_text[0])
             hi_end()
             if ok {
-                message("Working it out ... ^C stops")
                 make()
                 put_(&command_text[0])
                 made_now()
@@ -628,11 +729,11 @@ proc command(k: byte) -> bool {
         }
         'G' {
             grid = !grid
-            again()
+            redo()
         }
         'N' {
             no_key = !no_key
-            again()
+            redo()
         }
         K_LEFT, K_RIGHT, K_UP, K_DOWN { turn_it(k) }
         DO_PLAIN {
@@ -652,6 +753,7 @@ proc command(k: byte) -> bool {
         else {
             if k >= DO_ACCESSORY && k < DO_ACCESSORY + ACC_MOST {
                 message("Loading ...")
+                in_memory = 0
                 switch acc_run(k - DO_ACCESSORY, free_memory) {
                     ACC_NOT { alert("The accessory is not on the disk.\0", &ok_only) }
                     ACC_NO_ROOM { alert("There is no room for it.\0", &ok_only) }
@@ -681,8 +783,8 @@ proc main() {
     block[0] = (&control[0]) as word
     block[1] = (&ints[0]) as word
     block[2] = (&spots[0]) as word
-    block[3] = (&ints_out[0]) as word
-    block[4] = (&points_out[0]) as word
+    block[3] = (&spots[0]) as word
+    block[4] = (&spots[90]) as word
     if !hi_find() || !open_screen(1) { fail(&no_gsx) }
     hi_letters_ready()
     desk_menu()
@@ -699,6 +801,7 @@ proc main() {
     copy(&surface_text[0], "x*x-y*y", 8)
     if named {
         make()
+        message("Reading ...")
         put_("load \"")
         put_(&command_text[0])
         put_("\"")
@@ -709,7 +812,7 @@ proc main() {
     var k: byte = 0
     if last[0] == 0 { k = 'P' }                     // there is nothing yet: the first thing to do
     loop {
-        if k != 0 && item_state(k) & UI_OFF == 0 { if !command(k) || ends { break } }
+        if k != 0 && item_state(k) & UI_OFF == 0 { if !do_it(k) || ends { break } }
         if last[0] == 0 { message("P: a function, S: a surface, D: a data file; RETURN: the menus") } else if is_surface() {
             message("Cursor keys: from elsewhere    P, S, D: another plot    RETURN: the menus")
         } else { message("P, S, D: another plot    E: settings    RETURN: the menus") }

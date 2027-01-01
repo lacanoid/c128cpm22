@@ -838,6 +838,10 @@ desktop disk has plots in user area 7, no CWORDLE. Since GSXPLOT and GSXDRAW rea
 TWDESK: what must survive a program is in PICTB (twdesk.z80; APPT was missing until 2027-01-01: DESKTOP.INI got rubbish); a drive `@` in DESKTOP.INI = where TWDESK started, M: or A:.
 cpm128 writes to the disk file with `-w` only.
 In films/record.py keep `self.opts` (change single entries): without -80col and -drive8type 1581 VICE stays black. gsxdraw.com: limit 26624 now.
+**GSXPLOT saves .GEM** (the user, 2027-01-01: "you can use GSX metafile"; docs/GRAPHICS.md "A picture in a file"): META.PRL, GSX workstation 31, src/gsx/meta.hz; its whole
+length with variables must stay within 0C00h (4 bytes left), the first driver's room. gemhead.hz is shared with GEM.FTS. With GSX loaded on CP/M 2.2 the CCP is overwritten: go on through `$$$.SUB`
+(handover.hz submit), not to_ccp. Plots stay in memory, so Grid, Names, saving only draw again. "It started when I moved the mouse": it was computing in silence (BEATS 35 s in VICE);
+it shows dots now. Test scripts: give a surface 50 s before the next key, or the keys land in its title.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

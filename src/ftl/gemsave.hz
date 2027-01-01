@@ -21,6 +21,7 @@ limit 6144
 uses "drawing.hz"
 uses "measure.hz"
 uses "ftlcall.hz"
+uses "gemhead.hz"
 
 asm head {
         JP    FTSGO
@@ -30,25 +31,10 @@ FTSGO:
 }
 
 const RECORD = 128
-const NONE   = 0xFFFF
-const OUR_FILE   = 0x5847
-const OUR_NOTE   = 0x5848
-const OUR_GROUP  = 0x5900
-const WIDE   = 32767
-const TALL   = 20480
-const LETTER = 819              // a letter of size 1: 8 rows of 200
 
 var job:     *Job
 var at_byte: byte
 var wrong:   bool               // reading: this is not ours
-
-// GEM's numbers for our colours and hatches
-data colours: byte[] = { 0, 2, 3, 4, 5, 6, 7, 1 }
-data hatches: byte[] = { 4, 5, 1, 2, 6, 3 }
-// the head, and the first call as far as our name
-data first_words: word[] = { NONE, 24, 101, 2, 0, 0, WIDE, TALL, 2560, 1600, 0, TALL, WIDE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 6, 99, OUR_FILE }
-const FIRST = 29
-data name: byte[] = "GSXDRAW1"
 
 /// Our y as the file's; `odd`: it is one more than ours() makes of that
 var odd: bool

@@ -28,7 +28,7 @@ class Gsxplot(unittest.TestCase):
         self.img("era", "2:*.TXT")
         b = os.path.join(TOP, "build")
         for f, n in (COM, "GSXPLOT.COM"), (b + "/hills.plt", "HILLS.PLT"), (b + "/days.dat", "DAYS.DAT"), (b + "/gsx.sys", "GSX.SYS"), \
-                (b + "/ddc128.prl", "DDC128.PRL"), (b + "/ddc400.prl", "DDC400.PRL"):
+                (b + "/ddc128.prl", "DDC128.PRL"), (b + "/ddc400.prl", "DDC400.PRL"), (b + "/meta.prl", "META.PRL"):
             self.img("era", "0:" + n)
             subprocess.run([IMG, self.disk, "put", "-u", "0", f + "=" + n], check=True, stdout=subprocess.DEVNULL)
 
@@ -132,6 +132,45 @@ png %s
         for c in CYAN, YELLOW, GREEN, MAGENTA, RED, WHITE:
             self.assertGreater(self.count(a, c), 40, c)
         self.assertNotEqual(self.colours("b"), self.colours("c"))
+
+    def test_picture(self):
+        """a plot saved as .GEM looks the same in GSXDRAW; Grid needs no new arithmetic"""
+        b = os.path.join(TOP, "build")
+        for what in "1:*.*", "2:TE.*", "5:*.*", "3:*.*":
+            self.img("era", what)
+        for f, n, u in ("gsxdraw.com", "GSXDRAW.COM", "2"), ("gem.fts", "GEM.FTS", "0"), ("gem.ftd", "GEM.FTD", "0"), ("open.com", "OPEN.COM", "0"):
+            self.img("era", "%s:%s" % (u, n))
+            subprocess.run([IMG, self.disk, "put", "-u", u, "%s/%s=%s" % (b, f, n)], check=True, stdout=subprocess.DEVNULL)
+        for name, keys in ("s", "send s\nrun 1\nsend \\r\nrun 50"), ("p", "send p\nrun 1\nsend \\x15sin(x), cos(x) with points, x/12 with impulses\\r\nrun 50"):
+            self.script("""send \\x1b
+run 1
+%s
+png %s
+send v
+run 6
+send TEST\\r
+run 70
+png %s
+send i
+run 6
+send \\r
+run 2
+send r
+run 90
+png %s
+""" % (keys, self.p("a"), self.p("b"), self.p("c")))
+            a, c = self.colours("a"), self.colours("c")
+            b_ = self.colours("b")
+            self.assertEqual([(y, x) for y in range(16, 200) for x in range(640) if a[y][x] != b_[y][x]][:5], [], name)
+            lit = [(y, x) for y in range(20, 200) for x in range(640) if a[y][x] != (0, 0, 0)]
+            self.assertGreater(len(lit), 2000)
+            # every point is there, at most one aside (the file has 32767 steps, GSX 32768); most are in the same place
+            black = (0, 0, 0)
+            gone = [(y, x) for y, x in lit if all(c[min(y + j, 199)][min(max(x + i, 0), 639)] == black for j in (-1, 0, 1) for i in (-1, 0, 1))]
+            self.assertLess(len(gone), 20, (name, gone[:20]))      # (an element's frame is XORed: a few)
+            self.assertGreater(sum(a[y][x] == c[y][x] for y, x in lit) / len(lit), .85, name)
+            self.assertNotIn(b"TEST.$$$", self.img("dir", "0:*.*"))
+            self.img("era", "0:TEST.GEM")
 
     def test_hills(self):
         """the example, by a key, by the button; it is saved, and what is saved draws the same"""

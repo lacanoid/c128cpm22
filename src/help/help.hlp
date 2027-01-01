@@ -658,7 +658,8 @@ CTRL C stops a long one. 1/2 is 0.5 here (in gnuplot 0).
 {GSP}where, how many points. Style: lines, points, boxes ... View: the grid,
 {GSP}monochrome, 640 x 400; the cursor keys show a surface from elsewhere.
 {GSP}Plot > Command takes all that GPLOT knows: a = 3, f(x) = a*x, print f(2).
-{GSP}File > Save writes such commands, for GPLOT too. CTRL C or ESC stops.
+{GSP}File > Save commands writes such, for GPLOT too; Save picture a .GEM file;
+{GSP}Open in GSXDRAW goes on there with it. CTRL C or ESC stops.
 @TWWW
 TWWW - a web browser, through a WiC64 on the user port
 

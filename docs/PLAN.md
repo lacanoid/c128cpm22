@@ -114,7 +114,7 @@ What helps most people first, and what other work rests on before that work. Det
    classic Mac's QuickDraw did not do it for programs either: on a black and white screen its eight old colours are black, but for white; the fine greys were
    patterns that the programs chose (docs/REFERENCES.md). For PRINT and PLOT the same table would do.
 
-**GPLOT as a window program** (the user, 2026-12-31): done, GSXPLOT (docs/GPLOT.md). Perhaps later: saving the plot as a picture (.GEM, for GSXDRAW). The plotter's numbers and
+**GPLOT as a window program** (the user, 2026-12-31): done, GSXPLOT (docs/GPLOT.md). It saves the plot as a .GEM picture, for GSXDRAW. The plotter's numbers and
 expressions (float.hz, expr.hz) are for TWCALC too, if decimal numbers turn out to be needed there.
 
 ## v0.10 (started 2026-12-29)

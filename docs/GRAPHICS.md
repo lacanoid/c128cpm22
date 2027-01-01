@@ -228,6 +228,29 @@ The user: "try making 640x400 monochrome graphics mode". It is a second driver, 
   The picture keeps its colours; it is saved as black and white only if Monochrome was on before.
 - On the CP/M 2.2 disk, the desktop disk and the diagnostics disk; CP/M 3's and ZSDOS's have no room for its 18K (copy DDC400.PRL to user area 0).
 
+### A picture in a file: META.PRL, workstation 31 (2027-01-01)
+
+The user: "doesn't gsx support saving commands to files? or GEM VDI?" GEM's VDI does: workstation 31, its "metafile", writes the calls into a `.GEM` file. DRI's GSX guide of
+1983 keeps 31 to 40 for metafiles, but says no format, and no driver for CP/M-80 is known to us. Ours (`src/gsx/meta.hz`) is a driver like the screen's:
+
+| Call | |
+| --- | --- |
+| 1, workstation 31 | the file will be GEMFILE.GEM on the current drive, as with GEM |
+| 5, 100, letters | another name, `[d:]NAME`, in the current user area; before anything is drawn |
+| 5, 102, number | 1: a picture in black and white |
+| 6 to 9, 11 | lines, markers, text, areas; bar, arc, pie, disc: into the file |
+| 12 to 25 | sizes, turns, colours, styles: written when something is drawn with them |
+| 3 | what was drawn is forgotten |
+| 2 | the end; number out 1: the file is there, 0: nothing was drawn, or the disk is full |
+
+- GSX.COM has it in its table without an ASSIGN.SYS (`31 @:META` in one). A program's other drivers stay as they are: it opens 31, draws, closes, and opens the screen again.
+- The head is as in the files GSXDRAW saves (src/ftl/gemhead.hz is shared with GEM.FTS), 32767 x 20480 points, so GSXDRAW reads it with GEM.FTS, as its own. All is there again, some of it one point
+  aside: GSX counts to 32768, the file to 32767 (a tenth of the points in test_gsxplot's plot).
+- Until the end it is NAME.$$$; an older NAME.GEM goes only when the new one is complete.
+- **Lines of two points are joined**, also by going back over the last one: a surface's net took 12K, now 6K, which GSXDRAW has room for.
+- It may be no larger than DDC128.PRL's part in the program's memory (0C00h with its variables; 4 bytes are left), or GSX cannot load it (test_gsxcore).
+- GSXPLOT uses it. DR Graph could: with `02 @:META` in ASSIGN.SYS its plotter would be a file GEMFILE.GEM (not tried).
+
 ### Our core and loader: GSX.SYS, GSX.COM (2026-12-29)
 
 `make build/gsx.com`; src/gsx/gsx.hz and gsxload.hz, in HZ/M.
@@ -235,7 +258,7 @@ The user: "try making 640x400 monochrome graphics mode". It is a second driver, 
 - `GSX PROGRAM ARGUMENTS` starts a program with GSX, unchanged. `GSX /A PROGRAM` puts the loader in front of
   PROGRAM.COM for good, as GENGRAF does; the old one stays as PROGRAM.BAK.
 - **ASSIGN.SYS** may be left out: then the driver is DDC128. It is needed only for a second device: a program that
-  prints opens device 21, and its driver comes in over the screen's. We have only the screen's.
+  prints opens device 21, and its driver comes in over the screen's. We have the screen's and META.PRL.
 - Files are looked for in the current user area, then in user 0, then on A: in user 0. (DRI's: only the current one.)
 - **Ours and DRI's mix**: a program with DRI's loader in front runs with our GSX.SYS, and ours loads theirs. The same
   program drew the same picture, byte for byte, in all four pairings (on the host).

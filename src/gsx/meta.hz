@@ -1,0 +1,483 @@
+// meta.hz - META.PRL: a GSX-80 driver that draws into a file, in HZ/M (docs/LANGUAGE.md). The user, 2027-01-01: "doesn't gsx support
+// saving commands to files? or GEM VDI?" GEM does so with workstation 31, its "metafile": each call goes into a .GEM file as it is. DRI's
+// guide keeps 31 to 40 for that in GSX, too. docs/GRAPHICS.md "A picture in a file".
+//
+//     open workstation 31                      the file will be GEMFILE.GEM on the current drive, as with GEM
+//     function 5, 100, letters:  a name        another one: [d:]NAME (its type is .GEM); before anything is drawn
+//     function 5, 102, number:   1             it is a picture in black and white
+//     ... draw as on any other ...
+//     close                                    number out: 1 the file is there, 0 it is not (the disk is full)
+//
+// The file begins with the first thing that is drawn, so a program that only clears the page makes none; clearing it later begins the file
+// again. It is as GSXDRAW saves its own (src/ftl/gemsave.hz), but without the notes for circles, so those come back as GEM's.
+// A program changes the user area and its DMA address as it likes: the driver puts both back after each record.
+
+program meta
+driver
+stack 80
+limit 3072                      // (with its variables: no more than DDC128 in the same place, 0C00h)
+
+uses "gemhead.hz"
+
+const RECORD = 128
+// what goes on and is written only if it has changed since: places in `now`
+const LINE_STYLE  = 0
+const LINE_COLOUR = 1
+const MARK_STYLE  = 2
+const MARK_COLOUR = 3
+const TEXT_COLOUR = 4
+const TEXT_SIZE   = 5
+const TEXT_TURN   = 6
+const FILL_KIND   = 7
+const FILL_INDEX  = 8
+const FILL_COLOUR = 9
+const EDGE_STYLE  = 10
+const EDGE        = 11
+const WAITS = 17                // points: lines that touch are joined before they are written
+
+var ctl:     *word              // as the screen's driver has them (ddc128.hz)
+var int_in:  *word
+var pts_in:  *word
+var int_out: *word
+var pts_out: *word
+
+var now:     word[12]
+var was:     word[12]
+var is_open: bool               // the file is
+var failed:  bool
+var plain:   word               // 1: black and white
+var at_byte: byte
+var sector_:  byte[128]
+var fcb:     byte[36]
+var user:    byte
+var line:    word[34]           // WAITS of them
+var n_line:  byte               // 0: none waits
+// until the file is complete it is NAME.$$$, and what had its name before is still there
+
+// ------------------------------------------------------------- CP/M
+
+/// The BDOS behind GSX.SYS, which would take our DMA address for the program's; and where it keeps that one (0: that is not ours)
+var real:    word
+var dma_at:  *word
+asm proc bdos(function: byte in C, de: word in DE) -> byte in A trusted {
+        LD    HL,(REAL)
+        JP    (HL)
+}
+proc find_bdos() {
+    var top = *(6 as *word)
+    real = 5
+    dma_at = 0 as *word
+    if *(top as *byte) != 0xC3 || *((top + 3) as *byte) != 0xC3 { return }
+    var in_ = *((top + 1) as *word)             // LD A,C; CP; JR; CP 26; JR; LD (APPDMA),DE
+    if *((in_ + 9) as *word) != 0x53ED { return }
+    real = top + 3
+    dma_at = (*((in_ + 11) as *word)) as *word
+}
+var user_was: byte
+proc in_ours() {
+    user_was = bdos(32, 0xFF)
+    bdos(32, word(user))
+    bdos(26, (&sector_[0]) as word)
+}
+proc in_theirs() {
+    bdos(32, word(user_was))
+    var dma: word = 0x80
+    if dma_at as word != 0 { dma = *dma_at }
+    bdos(26, dma)
+}
+proc file(function: byte) -> byte { return bdos(function, (&fcb[0]) as word) }
+
+// ------------------------------------------------------------- the file
+
+proc put_byte(b: byte) {
+    sector_[at_byte] = b
+    at_byte += 1
+    if at_byte == RECORD {
+        at_byte = 0
+        if !failed {
+            in_ours()
+            if file(21) != 0 { failed = true }
+            in_theirs()
+        }
+    }
+}
+proc put(v: word) {
+    put_byte(lo(v))
+    put_byte(hi(v))
+}
+proc call(opcode: byte, points: byte, ints: word, sub: byte) {
+    put(word(opcode))
+    put(word(points))
+    put(ints)
+    put(word(sub))
+}
+/// NAME.$$$ away
+proc no_temporary() {
+    copy(&fcb[9], &temporary, 3)
+    fill(&fcb[12], 0, 24)
+    file(19)
+}
+data temporary: byte[] = "$$$"
+proc begin() {
+    is_open = true
+    n_line = 0
+    failed = false
+    at_byte = 0
+    fill(&was, 0xFF, size(was))
+    was[TEXT_TURN] = 0
+    in_ours()
+    no_temporary()
+    fill(&fcb[12], 0, 24)
+    if file(22) == 0xFF { failed = true }
+    in_theirs()
+    for i in 0..FIRST { put(first_words[i]) }
+    for i in 0..8 { put_byte(name[i]) }
+    put(plain)
+}
+/// What is there is not wanted
+proc away() {
+    if !is_open { return }
+    is_open = false
+    in_ours()
+    file(16)
+    no_temporary()
+    in_theirs()
+}
+/// False: there is no file
+proc end() -> bool {
+    if !is_open { return false }
+    flush()
+    put(NONE)
+    while at_byte != 0 { put_byte(0x1A) }
+    if failed {
+        away()
+        return false
+    }
+    is_open = false
+    in_ours()
+    var ok = file(16) != 0xFF
+    if ok {
+        copy(&fcb[9], &usual[8], 3)                 // what had the name goes, NAME.$$$ gets it
+        file(19)
+        copy(&fcb[16], &fcb[0], 12)
+        fill(&fcb[28], 0, 4)
+        copy(&fcb[9], &temporary, 3)
+        fill(&fcb[12], 0, 4)
+        ok = file(23) != 0xFF
+    }
+    in_theirs()
+    return ok
+}
+
+// ------------------------------------------------------------- what is drawn
+
+/// What goes on changes, and what waits was drawn with the old
+proc now_is(slot: byte, v: word) {
+    if now[slot] != v { flush() }
+    now[slot] = v
+}
+/// The line that waits, to the file
+proc flush() {
+    if n_line == 0 { return }
+    var n = n_line
+    n_line = 0
+    before_lines()
+    call(6, n, 0, 0)
+    put_points(n, &line[0])
+}
+proc add_point(p: *word) {
+    copy(&line[word(n_line) << 1], p, 4)
+    n_line++
+}
+/// Is the point that many before the end of what waits p?
+proc is_there(p: *word, before: byte) -> bool {
+    if n_line < before { return false }
+    var q = &line[word(n_line - before) << 1]
+    return *q == *p && *(q + 1) == *(p + 1)
+}
+/// A line of two points goes on where the last one ended, with either end, or from the point before that (back over it, which cannot be
+/// seen): a surface's net is a third as long so
+proc short_line() {
+    var a = pts_in
+    var b = pts_in + 2
+    if n_line > WAITS - 2 { flush() }
+    if is_there(b, 1) || is_there(b, 2) && !is_there(a, 1) {
+        a = b
+        b = pts_in
+    }
+    if !is_there(a, 1) {
+        if now[LINE_STYLE] != 1 || !is_there(a, 2) { flush() }
+        add_point(a)
+    }
+    add_point(b)
+}
+proc attribute(opcode: byte, slot: byte) {
+    var v = now[slot]
+    if was[slot] == v { return }
+    was[slot] = v
+    call(opcode, 0, 1, 0)
+    put(v)
+}
+proc before_lines() {
+    attribute(15, LINE_STYLE)
+    attribute(17, LINE_COLOUR)
+}
+proc before_filling() {
+    attribute(23, FILL_KIND)
+    if now[FILL_KIND] >= 2 {
+        // GEM's numbers for what our screen draws: halftones from the second on, hatches by a table
+        var i = now[FILL_INDEX]
+        var index = i + 1
+        if now[FILL_KIND] == 3 { index = word(hatches[lo(i) - 1]) }
+        if was[FILL_INDEX] != index {
+            was[FILL_INDEX] = index
+            call(24, 0, 1, 0)
+            put(index)
+        }
+    }
+    attribute(25, FILL_COLOUR)
+    now[EDGE_STYLE] = 1
+    now[EDGE] = 0
+    if now[FILL_KIND] == 0 {                    // nothing in it: then the edge is what is seen
+        now[EDGE_STYLE] = 2
+        now[EDGE] = 1
+    }
+    attribute(32, EDGE_STYLE)
+    attribute(104, EDGE)
+}
+/// n points: y goes down in the file
+proc put_points(n: byte, from: *word) {
+    var p = from
+    repeat n {
+        put(*p++)
+        put(TALL - *p++)
+    }
+}
+proc no_point() {
+    put(0)
+    put(0)
+}
+proc draw(what: byte) {
+    var n = *(ctl + 1)
+    if n > 75 || n == 0 { return }
+    var points = lo(n)
+    if !is_open { begin() }
+    if what != 6 { flush() }
+    switch what {
+        6 {
+            if points == 2 {
+                short_line()
+                return
+            }
+            flush()
+            before_lines()
+            call(6, points, 0, 0)
+            put_points(points, pts_in)
+        }
+        7 {
+            attribute(18, MARK_STYLE)
+            attribute(20, MARK_COLOUR)
+            call(7, points, 0, 0)
+            put_points(points, pts_in)
+        }
+        8 {
+            var letters = *(ctl + 3)
+            if letters == 0 || letters > 200 { return }
+            attribute(22, TEXT_COLOUR)
+            attribute(13, TEXT_TURN)
+            if was[TEXT_SIZE] != now[TEXT_SIZE] {
+                was[TEXT_SIZE] = now[TEXT_SIZE]
+                call(12, 1, 0, 0)
+                put(0)
+                put(now[TEXT_SIZE])
+            }
+            call(8, 1, letters, 0)
+            put_points(1, pts_in)
+            var p = int_in
+            while letters != 0 {
+                put(*p++ & 0xFF)
+                letters -= 1
+            }
+        }
+        9 {
+            before_filling()
+            call(9, points, 0, 0)
+            put_points(points, pts_in)
+        }
+        11 { shape() }
+    }
+}
+/// A bar, an arc, a wedge, a disc: GSX's points to GEM's
+proc shape() {
+    var which = lo(*(ctl + 5))
+    if which == 0 || which > 4 { return }
+    if which == 2 { before_lines() } else { before_filling() }
+    if which == 1 {
+        call(11, 2, 0, 1)
+        put_points(2, pts_in)
+        return
+    }
+    var radius = *(pts_in + 4)                  // a disc's third point, an arc's fourth
+    if which == 4 { call(11, 3, 0, 4) } else {
+        radius = *(pts_in + 6)
+        call(11, 4, 2, which)
+    }
+    put_points(1, pts_in)
+    no_point()
+    if which != 4 { no_point() }
+    put(radius)
+    put(0)
+    if which != 4 {
+        put(*int_in)
+        put(*(int_in + 1))
+    }
+}
+
+// ------------------------------------------------------------- opening, attributes
+
+// what a program is told of its device (GSX's guide, "open workstation"): 32767 x 20480 points, as large as they are high, no size in
+// micrometres, 8 letter sizes, 5 line types and markers, 6 halftones and hatches, 8 colours, bars, arcs, wedges, discs
+// (from the third number on; 255: there is none)
+data about: byte[] = { 1, 8, 8, 8, 5, 1, 5, 1, 1, 6, 6, 8, 4, 1, 2, 3, 4, 255, 255, 255, 255, 255, 255,
+    3, 0, 3, 3, 255, 255, 255, 255, 255, 255, 1, 1, 1, 0, 8, 0, 0, 0, 0, 4 }
+data about_points: word[] = { 0, LETTER, 0, 6552, 1, 0, 1, 0, 0, LETTER, 0, LETTER }
+data usual: byte[] = "GEMFILE GEM"
+
+proc answer(n: word) {
+    *(ctl + 4) = 1
+    *int_out = n
+}
+/// n if it is from 1 to most, else `other`
+proc within(n: word, most: word, other: word) -> word {
+    if n == 0 || n > most { return other }
+    return n
+}
+/// What a function sets. `n`: the number given; what is set is the answer
+proc set(function: byte, n: word) {
+    var v: word
+    switch function {
+        15 { v = within(n, 5, 1); now_is(LINE_STYLE, v) }
+        18 { v = within(n, 5, 3); now[MARK_STYLE] = v }
+        23 {
+            v = n
+            if v > 3 { v = 0 }
+            now[FILL_KIND] = v
+        }
+        24 { v = within(n, 6, 1); now[FILL_INDEX] = v }
+        else {
+            v = n
+            if v > 7 { v = 7 }
+            var c = word(colours[lo(v)])
+            switch function {
+                17 { now_is(LINE_COLOUR, c) }
+                20 { now[MARK_COLOUR] = c }
+                22 { now[TEXT_COLOUR] = c }
+                else { now[FILL_COLOUR] = c }
+            }
+        }
+    }
+    answer(v)
+}
+data first_sets: byte[] = { 15, 17, 18, 20, 0, 22, 23, 24, 25 }     // open's numbers from the second on; 0: the font
+proc open() {
+    find_bdos()
+    user = bdos(32, 0xFF)
+    fcb[0] = bdos(25, 0) + 1
+    copy(&fcb[1], &usual, 8)
+    is_open = false
+    failed = false
+    plain = 0
+    now[TEXT_SIZE] = LETTER
+    now[TEXT_TURN] = 0
+    var p = int_in + 1
+    for i in 0..9 {
+        if first_sets[i] != 0 { set(first_sets[i], *p) }
+        p += 1
+    }
+    p = int_out
+    *p++ = WIDE - 1
+    *p++ = TALL - 1
+    for i in 0..43 {
+        var n = word(about[i])
+        if n == 255 { n = NONE }
+        *p++ = n
+    }
+    copy(pts_out, &about_points, 24)
+    *(ctl + 4) = 45
+    *(ctl + 2) = 6
+}
+proc upper(c: byte) -> byte {
+    if c >= 'a' && c <= 'z' { return c - 32 }
+    return c
+}
+/// The file's name, from the letters given; the drive and user area are the current ones
+proc take_name() {
+    user = bdos(32, 0xFF)
+    fcb[0] = bdos(25, 0) + 1
+    fill(&fcb[1], ' ', 8)
+    var n = *(ctl + 3)
+    var p = int_in
+    var at: byte = 1
+    while n != 0 {
+        var c = upper(lo(*p++))
+        n -= 1
+        if c == ':' {
+            fcb[0] = fcb[1] - '@'
+            fill(&fcb[1], ' ', 8)
+            at = 1
+        } else if c == '.' { n = 0 } else if c > ' ' && at < 9 {
+            fcb[at] = c
+            at += 1
+        }
+    }
+}
+proc escape() {
+    switch lo(*(ctl + 5)) {
+        100 { if !is_open { take_name() } }
+        102 { plain = *int_in & 1 }
+    }
+}
+
+proc main(pb: *word) {
+    var p = pb
+    ctl = (*p++) as *word
+    int_in = (*p++) as *word
+    pts_in = (*p++) as *word
+    int_out = (*p++) as *word
+    pts_out = (*p) as *word
+    *(ctl + 2) = 0
+    *(ctl + 4) = 0
+    var what = lo(*ctl)
+    switch what {
+        1 { open() }
+        2 {
+            if end() { answer(1) } else { answer(0) }
+        }
+        3 { away() }                            // (what is drawn next begins it again)
+        5 { escape() }
+        6, 7, 8, 9, 11 { draw(what) }
+        12 {                                    // the largest of eight sizes that is not higher
+            var size_ = *(pts_in + 1) + LETTER / 8
+            var n: word = LETTER
+            while n < LETTER * 8 && n + LETTER <= size_ { n += LETTER }
+            now[TEXT_SIZE] = n
+            p = pts_out
+            *p++ = n >> 1
+            *p++ = n
+            *p++ = n >> 1
+            *p = n
+            *(ctl + 2) = 2
+        }
+        13 {
+            now[TEXT_TURN] = *int_in
+            answer(*int_in)
+        }
+        15, 17, 18, 20, 22, 23, 24, 25 { set(what, *int_in) }
+        16, 19 {
+            *pts_out = 1
+            *(pts_out + 1) = 1
+            *(ctl + 2) = 1
+        }
+        21, 32 { answer(1) }
+    }
+}

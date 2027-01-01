@@ -5,6 +5,7 @@
 //
 //     new_page()  move(x, y)  to(x, y)            an empty picture; lines
 //     text(x, y, s)                               letters from there on; text_middle: x is their middle, text_left: they end there
+//     mark_at(x, y, n)                            (if BESIDE) a sign there, curve n's
 //     pen(n)                                      how lines look: curve n's (0-5), PLAIN, DOTTED (the grid); solid(): no dashes now
 //     say_text(s)  new_line()  bottom_text(s)     what is said beside the picture; the last one: below it
 //     working(first)  get_key()  wait_key()       it takes a while; a key, 0 none (^C stops); any key
@@ -398,6 +399,10 @@ data four_:  byte[] = { 119, 128, 128, 119, 137, 128, 128, 137, 119, 128, 0, 0 }
 struct Sign { p: *byte }
 data signs:  Sign[] = { { &plus_[0] }, { &cross_[0] }, { &star_[0] }, { &box_[0] }, { &three_[0] }, { &four_[0] } }
 proc sign(x: word, y: word, n: byte) {
+    if BESIDE {
+        mark_at(x, y, n)
+        return
+    }
     var p = signs[n].p
     while *p != 0 {
         var first = true
@@ -414,11 +419,19 @@ var half_box: word
 
 /// Graph number n
 proc curve(n: byte) {
+    var s = items[n].style
+    if s == BY_BOTH {                           // first all lines, then the signs: nothing comes between the lines so
+        curve_by(n, BY_LINES)
+        s = BY_POINTS
+    }
+    curve_by(n, s)
+    name_sample(n)
+}
+proc curve_by(n: byte, with: byte) {
     var i = &items[n]
     var p = i.from
     was_ = NOWHERE
     pen(n)
-    var with = i.style
     if with == BY_POINTS || with == BY_DOTS { solid() }
     var zero: word = bottom_                    // where impulses stand
     fnull(&f_a)
@@ -442,7 +455,7 @@ proc curve(n: byte) {
             fall(&now_x, AX)
             fset(&now_y, p + 1)
             fall(&now_y, AY)
-            if with == BY_LINES || with == BY_BOTH { join() }
+            if with == BY_LINES { join() }
             if with != BY_LINES {
                 var w = where()
                 var x = FFLOOR(&now_x)
@@ -465,22 +478,19 @@ proc curve(n: byte) {
                     if with == BY_DOTS {
                         move(x, y)
                         to(x, y)
-                    } else {
-                        if with == BY_BOTH { solid() }
-                        sign(x, y, n)
-                        if with == BY_BOTH {
-                            pen(n)
-                            move(x, y)
-                        }
-                    }
+                    } else { sign(x, y, n) }
                 }
             }
         }
         p += 2
         many -= 1
     }
+}
+proc name_sample(n: byte) {
+    var i = &items[n]
+    var with = i.style
     pen(PLAIN)
-    if !no_key {                                // its name, and what it looks like
+    if !no_key && i.name[0] != 0 {              // its name (notitle: none), and what it looks like
         var y = top_ - 32 - word(n) * 32
         text_left(right_ - 110, y - 10, &i.name[0])
         pen(n)
@@ -566,6 +576,29 @@ proc read_data(i: *Graph) {
 }
 proc room() -> bool { return pairs as word + 32 < top }
 
+// The last plot's points stay in memory: redraw() needs no arithmetic. A program that uses free memory says in_memory = 0.
+var in_memory: byte               // 0: they are not there, 1: a plot's, 2: a surface's
+var shown: Range[3]             // the ranges it was drawn with
+proc keep_it(what: byte) {
+    copy(&shown, &ranges, size(ranges))
+    in_memory = what
+}
+/// The same picture once more: on another screen, with a grid now ... False: it has to be worked out
+proc redraw() -> bool {
+    if in_memory == 0 { return false }
+    copy(&kept, &ranges, size(ranges))
+    copy(&ranges, &shown, size(ranges))
+    if in_memory == 1 { plot_lines() } else { surface_seen() }
+    copy(&ranges, &kept, size(ranges))
+    return true
+}
+proc plot_lines() {
+    new_page()
+    frame()
+    for n in 0..items_n { curve(n) }
+    drawn = true
+    on_page = true
+}
 /// The points of a function
 proc work_out(i: *Graph) {
     var r = &ranges[AX]
@@ -589,6 +622,7 @@ proc work_out(i: *Graph) {
         }
         pairs += 2
         i.many += 1
+        if k & 15 == 0 { working(false) }           // (half a second)
         if get_key() == 3 {
             wrong = "stopped"
             return
@@ -690,6 +724,7 @@ proc plot(p: *byte) {
         a += 1
     }
     items_n = 0
+    in_memory = 0
     pairs = free_memory as *Float
     top = *(6 as *word) - 128
     while wrong as word == 0 {
@@ -732,6 +767,7 @@ proc plot(p: *byte) {
         if k == 0 { marks(&ranges[AX], data_) }
         var i = &items[k]
         if i.code as word != 0 {
+            if k == 0 { working(true) }
             i.from = pairs
             work_out(i)
             look_at(i)
@@ -745,11 +781,8 @@ proc plot(p: *byte) {
     if wrong as word == 0 && !ranges[AY].any { wrong = "there is no point to show" }
     if wrong as word == 0 {
         marks(&ranges[AY], true)
-        new_page()
-        frame()
-        for n in 0..items_n { curve(n) }
-        drawn = true
-        on_page = true
+        keep_it(1)
+        plot_lines()
     }
     pool_at = first
     copy(&ranges, &kept, size(ranges))
@@ -923,6 +956,7 @@ proc surface(p: *byte) {
     usual(&ranges[AY])
     if wrong as word == 0 {
         working(true)
+        in_memory = 0
         if surface_values(first) { surface_lines() }
     }
     pool_at = first
@@ -977,8 +1011,8 @@ proc surface_values(code: *byte) -> bool {
     marks(&ranges[AZ], true)
     return true
 }
-var column_x: Float[40]
-var column_y: Float[40]
+var column_x: *Float            // 40 each, in tables() until the lines are drawn
+var column_y: *Float
 var row_x:    Float
 var row_y:    Float
 var up_scale: Float
@@ -989,8 +1023,6 @@ proc surface_lines() {
     up_y = cosine_[0].high >= 0x80
     highest = tables() as *word
     lowest = highest + COLUMNS
-    fill(highest as *byte, 0, COLUMNS * 2)
-    fill(lowest as *byte, 0xFF, COLUMNS * 2)
     fset(&high_, &sine_[0])                     // room / (2 * (|sin| + |cos|) * cos(tilt) + sin(tilt))
     high_.high = high_.high & 0x7F
     fset(&f_a, &cosine_[0])
@@ -1010,11 +1042,13 @@ proc surface_lines() {
     var r = &ranges[AZ]
     fset(&edge_, &r.high)
     FSUB(&edge_, &r.low)
+    column_x = tables() as *Float
+    column_y = column_x + 40
     fnull(&now_x)                               // each place is a sum: of the row's part, the column's, and the height's
     fnull(&mark)
     for j in 0..rows {
         part(j, &now_y)
-        project_to(&column_x[j], &column_y[j])
+        project_to(column_x + j, column_y + j)
     }
     fnull(&now_y)
     fset(&up_scale, &sine_[1])
@@ -1032,16 +1066,24 @@ proc surface_lines() {
                 if FCMP(&mark, &edge_) == 1 { fset(&mark, &edge_) }
                 FMUL(&mark, &up_scale)
                 FADD(&mark, &row_y)
-                FADD(&mark, &column_y[j])
+                FADD(&mark, column_y + j)
                 var py = FFLOOR(&mark) + base_
                 fset(&mark, &row_x)
-                FADD(&mark, &column_x[j])
+                FADD(&mark, column_x + j)
                 (z as *Place).x = FFLOOR(&mark) + 540
                 (z as *Place).y = py
             }
             z += 1
         }
     }
+    keep_it(2)
+    surface_seen()
+}
+/// From the places
+proc surface_seen() {
+    fill(highest as *byte, 0, COLUMNS * 2)
+    fill(lowest as *byte, 0xFF, COLUMNS * 2)
+    var r = &ranges[AZ]
     new_page()
     pen(0)
     var by_x = word(rows) << 2                  // from one to the next, away from the eye
@@ -1063,7 +1105,10 @@ proc surface_lines() {
             at += by_y
         }
         start += by_x
-        if get_key() == 3 { break }
+        if get_key() == 3 {
+            wrong = "stopped"
+            return
+        }
     }
     corner(false, false, &corners[0])           // the ground below, as far as it is not covered
     corner(true, false, &corners[1])
@@ -1388,7 +1433,7 @@ proc save() {
     wrong = 0 as *byte
 }
 
-var script:   byte[2048]
+var script:   byte[1920]
 var ends:     bool
 /// One command
 proc command_(p: *byte) {

@@ -1,6 +1,7 @@
 """GSX.SYS and GSX.COM, our core and loader (src/gsx), on a host Z80: a program draws
 through BDOS call 115, once started by GSX.COM and once with the loader in front of it."""
 import os
+import pathlib
 import random
 import shutil
 import struct
@@ -14,18 +15,18 @@ from gsxcalls import OPEN  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "build")
-FILES = {"GSX.COM": "gsx.com", "GSX.SYS": "gsx.sys", "DDC128.PRL": "ddc128.prl"}
+FILES = {"GSX.COM": "gsx.com", "GSX.SYS": "gsx.sys", "DDC128.PRL": "ddc128.prl", "META.PRL": "meta.prl"}
 
 
 def program(calls, tail=b""):
-    """a .COM that makes GSX calls: (function, points, numbers). It keeps 0006h, the command line and
+    """a .COM that makes GSX calls: (function, points, numbers[, control 5]). It keeps 0006h, the command line and
     the answers in memory: -> the bytes, where each call's arrays are"""
     code = b"\x2a\x06\x00\x22\xf0\x02"                               # LD HL,(6); LD (02F0h),HL
     code += b"\x21\x5c\x00\x11\x00\x04\x01\xa4\x00\xed\xb0"             # 005Ch-00FFh to 0400h
     body, blocks, mem = b"", [], 0x500
-    for fn, pts, ints in calls:
+    for fn, pts, ints, *sub in calls:
         flat = [v for p in pts for v in p]
-        parts = [[fn, len(pts), 0, len(ints)] + [0] * 8, ints + [0], flat + [0], [0x5555] * 60, [0x5555] * 24]
+        parts = [[fn, len(pts), 0, len(ints), 0] + (sub or [0]) + [0] * 6, ints + [0], flat + [0], [0x5555] * 60, [0x5555] * 24]
         at, where = mem + len(body) + 10, []
         for p in parts:
             where.append(at)
@@ -153,6 +154,45 @@ class Core(unittest.TestCase):
         os.remove(os.path.join(self.d, "OTHER.PRL"))
         r = Ran(self.d, "GSX.COM", ["T"])
         self.assertIn("GSX: no driver", r.said)
+
+    def test_metafile(self):
+        """workstation 31 draws into a .GEM file, and the screen's driver is no smaller than its"""
+        long = lambda f: struct.unpack_from("<H", pathlib.Path(BUILD, f).read_bytes(), 1)[0]
+        self.assertLessEqual(long("meta.prl"), long("ddc128.prl") + 255 & 0xFF00)
+        com, blocks = program([OPEN, (1, [], [31, 1, 3, 1, 1, 1, 1, 0, 1, 1]), (5, [], [ord(c) for c in "pic"], 100), (17, [], [2]),
+                               (6, [(0, 0), (100, 200)], []), (6, [(300, 400), (100, 200)], []), (6, [(100, 200), (9, 9)], []),
+                               (23, [], [2]), (24, [], [3]), (25, [], [5]), (11, [(1000, 2000), (3000, 4000)], [], 1),
+                               (11, [(16384, 16384), (20000, 16384), (4000, 0)], [], 4), (11, [(8000, 8000), (1, 1), (2, 2), (500, 0)], [0, 900], 2),
+                               (8, [(50, 60)], [72, 105]), (2, [], [])])
+        self.put("T.COM", com)
+        r = Ran(self.d, "GSX.COM", ["T"])
+        got = r.answers(blocks)
+        self.assertEqual(got[1][2][:2], [32766, 20479])
+        self.assertEqual(got[-1][2], [1])
+        with open(os.path.join(self.d, "PIC.GEM"), "rb") as f:
+            d = f.read()
+        self.assertFalse(os.path.exists(os.path.join(self.d, "PIC.$$$")))
+        w = struct.unpack("<%dH" % (len(d) // 2), d)
+        self.assertEqual(w[0], 0xFFFF)
+        i, calls = w[1], []
+        while w[i] != 0xFFFF:
+            n, m = w[i + 1] * 2, w[i + 2]
+            calls.append((w[i], w[i + 3], list(w[i + 4:i + 4 + n]), list(w[i + 4 + n:i + 4 + n + m])))
+            i += 4 + n + m
+        y = lambda v: 20480 - (v * 20480 >> 15)
+        x = lambda v: v * 32767 >> 15
+        drawn = [(f, s, p, t) for f, s, p, t in calls if f in (6, 8, 11)]
+        self.assertEqual(drawn[0], (6, 0, [0, y(0), x(100), y(200), x(300), y(400), x(100), y(200), x(9), y(9)], []))    # (joined, and back over one)
+        self.assertEqual(drawn[1], (11, 1, [x(1000), y(2000), x(3000), y(4000)], []))
+        self.assertEqual(drawn[2], (11, 4, [x(16384), y(16384), 0, 0, x(4000), 0], []))
+        self.assertEqual(drawn[3], (11, 2, [x(8000), y(8000), 0, 0, 0, 0, x(500), 0], [0, 900]))
+        self.assertEqual(drawn[4], (8, 0, [x(50), y(60)], [72, 105]))
+        self.assertIn((17, 0, [], [3]), calls)
+        # nothing drawn: no file
+        com, blocks = program([OPEN, (1, [], [31, 1, 3, 1, 1, 1, 1, 0, 1, 1]), (3, [], []), (2, [], [])])
+        self.put("T.COM", com)
+        self.assertEqual(Ran(self.d, "GSX.COM", ["T"]).answers(blocks)[-1][2], [0])
+        self.assertFalse(os.path.exists(os.path.join(self.d, "GEMFILE.GEM")))
 
     def test_what_is_missing(self):
         com, _ = program([OPEN])

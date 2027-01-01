@@ -164,10 +164,9 @@ proc add_waiting(to: *byte, start: *byte) {
     *p = 0
 }
 /// CP/M 3: this program ends, the CCP does the line.
-var chained: byte[130]
 proc chain(p: *byte) {
-    add_waiting(add(&chained[0], p), &chained[0])
-    C3CHN(&chained[0])
+    add_waiting(add(&value[0], p), &value[0])       // (shell.hz's: at most 127 and a 0)
+    C3CHN(&value[0])
 }
 /// p: a byte for the length, then the text. No return.
 proc hand_over(p: *byte) {

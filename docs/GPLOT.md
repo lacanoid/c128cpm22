@@ -54,12 +54,19 @@ The desktop disk has eight more in Pictures (user area 7; src/gplot): a double c
 
 | Menu | |
 | --- | --- |
-| File | Open and Save commands (`.PLT`), Plot a data file, Quit |
+| File | Open and Save commands (`.PLT`), Save picture (`.GEM`), Open in GSXDRAW, Plot a data file, Quit |
 | Plot | Plot (functions), Surface, Command, Settings (titles, ranges, points) |
 | Style | lines, points, both, dots, impulses, boxes |
 | View | grid, names, monochrome, 640 x 400; the cursor keys turn a surface |
 
 Every menu makes a command as above and runs it, so what is saved is a script for GPLOT, and for gnuplot too. "Command" takes any of them; `print` answers in a box.
+
+**Save picture** (V) writes the plot as a `.GEM` file, **Open in GSXDRAW** (I) goes on there with it, to add words and arrows (the user, 2027-01-01). GSX
+gets another driver meanwhile, META.PRL, which draws into the file (GRAPHICS.md "A picture in a file"); then the screen's again: some ten seconds on a 1581.
+
+The points of a plot, and the places of a surface, stay in memory: saving, Grid, Names, Monochrome and 640 x 400 only draw again (plotter.hz `redraw`). A curve of sines
+takes some ten seconds to work out (BEATS has three of 250 points each); a dot is 16 points. Until 2027-01-01 nothing was said meanwhile, and it looked stuck.
+CP/M 2.2 has just room for six curves of 100 points: a byte more in the program is one less there (test_styles).
 
 The program is `src/test/cpm/gsxplot.hz` over plotter.hz: what draws gives new_page, move, to, text, pen and a few more. The marks for hidden lines share memory
 with the file dialog's list of names, so a surface is never drawn while that is open. tests/test_gsxplot.py looks where a sine lies in the picture, saves and opens

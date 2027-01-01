@@ -286,7 +286,7 @@ $(B)/sound.z80: src/test/cpm/words.hz
 $(B)/screen.z80: $(addprefix src/test/cpm/,scr.hz scrprt.hz)
 $(B)/twclock.z80: src/test/cpm/scr.hz
 $(B)/open.z80 $(B)/compile.z80 $(B)/setshow.z80 $(B)/gsxdraw.z80 $(HZAPPS:%=$(B)/%.z80): src/test/cpm/shell.hz
-$(B)/gsxplot.z80: $(addprefix src/test/cpm/,shell.hz hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz float.hz expr.hz plotter.hz)
+$(B)/gsxplot.z80: $(addprefix src/test/cpm/,shell.hz hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz float.hz expr.hz plotter.hz handover.hz)
 $(B)/gsxdraw.z80: $(addprefix src/test/cpm/,hiui.hz twui.hz hiacc.hz acclist.hz filebox.hz drawing.hz measure.hz ftl.hz ftlcall.hz)
 $(B)/ckui.z80 $(B)/cktwin.z80 $(B)/twdemo.z80 $(B)/twmines.z80 $(B)/twsol.z80: src/test/cpm/twin.hzi src/test/cpm/twui.hz
 $(B)/cktwin.z80 $(B)/ckdraw.z80: $(addprefix src/test/cpm/,twtime.hz timing.hz)
@@ -327,7 +327,7 @@ $(B)/report.com: $(B)/report.z80 $(B)/askdrive.inc $(B)/buildno.inc src/test/cpm
 	$(PYTHON) tools/hzm.py --check $< $@ $(B)/report.lst
 
 $(B)/gsxdraw0.com $(B)/gsxplot0.com: $(addprefix src/test/cpm/,c128.inc kdrive.inc twclip.inc)
-$(B)/gsxplot0.com: src/test/cpm/float.inc
+$(B)/gsxplot0.com: src/test/cpm/float.inc src/test/cpm/cpm3.inc
 $(B)/ckdraw0.com: src/test/cpm/c128.inc
 # CKGSX.COM, a demo of GSX, and GSXDRAW.COM: with GSX.COM's loader in front (GSX /A does that)
 GSXPROGS = ckgsx gsxdraw gsxplot ckdraw
@@ -388,6 +388,16 @@ $(B)/gsx.sys: $(B)/gsx.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
 	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/gsx2.cp $(B)/gsx2.bin
 	$(PYTHON) tools/hzm.py --check $< $(B)/gsx1.bin $(B)/gsx1.lst
 	$(PYTHON) tools/mkprl.py $@ $(B)/gsx1.bin $(B)/gsx2.bin $(B)/gsx1.lst
+# META.PRL, the driver that draws into a .GEM file: workstation 31
+$(B)/meta.z80: src/gsx/meta.hz src/ftl/gemhead.hz tools/hzm.py tools/hzmgen.py | $(B)
+	$(PYTHON) tools/hzm.py -I src/ftl $< -o $@
+$(B)/meta.prl: $(B)/meta.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
+	$(ASL) -q -L -OLIST $(B)/meta-1.lst -D HZORG=0100h -o $(B)/meta-1.cp $<
+	$(ASL) -q -L -OLIST $(B)/meta-2.lst -D HZORG=0200h -o $(B)/meta-2.cp $<
+	$(P2BIN) -q -l '$$00' -r '$$0100-$$' $(B)/meta-1.cp $(B)/meta-1.bin
+	$(P2BIN) -q -l '$$00' -r '$$0200-$$' $(B)/meta-2.cp $(B)/meta-2.bin
+	$(PYTHON) tools/hzm.py --check $< $(B)/meta-1.bin $(B)/meta-1.lst
+	$(PYTHON) tools/mkprl.py $@ $(B)/meta-1.bin $(B)/meta-2.bin $(B)/meta-1.lst
 $(B)/gsxload.z80: src/gsx/gsxload.hz src/gsx/prlload.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
 $(B)/gsx.com: $(B)/gsxload.z80 $(B)/gsx.sys src/test/cpm/goread.inc tools/z80flow.py
@@ -418,7 +428,7 @@ $(TRANSLATORS:%=$(B)/%.ftd): $(B)/%.ftd: $(B)/%ftd.z80 tools/mkprl.py tools/mksp
 	$(PYTHON) tools/mkprl.py -b $@ $(B)/$*ftd-1.bin $(B)/$*ftd-2.bin $(B)/$*ftd-1.lst
 # NAME.FTS saves drawings as .NAME, from src/ftl/NAMEsave.hz
 SAVERS = gem wmf svg
-$(SAVERS:%=$(B)/%fts.z80): $(B)/%fts.z80: src/ftl/%save.hz src/ftl/page.hz src/test/cpm/measure.hz src/test/cpm/drawing.hz src/test/cpm/ftlcall.hz tools/hzm.py tools/hzmgen.py | $(B)
+$(SAVERS:%=$(B)/%fts.z80): $(B)/%fts.z80: src/ftl/%save.hz src/ftl/gemhead.hz src/ftl/page.hz src/test/cpm/measure.hz src/test/cpm/drawing.hz src/test/cpm/ftlcall.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py -I src/test/cpm $< -o $@
 $(SAVERS:%=$(B)/%.fts): $(B)/%.fts: $(B)/%fts.z80 tools/mkprl.py tools/mkspr.py tools/z80flow.py
 	$(ASL) -q -L -OLIST $(B)/$*fts-1.lst -D HZORG=0100h -o $(B)/$*fts-1.cp $<
@@ -573,7 +583,7 @@ $(B)/cpmtris.com: $(B)/cpmtris.p
 MINESFILE = --cpmfile 3:TWMINES.COM=$(B)/twmines.com
 # TWSOL, solitaire, and GSXPLOT, GPLOT with menus (2027-01-01), where there is room
 SOLFILE = --cpmfile 3:TWSOL.COM=$(B)/twsol.com
-GPFILES = --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile 2:HILLS.PLT=$(B)/hills.plt --cpmfile 2:DAYS.DAT=$(B)/days.dat
+GPFILES = --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile META.PRL/S=$(B)/meta.prl --cpmfile 2:HILLS.PLT=$(B)/hills.plt --cpmfile 2:DAYS.DAT=$(B)/days.dat
 # GPLOT, the small plotter, with an example (docs/GPLOT.md): on CP/M 3's disk and the desktop disk only, for the same reason
 # more of them for the desktop disk, in the folder Pictures
 PLOTS7 = hills.plt days.dat ripple.plt saddle.plt eggbox.plt bells.plt beats.plt spring.plt months.plt months.dat heart.plt heart.dat
@@ -593,7 +603,7 @@ $(B)/gpl2.txt: $(TEDIR)/copying.txt | $(B)
 $(B)/gpl3.txt: $(CWDIR)/COPYING | $(B)
 	$(crlf) $< $@
 FREEDEPS = $(TEDIR)/TE_C128.COM $(CALDIR)/cal.com $(CWDIR)/cwordle.com $(CWDIR)/cwordle.lst \
-	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/twmines.com $(B)/twsol.com $(B)/gsxplot.com $(B)/hills.plt $(B)/days.dat \
+	$(BBCDEPS) $(B)/bloki.com $(B)/cpmtris.com $(B)/twmines.com $(B)/twsol.com $(B)/gsxplot.com $(B)/meta.prl $(B)/hills.plt $(B)/days.dat \
 	$(addprefix $(B)/,te.app te.txt cal.txt cwordle.txt gpl2.txt gpl3.txt)
 FREEFILES = --cpmfile 2:TE.COM=$(TEDIR)/TE_C128.COM --cpmfile 2:TE.TXT=$(B)/te.txt \
 	--cpmfile 2:TE.APP=$(B)/te.app \
@@ -670,10 +680,10 @@ $(B)/bdsctest.png: $(B)/bdsctest.d81 tools/vicetest.sh
 # and is as good a drive B: for CP/M 3. src/help/readmed.txt
 $(B)/readmed.txt: src/help/readmed.txt | $(B)
 	$(crlf) $< $@
-$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS) cktwin ckdraw) gsx.sys ddc128.prl ddc400.prl ckgsx.com)
+$(B)/diag.d81: $(SYSDEPS) $(B)/report.com $(B)/readmed.txt $(wildcard src/gsx/graphs/*) $(addprefix $(B)/,$(addsuffix .com,$(CKTESTS) cktwin ckdraw) gsx.sys ddc128.prl ddc400.prl meta.prl ckgsx.com)
 	$(PYTHON) tools/mkd64.py $@ --boot $(B)/loader.bin --prg "CPM=$(B)/cpmprg.bin,1C01" --prg "BIOS8502=$(B)/bios8502.bin,$(B85_LOAD)" \
 	  --prg "CPM22.SYS=$(B)/cpm22.sys,$(INIT_ORG)" --cpm1581 --name DIAGNOSTICS --cpmfile README.TXT=$(B)/readmed.txt \
-	  --cpmfile REPORT.COM=$(B)/report.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl --cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile CKGSX.COM=$(B)/ckgsx.com $(foreach f,$(CKTESTS) cktwin ckdraw,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
+	  --cpmfile REPORT.COM=$(B)/report.com --cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl --cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile META.PRL/S=$(B)/meta.prl --cpmfile CKGSX.COM=$(B)/ckgsx.com $(foreach f,$(CKTESTS) cktwin ckdraw,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) \
 	  $(foreach f,PIP STAT SUBMIT,--cpmfile $(f).COM=$(DRIBIN)/$(f).COM) \
 	  $(foreach f,mode vi xdir reu cbm dump reboot config,--cpmfile $(call uc,$(f)).COM=$(B)/$(f).com) --cpmfile 14:CONFIG.INI=$(B)/config.ini \
 	  $(foreach f,MEMORY SPEED DAYS,--cpmfile 2:$(f)=src/gsx/graphs/$(f))
@@ -1177,7 +1187,7 @@ C3DISK = --boot $(@D)/loader.bin --prg "BIOS8502=$(@D)/bios8502.bin,$(B85_LOAD)"
 	--cpmfile CONFIG.COM=$(C3CONF) --cpmfile README.TXT=$(C3README) \
 	--cpmfile 14:CONFIG.INI=$(B)/config.ini --cpmfile 14:DESKTOP.INI=$(B)/desktop.ini --cpmfile HELP.HLP=$(C3HELP) \
 	--cpmfile TWDESK.OVL/S=$(B)/twdesk.ovl $(DEMOFILES) $(DATAFILES) $(BBCFILES) $(C3GAMES)
-C3DEPS = $(CFG) $(PLOTDEPS) $(B)/gsxplot.com $(B)/twmines.com $(B)/twsol.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
+C3DEPS = $(CFG) $(PLOTDEPS) $(B)/gsxplot.com $(B)/meta.prl $(B)/twmines.com $(B)/twsol.com $(B)/gpl3.txt $(GSXDEPS) $(B)/open.com $(B)/compile.com $(B)/set.com $(B)/show.com $(B)/dup.com $(B)/ckhires.com $(B)/tekdemo.com $(B)/twdesk.ovl $(B)/bbs.lst $(B)/cpm3/cbm.com $(CPMCOM) $(ACCS) $(BBCDEPS) $(B)/config.ini $(B)/desktop.ini $(B3)/help.hlp $(B3)/readme.txt \
 	$(foreach f,$(FN1SETS),$(B)/$(f).FN1) tools/mkd64.py
 $(B3)/readme.txt: src/help/readme3.txt | $(B3)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
@@ -1191,7 +1201,7 @@ $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin: $(B3)/cbmrsx%.bin: $(B3)/cbmrsx%.p
 $(B3)/cbm.com: $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin tools/mkrsx.py tools/mkspr.py
 	$(PYTHON) tools/mkrsx.py $@ $(B)/cbm.com $(B3)/cbmrsx0.bin $(B3)/cbmrsx100.bin CBMDISK
 $(B3)/cpm3.d81: $(B3)/cpm3.prg $(B3)/loader.bin $(B3)/bios8502.bin $(C3DEPS)
-	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES3) $(PLOTFILES) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com
+	$(PYTHON) tools/mkd64.py $@ $(C3DISK) $(BBC3FILES) $(CLOCKFILES) $(DRAWFILES3) $(PLOTFILES) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile META.PRL/S=$(B)/meta.prl
 
 # the C disk that starts CP/M 3: C.COM and the compiler are the same files
 C3BDS = DIR TYPE ERASE RENAME PIP SHOW SET SETDEF SUBMIT DEVICE
@@ -1336,7 +1346,7 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
 	--cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
-	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(SOLFILE) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile REUINST.APP=$(B)/reuinst.app --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(SOLFILE) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile META.PRL/S=$(B)/meta.prl --cpmfile REUINST.APP=$(B)/reuinst.app --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
 	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \
 	$(foreach f,$(DRAWINGS3),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
