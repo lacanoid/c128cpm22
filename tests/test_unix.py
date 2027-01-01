@@ -181,6 +181,14 @@ without key or a click
 rom
 """, img)
 
+    def test_accessory_again(self):
+        """the last accessory opens again without the disk, as new; after another one it is read"""
+        calc = "click 3 0\nrun 2\nclick 5 4\nrun 8\nexpect Calculator\n"
+        out = self.script("wait 60\ntype MODE CO80 MOUSE ON\\r\nwait\ntype TWDESK A:\\r\nuntil Games\nrun 5\n" + calc + "send 123\nrun 1\nexpect 123\nsend \\x1b\nrun 3\n"
+                          + calc + "without 123\nsend \\x1b\nrun 3\nclick 3 0\nrun 2\nclick 5 6\nrun 8\nsend \\x1b\nrun 3\n" + calc, image("cpm3/cpm3.d81", "cpm3.d81"), "-answers")
+        clicks = [x for x in out.split("\n") if x.startswith("click")]
+        self.assertEqual(sum("STILL" in x for x in clicks), 3, out)      # (40 disk commands or more: the first CALC, CHARMAP, the last CALC)
+
     def test_desk_save(self):
         """Save desktop after a program: installed programs are kept, and @ for the drive TWDESK started from"""
         with tempfile.TemporaryDirectory() as t:

@@ -17,13 +17,13 @@ ACCRUN: PUSH  HL
         POP   HL
         LD    A,2
         RET   C
-        LD    DE,FCB
-        LD    A,(ACCDRV)
-        LD    (DE),A
-        INC   DE
-        LD    BC,11
-        LDIR
+        LD    (ACCNAM),HL
         CALL  HGON
+        CALL  ACCSUM            ; the one that ran last, and nothing has written over it?
+        LD    DE,(ACCSM)
+        OR    A
+        SBC   HL,DE
+        JR    Z,ACR4
         CALL  SYSOPN
         JR    NZ,ACR0
         CALL  HGOFF
@@ -68,7 +68,7 @@ ACR3:   LD    A,(DE)
         DEC   A
         CP    ACCVER
         JR    NC,ACR9
-        LD    HL,ACCJPS
+ACR4:   LD    HL,ACCJPS
         LD    DE,ACCTAB
         LD    BC,ACCJPE-ACCJPS
         LDIR
@@ -87,8 +87,36 @@ ACR3:   LD    A,(DE)
         LD    (TWCH),HL
         POP   AF
         LD    (TWFRM),A
+        CALL  ACCSUM
+        LD    (ACCSM),HL
         XOR   A
         RET
+; ACCSUM - the accessory's name to the FCB; HL = a sum of it and of the memory from ACCORG to ACCEND, in 0.1 s: the same
+; as when the last one ended, and that one needs not be read from the disk again (the user, 2027-01-01)
+ACCSUM: LD    HL,(ACCNAM)
+        LD    DE,FCB
+        LD    A,(ACCDRV)
+        LD    (DE),A
+        INC   DE
+        LD    BC,11
+        LDIR
+        LD    DE,FCB
+        LD    BC,12*256+1
+        CALL  ACS1
+        LD    DE,ACCORG
+        LD    BC,(ACCEND-ACCORG)/256    ; (B = 0: 256)
+ACS1:   LD    A,(DE)
+        ADD   A,L
+        LD    L,A
+        ADD   A,H
+        LD    H,A
+        INC   DE
+        DJNZ  ACS1
+        DEC   C
+        JR    NZ,ACS1
+        RET
+ACCNAM:  DW    0
+ACCSM:  DW    0
 ACR9:   CALL  HGOFF
         LD    A,2
         RET

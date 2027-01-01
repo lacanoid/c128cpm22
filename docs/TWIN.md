@@ -348,6 +348,9 @@ whole numbers, decimal and hex side by side.
   hides its last line until there is room; nothing is lost.
 - accwin.inc is the window the three share. tests/test_notepad.py types at
   random on both and compares with a model.
+- **The one used last is not read again** (the user, 2027-01-01): twacc.inc takes a sum of its name and its memory (0.1 s) when it ends and when one is
+  wanted; if both are the same it is started as it is. So an accessory must set all its variables at its start, not count on what the file has in them.
+  Over a picture (hiacc.hz) it is read each time, as the program's own memory goes back there.
 - **Where TWDESK looks** (the Desk menu is made from the directory, 12 at most):
   user areas 4 and 0 on A:, else on the drive TWDESK was started from, else on
   M:. An .ACC file opened from a folder runs too (2026-12-27).

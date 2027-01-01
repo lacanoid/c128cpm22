@@ -20,6 +20,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - `OPEN 2:NAME` takes the program in user area 2.
 - **Dragging a desk accessory moves an outline**, and the window is drawn where it is let go: much faster. Over a picture too.
 - cpm128: the clock chip as it is: writing only the seconds does not stop it (TWCLOCK stood still on CP/M 3), and noon is not midnight.
+- **The desk accessory used last opens again at once**, without reading the disk, unless its memory was needed meanwhile (not in GSXDRAW and GSXPLOT).
 - **Folders in TWDESK show the number of their user area.**
 - **Everything answers at once** (docs/TWIN.md "Answering at once"). GSXDRAW and GSXPLOT look for the desk accessories when they start, no longer when a menu is opened.
   A key or a click breaks into the drawing of a picture in GSXDRAW, is obeyed, and the drawing goes on. HELP, OPEN, TWDESK and the GSX loader say at once what

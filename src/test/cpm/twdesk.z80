@@ -6446,7 +6446,7 @@ STACK:
 FTAB:   DS    MAXF*ESIZE
 WTAB:   DS    NWIN*WTSIZE
 OVLAY:  DS    OVROOM            ; a part of TWDESK.OVL
-PICTL   EQU   2+8*NWIN+NWIN+16*NWIN+8+1+256+16*NLNK+1+MAXACC*11+1+2
+PICTL   EQU   2+8*NWIN+NWIN+16*NWIN+8+1+1+256+16*NLNK+APPSZ*MAXAPP+1+1+MAXACC*11+1+2
         IF    PICTL > 1024
           ERROR "too much for the characters' unused halves"
         ENDIF
