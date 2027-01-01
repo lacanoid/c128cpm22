@@ -234,6 +234,32 @@ text
     def test_start_from_m_3(self):
         self.start_from_m(image("cpm3/cpm3.d81", "cpm3.d81"))
 
+    def another_overlay(self, img):
+        """a TWDESK.OVL of another version on M:, the current drive (REU INSTALL from an older disk): TWDESK takes the one on A:,
+        at the start and for its Preferences; with none that fits it says so"""
+        d, t = os.path.join(self.dir, "d.d81"), os.path.join(TOP, "build", "cpmimg")
+        shutil.copy(img, d)
+        subprocess.run([t, d, "get", "0:TWDESK.OVL"], check=True, stdout=subprocess.DEVNULL, cwd=self.dir)
+        name = [x for x in os.listdir(self.dir) if x.lower() == "twdesk.ovl"][0]
+        b = bytearray(read(os.path.join(self.dir, name)))
+        for i in range(4, len(b), 128):
+            b[i] ^= 0x55
+        with open(os.path.join(self.dir, "old"), "wb") as f:
+            f.write(b)
+        subprocess.run([t, d, "era", "5:*.*"], check=True, stdout=subprocess.DEVNULL)      # (room)
+        subprocess.run([t, d, "put", "-u", "1", os.path.join(self.dir, "old") + "=OLD.OVL"], check=True, stdout=subprocess.DEVNULL)
+        begin = "wait 60\ntype MODE CO80 MOUSE ON\\r\ntype PIP M:TWDESK.OVL=A:OLD.OVL[G1]\\r\nwait\n"
+        self.script(begin + "type M:\\r\nwait\ntype A:TWDESK\\r\nuntil K free\nwait\nclick 22 0\n"
+                    "run 2\nclick 24 2\nrun 9\nexpect Use the trash can\nrom\n", d)
+        subprocess.run([t, d, "era", "0:TWDESK.OVL"], check=True, stdout=subprocess.DEVNULL)
+        self.script(begin + "type M:\\r\nwait\ntype A:TWDESK\\r\nuntil of another TWDESK\n", d)
+
+    def test_another_overlay_22(self):
+        self.another_overlay(image("cpm22.d81", "cpm22.d81"))
+
+    def test_another_overlay_3(self):
+        self.another_overlay(image("cpm3/cpm3.d81", "cpm3.d81"))
+
     def test_desk_back(self):
         """a program from TWDESK and back: both windows as they were, at once: from the video chip's memory"""
         for img, folder in (image("cpm22.d81", "cpm22.d81"), "A1: Assemblers"), (image("cpm3/cpm3.d81", "cpm3.d81"), "A2: Applications"):

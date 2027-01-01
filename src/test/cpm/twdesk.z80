@@ -1379,27 +1379,16 @@ OVNEED: LD    HL,OVCUR
         PUSH  AF
         CALL  HGON
         LD    A,(ACCDRV)        ; on the drive the accessories are on, the one
-        CALL  OVOPEN            ; TWDESK was started from, M:
+        CALL  OVTRY             ; TWDESK was started from, M:
         JR    NZ,OVN1
         LD    A,(OLDDRV)
         INC   A
-        CALL  OVOPEN
+        CALL  OVTRY
         JR    NZ,OVN1
         LD    A,13
-        CALL  OVOPEN
+        CALL  OVTRY
         JR    Z,OVN8
-OVN1:   LD    HL,0              ; its first record: this TWDESK's?
-        CALL  OVSEEK
-        LD    HL,DBUF
-        LD    DE,OVSIG
-        LD    B,OVSIGE-OVSIG
-OVN2:   LD    A,(DE)
-        CP    (HL)
-        JR    NZ,OVN7
-        INC   HL
-        INC   DE
-        DJNZ  OVN2
-        POP   AF
+OVN1:   POP   AF
         PUSH  AF
         LD    HL,OV1REC         ; where the part is, how long
         LD    B,OV1LEN
@@ -1447,6 +1436,25 @@ OVN8:   POP   AF
 OVBACK: LD    A,(SOUSR)
         CALL  TOUSR
         JP    DMADEF
+; OVTRY - OVOPEN, and it is this TWDESK's: M: can have an older one
+OVTRY:  CALL  OVOPEN
+        RET   Z
+        LD    HL,0              ; its first record
+        CALL  OVSEEK
+        LD    HL,DBUF
+        LD    DE,OVSIG
+        LD    B,OVSIGE-OVSIG
+OVT1:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,OVT2
+        INC   HL
+        INC   DE
+        DJNZ  OVT1
+        INC   B
+        RET
+OVT2:   CALL  OVBACK
+        XOR   A
+        RET
 ; OVOPEN - TWDESK.OVL on drive A (1 = A:): NZ, FCB is open
 OVOPEN: LD    (FCB),A
         DEC   A

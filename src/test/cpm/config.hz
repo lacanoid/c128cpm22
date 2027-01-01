@@ -376,7 +376,7 @@ KSNW:   DB    0FFh
 const DRIVE_M = 12
 /// Programs on M: and nobody said where to start: a question, which goes away by itself (the user)
 proc offer_m() {
-    if !boot || start_ != 0 || *(CCP_DRIVE as *byte) & 15 != 0 || !is_ram(DRIVE_M) { return }
+    if !boot || start_ != 0 || bdos(25, 0) != 0 || !is_ram(DRIVE_M) { return }
     set_user(0)
     fill(&config, 0, 36)
     config.drive = DRIVE_M + 1

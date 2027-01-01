@@ -575,3 +575,7 @@ with TWDESK (end of twdesk.z80) and call its routines by name, so there is no ta
   record has some of TWDESK's addresses: another build's is refused.
 - With one drive and another disk in it, copying and viewing say that TWDESK.OVL is not here. For that reason Info stayed in the program.
 - tools/mkovl.py cuts the two files.
+
+**Another version's file** (2027-01-01): M: can hold an older TWDESK.OVL (REU INSTALL from an earlier disk), while the desktop disk's shell always starts the
+TWDESK in its own CCP.COM. So both TWDESK.COM and OVNEED try the next place when the file is not theirs: the drive it came from, the current one, A:, M:. Only
+then comes "damaged, or of another TWDESK". In twstart.z80 keep variables out of the table behind "TWST": tools/mkovl.py writes there.

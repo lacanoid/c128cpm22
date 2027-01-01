@@ -215,7 +215,7 @@ GP4:    LD    A,(PIECE)
         OR    A
         JR    Z,GO
 
-        CALL  FIND              ; TWDESK.OVL
+DPFIND: CALL  FIND              ; TWDESK.OVL
         LD    A,12              ; CP/M 3: a piece a read
         CALL  MULTI
         XOR   A
@@ -492,26 +492,43 @@ DSP3:   POP   HL
         CALL  MSUM              ; the right one?
         CALL  SUMOK
         RET   Z
-BADOVL: LD    DE,MBAD
-        JR    SAY
+; not this TWDESK's (M: may have an older one, and the desktop disk's shell starts
+; its own): perhaps the next place has it
+BADOVL: LD    SP,RSTACK
+        LD    A,1
+        LD    (FDBAD),A
+        LD    A,(SOUSR)
+        LD    E,A
+        LD    C,32
+        CALL  BDOS
+        JP    DPFIND
 ; FIND - TWDESK.OVL: on the drive we came from (CP/M 3 knows it), the current
-; one, A:, M:
-FIND:   CALL  CPM3
-        JR    C,FD1
+; one, A:, M:; FDNO = where it goes on
+FIND:   LD    HL,FDNO
+        LD    A,(HL)
+        INC   (HL)
+        OR    A
+        JR    NZ,FD1
+        CALL  CPM3
+        JR    C,FIND
         LD    A,(0050h)
         CP    17
-        JR    NC,FD1
+        JR    NC,FIND
         OR    A
-        CALL  NZ,FDTRY
-        RET   NZ
-FD1:    LD    C,25
+        JR    Z,FIND
+        JR    FD5
+FD1:    DEC   A
+        JR    NZ,FD2
+        LD    C,25
         CALL  BDOS
         INC   A
-        CALL  FDTRY
-        RET   NZ
+        JR    FD5
+FD2:    DEC   A
         LD    A,1
-        CALL  FDTRY
-        RET   NZ
+        JR    Z,FD5
+        LD    A,(FDNO)
+        CP    5
+        JR    NC,FD9
         LD    HL,(0001h)        ; is there an M:? (BIOS+27: SELDSK)
         LD    DE,24
         ADD   HL,DE
@@ -523,9 +540,15 @@ FDSEL:  CALL  0
         OR    L
         JR    Z,FD9
         LD    A,13
-        CALL  FDTRY
+FD5:    LD    (FCB),A
+        CALL  SYSOPN
         RET   NZ
+        JR    FIND
 FD9:    LD    DE,MNONE
+        LD    A,(FDBAD)
+        OR    A
+        JR    Z,SAY
+        LD    DE,MBAD
 SAY:    PUSH  DE
         LD    A,1
         CALL  MULTI
@@ -536,8 +559,6 @@ SAY:    PUSH  DE
         LD    C,9
         CALL  BDOS
         JP    0
-FDTRY:  LD    (FCB),A
-        JP    SYSOPN
 ; MULTI - CP/M 3: A records a read
 MULTI:  LD    E,A
         CALL  CPM3
@@ -676,6 +697,8 @@ MBAD:   DB    "TWDESK.OVL is damaged, or of another TWDESK.",0Dh,0Ah,"$"
 VWB:    DB    0
 OURS:   DB    0
 BIGVDC: DB    0
+FDNO:   DB    0
+FDBAD:  DB    0                 ; 1: there was one, of another TWDESK
 PICB:   DB    0
 OLDMD:  DB    0,0,0
 ZENV:   DW    0
