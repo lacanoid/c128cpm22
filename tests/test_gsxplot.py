@@ -154,9 +154,7 @@ png %s
 send i
 run 6
 send \\r
-run 2
-send r
-run 90
+run 92
 png %s
 """ % (keys, self.p("a"), self.p("b"), self.p("c")))
             a, c = self.colours("a"), self.colours("c")
@@ -170,7 +168,50 @@ png %s
             self.assertLess(len(gone), 20, (name, gone[:20]))      # (an element's frame is XORed: a few)
             self.assertGreater(sum(a[y][x] == c[y][x] for y, x in lit) / len(lit), .85, name)
             self.assertNotIn(b"TEST.$$$", self.img("dir", "0:*.*"))
-            self.img("era", "0:TEST.GEM")
+            self.img("era", "0:TEST*.GEM")
+
+    def test_names(self):
+        """what the save boxes offer: the plot's own name, another number for a picture; a letter typed takes its place"""
+        self.img("era", "2:*.*")
+        self.script("""send x
+run 40
+send x
+run 40
+send v
+run 6
+png %s
+send \\r
+run 30
+send v
+run 6
+send \\r
+run 30
+click 9 0
+run 1
+click 12 3
+run 6
+send \\r
+run 3
+send r
+run 8
+click 9 0
+run 1
+click 12 3
+run 6
+send ONCE\\r
+run 8
+send v
+run 6
+send \\r
+run 30
+""" % self.p("box"), " HILLS", 40)
+        names = self.img("dir", "0:*.*").decode()
+        got = {n for n in ("HILLS.GEM", "HILLS2.GEM", "HILLS3.GEM", "ONCE.PLT", "ONCE.GEM", "HILLSONC.PLT") if n in names.replace(" ", "")}
+        self.assertEqual(got, {"HILLS.GEM", "HILLS2.GEM", "ONCE.PLT", "ONCE.GEM"}, names)
+        self.script("send \\r\nrun 30\nsend v\nrun 6\nsend \\r\nrun 20\nsend v\nrun 6\nsend \\r\nrun 20")
+        names = self.img("dir", "0:*.*").decode().replace(" ", "")
+        self.assertIn("PLOT.GEM", names)
+        self.assertIn("PLOT2.GEM", names)
 
     def test_hills(self):
         """the example, by a key, by the button; it is saved, and what is saved draws the same"""

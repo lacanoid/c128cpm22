@@ -371,6 +371,7 @@ var ui_focus:  byte             // its chosen part
 var ui_at:     byte             // the cursor in its text
 var ui_top:    byte             // the box's place
 var ui_left:   byte
+var ui_fresh:  bool             // the text was only offered: the first letter typed takes its place
 var ui_held:   bool             // the button went down on the chosen part
 
 proc ui_place() {
@@ -438,6 +439,7 @@ proc ui_draw_edit(p: *Part, focus: bool) {
     if focus { a = UI_HIGH }
     ui_write(row, col, p.width, a)
     if focus {
+        if ui_fresh && at != 0 { ui_write(row, col, at, UI_PLAIN) }
         TWAT = UI_PLAIN
         VCELL(ui_row[at], row, col + at)
     }
@@ -492,6 +494,7 @@ proc ui_show() {
 }
 /// Part n is the chosen one; a text's cursor goes to its end.
 proc ui_choose(n: byte) {
+    if UI_FULL != 0 { ui_fresh = false }
     var old = ui_focus
     ui_focus = n
     var p = &ui_dialog.parts[n]
@@ -525,6 +528,7 @@ proc ui_next(by: byte) -> byte {
 proc ui_open(d: *Dialog, focus: byte) {
     ui_dialog = d
     ui_held = false
+    if UI_FULL != 0 { ui_fresh = false }
     ui_place()
     ui_focus = focus
     while d.parts[ui_focus].kind == UI_TEXT { ui_focus++ }
@@ -616,6 +620,13 @@ proc ui_list_key(k: byte) -> byte {
 }
 /// A key in a text
 proc ui_edit_key(k: byte) {
+    if ui_fresh {                               // what was offered goes with the first letter of another
+        if k >= ' ' && k < 0x7F {
+            *ui_dialog.parts[ui_focus].value = 0
+            ui_at = 0
+        }
+        ui_fresh = false
+    }
     var p = &ui_dialog.parts[ui_focus]
     var n = ui_length(p.value)
     var at = p.value + ui_at
@@ -711,6 +722,7 @@ proc ui_click(what: byte) -> byte {
                 var n2 = ui_length(p.value)
                 if at > n2 { at = n2 }
                 ui_at = at
+                ui_fresh = false
                 TWBEG()
                 ui_draw_part(n)
                 TWEND()

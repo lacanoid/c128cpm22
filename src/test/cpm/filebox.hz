@@ -191,6 +191,41 @@ proc file_from(f: *Fcb) {
     file_write(f, &file_text[0])
     if f.drive != 0 { file_drive = f.drive - 1 }
 }
+/// The name the dialog offers next: at most 8 letters, and the first of the types. `another`: one that is not there yet,
+/// so NAME2, NAME3 ... if need be.
+proc file_offer(name: *byte, type: *byte, another: bool) {
+    var to = &file_text[0]
+    while *name != 0 { *to++ = *name++ }
+    *to++ = '.'
+    copy(to, type, 3)
+    *(to + 3) = 0
+    file_another = another
+}
+var file_another: bool
+/// Is the name offered in the list?
+proc file_there() -> bool {
+    for i in 0..file_list.count {
+        var a = &file_text[0]
+        var b = &file_names[0] + (word(i) << 4)
+        while *a == *b && *a != 0 {
+            a++
+            b++
+        }
+        if *a == *b { return true }
+    }
+    return false
+}
+/// Another number until it is not
+proc file_number_it() {
+    var dot = &file_text[0]
+    while *dot != '.' { dot++ }
+    if dot as word == (&file_text[0]) as word + 8 { dot-- } else {          // (8 letters: the last one goes)
+        copy(&line[0], dot, 5)
+        copy(dot + 1, &line[0], 5)
+    }
+    *dot = '2'
+    while file_there() && *dot < '9' { *dot += 1 }
+}
 /// Is a before b?
 proc file_before(a: *byte, b: *byte) -> bool {
     while *a == *b && *a != 0 {
@@ -273,7 +308,16 @@ proc file_box(title: *byte, button: *byte, type: *byte) -> bool {
     if file_user > 7 { file_ulist.top = 8 }
     file_list.count = 0
     ui_open(&file_dialog, 0)
+    ui_fresh = true                                 // typing another name takes this one's place
     file_read()
+    if file_another && file_there() {
+        file_number_it()
+        ui_at = ui_length(&file_text[0])
+        TWBEG()
+        ui_draw_part(ui_focus)
+        TWEND()
+    }
+    file_another = false
     var ok = false
     loop {
         switch ui_ask() {

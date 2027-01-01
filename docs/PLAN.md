@@ -315,8 +315,10 @@ better off in 400 lines than in 200. **In GSXDRAW** (the user, 2026-12-31): swit
 8 lines a row there for now, half as high as they look otherwise, and get their proper size in a later release. Both begin at 640 x 200; the GSX driver could offer the high picture as workstation 3 (1 is colour, 2 two colours).
 
 **80 x 30 and 80 x 60, for PAL** (the user, 2026-12-31: "these could probably actually run on VDC", "and the corresponding bitmap modes"): 240 lines, 480 interlaced; with
-bitmaps 640 x 240 and 640 x 480. Numbers 15 to 20 in docs/VDCMODES.md. **80 x 30 and 640 x 240 are right in VICE, PAL and NTSC** (CKHIRES, 2026-12-31); those with 480 lines are not. TWIN and the console driver
+bitmaps 640 x 240 and 640 x 480. Numbers 15 to 20 in docs/VDCMODES.md. **80 x 30 and 640 x 240 are right in VICE, PAL and NTSC** (CKHIRES, 2026-12-31), and since 2027-01-01 640 x 480 too (docs/VDCMODES.md "Interlaced"). TWIN and the console driver
 need the number of rows as a value for it, as for 80 x 50.
+Switching (the user, 2027-01-01): `MODE PAL` and `MODE NTSC`; with `MODE 30` and `MODE 25` as the plain names, as 30 rows work on NTSC in VICE too, up to the
+picture's edge. First the console driver and our programs must ask for the number of rows.
 
 **A Synclavier's terminal** (the user, 2026-12-31): its console was a VT100 with a graphics board that did a Tektronix terminal's graphics; probably Digital
 Engineering's Retro-Graphics (VT640, 640 x 480; from memory, to be looked up). TERM has both, but one at a time; it would need them together, and the serial line: our RS-232

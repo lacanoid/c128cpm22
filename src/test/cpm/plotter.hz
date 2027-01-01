@@ -726,7 +726,7 @@ proc plot(p: *byte) {
     items_n = 0
     in_memory = 0
     pairs = free_memory as *Float
-    top = *(6 as *word) - 128
+    top = *(6 as *word)
     while wrong as word == 0 {
         if items_n == len(items) {
             wrong = "six at most"
@@ -1433,7 +1433,7 @@ proc save() {
     wrong = 0 as *byte
 }
 
-var script:   byte[1920]
+var script:   byte[1792]
 var ends:     bool
 /// One command
 proc command_(p: *byte) {

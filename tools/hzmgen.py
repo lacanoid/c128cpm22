@@ -2112,13 +2112,20 @@ def program(u, files):
         o.append(n + ":")
         o += ["        DB    " + ",".join(map(str, b[i:i + 16])) for i in range(0, len(b), 16)]
     o.append("HZBSS:")
-    for n in zero:
-        if not u.globals[n][4]:
-            o += [n.upper() + ":", "        DS    %d" % size(u.globals[n][0])]
-    for n in zero:
-        a = u.globals[n][4]
-        if a:
+    plain = [(n.upper(), size(u.globals[n][0])) for n in zero if not u.globals[n][4]]
+    paged = [n for n in zero if u.globals[n][4]]
+    # Arrays at the start of a page: first of all, and what fits goes into the gap in front of them. Only the assembler
+    # knows how wide that is, so it decides, by HZGn: is the n-th variable in it?
+    if paged:
+        a = u.globals[paged[0]][4]
+        o.append("HZPAGE EQU ($+%d)/%d*%d" % (a - 1, a, a))
+        for i, (n, k) in enumerate(plain):
+            o += ["        IF    $+%d<=HZPAGE" % k, "HZG%d EQU 1" % i, n + ":", "        DS    %d" % k, "        ELSE", "HZG%d EQU 0" % i, "        ENDIF"]
+        for n in paged:
+            a = u.globals[n][4]
             o += ["        ORG   ($+%d)/%d*%d" % (a - 1, a, a), n.upper() + ":", "        DS    %d" % size(u.globals[n][0])]
+    for i, (n, k) in enumerate(plain):
+        o += ["        IF    HZG%d=0" % i] * bool(paged) + [n + ":", "        DS    %d" % k] + ["        ENDIF"] * bool(paged)
     o += ["HZBSSE:", "HZLOC:"]
     for p in order:
         b = base[p]

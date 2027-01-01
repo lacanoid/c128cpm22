@@ -254,6 +254,9 @@ The .ACC files open over a picture too (2026-12-31; `uses "hiacc.hz"`, GSXDRAW's
 TWIN's screen as well as the hi-res one, though only GSXDRAW uses it so far. Several types are written one after another, `"DRWGEM"`: all are listed, and the first is
 added to a name without one.
 
+**The name it offers** is marked, and the first letter typed takes its place. A program says what: `file_offer("PLOT", "GEM", true)` before the box; `true`: a name
+that is not there yet, so PLOT2, PLOT3 ... to 9. Never begin with an empty field when saving (the user, 2027-01-01), nor with a name of another type.
+
 A drive is tried before the BDOS reads it: "Bdos Err On B:" can't be seen over a picture, and the key after it would end the program. On CP/M 2.2 it
 reads the directory's first sector through the BIOS, on CP/M 3 the BDOS gives errors back (function 45). Not covered on 2.2: a disk
 that is write-protected, or taken out before a save.

@@ -103,7 +103,7 @@ SCRGO:  LD    A,0FFh            ; sel = NONE            5 bytes
   they become shifts and additions. Others are a routine that is called by its name.
 - `x as T` calls the same bits another type (`p as *word`).
 - An array's `align 256` puts it at the start of a page; indexed by a byte, that is
-  only `LD H,page / LD L,i`.
+  only `LD H,page / LD L,i`. The gap in front of it is filled with other variables (2027-01-01: it was up to 255 bytes of nothing).
 - `free_memory` is the first address behind the program.
 
 ### Statements

@@ -20,6 +20,8 @@ released yet is under "Unreleased". Dates are when the work was done.
 - `OPEN 2:NAME` takes the program in user area 2.
 - **Dragging a desk accessory moves an outline**, and the window is drawn where it is let go: much faster. Over a picture too.
 - cpm128: the clock chip as it is: writing only the seconds does not stop it (TWCLOCK stood still on CP/M 3), and noon is not midnight.
+- **Save boxes offer a name**: GSXPLOT the plot's own (HILLS.GEM, and HILLS2.GEM if that is there), GSXDRAW PICTURE.GEM for a new picture. It is marked: typing another
+  one takes its place.
 - **Interlaced pictures are right in VICE now**: 640 x 400 in GSXDRAW, GSXPLOT and CKGSX 400, and CKHIRES's interlaced modes. The two fields were one row of letters apart:
   the video chip leaves a gap between the two halves of such a picture, and wants its colours twice (docs/VDCMODES.md "Interlaced").
 - **GSXPLOT saves a plot as a `.GEM` picture**, and File > Open in GSXDRAW goes on there with it. It is done by a GSX driver, META.PRL, that draws into a file as GEM's

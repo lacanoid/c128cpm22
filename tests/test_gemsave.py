@@ -111,6 +111,8 @@ class GemSave(unittest.TestCase):
         """a new picture is a .GEM, one that was a .DRW stays one; NAME is NAME.GEM, else NAME.DRW"""
         bar = "AB \x04\x04\x05\x05 "
         self.assertEqual(list(self.run_it(bar + "FSA\r", [], "")), ["A.GEM"])
+        self.assertEqual(list(self.run_it(bar + "FS\r", [], "")), ["PICTURE.GEM"])         # the name offered
+        self.assertIn("PICTURE2.GEM", self.run_it(bar + "FS\r", [("PICTURE.GEM", b"old")], ""))
         one = drw([(BAR, 1, 1, [(5000, 5000), (20000, 20000)], b"")])
         self.assertEqual(sorted(self.run_it("FS\x15B\r", [("P.DRW", one)], "P")), ["B.DRW", "P.DRW"])
         gem = self.run_it("FS\x15A.GEM\r", [("P.DRW", one)], "P")["A.GEM"]

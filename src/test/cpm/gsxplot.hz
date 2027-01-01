@@ -9,7 +9,7 @@
 // It needs GSX.SYS and DDC128.PRL. The loader is in front of it already (GSX /A, Makefile).
 
 program gsxplot
-stack 256
+stack 160
 limit 36864
 
 uses "shell.hz"
@@ -521,6 +521,17 @@ proc put_file() {
     put_("\"")
 }
 var key_name: byte[18]
+var its_name: byte[9]           // what is plotted: the file it came from, or none
+proc has_name() {
+    for i in 0..8 {
+        its_name[i] = file.name[i]
+        if its_name[i] == ' ' { its_name[i] = 0 }
+    }
+}
+/// What Save begins with: the plot's own name. A picture never goes over another one
+proc offer(type: *byte, picture: bool) {
+    if its_name[0] == 0 { file_offer("PLOT", type, true) } else { file_offer(&its_name[0], type, picture) }
+}
 data gem_types:  byte[] = "GEM"
 data plt_types:  byte[] = "PLT"
 data data_types: byte[] = "DATTXTCSV"
@@ -653,7 +664,9 @@ proc may_write() -> bool {
 proc do_it(k: byte) -> bool {
     switch k {
         'O' {
+            file_text[0] = 0
             if ask_file("Open commands", "Open", &plt_types) {
+                has_name()
                 make()
                 put_("load ")
                 put_file()
@@ -663,8 +676,10 @@ proc do_it(k: byte) -> bool {
             }
         }
         DO_SAVE {
+            offer(&plt_types, false)
             if ask_file("Save commands", "Save", &plt_types) {
                 if !may_write() { return true }
+                has_name()
                 make()
                 put_("save ")
                 put_file()
@@ -673,12 +688,16 @@ proc do_it(k: byte) -> bool {
             }
         }
         'V', 'I' {
+            offer(&gem_types, true)
             if ask_file("Save picture", "Save", &gem_types) && may_write() {
+                if its_name[0] == 0 { has_name() }
                 if save_picture(k == 'I') && k == 'I' { open_it() }
             }
         }
         'D' {
+            file_text[0] = 0
             if ask_file("Plot a data file", "Plot", &data_types) {
+                if its_name[0] == 0 { has_name() }
                 message("Reading ...")
                 make()
                 put_("plot ")
@@ -722,6 +741,7 @@ proc do_it(k: byte) -> bool {
             again()
         }
         DO_RESET {
+            its_name[0] = 0
             make()
             put_("reset")
             made_now()
@@ -807,6 +827,8 @@ proc main() {
         put_("\"")
         made_now()
         keep_text()
+        parse_name(&command_text[0], (&file) as *byte)
+        has_name()
     }
     command_text[0] = 0
     var k: byte = 0

@@ -279,7 +279,7 @@ class GsxDraw(unittest.TestCase):
         self.assertIn("ONE.DRW", self.draw(bar + "FESONE.DRW\r" + "\xff" * 9))
         self.assertIn("exit ", self.how)
         two = self.draw(bar + "FSA.DRW\rFS\x15A.DRW\r\t\rFSB\r")          # Replace? Cancel
-        self.assertEqual(sorted(two), ["A.DRW"])
+        self.assertEqual(sorted(two), ["A.DRW", "B.DRW"])
 
     def test_choose(self):
         """a name from the list: down into it, down, RETURN"""

@@ -16,7 +16,7 @@
 
 program gsxdraw
 stack 200
-limit 26624
+limit 26880
 
 uses "shell.hz"
 const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
@@ -1940,6 +1940,7 @@ var file_type_was: byte[3]
 proc save() -> bool {
     var types = &all_types[0]
     if as_drw { types = &drw_types[0] }
+    if its_name[0] == 0 { file_offer("PICTURE", types, true) }
     if !ask_file("Save the picture", "Save", types) { return false }
     var for_others = !can_save()
     var as_ours = is_type(&file.name[8], &its_type)

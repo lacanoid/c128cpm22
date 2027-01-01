@@ -61,6 +61,9 @@ The desktop disk has eight more in Pictures (user area 7; src/gplot): a double c
 
 Every menu makes a command as above and runs it, so what is saved is a script for GPLOT, and for gnuplot too. "Command" takes any of them; `print` answers in a box.
 
+**The names offered** (the user, 2027-01-01): Save begins with the plot's own name (the file it was opened from or saved as; PLOT if it has none), a picture with the first
+that is not there yet: HILLS.GEM, HILLS2.GEM. Typing another name takes its place at once.
+
 **Save picture** (V) writes the plot as a `.GEM` file, **Open in GSXDRAW** (I) goes on there with it, to add words and arrows (the user, 2027-01-01). GSX
 gets another driver meanwhile, META.PRL, which draws into the file (GRAPHICS.md "A picture in a file"); then the screen's again: some ten seconds on a 1581.
 
