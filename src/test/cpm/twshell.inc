@@ -1773,8 +1773,6 @@ LEAVE:  LD    C,A
         LD    E,14h
         CALL  C3SCB
 LVE0:   CALL  HGOFF
-        LD    HL,OLDSND         ; the old sounds back
-        CALL  TWSOFF
         LD    A,(OLDMS)         ; the mouse off, if it was
         CP    0FFh
         JR    NZ,QU1

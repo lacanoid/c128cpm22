@@ -222,7 +222,7 @@ DRIUTIL := $(DRIUTIL0) $(DRIDEV)
 # CP/M test programs (src/test/cpm/*.z80), assembled at 0100h
 uc = $(shell echo $(1) | tr a-z A-Z)
 CPMCOM := $(B)/ckhello.com $(B)/ckwrite.com $(B)/ckspeed.com $(B)/help.com $(B)/ckswap.com $(B)/ckterm.com $(B)/ckcur.com $(B)/ckbell.com $(B)/mode.com $(B)/font.com $(B)/reu.com $(B)/reboot.com $(B)/net.com $(B)/cls.com $(B)/dump.com $(B)/xdir.com $(B)/sound.com $(B)/cbm.com $(B)/ckmouse.com $(B)/ckwboot.com $(B)/cktop.com $(B)/twdemo.com $(B)/twdesk.com $(B)/setup.com $(B)/config.com $(B)/vi.com $(B)/twrun.com $(B)/screen.com $(B)/twclock.com $(B)/twww.com \
-	$(B)/alarms.sfx $(B)/game.sfx
+	$(B)/alarms.sfx $(B)/game.sfx $(B)/system.sfx $(B)/effects.sfx
 $(B)/twdesk.cp: src/test/cpm/twin.z80
 $(B)/twdesk.cp: src/test/cpm/twacc.inc src/test/cpm/twclip.inc src/test/cpm/accapi.inc src/test/cpm/sysopen.inc
 # desk accessories (docs/TWIN.md): code at C000
@@ -477,7 +477,10 @@ $(B)/%.sfx: src/sounds/%.s tools/mksfx.py | $(B)
 $(B)/bbs.lst: src/help/bbs.lst | $(B)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 ACCFILES = $(foreach f,$(ACCNAMES),--cpmfile 4:$(call uc,$(f)).ACC=$(B)/$(f).acc)
-DATAFILES = --cpmfile 4:BBS.LST=$(B)/bbs.lst $(ACCFILES) --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx \
+# (CP/M 3's disk has room for it)
+$(B)/cpm3/cpm3.d81: EFFECTS = --cpmfile 4:EFFECTS.SFX=$(B)/effects.sfx --cpmfile 4:GAME.SFX=$(B)/game.sfx
+DATAFILES = --cpmfile 4:BBS.LST=$(B)/bbs.lst $(ACCFILES) --cpmfile 4:SYSTEM.SFX=$(B)/system.sfx --cpmfile 4:ALARMS.SFX=$(B)/alarms.sfx \
+	$(EFFECTS) \
 	$(foreach f,$(FN1SETS),--cpmfile 4:$(f).FN1=$(B)/$(f).FN1)
 # src/basic: BBC BASIC programs as text, NAME.BBC on the disks
 BBCSAMPLES = colours mandel menu paint phone sieve snake tune
@@ -572,7 +575,9 @@ MINESFILE = --cpmfile 3:TWMINES.COM=$(B)/twmines.com
 SOLFILE = --cpmfile 3:TWSOL.COM=$(B)/twsol.com
 GPFILES = --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile 2:HILLS.PLT=$(B)/hills.plt --cpmfile 2:DAYS.DAT=$(B)/days.dat
 # GPLOT, the small plotter, with an example (docs/GPLOT.md): on CP/M 3's disk and the desktop disk only, for the same reason
-$(B)/hills.plt $(B)/days.dat: $(B)/%: src/gplot/% | $(B)
+# more of them for the desktop disk, in the folder Pictures
+PLOTS7 = hills.plt days.dat ripple.plt saddle.plt eggbox.plt bells.plt beats.plt spring.plt months.plt months.dat heart.plt heart.dat
+$(addprefix $(B)/,$(PLOTS7)): $(B)/%: src/gplot/% | $(B)
 	$(PYTHON) -c "import sys; d=open(sys.argv[1],'rb').read().replace(b'\n',b'\r\n'); open(sys.argv[2],'wb').write(d+b'\x1a')" $< $@
 PLOTDEPS = $(B)/gplot.com $(B)/gplot.app $(B)/hills.plt $(B)/days.dat
 PLOTFILES = --cpmfile 2:GPLOT.COM=$(B)/gplot.com --cpmfile 2:GPLOT.APP=$(B)/gplot.app --cpmfile 2:HILLS.PLT=$(B)/hills.plt --cpmfile 2:DAYS.DAT=$(B)/days.dat
@@ -1322,7 +1327,7 @@ $(DT)/deskccp.com: src/test/cpm/twrun.z80 src/test/cpm/deskccp.inc $(B)/twdesk.c
 	cat $(DT)/deskccp.bin $(B)/twdesk.com > $@
 	test `wc -c < $@` -le 4096
 $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin $(DT)/config.com $(DT)/helpdt.hlp $(C3DEPS) \
-	$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt $(B)/twclock.com $(B)/twclock.scr $(FREEDEPS)
+	$(DT)/configdt.ini $(DT)/desktpdt.ini $(DT)/readmedt.txt $(B)/twclock.com $(B)/twclock.scr $(FREEDEPS) $(B)/reuinst.app $(addprefix $(B)/,$(PLOTS7))
 	$(PYTHON) tools/mkd64.py $@ --boot $(DT)/loader.bin --prg "BIOS8502=$(DT)/bios8502.bin,$(B85_LOAD)" --name "DESKTOP" --cpm1581 \
 	--shared CPM3.SYS=$(DT)/cpm3.prg --cpmfile CCP.COM/S=$(DT)/deskccp.com --cpmfile DRICCP.COM/S=$(C3UTIL)/CCP.COM \
 	$(foreach f,$(DTUTIL),--cpmfile $(f).COM/S=$(C3UTIL)/$(f).COM) \
@@ -1331,11 +1336,11 @@ $(DTDISK): $(DT)/deskccp.com $(DT)/cpm3.prg $(DT)/loader.bin $(DT)/bios8502.bin 
 	--cpmfile GSX.SYS/S=$(B)/gsx.sys --cpmfile DDC128.PRL/S=$(B)/ddc128.prl $(subst TERM.COM=,TERM.COM/S=,$(TERMFILES)) \
 	--cpmfile SETUP.COM=$(B)/setup.com --cpmfile README.TXT=$(DT)/readmedt.txt \
 	--cpmfile DDC400.PRL/S=$(B)/ddc400.prl --cpmfile 2:GSXDRAW.COM=$(B)/gsxdraw.com $(FTLFILES) --cpmfile 2:TWWW.COM=$(B)/twww.com $(CLOCKFILES) \
-	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(SOLFILE) $(GPFILES) --cpmfile 3:CWORDLE.COM=$(CWDIR)/cwordle.com \
-	--cpmfile 3:CWORDLE.LST=$(CWDIR)/cwordle.lst --cpmfile 3:CWORDLE.TXT=$(B)/cwordle.txt --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
+	--cpmfile 3:CPMTRIS.COM=$(B)/cpmtris.com $(BLOKIFILE) $(MINESFILE) $(SOLFILE) --cpmfile 2:GSXPLOT.COM=$(B)/gsxplot.com --cpmfile REUINST.APP=$(B)/reuinst.app --cpmfile 3:GPL3.TXT=$(B)/gpl3.txt \
 	$(DATAFILES) $(patsubst BASIC.COM=%,BASIC.COM/S=%,$(BBCFILES)) \
 	$(foreach f,$(DEMOS) ckgsx,--cpmfile 6:$(call uc,$(f)).COM=$(B)/$(f).com) \
 	$(foreach f,$(DRAWINGS3),--cpmfile 7:$(f).DRW=$(B)/$(f).DRW) \
+	$(foreach f,$(PLOTS7),--cpmfile 7:$(call uc,$(f))=$(B)/$(f)) \
 	--cpmfile 14:CONFIG.INI=$(DT)/configdt.ini --cpmfile 14:DESKTOP.INI=$(DT)/desktpdt.ini
 
 # Commodore's CP/M 3 built on the host by DRI's tools, against the

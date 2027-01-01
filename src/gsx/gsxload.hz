@@ -101,6 +101,7 @@ data temporary: byte[] = "$$$"
 
 /// Driver and core come in; what is below `floor` stays.
 proc load_gsx(floor: word) {
+    bdos(9, "Loading the graphics ...\r$" as word)      // (20K more: a few seconds)
     ceiling = *(6 as *word)
     read_table()
     if table[0].device == NONE { fail(&no_file[0]) }

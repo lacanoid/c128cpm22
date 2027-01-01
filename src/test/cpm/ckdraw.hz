@@ -7,6 +7,7 @@ stack 160
 limit 12000
 
 const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
+const UI_COLOURS = 0            // swatches in menus (hiui.hz)
 uses "hiui.hz"
 uses "twui.hz"
 uses "twtime.hz"

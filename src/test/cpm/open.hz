@@ -201,6 +201,11 @@ proc start(user: byte) {
     var top = *(6 as *word) & 0xFF00
     if records >= 480 { fail(&no_room[0]) }     // (60K: more does not go into a word)
     if (records << 7) + 0x100 > top - SPARE { fail(&no_room[0]) }
+    if records > 64 {                           // a second and more: say so. It draws a screen of its own, over this
+        print("Loading $")
+        for i in 0..8 { if file.name[i] != ' ' { bdos(2, word(file.name[i] & 0x7F)) } }
+        print(" ...\r$")
+    }
     fill(&file.ex, 0, 24)
     bdos(15, (&file) as word)
     if u == from { bdos(14, word(file.drive - 1)) }
@@ -309,18 +314,31 @@ proc main() {
         start_named(&twdesk[0], home)
     }
     if file.name[8] != ' ' {
+        print("Looking ...\r$")                   // (directories and CONFIG.INI: some seconds)
         if is_type(&file.name[8], &app[0]) {
             if file.drive == 0 { file.drive = here + 1 }
             scan(false)
             if best == NOWHERE { not_found() }
             only_in = best_user
+            read_app(best_user)
+            run_line()
             if !find_program() { not_found() }
             read_app(best_user)
             install(best_user)
         }
         if !is_type(&file.name[8], &com[0]) { open_file() }
     }
-    if !find_program() { not_found() }
+    if !find_program() {
+        copy(&file.name[8], &app, 3)                // NAME.APP with a command of its own?
+        if file.drive == 0 { file.drive = here + 1 }
+        scan(false)
+        if best != NOWHERE {
+            read_app(best_user)
+            run_line()
+        }
+        fill(&file.name[8], 32, 3)
+        not_found()
+    }
     var u = home
     if args[0] == 0 { u = best_user }
     start(u)

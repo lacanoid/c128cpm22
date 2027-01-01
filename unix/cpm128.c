@@ -69,14 +69,29 @@ static int HZ = 50;
 
 /* ------------------------------------------------------------------ the VDC */
 static u8 vr[256], vm[65536], vsel; static u64 vtouched; static long vwrites;
+/* -answers: after each key and click, how long until something on the screen changes, and what the disks did before it */
+static int answers, asked; static u64 askedat; static long askeddisk, ndisk; static char askedby[40]; static u32 SEC;
+static void ask(const char *by, int n) {
+    if (!answers) return;
+    if (asked) printf("%-12s nothing\n", askedby);
+    snprintf(askedby, sizeof askedby, n < 0 ? "%s" : n > 32 && n < 127 ? "%s %c" : "%s %02X", by, n); asked = 1; askedat = cyc; askeddisk = ndisk;
+}
+static void answered(u16 a, u8 v) {            /* (STILL: this many disk commands, two seconds' or more, and nothing new to see) */
+    static long seen;
+    if (!answers || vm[a] == v) return;
+    if (ndisk - seen > 40) printf("%-12s STILL %ld\n", askedby, ndisk - seen); seen = ndisk;
+    if (!asked) return;
+    double t = (cyc - askedat) / 2. / SEC; asked = 0; printf("%-12s %.2f s%s", askedby, t, t > .25 ? "  SLOW" : "");
+    if (ndisk > askeddisk) printf("  DISK %ld", ndisk - askeddisk); puts("");
+}
 static u16 vup(void) { return vr[18] << 8 | vr[19]; }
 static void vset(u16 a) { vr[18] = a >> 8; vr[19] = a; }
 static void vwrite(u8 v) {
     vr[vsel] = v; vwrites++;
-    if (vsel == 31) { vm[vup()] = v; vset(vup() + 1); vtouched = cyc; }
+    if (vsel == 31) { answered(vup(), v); vm[vup()] = v; vset(vup() + 1); vtouched = cyc; }
     if (vsel == 30) {
         int n = v ? v : 256; u16 a = vup(), b = vr[32] << 8 | vr[33];
-        if (vr[24] & 128) { while (n--) vm[a++] = vm[b++]; vr[32] = b >> 8; vr[33] = b; } else while (n--) vm[a++] = vr[31];
+        if (vr[24] & 128) { while (n--) { answered(a, vm[b]); vm[a++] = vm[b++]; } vr[32] = b >> 8; vr[33] = b; } else while (n--) { answered(a, vr[31]); vm[a++] = vr[31]; }
         vset(a); vtouched = cyc;
     }
 }
@@ -111,9 +126,12 @@ static u8 todrd(struct cia *c, int r) { /* tenths, seconds, minutes, hours */
 }
 static void todset(struct cia *c, int r, u8 v) {
     if (c->todrun) for (int i = 0; i < 4; i++) { u8 q = todrd(c, i); c->tod[i] = q; }
-    c->tod[r] = v; c->todrun = r == 0;  /* it stands from the hours to the tenths */
-    if (r == 0) { int h = (c->tod[3] & 0x1F); h = unbcd(h) % 12 + (c->tod[3] & 128 ? 12 : 0);
-        c->todat = PHI - (((h * 60ull + unbcd(c->tod[2])) * 60 + unbcd(c->tod[1])) * 10 + (v & 15)) * SEC / 10; }
+    if (r == 3 && (v & 0x1F) == 0x12) v ^= 128; /* the 6526 turns AM and PM round with a 12 */
+    c->tod[r] = v;
+    if (r == 0) c->todrun = 1;          /* it stands from the hours to the tenths; the others alone don't stop it */
+    if (r == 3) c->todrun = 0;
+    if (c->todrun) { int h = (c->tod[3] & 0x1F); h = unbcd(h) % 12 + (c->tod[3] & 128 ? 12 : 0);
+        c->todat = PHI - (((h * 60ull + unbcd(c->tod[2])) * 60 + unbcd(c->tod[1])) * 10 + (c->tod[0] & 15)) * SEC / 10; }
 }
 
 /* ------------------------------------------------------------------ keyboard, mouse */
@@ -168,6 +186,7 @@ static void tick(void) {
     if (kheld) { kheld = 0; ktouched = cyc; }
     else if (kqh != kqt && (khead < 0 || ram[kbb][khead] == ram[kbb][ktail])) {        /* the last one was read */
         int k = kq[kqt & 65535].key, m = kq[kqt & 65535].mods; kqt++; kheld = 1; ktouched = cyc; if (khead >= 0) { h0 = ram[kbb][khead]; t0 = ram[kbb][ktail]; }
+        ask("key", ktab >= 0 ? ram[ktb][ktab + k * 2 + (m & SHIFT)] : k);
         kdown[k >> 3] |= 1 << (k & 7);
         if (m & SHIFT) kdown[1] |= 0x80; if (m & CTRL) kdown[7] |= 4; if (m & CBM) kdown[7] |= 0x20; if (m & ALT) kdown[10] |= 1;
     }
@@ -368,7 +387,7 @@ static void b85(void) {
     u8 *m = ram[0] + 0xFD08, *d = m + 1, *p; int dev = d[0] & 31;
     if (!memcmp(ram[0] + 0x2600, "\x78\xA2\xFF\x9A", 4)) { ended = stopped = 1; return; }     /* REBOOT.COM (reboot.inc) put this over BIOS8502 */
     if (m[0] < 16) ncmd[m[0]]++;
-    if (m[0] > 1 && m[0] != 4 && m[0] < 10) dtouched = cyc;
+    if (m[0] > 1 && m[0] != 4 && m[0] < 10) { dtouched = cyc; ndisk++; }
     switch (m[0]) {
     case 1: d[0] = 0x73; break;                                 /* the 8502's port: CAPS LOCK is up */
     case 2: p = sect(dev, d[1], d[2]); d[3] = !p; if (p) memcpy(ram[0] + 0xFE00, p, 256); cyc += 2000; break;
@@ -622,7 +641,7 @@ static int script(FILE *f) {
             if (sscanf(a, "%d %d", &c, &r) != 2) { fail("where? column row: ", a); break; }
             mouseto(c, r); settle(30);
             if (*w == 'd' && w[1] == 'r') { if (sscanf(a, "%*d %*d %d %d", &c2, &r2) != 2) { fail("to where? ", a); break; } buttons = 1; seconds(.2); mouseto(c2, r2); settle(30); buttons = 0; }
-            else if (*w != 'm') for (int i = *w == 'd' ? 2 : 1; i--;) { buttons = *w == 'r' ? 2 : 1; seconds(.1); buttons = 0; seconds(.1); }
+            else if (*w != 'm') for (int i = *w == 'd' ? 2 : 1; i--;) { if (*w != 'd' || !i) ask(w, -1); buttons = *w == 'r' ? 2 : 1; seconds(.1); buttons = 0; seconds(.1); }
             settle(300);
         }
         else if (!strcmp(w, "down")) { buttons = 1; seconds(.1); } else if (!strcmp(w, "up")) { buttons = 0; settle(300); }
@@ -828,11 +847,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-show") && i + 1 < argc) show = argv[++i];
         else if (!strcmp(argv[i], "-stats")) stats = 1;
         else if (!strcmp(argv[i], "-profile")) top = 1;
+        else if (!strcmp(argv[i], "-answers")) answers = 1;
         else if (argv[i][0] != '-' && n < 4) im[n++] = argv[i];
         else { n = 0; break; }
     }
     if (!n) { fprintf(stderr, "usage: cpm128 [-s SCRIPT] [-w (changes go to the images)] [-reu K (0: none)] [-speed N (1: a C128's)]\n"
-        "              [-print FILE] [-chargen FILE] [-show text|iterm|kitty] [-ntsc] [-stats] [-profile] IMAGE [IMAGE for drive 9 ...]\n"); return 2; }
+        "              [-print FILE] [-chargen FILE] [-show text|iterm|kitty] [-ntsc] [-stats] [-profile] [-answers] IMAGE [IMAGE for drive 9 ...]\n"); return 2; }
     for (int i = 0; i < n; i++) if (!insert(8 + i, im[i])) return 2;
     if (reusize) reu = calloc(1, reusize);
     if (top) prof = calloc(1 << 17, sizeof *prof);

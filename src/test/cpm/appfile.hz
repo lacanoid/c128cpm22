@@ -10,6 +10,7 @@
 //   FONT=CP437                  the characters 80-FF
 //   TERM=ANSI                   made for another terminal: TERM runs it
 //   USER=2                      the user area it runs in
+//   RUN=REU INSTALL             there is no NAME.COM: this is what it does (REUINST.APP)
 //
 // OPEN NAME does what the last four say, and puts the usual back when the program has ended. OPEN NAME.APP installs it: its types go
 // into CONFIG.INI, its emblem into DESKTOP.INI.
@@ -91,6 +92,15 @@ proc take_value(k: *byte) -> bool {
     }
     value[i] = 0
     return true
+}
+/// RUN= in the .APP that was read: the CCP does it, and there is no return
+proc run_line() {
+    if !take_value("RUN") { return }
+    var p = command(&first[1], &value[0])
+    var q = &value[0]
+    while *q > ' ' { q += 1 }
+    add(p, q)
+    hand_over(&first[0])
 }
 /// NAME.APP beside the program `file`, in user area u
 proc read_app(u: byte) -> bool {
@@ -264,7 +274,7 @@ struct Icon {
     number: byte                // of TWDESK's emblem (PKAPP), from 1; 0: none
 }
 data icons: Icon[] = {
-    { "TEXT", 15 }, { "DRAW", 3 }, { "PAINT", 1 }, { "GRAPH", 6 }, { "CALC", 8 }, { "DATE", 9 }, { "TIME", 14 }, { "GAME", 11 },
+    { "TEXT", 15 }, { "DRAW", 3 }, { "PAINT", 1 }, { "GRAPH", 6 }, { "CALC", 6 }, { "CARDS", 9 }, { "RAM", 2 }, { "TIME", 14 }, { "GAME", 11 },
     { "WORDS", 10 }, { "SOUND", 12 }, { "NET", 13 }, { "FONT", 5 }, { "BASIC", 7 },
 }
 proc icon_number() -> byte {

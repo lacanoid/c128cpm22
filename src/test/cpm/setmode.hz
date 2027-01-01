@@ -19,8 +19,8 @@ const NEWEST = 17               // the version of CONMODE this needs
 const LIGHTS_AT  = 0x2200       // bios8502.s lopt
 const PRINTER_AT = 0x2201       //            popt: device, secondary address, ASCII
 const SERIAL_AT  = 0x2204       //            sopt: rate, parity, CTS
-const ROWS_AT    = 0xDC00       // sound.z80: 48 rows of 12 bytes
-const NAMES_AT   = 0xDE40       //            and their names, 8 characters
+const ROWS_AT    = 0xDC00       // sound.z80: 55 rows of 12 bytes
+const NAMES_AT   = 0xDE94       //            and the names of the first 45, 8 characters
 
 struct Settings {               // as MODEBLK (vdc.z80) and KBDBLK (kbd.z80) have them
     colour:  byte
@@ -334,7 +334,7 @@ proc set_volume() {
 proc row_at(slot: byte) -> word { return ROWS_AT + word(slot) * 12 }
 /// The row of the slot, to be changed: read if it is not here yet.
 proc row_of(s: *Sound, slot: byte) -> *byte {
-    if slot > 47 { bad_word() }                         // (OFF: no row)
+    if slot > 54 { bad_word() }                         // (OFF: no row)
     if s.slot != slot || !s.changed {
         s.slot = slot
         from_bank0(row_at(slot), &s.row[0], 12)
@@ -361,7 +361,7 @@ proc set_sound(s: *Sound, slot: *byte) {
             return
         }
         if is_number() {
-            if num > 47 { bad_word() }
+            if num > 54 { bad_word() }
             *slot = lo(num)
         } else {
             var c = find(&sound_words[0])

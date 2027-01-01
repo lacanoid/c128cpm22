@@ -50,6 +50,8 @@ six colours; user area 2 of the CP/M 3 and the desktop disk, 36K. On the desktop
     GSXPLOT                  P asks for a function, S for a surface, D for a file of data
     GSXPLOT HILLS            the example; a key or a click goes on
 
+The desktop disk has eight more in Pictures (user area 7; src/gplot): a double click opens them. `set samples` takes 250 at most.
+
 | Menu | |
 | --- | --- |
 | File | Open and Save commands (`.PLT`), Plot a data file, Quit |

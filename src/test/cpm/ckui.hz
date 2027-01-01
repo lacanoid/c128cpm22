@@ -127,7 +127,6 @@ proc do_key(k: byte) {
         'M' { marked = marked ^ UI_CHECKED }
         ALL { marked = 0 }
         'Q', K_ESC {
-            TWSOFF(&sounds)
             close_screen()
             bdos(2, 0x1A)
             exit()
@@ -144,7 +143,6 @@ proc main() {
         exit()
     }
     open_screen()
-    TWSON(&sounds)
     TWBEG()
     TWAT = 0x01
     TWCH = 0x0D

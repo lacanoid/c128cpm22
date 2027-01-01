@@ -24,7 +24,7 @@ G_MINE  EQU   0A7h              ; TWIN's bullet and triangle (font 3)
 G_FLAG  EQU   0ACh
 S_TICK  EQU   38
 S_TADA  EQU   42
-S_OOPS  EQU   24
+S_OOPS  EQU   3                 ; (LOST)
 S_CLCK  EQU   1
 
 ; a square's byte; 16 a row, those at the edge are EDGE

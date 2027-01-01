@@ -371,11 +371,11 @@ proc over(lost: bool) {
     window_inside(0)
     TWEND()
     if lost {
-        TWSND(S_OOPS)
+        TWSND(S_LOST)
         say("A mine! N, or the face: once more")
         return
     }
-    TWSND(S_READY)
+    TWSND(S_WON)
     var before = best[level]
     if before == 0 || seconds < before { best[level] = seconds }
     ui_start()
@@ -488,12 +488,10 @@ proc accessory(n: byte) {
     say(&the_keys[0])
 }
 proc quit() {
-    TWSOFF(&old_sounds[0])
     close_screen()
     bdos(2, 0x1A)
     exit()
 }
-var old_sounds: byte[240]
 var opened: byte
 
 proc do_key(k: byte) {
@@ -582,7 +580,6 @@ proc main() {
     set_mode()
     TWCOLS(80)
     mouse(1)
-    TWSON(&old_sounds[0])
     TWAPPG(&tiles[0], len(tiles) >> 3, T_COVERED)
     TWAPPG(&faces[0], len(faces) >> 3, T_FACE)
     TWTOD()

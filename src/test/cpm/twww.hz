@@ -1018,11 +1018,9 @@ asm proc exit() trusted {
         JP    0
 }
 
-var old_sounds: byte[240]
 
 proc quit() {
     drain()
-    TWSOFF(&old_sounds)
     close_screen()
     bdos(2, 0x1A)                       // clear the screen
     exit()
@@ -1121,7 +1119,6 @@ proc main() {
     read_ini()
 
     open_screen()
-    TWSON(&old_sounds)
 
     clear()
     bar()

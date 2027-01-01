@@ -916,7 +916,7 @@ CHRN:   LD   A,(CURCOL)
 ; CONMODE - the console's settings, for MODE.COM. The BIOS jump table's
 ; entry 18 (BIOS + 51). C = function:
 ;   0  HL = MODEBLK (below), DE = KBDBLK (kbd.z80), BC = FDDEV (the
-;      devices of A: and B:, fd1581.z80); A = version (16)
+;      devices of A: and B:, fd1581.z80); A = version (18)
 ;   1  apply MODEBLK. A change of colour mode or columns clears the
 ;      screen; the rest (cursor, colours, position) keeps it.
 ;   2  A: and B: to the devices at DE, DE+1 (FDSETD, fd1581.z80);
@@ -930,7 +930,7 @@ CHRN:   LD   A,(CURCOL)
 ;      FEh: A = the view now
 ;   7  B bytes (1-128) from HL to bank 0 DE (BK0PUT): the sounds'
 ;      slots, sound.z80: 48 rows of 12 bytes at DC00, their 8-byte
-;      names at DE40 (version 7)
+;      names at DE94 (version 7; 18: 55 rows, 45 names)
 ;   8  B bytes (1-128) from bank 0 HL to DE (BK0GET)
 ;   9  play sound slot E (SNDCPL, sound.z80)
 ;  10  the 1351 mouse in port 1 (bank0.z80 MCTL0; version 8): E = 0
@@ -984,7 +984,7 @@ CONMD1: LD   A,C
         LD   HL,MODEBLK
         LD   DE,KBDBLK
         LD   BC,FDDEV
-        LD   A,17               ; version 17: function keys (FDDEV+2: KSVEC);
+        LD   A,18               ; version 18: 55 sounds; 17: function keys (FDDEV+2: KSVEC);
                                 ; 16: C= P, SHOT; 15: the printer and RS-232 (bios8502.s popt);
                                 ; 14: the mouse's low-res pixel (13:
                                 ; low-res; 12: drive lights, 2200)

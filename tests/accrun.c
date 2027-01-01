@@ -53,7 +53,7 @@ int main(int c, char **v) {
             if (f == 10) fprintf(stderr, "sound %d\n", r[3]);
             if (f == 16) {                      /* CONMODE */
                 static u8 b0[65536]; int d = r[2] << 8 | r[3], n = r[0]; static int once;
-                if (!once) { once = 1; for (i = 0; i < 48; i++) { b0[0xDC00 + i * 12] = i < 6 ? 255 : 3; if (i < 5) sprintf((char *)b0 + 0xDE40 + i * 8, "SOUND%d  ", i); }
+                if (!once) { once = 1; for (i = 0; i < 48; i++) { b0[0xDC00 + i * 12] = i < 6 ? 255 : 3; if (i < 5) sprintf((char *)b0 + 0xDE94 + i * 8, "SOUND%d  ", i); }
                     memcpy(M + 0xF000, "\1\120\0\17\0\146\106\10\0\377", 10); M[0xF010] = 24; M[0xF011] = 3; }
                 fprintf(stderr, "conmode %d %d\n", r[1], r[1] == 10 || r[1] == 9 ? r[3] : 0);
                 if (r[1] == 0) { s16(2, 0xF000); s16(1, 0xF010); s16(0, 0); r[7] = 16; }

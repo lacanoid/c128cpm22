@@ -125,6 +125,7 @@ expressions (float.hz, expr.hz) are for TWCALC too, if decimal numbers turn out 
 - **The picture**: trump X, the Wheel of Fortune, for CKTERM; a fair by a river for TWCLOCK: done (2026-12-30, docs/SCREENS.md).
 - **ANSI in TERM**, and HELP, FONT, SOUND, SCREEN and TWCLOCK in HZ/M: done (same day; docs/LANGUAGE.md).
 - .APP files are built (docs/CONFIG.md ".APP files").
+- **An .APP of its own, without a program** (the user, 2027-01-01): built the same day as `RUN=` (docs/CONFIG.md ".APP files"). Not there: SCREEN=, FONT= and TERM= for such a command.
 
 ## Left over from GSXDRAW (2026-12-31)
 

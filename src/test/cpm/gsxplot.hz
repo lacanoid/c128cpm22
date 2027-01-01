@@ -14,6 +14,7 @@ limit 36864
 
 uses "shell.hz"
 const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
+const UI_COLOURS = 0            // swatches in menus (hiui.hz)
 uses "hiui.hz"
 uses "twui.hz"
 uses "filebox.hz"
@@ -283,17 +284,16 @@ proc item_state(k: byte) -> byte {
     }
     return 0
 }
+/// The Desk menu. At the start: a menu must not wait for the disk
+proc desk_menu() {
+    desk_items[0].label = "About GSXPLOT..."
+    desk_items[0].key = DO_ABOUT
+    desk_items[1].label = ""
+    var most = acc_find(&desk_items[2], DO_ACCESSORY)
+    if most != 0 { most += 1 }
+    set_menu(0, " Desk ", &desk_items[0], most + 1)
+}
 proc choose(n: byte, by_key: bool) -> byte {
-    if menus[0].count == 0 {
-        message("Looking for the accessories ...")
-        desk_items[0].label = "About GSXPLOT..."
-        desk_items[0].key = DO_ABOUT
-        desk_items[1].label = ""
-        menus[0].count = 1
-        var most = acc_find(&desk_items[2], DO_ACCESSORY)
-        if most != 0 { menus[0].count = most + 2 }
-        message("")
-    }
     return ui_menu(n, by_key)
 }
 
@@ -685,7 +685,7 @@ proc main() {
     block[4] = (&points_out[0]) as word
     if !hi_find() || !open_screen(1) { fail(&no_gsx) }
     hi_letters_ready()
-    set_menu(0, " Desk ", &desk_items[0], 0)
+    desk_menu()
     set_menu(1, " File ", &file_items[0], len(file_items))
     set_menu(2, " Plot ", &plot_items[0], len(plot_items))
     set_menu(3, " Style ", &style_items[0], len(style_items))

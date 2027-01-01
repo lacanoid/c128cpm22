@@ -16,10 +16,11 @@
 
 program gsxdraw
 stack 200
-limit 26112
+limit 26624
 
 uses "shell.hz"
 const UI_FULL = 1               // dialogs with lists and fields (twui.hz)
+const UI_COLOURS = 1            // swatches in menus (hiui.hz)
 uses "hiui.hz"
 uses "twui.hz"
 uses "filebox.hz"
@@ -140,7 +141,7 @@ proc look(how: byte) {
 proc look_again(how: byte) {
     look(how)
     set_view()
-    redraw()
+    redraw_view()
 }
 /// v, or the nearest that is seen
 proc within(v: word, least: word, most: word) -> word {
@@ -777,17 +778,37 @@ proc surface_frame() {
     points[9] = 0
     gsx(6, 5, 0)
 }
+/// All of it, whatever is typed
 proc redraw() {
+    redraw_view()
+    draw_rest(false)
+}
+proc redraw_view() {
     framed = false
     gsx(3, 0, 0)
     menu_bar()
     draw_grid()
-    var e = first
-    while e.bytes != 0 {
-        draw(e)
-        e = next(e)
+    rest = first
+}
+/// What is still to be drawn, 0 nothing. A key stops the drawing and is obeyed at once: a picture can take many seconds (Tog's
+/// "failure to sniff the keyboard"). It goes on when no key waits; what changes the picture has it finished first (main)
+var rest: *Element
+proc draw_rest(may_stop: bool) {
+    while rest.bytes != 0 {
+        if may_stop {
+            if acc_key_waits() != 0 { return }
+            var b = hi_buttons()                        // (a click on a menu too; FF: there is no mouse)
+            if b != 0xFF && b & 3 != 0 { return }
+        }
+        draw(rest)
+        rest = next(rest)
     }
+    rest = 0 as *Element
     surface_frame()
+}
+/// Keys that only look at the picture, or draw it anew
+proc is_looking(k: byte) -> bool {
+    return k == '+' || k == '-' || k == '1' || k == '2' || k == '4' || k == 'R'
 }
 
 /// Row 1: what to do now, and what is being typed behind it
@@ -954,7 +975,7 @@ const DO_COLOUR = 0xB0          // + the colour
 const DO_ABOUT = 0xC0
 const DO_ACCESSORY = 0xC1       // + its number
 
-var desk_items: Item[2 + ACC_MOST]     // filled in when a menu is opened first
+var desk_items: Item[2 + ACC_MOST]     // filled in at the start (desk_menu)
 data file_items: Item[] = {
     { "New", DO_NEW },
     { "Open...", DO_OPEN },
@@ -995,7 +1016,7 @@ data colour_items: Item[] = {
     { "Blue", DO_COLOUR + 3 },
     { "Cyan", DO_COLOUR + 4 },
     { "Yellow", DO_COLOUR + 5 },
-    { "Magenta", DO_COLOUR + 6 },
+    { "Magenta    ", DO_COLOUR + 6 },
     { "White", DO_COLOUR + 7 },
 }
 data view_items: Item[] = {
@@ -1099,19 +1120,18 @@ proc has_name() {
     }
     its_name[8] = 0
 }
+/// The Desk menu. At the start: a menu that looks on the disk first keeps one waiting in the middle of the work (the user)
+proc desk_menu() {
+    desk_items[0].label = "About GSXDRAW..."
+    desk_items[0].key = DO_ABOUT
+    desk_items[1].label = ""
+    var most = acc_find(&desk_items[2], DO_ACCESSORY)
+    if most != 0 { most += 1 }
+    set_menu(0, " Desk ", &desk_items[0], most + 1)
+}
 /// Menu n: what was chosen, 0 nothing. The cursor is where the mouse went meanwhile.
 proc choose(n: byte, by_key: bool) -> byte {
     style_menu()
-    if menus[0].count == 0 {
-        prompt("Looking for the accessories ...")
-        desk_items[0].label = "About GSXDRAW..."
-        desk_items[0].key = DO_ABOUT
-        desk_items[1].label = ""
-        menus[0].count = 1
-        var most = acc_find(&desk_items[2], DO_ACCESSORY)
-        if most != 0 { menus[0].count = most + 2 }
-        prompt("")
-    }
     hi_begin()
     var was_x = hi_spot.x
     var was_y = hi_spot.y
@@ -1153,8 +1173,10 @@ proc item_state(key: byte) -> byte {
         style = current.style
         c = current.colour
     }
-    if key == DO_STYLE + style || key == DO_COLOUR + c { return UI_CHECKED }
-    return 0
+    var state: byte = 0
+    if key == DO_STYLE + style || key == DO_COLOUR + c { state = UI_CHECKED }
+    if key > DO_COLOUR && key < DO_COLOUR + 8 { state = state | UI_SWATCH | ((key - DO_COLOUR) << 4) }
+    return state
 }
 /// What is typed, behind a prompt: at most `most` characters, a 0 after them. False: nothing.
 proc ask(s: *byte, to: *byte, most: byte) -> bool {
@@ -2101,7 +2123,7 @@ proc command(k: byte) -> bool {
             grid = !grid
             redraw()
         }
-        'R' { redraw() }
+        'R' { redraw_view() }
         DO_PLAIN {
             by_file = false
             k = 2
@@ -2161,7 +2183,7 @@ proc main() {
     empty()
     if !hi_find() || !open_screen(1) { fail(&no_gsx) }
     hi_letters_ready()
-    set_menu(0, " Desk ", &desk_items[0], 0)
+    desk_menu()
     set_menu(1, " File ", &file_items[0], len(file_items))
     set_menu(2, " Edit ", &edit_items[0], len(edit_items))
     set_menu(3, " Add ", &add_items[0], len(add_items))
@@ -2176,9 +2198,10 @@ proc main() {
         file_from(&file)
         recall()
     }
-    redraw()
+    redraw_view()
     loop {
-        if !framed {
+        if rest as word != 0 { draw_rest(true) }
+        if rest as word == 0 && !framed {
             surface_frame()
             frame()
         }
@@ -2209,6 +2232,7 @@ proc main() {
         }
         if k == 8 { k = 0x7F }
         if k == 0 || item_state(k) & UI_OFF != 0 { continue }
+        if rest as word != 0 && !is_looking(k) && k != 'Q' { draw_rest(false) }
         if !command(k) { break }
     }
     file_end()

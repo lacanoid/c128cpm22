@@ -511,6 +511,7 @@ REU - the RAM expansion and the RAM disk M:
                      of the others that don't fit are left out: this
                      disk needs about 890K. If M: is too small and the
                      REU has room, it offers to make M: 1024K first
+  REU INSTALL RESTART  the same; asks first, and then restarts the C128
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
 
@@ -539,18 +540,19 @@ M: counts from the next boot on.
 @SOUND
 SOUND - the console's sounds
 
-  SOUND              list the 48 sound slots in use
+  SOUND              list the sounds (a slot each)
   SOUND file [n]     load a sound table into the slots from n (2 if
                      none: 0 is the bell, 1 the key click)
   SOUND PLAY n|name  play a slot
 Sound tables are sonido64's .SN64 files (type SFX if none is given):
-ALARMS.SFX and GAME.SFX are in user area 4. ^G plays the bell's slot,
+ALARMS (on CP/M 3 GAME, EFFECTS too) is in user 4. ^G plays the bell's slot,
 each key the click's, and a program plays slot n with ESC S and the
 character 20h+n. MODE SOUND VOL=n sets the volume (0: silent), MODE
 BELL n / MODE CLICK n pick other slots (OFF: none).
   Example: SOUND ALARMS     then  SOUND PLAY CHIME
-Built in, for programs too: ASK OOPS READY DING GONG (slots 23-27), as
-in SOUND PLAY GONG. MODE BELL 26 rings DING for ^G.
+SYSTEM.SFX has the usual ones: TRASH LOST WON DENIED ON OFF DONE QUESTION
+WARNING LASER SONAR EXPLODE TELEPORT ... SOUND SYSTEM brings them back.
+MODE BELL 26 rings DING for ^G.
 @SCREEN
 SCREEN - pictures of the screen
 
@@ -728,12 +730,13 @@ The screen's mode stays when the program has ended.
 NAME.APP beside NAME.COM says the same and more, and OPEN puts the usual
 back at the end. A text; leave out what you do not need:
   [APP]
-  NAME=TE, an editor   ICON=TEXT (DRAW PAINT GRAPH CALC DATE TIME GAME WORDS
-  OPENS=TXT DOC              SOUND NET FONT BASIC): in TWDESK
+  NAME=TE, an editor   ICON=TEXT (DRAW PAINT GRAPH CALC CARDS TIME GAME
+  OPENS=TXT DOC              WORDS SOUND NET FONT BASIC RAM): TWDESK
   ASKS=NO              TWDESK does not ask for arguments
   SCREEN=CO80          FONT=CP437 (the characters 80-FF)
   TERM=ANSI            made for that terminal (HELP TERM)
   USER=2               the user area it runs in
+  RUN=REU INSTALL      no program of its own: this command
 OPEN TE.APP installs it: its types go into CONFIG.INI, its emblem into
 DESKTOP.INI. A double click on it in TWDESK does that too.
 See also CONFIG, TWDESK.
@@ -791,7 +794,7 @@ MODE); ';' starts a comment. SETUP changes it, or an editor
                FONT=LATIN1 (a font file on A:)
   [KEYBOARD]   DELAY=20, RATE=20
   [KEYS]       F1=DIR^M (HELP KEYS)
-  [SOUND]      VOL=8, BELL=0, CLICK=OFF
+  [SOUND]      VOL=8, BELL=0, CLICK=OFF, SOUNDS=ALARMS (a .SFX file)
   [MOUSE]      MOUSE=ON, SHAPE=ARROW, COLOR=RED
   [DRIVES]     B=10 (its device), START=M: (the first drive)
   [SYSTEM]     SHELL=TWDESK: start with it, or any command, at a cold
@@ -979,7 +982,7 @@ It is in user area 6 (USER 6), and needs a VDC with 64K.
             1 2 3   another picture (a pattern, two test cards)
             SPACE   the next mode
             Y N     it looks right, or not; RETURN the menu
-In the menu W writes what you said to MODES.TXT. ESC ends.
+In the menu W writes what you said to MODES.TXT. Q or ESC ends.
 Modes with an i are interlaced and flicker. Those of 240 and 480 lines
 are for PAL. If a monitor shows nothing sensible: RETURN.
 See also LOWRES.

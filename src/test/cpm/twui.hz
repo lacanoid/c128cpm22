@@ -20,6 +20,7 @@
 
 const UI_CHECKED = 1
 const UI_OFF     = 2
+const UI_SWATCH  = 4            // over a picture (hiui.hz): a box in colour n at the item's end, + 16 * n; its label leaves 3 cells free
 
 const UI_PLAIN = 0x4F           // attributes: the bar, the menus
 const UI_HIGH   = 0x0F           //   what is chosen
@@ -184,6 +185,7 @@ proc ui_draw_item(n: byte) {
     ui_put(name)
     ui_write(row, ui_col, ui_width, a)
     if state & UI_CHECKED != 0 { ui_glyph(0x44, row, ui_col, a) }
+    if UI_HEARD == 0 { if UI_COLOURS != 0 { if state & UI_SWATCH != 0 { hi_swatch(row, ui_col + ui_width - 4, state >> 4) } } }
 }
 /// The menu ui_now goes down.
 proc ui_down() {
@@ -568,7 +570,14 @@ proc ui_use() -> byte {
             TWSND(S_CLICK)
             return p.key
         }
-        UI_CHECK { *p.value = *p.value ^ 1 }
+        UI_CHECK {
+            *p.value = *p.value ^ 1
+            if UI_HEARD != 0 {
+                if *p.value != 0 { TWSND(S_ON) } else { TWSND(S_OFF) }
+                ui_show()
+                return p.key
+            }
+        }
         UI_RADIO { *p.value = p.most }
         else { return 0 }
     }
@@ -821,7 +830,7 @@ proc ui_alert(lines: *byte, buttons: *byte) -> byte {
     ui_box.rows = first + 4
     ui_box.cols = most
     ui_open(&ui_box, first)
-    TWSND(S_ALERT)
+    if UI_HEARD != 0 { if count > 1 { TWSND(S_ASK) } else { TWSND(S_ALERT) } }
     var answer: byte = 0
     if ui_timeout != 0 { TWDLY(ui_timeout) } else { answer = ui_ask() }
     ui_close()

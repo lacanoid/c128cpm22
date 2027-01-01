@@ -879,6 +879,11 @@ asm proc low_res() -> byte in A trusted {
         LD    C,11
         JP    CMCALL
 }
+/// CONMODE 1: the text's screen. Not by printing ESC V 0: a ^C typed meanwhile would end the program before it
+asm proc text_back() trusted {
+        LD    C,1
+        JP    CMCALL
+}
 /// The text's glyphs 00-7F (CONMODE 4); before low-res is on.
 asm proc get_glyphs(to: *byte in HL) trusted {
         LD    DE,8000h
@@ -894,9 +899,8 @@ proc key() -> byte {
 
 data none: byte[] = "CKHIRES needs a VDC with 64K and low-res.\r\n$"
 data on:   byte[] = "\eV1$"
-data off:  byte[] = "\eV0$"
 data top:  byte[] = "\x1a  CKHIRES: screen modes   i: interlaced\r\n$"
-data ends: byte[] = "\r\nA letter: show it. There 1 2 3 picture,\r\nY N right or not, SPACE next, RETURN menu\r\nW writes MODES.TXT   ESC ends $"
+data ends: byte[] = "\r\nA letter: show it. There 1 2 3 picture,\r\nY N right or not, SPACE next, RETURN menu\r\nW writes MODES.TXT   Q or ESC ends $"
 data written: byte[] = "\r\nMODES.TXT is written; a key $"
 data failed:  byte[] = "\r\nMODES.TXT cannot be written; a key $"
 data title:   byte[] = "CKHIRES\r\nY right, N not, - not said; the numbers are docs/VDCMODES.md's\r\n\r\n"
@@ -904,6 +908,11 @@ data regs_:   byte[] = "\r\nVDC registers of the text screen (number, value), he
 
 // what goes to the screen or, for MODES.TXT, to memory
 var to_file: *byte
+/// Mode n's letter: A, B ... without Q, which ends the program as everywhere (the user took the mode it showed for a hang)
+proc letter(n: byte) -> byte {
+    if n < 16 { return 'A' + n }
+    return 'B' + n
+}
 proc put(c: byte) {
     if to_file as word == 0 { bdos(2, word(c)) } else { *to_file++ = c }
 }
@@ -938,7 +947,7 @@ proc menu() {
     print(&top[0])
     for i in 0..len(modes) {
         put(' ')
-        put('A' + i)
+        put(letter(i))
         put(' ')
         put(' ')
         put_text(modes[i].name)
@@ -1012,7 +1021,7 @@ proc look(first: byte) {
     dark()
     wait_frame()
     for i in 0..len(used) - 2 { vdc_set(used[i], old[i]) }
-    print(&off[0])
+    text_back()
 }
 var picture: byte = 1
 
@@ -1028,10 +1037,10 @@ proc main() {
         menu()
         var k = key()
         if k >= 'a' { k -= 32 }
-        if k == ESC || k == 3 { break }
+        if k == ESC || k == 3 || k == 'Q' { break }
         if k == ' ' { k = 'A' }
         if k == 'W' { write_notes() }
-        if k >= 'A' && k < 'A' + len(modes) { look(k - 'A') }
+        for i in 0..len(modes) { if k == letter(i) { look(i) } }
     }
     print("\x1a$")
 }

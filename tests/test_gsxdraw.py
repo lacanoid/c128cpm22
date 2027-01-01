@@ -166,7 +166,7 @@ class GsxDraw(unittest.TestCase):
         for plain in 0, 1:
             data = b"GSXDRAW1" + struct.pack("<HB5x", len(body), plain) + body
             data += bytes(-len(data) % 128)                                 # whole records
-            self.draw("V\x1b", files=[("A.DRW", data)], args=["A"])
+            self.draw("V\x1bG", files=[("A.DRW", data)], args=["A"])
             light = []
             for i in range(len(kinds)):
                 x, y = 20 + i % 5 * 120 + 12, 30 + i // 5 * 50 + 8

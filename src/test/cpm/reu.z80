@@ -9,6 +9,8 @@
 ;   REU INSTALL       copy all files of A: to M: (every user area,
 ;                     attributes too), then BOOT ON. Too small for them
 ;                     and room in the REU: offers SIZE first (INSROOM)
+;   REU INSTALL RESTART  the same, but asks before it, and at the end whether
+;                     to restart the C128 (REUINST.APP, TWDESK's icon)
 ;   REU ?             help
 ;
 ; The BIOS (src/bios/reu.z80, docs/STORAGE.md) sets M: up at cold boot
@@ -637,10 +639,23 @@ BT2:    LD    A,(NBOOT)
         JP    NZ,DONE
         LD    A,(NBOOT)
         OR    A
-        LD    DE,MONM
-        JP    NZ,DONE
         LD    DE,MONA
-        JP    DONE
+        JP    Z,DONE
+        LD    A,(INREST)        ; INSTALL RESTART: now?
+        OR    A
+        LD    DE,MONM
+        JP    Z,DONE
+        CALL  PSTR
+        LD    DE,MREST
+        CALL  PSTR
+        LD    C,1
+        CALL  BDOS
+        AND   5Fh
+        CP    'Y'
+        LD    DE,MCRLF
+        JP    NZ,DONE
+        CALL  PSTR
+        JP    DOREBT            ; reboot.inc
 
 ;---------------------------------------------------------------------
 ; INSTALL - all of A:'s files to M:, then BOOT ON. The list first: a
@@ -653,6 +668,31 @@ INST:   CALL  SELM
         OR    A
         LD    DE,MISA
         JP    Z,DONE
+        LD    A,(INSF)          ; back from SIZE: asked already
+        OR    A
+        JR    NZ,INA3
+        LD    HL,FCB2+1         ; RESTART behind it?
+        LD    DE,WREST
+        LD    B,8
+INA1:   LD    A,(DE)
+        CP    (HL)
+        JR    NZ,INA3
+        INC   HL
+        INC   DE
+        DJNZ  INA1
+        LD    A,1
+        LD    (INREST),A
+        LD    DE,MASKI
+        CALL  PSTR
+        LD    C,1
+        CALL  BDOS
+        AND   5Fh
+        CP    'Y'
+        LD    DE,MNOCHG
+        JP    NZ,DONE
+INA2:   LD    DE,MCRLF
+        CALL  PSTR
+INA3:
         CALL  MROOM
         LD    C,13              ; the disks as they are now
         CALL  BDOS
@@ -764,6 +804,14 @@ IN5C:   CP    (HL)
         LD    E,(HL)
         LD    C,32              ; its user area
         CALL  BDOS
+        PUSH  HL
+        LD    E,0FFh            ; ^C between two files
+        LD    C,6
+        CALL  BDOS
+        CP    3
+        LD    DE,MSTOP
+        JP    Z,DONE
+        POP   HL
         CALL  PNAM
         LD    HL,SFCB           ; both FCBs: 0, the name, 0s
         LD    B,72
@@ -1446,6 +1494,7 @@ WSIZE:  DB    "SIZE    "
 WBOOT:  DB    "BOOT    "
 WERASE: DB    " ERASE"
 WINST:  DB    "INSTALL "
+WREST:  DB    "RESTART "
 WSUB:   DB    "$$$     SUB"
 WON:    DB    "ON      "
 WOFF:   DB    "OFF     "
@@ -1481,12 +1530,16 @@ MKFMT:  DB    "That size needs a new format: this erases M:.$"
 MKUSED: DB    "Files lie past the new end (copy them, ERA them or go on):",0Dh,0Ah
         DB    "this erases M:.$"
 MNOCHG: DB    0Dh,0Ah,"Nothing changed.",0Dh,0Ah,"$"
-MAGAIN: DB    0Dh,0Ah,"Type REU INSTALL again after the restart.$"
+MAGAIN: DB    0Dh,0Ah,"Do this again after the restart.$"
 MROOM1: DB    "A:'s files need $"
 MROOM2: DB    "K, M: has room for $"
 MROOM3: DB    "K. Make M: $"
 MROOM4: DB    "K first?",0Dh,0Ah,"$"
-MSIZED: DB    0Dh,0Ah,"Done, from the next boot on. Restart the C128 now (Y/N)? $"
+MSIZED: DB    0Dh,0Ah,"Done, from the next boot on. "
+MREST:  DB    "Restart the C128 now (Y/N)? $"
+MASKI:  DB    "This copies the files of A: to the RAM disk M:, and the C128 then starts",0Dh,0Ah
+        DB    "from there. It takes some minutes; ^C stops it. Go on (Y/N)? $"
+MSTOP:  DB    0Dh,0Ah,"Stopped. Some files are on M: already.",0Dh,0Ah,"$"
 MSIZEN: DB    0Dh,0Ah,"Do not use M: before you REBOOT.",0Dh,0Ah,"$"
 MNOLBL: DB    "M: has no label: reset and boot CP/M again.",0Dh,0Ah,"$"
 MIOERR: DB    "Cannot write M:'s label.",0Dh,0Ah,"$"
@@ -1494,6 +1547,7 @@ MRDERR: DB    "Cannot read it.",0Dh,0Ah,"$"
 MLEFT:  DB    " <- no room",0Dh,0Ah,"$"
 MNLEFT: DB    " files of user areas 2 and up did not fit: M: is full.",0Dh,0Ah,"$"
 INUSR:  DB    0
+INREST: DB    0                 ; 1: INSTALL RESTART
 NLEFT:  DW    0
 MFULL:  DB    "M: is full. The files above are there, but not this last one.",0Dh,0Ah,"$"
 MINST:  DB    " files copied to M:",0Dh,0Ah,"$"

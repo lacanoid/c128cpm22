@@ -181,6 +181,45 @@ without key or a click
 rom
 """, img)
 
+    def test_desk_save(self):
+        """Save desktop after a program: installed programs are kept, and @ for the drive TWDESK started from"""
+        with tempfile.TemporaryDirectory() as t:
+            disk, ini = os.path.join(t, "d.d81"), os.path.join(t, "DESKTOP.INI")
+            shutil.copy(image("cpm22.d81", "cpm22.d81"), disk)
+            with open(ini, "wb") as f:
+                f.write(b"[WINDOWS]\r\nWINDOW=@,0,2,15,15,60,0\r\n[ICONS]\r\nICON=@,6,19,15,CKTERM.COM\r\nAPP=REUINST,2,2\r\n\x1a")
+            subprocess.run([os.path.join(TOP, "build", "cpmimg"), disk, "era", "14:DESKTOP.INI"], stdout=subprocess.DEVNULL)
+            subprocess.run([os.path.join(TOP, "build", "cpmimg"), disk, "put", "-u", "14", ini + "=DESKTOP.INI"], check=True, stdout=subprocess.DEVNULL)
+            self.script("""wait 60
+type MODE CO80 MOUSE ON\\r
+wait
+type TWDESK\\r
+until CKTERM
+run 20
+dclick 19 20
+run 20
+send q
+run 20
+until Special
+wait
+click 22 0
+run 2
+expect Save desktop
+key DOWN
+run 1
+key DOWN
+run 1
+send \\r
+run 20
+""", disk, "-w")
+            subprocess.run([os.path.join(TOP, "build", "cpmimg"), disk, "get", "14:DESKTOP.INI"], check=True, cwd=t, stdout=subprocess.DEVNULL)
+            with open(ini, "rb") as f:
+                text = f.read().decode("latin1")
+        self.assertIn("VIEW=", text)            # (it was saved)
+        self.assertIn("WINDOW=@,", text)
+        self.assertIn("ICON=@,6,19,15,CKTERM.COM", text)
+        self.assertEqual([x for x in text.split("\r\n") if x.startswith("APP=")], ["APP=REUINST,2,2"])
+
     def test_ckhires(self):
         """CKHIRES's menu: modes, a test card in 480 lines, notes, MODES.TXT; the text screen is back afterwards"""
         for img in image("cpm22.d81", "cpm22.d81"), image("cpm3/cpm3.d81", "cpm3.d81"):
@@ -203,7 +242,7 @@ type 2
 run 12
 type Y
 until 8 x 8 Y
-type S
+type T
 run 2
 type \\r
 until ESC ends
@@ -211,7 +250,7 @@ type W
 until is written
 type \\r
 until ESC ends
-type \\x1b
+type q
 wait
 type TYPE MODES.TXT\\r
 wait
@@ -545,6 +584,110 @@ rom
 
     def test_accessories_3(self):
         self.accessories(image("cpm3/cpm3.d81", "cpm3.d81"))
+
+    def sounds(self, img):
+        """The console's sounds: SYSTEM.SFX is in the slots after a cold boot, another table takes its place and it comes back"""
+        self.script("""wait 60
+type SOUND\\r
+wait
+expect 2 TRASH
+expect LASER
+expect -- a key
+key SPACE
+wait
+expect BOING
+type SOUND PLAY WON\\r
+wait
+type SOUND ALARMS\\r
+wait
+type CLS\\r
+wait
+type SOUND\\r
+wait
+expect CHIME
+key SPACE
+wait
+key SPACE
+wait
+expect >
+type SOUND SYSTEM\\r
+wait
+type CLS\\r
+wait
+type SOUND\\r
+wait
+expect TRASH
+expect LASER
+key SPACE
+wait
+expect >
+""", img)
+
+    def test_sounds_22(self):
+        self.sounds(image("cpm22.d81", "cpm22.d81"))
+
+    def test_sounds_3(self):
+        self.sounds(image("cpm3/cpm3.d81", "cpm3.d81"))
+
+    def test_accessory_outline(self):
+        """^W moves only an outline: in colour and in black and white it is seen, goes away again, and the picture is the same to the dot"""
+        for picture in "HARBOUR", "WAVE":
+            with self.subTest(picture):
+                self.script("""wait 60
+type MODE CO80\\r
+type USER 2\\r
+send GSXDRAW NAME\\r
+run 60
+png DIR/a.png
+send D
+run 3
+send \\x18\\x18\\r
+run 8
+png DIR/b.png
+send \\x17
+run 1
+png DIR/c.png
+send \\x04\\x04\\x04\\x04\\x18\\x18
+run 2
+png DIR/d.png
+send \\x05\\x05\\x13\\x13\\x13\\x13
+run 2
+png DIR/e.png
+send \\r
+run 6
+png DIR/f.png
+send \\x1b
+run 20
+png DIR/g.png
+rom
+""".replace("DIR", self.dir).replace("NAME", picture), image("cpm3/cpm3.d81", "cpm3.d81"))
+                a, b, c, d, e, f, g = (read(os.path.join(self.dir, x + ".png")) for x in "abcdefg")
+                self.assertEqual(len({a, b, c, d}), 4)
+                self.assertEqual(c, e)
+                self.assertEqual(b, f)
+                self.assertEqual(a, g)
+
+    def test_clock_chip(self):
+        """TWCLOCK sets the clock on 2.2 and 3: it runs from there, at noon and over midnight into the new year"""
+        for disk in "cpm22.d81", "cpm3/cpm3.d81":
+            for before, after in ("12:00 1.1.2027", "12:01 1.1.2027"), ("23:59 31.12.2026", "0:00 1.1.2027"):
+                with self.subTest(disk + " " + before):
+                    shots = []
+                    for when, secs in (before, 77), (after, 17):
+                        self.script("""wait 60
+type MODE CO80\\r
+type USER 2\\r
+wait
+send TWCLOCK WHEN NOCAL\\r
+run SECS
+png DIR/a.png
+rom
+""".replace("DIR", self.dir).replace("WHEN", when).replace("SECS", str(secs)), image(disk, os.path.basename(disk)))
+                        r = subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(self.dir, "a.png"), "-vf", "crop=310:86:22:22", "-f", "rawvideo",
+                                            "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+                        shots.append(bytes(1 if r[i:i + 3] == b"\xff\xff\xff" else 0 for i in range(0, len(r), 3) if not 130 < i // 3 % 310 < 165))
+                    differ = sum(x != y for x, y in zip(*shots))
+                    self.assertLess(differ, 250, "the digits")      # (stars; the colon blinks: left out)
 
     def test_gsx_keys(self):
         """keys and many of the timer's ticks while GSX has the disk cache's memory (v0.9 lost its way in both)"""

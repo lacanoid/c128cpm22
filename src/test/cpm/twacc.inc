@@ -110,6 +110,7 @@ ACCJPS: JP    TWBEG
         JP    CLPPUT
         JP    CLPGET
         JP    TWCM
+        DB    0                 ; (AOUTL: accwin.inc does it on the text screen)
 ACCJPE:
 ; ACCSAV - VSAVE, and the window's place is noted; ACCEVT - TWEVNT, but ^W
 ; is a press on the window's title bar, which the cursor keys then move

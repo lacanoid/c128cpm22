@@ -370,8 +370,9 @@ src/term/tek.hz; 2.6K). `TERM TEK PIP CON:=FILE` shows a drawing kept in a file.
 ## Sounds
 
 The console's sounds are **sonido64's KLING effect rows**
-(github.com/lacanoid/sonido64, docs/SPEC.md; src/bios/sound.z80): 48
-slots in bank 0 (DC00, names at DE40), each a 12-byte row:
+(github.com/lacanoid/sonido64, docs/SPEC.md; src/bios/sound.z80): 55
+slots in bank 0 (DC00; 8-character names for the first 45 at DE94; 48 and 48 until
+2027-01-01, CONMODE version 18), each a 12-byte row:
 
 | Byte | |
 |---|---|
@@ -391,12 +392,13 @@ as on the C64; pitches are scaled by 123/128 on an NTSC C128. A row on
 another voice than the one before it starts at once (at most three at
 a time), one on the same voice when that one ends.
 
-- **^G** plays slot BELSLT (0: a small bell, since 2026-12-27; before, CP/M
-  3's 722 Hz sawtooth), **each key** slot CLKSLT (1: CP/M 3's click, a
+- **^G** plays slot BELSLT (0: one soft note, E6, chosen by the user from eleven
+  on 2027-01-01; a struck bell before, CP/M 3's 722 Hz sawtooth at first), **each key** slot CLKSLT (1: CP/M 3's click, a
   noise burst), **ESC S n** slot n-20h (ours: the ADM-31's ESC S is
   "send", which we don't have). SOUND.COM lists the slots, loads
-  sonido64's `.SN64` tables (type SFX here: ALARMS.SFX and GAME.SFX
-  are on the disk, from sonido64's alarms.s and game.s) and plays one.
+  sonido64's `.SN64` tables (type SFX here: ALARMS.SFX is
+  on the disks, from sonido64's alarms.s; on CP/M 3's also GAME.SFX, from game.s, and
+  EFFECTS.SFX, from scifi.s, arcade.s and drums.s with six of ours) and plays one.
 - **MODE SOUND VOL=0-15** is the SID's one volume, for all the sounds;
   0 (MODE SOUND OFF) means no sound and no SID write at all. **MODE
   BELL n / MODE CLICK n** pick the slot (OFF: none), and PITCH=, WAVE=,
@@ -404,8 +406,25 @@ a time), one on the same voice when that one ends.
 - CONMODE (version 7): MODEBLK+7 = SNDVOL, BELSLT, CLKSLT; function 7 /
   8 copy B bytes to / from bank 0 (the programs reach the slots so);
   function 9 plays slot E.
-- **Built-in sounds** for programs: slots 23 ASK, 24 OOPS, 25 READY, 26 DING, 27 GONG;
-  28-35 are their further notes, without names. TWDEMO and TWDESK use 36-47.
+- **Sounds for programs** (src/sounds/system.s, the user's choice, 2027-01-01) are SYSTEM.SFX
+  in user area 4; CONFIG loads it into slots 2-54 at each cold boot (`SOUNDS=` in CONFIG.INI
+  names another), `SOUND SYSTEM` at any time. A program plays them by their numbers:
+
+  | Slot | | When |
+  |---|---|---|
+  | 2 TRASH, 25 DONE | | a file thrown away; a copy, or anything long, is finished |
+  | 3 LOST, 42 WON | | the end of a game |
+  | 4 DENIED, 24 OOPS | | that can't be done; a mistake |
+  | 5 ON, 6 OFF | | a check box |
+  | 23 QUESTION, 40 WARNING | | a box with several buttons; with one |
+  | 26 DING | | C= P, a door bell |
+  | 36 OPEN, 37 CLOSE, 38 TICK, 39 TAP | | windows and menus, a choice moved, a button |
+  | 41 SWOOSH, 43 BOING | | something moves, or jumps |
+  | 7 LASER, 8 SONAR, 9 SONAR2, 10 EXPLODE, 11 COMPUTER, 12 TELEPORT, 13 ZAP | | for games |
+
+  The other slots are further notes of these, without names. DENIED, ON, OFF, SONAR2, TELEPORT and
+  ZAP are sonido64's (ui.s, scifi.s). TWIN's programs no longer bring sounds of their own. Without
+  SYSTEM.SFX the BIOS has simpler ones of its own in 23-26 (ASK, OOPS, READY, DING), the others are silent.
   C= P plays DING (OOPS if the VDC has only 16K).
 - **While a drive works** the interrupts are off and no frame is played: before a disk
   command SNDHSH lets a short sound end, so none hangs.

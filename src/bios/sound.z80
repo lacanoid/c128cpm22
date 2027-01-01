@@ -15,8 +15,8 @@
 ;   +10 loop: bits 6-0 a period in frames (back to the start pitch),
 ;       bit 7: the gate off and on again then
 ;   +11 next: the row to play after this one, FFh none
-; 48 slots of rows (SFXTAB) and of 8-byte names (SFXNAM) live in bank 0
-; at DC00-DFBF. ^G plays slot BELSLT, each key slot CLKSLT, ESC S n
+; 55 slots of rows (SFXTAB) and 8-byte names for the first 45 (SFXNAM)
+; live in bank 0 at DC00-DFFB; CONFIG loads them from SYSTEM.SFX. ^G plays slot BELSLT, each key slot CLKSLT, ESC S n
 ; slot n-20h (vdc.z80); FFh = none. SNDVOL (0-15) is the SID's volume,
 ; written at each start; 0: no sound at all, nothing written to the SID.
 ;
@@ -44,10 +44,11 @@ BIOSPART EVAL 0
         IF   BIOSPART<>2        ; ---- resident ----
 
         IFNDEF SFXTAB           ; (bios3.z80 has its own place)
-SFXTAB   EQU 0DC00h             ; bank 0: the rows, 48 x 12
+SFXTAB   EQU 0DC00h             ; bank 0: the rows, 55 x 12
         ENDIF
-NSFX     EQU 48
-SFXNAM   EQU SFXTAB+NSFX*12     ; bank 0: the names, 48 x 8 (DE40)
+NSFX     EQU 55
+NSNAM    EQU 45                 ; (those after them are further notes)
+SFXNAM   EQU SFXTAB+NSFX*12     ; bank 0: the names, 45 x 8 (DE94)
 SFXROW   EQU 0FF90h             ; common: the row ROWGET copied (12)
 
 ; a voice's state (16 bytes, IX): +0..+10 are the row's +1..+11
@@ -440,7 +441,7 @@ SNI3:   LD   (HL),0
         LD   D,H
         LD   E,L
         INC  DE
-        LD   BC,NSFX*8-1
+        LD   BC,NSNAM*8-1
         LDIR
         LD   HL,SDEFR
         LD   DE,SNDBLD
@@ -450,10 +451,10 @@ SNI3:   LD   (HL),0
         LD   BC,2*8
         LDIR
         LD   DE,SNDBLD+SYSSND*12
-        LD   BC,(36-SYSSND)*12
+        LD   BC,SSYSN-SSYSR
         LDIR
         LD   DE,SNDBLD+NSFX*12+SYSSND*8
-        LD   BC,5*8             ; (28-35: what follows them, no names)
+        LD   BC,4*8             ; (27-: what follows them, no names)
         LDIR
         IFNDEF BANKED
         LD   HL,0100h
@@ -467,33 +468,29 @@ SNI4:   PUSH BC
         ENDIF
         RET
 
-; The bell is a struck one: voice 1, ring modulated by voice 0, sounds at
-; the sum and difference of the two pitches (a bell's notes don't fit
-; together), voice 0 its low note, which lasts longer. None has a sustain:
-; they die away by themselves, also while a drive works.
+; The bell is one soft note, E6 (the user's choice of eleven, 2027-01-01). None
+; has a sustain: they die away by themselves, also while a drive works.
 ; The key click is CP/M 3's (cxio.asm: noise 4040h, attack 2 ms, decay 6 ms).
 SDEFR:
-        DB   1, 14h, 002h,079h, 000h,000h, 45, 009h,009h, 000h, 00h, 35   ; 0 BELL
+        DB   2, 10h, 0BDh,057h, 000h,000h, 24, 009h,009h, 008h, 00h, 0FFh   ; 0 BELL
         DB   1, 80h, 40h,40h, 00h,00h,  1, 00h,00h, 08h, 00h, 0FFh
 SDEFN:  DB   "BELL    CLICK   "
 
-; the system's sounds, slots SYSSND-35 (36-47 are TWIN's)
+; the system's sounds, slots SYSSND on, for a disk without SYSTEM.SFX
+; (src/sounds/system.s), which has others and more in the same slots
 SYSSND   EQU 23
 SSYSR:
-        DB   1, 40h, 08Ah,03Ah, 000h,000h,  5, 006h,006h, 008h, 00h, 28   ; 23 ASK: two notes up
-        DB   1, 40h, 00Ah,00Dh, 000h,000h,  7, 007h,007h, 004h, 00h, 29   ; 24 OOPS: two low notes down
-        DB   1, 10h, 0D0h,022h, 000h,000h,  6, 009h,009h, 000h, 00h, 30   ; 25 READY: C E G C
-        DB   1, 10h, 0B6h,057h, 000h,000h, 24, 00Ah,00Ah, 000h, 00h, 33   ; 26 DING: a door bell
-        DB   1, 14h, 004h,018h, 000h,000h, 150, 00Ch,00Ch, 000h, 00h, 34   ; 27 GONG: ring modulated by voice 0's
-        DB   1, 40h, 02Ah,04Eh, 000h,000h, 18, 009h,009h, 008h, 00h, 0FFh   ; 28 (ASK2)
-        DB   1, 40h, 0C7h,009h, 000h,000h, 20, 009h,009h, 004h, 00h, 0FFh   ; 29 (OOPS2)
-        DB   1, 10h, 0DCh,02Bh, 000h,000h,  6, 009h,009h, 000h, 00h, 31   ; 30 (READY2)
-        DB   1, 10h, 028h,034h, 000h,000h,  6, 009h,009h, 000h, 00h, 32   ; 31 (READY3)
-        DB   1, 10h, 09Eh,045h, 000h,000h, 40, 00Ah,00Ah, 000h, 00h, 0FFh   ; 32 (READY4)
-        DB   1, 10h, 09Eh,045h, 000h,000h, 50, 00Ah,00Ah, 000h, 00h, 0FFh   ; 33 (DONG)
-        DB   0, 10h, 0B7h,008h, 000h,000h, 150, 00Ch,00Ch, 000h, 00h, 0FFh   ; 34 (GONG2)
-        DB   0, 10h, 0DCh,02Bh, 000h,000h, 60, 00Ah,00Ah, 000h, 00h, 0FFh   ; 35 (BELL2)
+        DB   1, 40h, 08Ah,03Ah, 000h,000h,  5, 006h,006h, 008h, 00h, 27   ; 23 ASK: two notes up
+        DB   1, 40h, 00Ah,00Dh, 000h,000h,  7, 007h,007h, 004h, 00h, 28   ; 24 OOPS: two low notes down
+        DB   1, 10h, 0D0h,022h, 000h,000h,  6, 009h,009h, 000h, 00h, 29   ; 25 READY: C E G C
+        DB   1, 10h, 0B6h,057h, 000h,000h, 24, 00Ah,00Ah, 000h, 00h, 32   ; 26 DING: a door bell
+        DB   1, 40h, 02Ah,04Eh, 000h,000h, 18, 009h,009h, 008h, 00h, 0FFh   ; 27 (ASK2)
+        DB   1, 40h, 0C7h,009h, 000h,000h, 20, 009h,009h, 004h, 00h, 0FFh   ; 28 (OOPS2)
+        DB   1, 10h, 0DCh,02Bh, 000h,000h,  6, 009h,009h, 000h, 00h, 30   ; 29 (READY2)
+        DB   1, 10h, 028h,034h, 000h,000h,  6, 009h,009h, 000h, 00h, 31   ; 30 (READY3)
+        DB   1, 10h, 09Eh,045h, 000h,000h, 40, 00Ah,00Ah, 000h, 00h, 0FFh   ; 31 (READY4)
+        DB   1, 10h, 09Eh,045h, 000h,000h, 50, 00Ah,00Ah, 000h, 00h, 0FFh   ; 32 (DONG)
 SSYSN:
-        DB   "ASK     OOPS    READY   DING    GONG    "
+        DB   "ASK     OOPS    READY   DING    "
 
         ENDIF                   ; ---- end of part ----

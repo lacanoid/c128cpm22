@@ -826,6 +826,18 @@ HZ/M bug found by the cards' colours: a local given a value while another was pa
 **White cards, MINES.ACC** (the user, 2027-01-01; docs/TWIN.md): TWSOL's screen has a white background, `PAPER` in twin.z80 turns TWIN's colours round for it; an accessory that wants its
 squares told apart there uses colours, not greys (mines.z80). In hiui.hz the right button is ESC, but a button while an accessory runs (`hi_time`). In VICE the faked mouse clicks
 too early for GSXPLOT's menus: the program draws some seconds after a key or a menu.
+**Outlines for accessories, Q in CKHIRES** (the user, 2027-01-01): accwin.inc's DRAG moves an outline: attributes turned round on the text screen; over a picture by
+AOUTL (accapi.inc, ACCVER 3; hiacc.hz): XORed points in black and white, XORed colours in colour. "It hung after the demo" was Q showing the mode Q (80 x 30): no mode has the
+letter Q now. Room left: gsxdraw.com 17 bytes of its limit. Other sessions' VICEs slow everything (load 200): look at `uptime` before long runs.
+**New bell and sounds** (the user chose each by ear, 2027-01-01; docs/CONSOLE.md "Sounds"): CONMODE version 18: 55 slots, names for the first 45 only (DE94), so a named sound must be below 45.
+src/sounds/system.s is SYSTEM.SFX, loaded by CONFIG at each cold boot (`SOUNDS=`); the BIOS keeps four simple ones. TWSON, TWSOFF are gone. tests/test_sfx.py. CP/M 2.2's disk has 2K free, so
+EFFECTS.SFX and GAME.SFX are on CP/M 3's only. TWDESK's folders have their user area's number (DIGAT); all glyph places of fonts 2 and 3 are used now. TWDESK: about 190 bytes free in its 15 pieces.
+**Answering at once** (the user, 2027-01-01; docs/TWIN.md "Answering at once"): the rules after Tog's lists, for every program: something on the screen before any disk access or slow
+drawing; menus never read the disk; keys and clicks break into a redraw. `cpm128 -answers` measures it. **REUINST.APP**, .APP with `RUN=` (docs/CONFIG.md), `REU INSTALL RESTART`; the
+desktop disk has plots in user area 7, no CWORDLE. Since GSXPLOT and GSXDRAW read the accessories' names at the start, scripts must wait 8 s before the first key.
+TWDESK: what must survive a program is in PICTB (twdesk.z80; APPT was missing until 2027-01-01: DESKTOP.INI got rubbish); a drive `@` in DESKTOP.INI = where TWDESK started, M: or A:.
+cpm128 writes to the disk file with `-w` only.
+In films/record.py keep `self.opts` (change single entries): without -80col and -drive8type 1581 VICE stays black. gsxdraw.com: limit 26624 now.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a

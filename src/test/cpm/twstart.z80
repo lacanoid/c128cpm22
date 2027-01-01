@@ -61,15 +61,21 @@ IMG:
         LD    C,10
         LD    E,3
         CALL  CMCALL
+        LD    C,11              ; a program that left its picture on: the text again
+        CALL  CMCALL
+        DEC   A
+        CP    2
+        LD    C,1
+        CALL  C,CMCALL
         LD    HL,006Dh          ; back from a program ("d:NAME.TYP RA00-03")?
         LD    A,(HL)
         CP    'R'
-        JP    NZ,NOPIC
+        JP    NZ,PIC8           ; (no: the first start, or from a prompt)
         INC   HL
         LD    A,(HL)
         SUB   'A'
         CP    16
-        JP    NC,NOPIC
+        JP    NC,PIC8
         LD    HL,(0065h)        ; NAME.BBC: BASIC was left by hand, so it
         LD    DE,"BB"           ; has been read
         OR    A

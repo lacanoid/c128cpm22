@@ -99,6 +99,11 @@ Compared in docs/CONSOLE.md "Other terminals, compared".
 - Televideo: https://vt100.net/shuford/terminal/televideo_codes_news.txt
 - VT100 and VT102: https://vt100.net/docs/vt100-ug/chapter3.html, https://vt100.net/docs/vt102-ug/appendixc.html
 
+## User interfaces
+
+- Bruce Tognazzini, [The Ten Most Wanted Design Bugs](https://www.asktog.com/Bughouse/10MostWantedDesignBugs.html) and
+  [Pandemic Bugs](https://www.asktog.com/Bughouse/bhPandemic.html): what programs do wrong everywhere; our rules from them are in TWIN.md "Answering at once"
+
 ## GEM
 
 What we could use of it: docs/GEM.md.

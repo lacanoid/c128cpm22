@@ -35,7 +35,7 @@ class Gsxplot(unittest.TestCase):
     def img(self, *a):
         return subprocess.run([IMG, self.disk, *a], capture_output=True).stdout
 
-    def script(self, text, args="", first=4):
+    def script(self, text, args="", first=8):
         r = subprocess.run([RUN, "-w", "-s", "-", self.disk], input=START % (args, first) + text + "\nrom\n", capture_output=True, text=True, timeout=110)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout

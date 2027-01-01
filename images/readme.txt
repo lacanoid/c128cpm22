@@ -79,7 +79,7 @@ SETUP.COM            the settings for each start, in 14:CONFIG.INI: screen,
                      and what TWDESK opens files with: HELP SETUP
 CONFIG.COM           does what CONFIG.INI says, at each start
 SOUND.COM            the console's sounds: SOUND lists, SOUND ALARMS
-                     loads a table (ALARMS.SFX, GAME.SFX), SOUND PLAY n
+                     loads a table (ALARMS.SFX, SYSTEM.SFX), SOUND PLAY n
 SCREEN.COM           pictures of the screen: C= P takes one, SCREEN
                      saves it, SCREEN name shows it, SCREEN PRINT prints
                      it. HELP SCREEN
@@ -149,7 +149,7 @@ GREEK.FN1 CYRILLIC.FN1 ARABIC.FN1 APL.FN1
                      FONT LATIN2 (ISO 8859-1, -2, -15, the IBM PC's
                      code page 437, ISO 8859-7, 8859-5, 8859-6 in isolated
                      forms)
-ALARMS.SFX, GAME.SFX sounds for SOUND
+SYSTEM.SFX, ALARMS.SFX sounds: the usual ones, others (SOUND)
 BBS.LST              the boards for NET BBS; TWCLOCK.SCR the clock's pictures
 CALC CALENDAR CHARMAP CONTROL KEYCAPS MINES NOTEPAD PUZZLE SOUNDS (.ACC)
                      the small programs in TWDESK's Desk menu

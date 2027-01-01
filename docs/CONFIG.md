@@ -33,6 +33,7 @@ DELAY=20
 | `[KEYBOARD]` | `DELAY=20`, `RATE=20` | repeat after 20/60 s, 20 a second |
 | `[KEYS]` | `F1=DIR^M` | what a key types (docs/CONSOLE.md "Function keys") |
 | `[SOUND]` | `VOL=8`, `BELL=0`, `CLICK=OFF` | as MODE's |
+| | `SOUNDS=ALARMS` | a `.SFX` file on A:, user 4 or 0, instead of SYSTEM.SFX, the programs' sounds (docs/CONSOLE.md "Sounds"); `SOUNDS=OFF`: the BIOS's own few |
 | `[MOUSE]` | `MOUSE=ON`, `SHAPE=ARROW`, `COLOR=RED` | the pointer appears when it first moves; `COPY=OFF` leaves out copy and paste |
 | `[DRIVES]` | `A=8`, `B=10` | the devices of A: and B: |
 | | `START=M:` | the first drive; without it, as `REU BOOT` says |
@@ -118,13 +119,14 @@ USER=2
 | Line | Means | Who does it |
 | --- | --- | --- |
 | `NAME=` | what the program is | shown when it is installed |
-| `ICON=` | its emblem in TWDESK: TEXT DRAW PAINT GRAPH CALC DATE TIME GAME WORDS SOUND NET FONT BASIC, or 1-15 | TWDESK |
+| `ICON=` | its emblem in TWDESK: TEXT DRAW PAINT GRAPH CALC CARDS TIME GAME WORDS SOUND NET FONT BASIC RAM, or 1-15 | TWDESK |
 | `OPENS=` | types of files it opens | CONFIG.INI's `[OPEN]`, when it is installed |
 | `ASKS=NO` | TWDESK does not ask for arguments | TWDESK |
 | `SCREEN=` | CO80 CO40 BW80 BW40 | OPEN, each time |
 | `FONT=` | the characters 80-FF: a .FN1 file, looked for as FONT does (.FNT: all of them); colour mode only | OPEN |
 | `TERM=` | the terminal it was made for: TERM runs it | OPEN |
 | `USER=` | the user area it runs in | OPEN |
+| `RUN=` | there is no NAME.COM: this command is done | OPEN |
 
 - **OPEN NAME** (and TWDESK, for an installed one) does the last four, starts the program, and **puts the usual back when it has
   ended**: the screen's mode, and the font from CONFIG.INI's `FONT=`, or the built-in one. If the program left text on a screen that is
@@ -137,6 +139,10 @@ USER=2
   the old mode and font in short. On CP/M 2.2 they are records of `$$$.SUB`, on CP/M 3 a chained line; the commands that wait there already are
   put behind them (handover.hz `add_waiting`), as a chained line with a `!` takes their place. The desktop disk's shell does the second
   one itself (deskccp.inc).
+- **A command with an icon** (the user, 2027-01-01: "making an icon for "reuinst" program, which just runs reu install"): an .APP with `RUN=` and no
+  program beside it. `OPEN REUINST`, or a double click, does the command, arguments and all; the other lines but `NAME=` do nothing then. TWDESK shows it as a
+  program with an emblem if DESKTOP.INI has `APP=REUINST,2,2` (the emblem's number, 2: it is a command), which one writes by hand, as it opens no file to
+  draw an icon. The desktop disk has REUINST.APP (src/app): `RUN=REU INSTALL RESTART`.
 - From GEM: name, icon, types, graphics or text, "takes parameters" are what its desktop keeps of a program (docs/GEM.md). Not
   there: a picture of one's own (font 2's places for emblems are full), the memory it wants.
 - TE.APP is in user area 2 as an example; src/app has KCALC's as well.

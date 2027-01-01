@@ -502,7 +502,7 @@ static void mstart(void) {
     char n[600]; FILE *h; static const u8 cst[] = { 0x3A, 0x9F, 0xFF, 0xFE, 5, 0xCC, 0, 0xF4, 0x3A, 0x40, 0xF4, 0x21, 0x41, 0xF4 };
     snprintf(n, sizeof n, "%s/TRACE", dir); mtr = fopen(n, "w");
     for (int i = 0; i < 0xFC00; i++) B0[i] = i * 7 + (i >> 8);
-    for (int i = 0; i < 48; i++) { u8 *b = B0 + 0xDC00 + i * 12; b[0] = i % 5 == 4 ? 3 : i % 3; b[1] = 0x11 << i % 4; if (i == 7) b[1] = 0x31; memcpy(B0 + 0xDE40 + i * 8, i % 5 == 4 ? "        " : "A NAME  ", 8); }
+    for (int i = 0; i < 55; i++) { u8 *b = B0 + 0xDC00 + i * 12; b[0] = i % 5 == 4 ? 3 : i % 3; b[1] = 0x11 << i % 4; if (i == 7) b[1] = 0x31; if (i < 45) memcpy(B0 + 0xDE94 + i * 8, i % 5 == 4 ? "        " : "A NAME  ", 8); }
     memset(B0 + 0x2200, getenv("BUILT") ? 255 : 0, 8); B0[0x2202] = 7; B0[0x2204] = getenv("BUILT") ? 255 : 3;
     B0[0x9000] = 0; B0[0x9001] = 0x91; B0[0x9100] = 0x22; B0[0x9101] = 0x54; B0[0x9102] = 0x92; /* KSVEC, the scan, KREP + 4 */
     snprintf(n, sizeof n, "%s/BANK0", dir); if ((h = fopen(n, "rb"))) { fread(B0, 1, sizeof B0, h); fclose(h); }

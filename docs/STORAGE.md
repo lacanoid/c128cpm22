@@ -263,7 +263,8 @@ what A:'s files need in M:'s blocks (all of the system disk: about 740K in 2K
 blocks, 890K in 4K ones). If that is more than M: holds and the REU has room for a
 larger one (1024K, or what is free), it offers to make it, as `REU SIZE`
 does; that restarts the C128, and `REU INSTALL` then has to be typed again. N copies
-what fits. src/test/cpm/reu.z80.
+what fits. `REU INSTALL RESTART` asks before it begins, and at the end whether to restart (REUINST.APP on the desktop disk,
+docs/CONFIG.md); ^C between two files stops both. src/test/cpm/reu.z80.
 
 The C128 itself always boots from the disk in drive 8, and the BDOS
 logs in A: at each warm boot whatever the current drive is: starting on

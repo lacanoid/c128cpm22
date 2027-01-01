@@ -1,7 +1,7 @@
 // twdemo.hz - TWDEMO.COM: what TWIN can do (docs/TWIN.md), in HZ/M (docs/LANGUAGE.md); in assembler until v0.9
 //
 // A desktop with a menu bar and a clock, five windows (text, the 16 colours, MouseText and line glyphs, the mouse live, a
-// soundboard), menus, dialogs, alerts, sounds of its own (slots 36-47, put back at the end), and the desk accessories
+// soundboard), menus, dialogs, alerts, sounds, and the desk accessories
 // that are on the disk. It starts with a short tour, which any key or click cuts short; then:
 //   mouse: click a menu's title, a window (to the front), its box (close it), drag its title bar (move it)
 //   keys:  SPACE the menus, or D W S O; what else there is stands in the menus. The cursor keys move the front window
@@ -26,7 +26,7 @@ data name_: byte[] = "TWIN demo 0.4"
 
 const A_STATUS = 0x06
 const S_TADA   = 42             // sounds: TWIN's,
-const S_SWISH  = 46
+const S_SWISH  = 41
 const S_BELL   = 0              //   the BIOS's
 const S_KEY    = 1
 
@@ -592,13 +592,11 @@ proc accessory(n: byte) {
     say(&the_keys[0])
 }
 proc quit() {
-    TWSOFF(&old_sounds[0])
     if pointer != 0 { mouse(0x20) }
     close_screen()
     bdos(2, 0x1A)
     exit()
 }
-var old_sounds: byte[240]
 var opened: byte                // a menu's answer, still to be done
 
 /// The front window a step up, down, left or right
@@ -734,7 +732,6 @@ proc main() {
     set_mode()
     TWCOLS(80)
     mouse(1)
-    TWSON(&old_sounds[0])
     TWTOD()
     TWTIME = 1
     tidy(option == 'B')

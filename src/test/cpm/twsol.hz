@@ -190,7 +190,7 @@ proc do_move(from: byte, dest: byte, n: byte) {
 }
 proc undo() {
     if undos == 0 || won {
-        TWSND(S_OOPS)
+        TWSND(S_BOING)
         return
     }
     undos--
@@ -643,7 +643,7 @@ proc turn_over() {
     var n = count[STOCK]
     if n == 0 {
         if count[TURNED] == 0 {
-            TWSND(S_OOPS)
+            TWSND(S_BOING)
             return
         }
         do_move(TURNED, STOCK, count[TURNED])
@@ -670,7 +670,7 @@ proc all_home() {
         for p in TURNED..PLACES { if go_home(p) { more = true } }
         if more { some = true }
     }
-    if !some { TWSND(S_OOPS) }
+    if !some { TWSND(S_BOING) }
 }
 proc is_won() -> bool {
     for p in PILE..COLUMN { if count[p] != 13 { return false } }
@@ -703,7 +703,7 @@ proc choose(place: byte, n: byte) {
     }
     if held == UI_NONE {
         if !can_take(place, n) {
-            TWSND(S_OOPS)
+            TWSND(S_BOING)
             return
         }
         held = place
@@ -721,7 +721,7 @@ proc choose(place: byte, n: byte) {
         return
     }
     if !put_down(place) {
-        TWSND(S_OOPS)
+        TWSND(S_BOING)
     }
 }
 
@@ -729,7 +729,7 @@ proc choose(place: byte, n: byte) {
 var jump_row: word              // in sixteenths of a row
 var jump_col: byte
 proc celebrate() {
-    TWSND(S_READY)
+    TWSND(S_WON)
     make_time()
     ui_start()
     ui_put(" All home, in ")
@@ -924,7 +924,7 @@ proc press() {
     keep_cursor()
     if event.button & 2 != 0 {
         let_go()
-        if !go_home(p) { TWSND(S_OOPS) }
+        if !go_home(p) { TWSND(S_BOING) }
         return
     }
     if can_take(p, n) { if drag(p, n) { return } }
@@ -1021,13 +1021,11 @@ proc accessory(n: byte) {
     say(&the_keys[0])
 }
 proc quit() {
-    TWSOFF(&old_sounds[0])
     *(get_mode() as *byte + 4) = old_paper
     close_screen()
     bdos(2, 0x1A)
     exit()
 }
-var old_sounds: byte[240]
 var old_paper:  byte
 var opened: byte
 
@@ -1041,7 +1039,7 @@ proc do_key(k: byte) {
         }
         'H' {
             let_go()
-            if !go_home(spot) { TWSND(S_OOPS) }
+            if !go_home(spot) { TWSND(S_BOING) }
         }
         'A' {
             let_go()
@@ -1109,7 +1107,6 @@ proc main() {
     set_mode()
     TWCOLS(80)
     mouse(1)
-    TWSON(&old_sounds[0])
     make_glyphs()
     TWTOD()
     TWTIME = 1

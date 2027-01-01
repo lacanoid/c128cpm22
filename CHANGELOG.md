@@ -9,7 +9,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 - **New pictures with the release**: CKTERM has the tarot's XI, Strength, with her lion, its cub and a butterfly; TWCLOCK a castle over a lake through the year.
 - **New examples for GSXDRAW**: TRAIN, DESERT, TOUCAN, and three in black and white, WAVE, CUBES and PLAN. A picture saved in monochrome opens so.
-  (DESERT, TOUCAN, CUBES and PLAN are on the CP/M 3 disk only.)
+  (DESERT, TOUCAN, CUBES and PLAN are on the CP/M 3 and desktop disks only.)
 - **GSXDRAW opens `.GEM` pictures**, the drawings of GEM Draw and Ventura's clip art: lines, areas, curves, circles, text. A double click in TWDESK does it too. It is read by
   a translator that is loaded only then (docs/FTL.md).
 - **... and `.WMF` pictures**, 16-bit Windows' clip art: pale colours become halftones. Both are checked with files of our own making only, not yet with one
@@ -18,6 +18,20 @@ released yet is under "Unreleased". Dates are when the work was done.
   arguments, the screen's mode, the font for the characters 80-FF, the terminal it was made for, its user area. `OPEN NAME.APP`, or a double click,
   installs it; OPEN and TWDESK then set all that up and put the usual back afterwards (docs/CONFIG.md, HELP OPEN).
 - `OPEN 2:NAME` takes the program in user area 2.
+- **Dragging a desk accessory moves an outline**, and the window is drawn where it is let go: much faster. Over a picture too.
+- cpm128: the clock chip as it is: writing only the seconds does not stop it (TWCLOCK stood still on CP/M 3), and noon is not midnight.
+- **Folders in TWDESK show the number of their user area.**
+- **Everything answers at once** (docs/TWIN.md "Answering at once"). GSXDRAW and GSXPLOT look for the desk accessories when they start, no longer when a menu is opened.
+  A key or a click breaks into the drawing of a picture in GSXDRAW, is obeyed, and the drawing goes on. HELP, OPEN, TWDESK and the GSX loader say at once what
+  they are doing when the disk takes a while.
+- **Colors in GSXDRAW's Color menu** are shown as well as named; in black and white the halftones that stand for them.
+- **The desktop disk has an icon that installs it on the RAM disk** (REUINST.APP): all of it is copied to M:, and the C128 starts from there. It asks before, and before the restart.
+  `REU INSTALL RESTART` is the command; ^C stops any REU INSTALL between two files.
+  Its window and icons are then those on M:: a drive `@` in DESKTOP.INI is the one TWDESK started from.
+- **An .APP file can be a command of its own**, without a program: `RUN=REU INSTALL RESTART`, with an icon in TWDESK (docs/CONFIG.md, HELP OPEN).
+- The desktop disk has eight more plots for GSXPLOT, in Pictures: RIPPLE, SADDLE, EGGBOX, BELLS, BEATS, SPRING, MONTHS, HEART. CWORDLE made room for them.
+- cpm128: `-answers` tells how long each key and click waits for an answer on the screen.
+- TWDESK puts the text screen back if a program leaves another one on.
 - **Desk accessories in GSXDRAW**: a Desk menu opens the calculator, notepad, calendar, puzzle and the others in a window over the picture, which is the same
   afterwards. The same .ACC files as on the text screen.
 - **Tektronix graphics**: `TERM TEK PROGRAM` is a Tektronix 4010 in green on 640 x 200 points: lines, points, line types, text, and cross hairs moved by the
@@ -27,13 +41,13 @@ released yet is under "Unreleased". Dates are when the work was done.
   shorter; a .DRW stays one. `GSXDRAW NAME` and Open find NAME.GEM or NAME.DRW. If the disk is full, the old file is still there.
 - **GSXDRAW selects several elements**: SHIFT and a click (or `*`) adds one, dragging draws a box round some, ^A takes all. Move, Copy, Scale, Front, Back, Delete, Color
   and Style work on all of them, and Undelete brings all back. ^G makes them a group, ^U takes it apart; groups are kept in the file.
-- KCALC is no longer on the CP/M 2.2 disk, to make room (44K); `kcalc.com` is in images/free-src.zip. The picture TRAIN is on CP/M 3's disk only.
+- KCALC is no longer on the CP/M 2.2 disk, to make room (44K); `kcalc.com` is in images/free-src.zip. The picture TRAIN is on the CP/M 3 and desktop disks only.
 - **TERM TEK checked with the real gnuplot**: its plots come out point for point. The escape sequences around them (`set term vttek`, `xterm`) are no longer printed.
 - **GPLOT, a small plotter after gnuplot** (CP/M 3 disk, user area 2; docs/GPLOT.md): `plot sin(x)/x, x**2`, data files, own functions, titles, grid, surfaces with hidden lines
   left out, script files. It draws on a Tektronix terminal and starts one by itself. `GPLOT HILLS` is an example.
-- **CKHIRES has a menu**: pick any of 19 screen modes and say whether it looks right; `W` writes the answers to MODES.TXT. New are text in 80 x 30, 80 x 50 and 80 x 60, and
+- **CKHIRES has a menu**: pick any of 19 screen modes and say whether it looks right (Q or ESC ends); `W` writes the answers to MODES.TXT. New are text in 80 x 30, 80 x 50 and 80 x 60, and
   pictures of 640 x 240 and 640 x 480, to try out (docs/VDCMODES.md).
-- CWORDLE is on the CP/M 3 disk now, to make room on the CP/M 2.2 disk; KCALC is no longer on ZSDOS's.
+- **CWORDLE is on no disk any more** (its word list and license are large): `cwordle.com` is in images/free-src.zip. KCALC is no longer on ZSDOS's.
 - **640 x 400 points in two colours for GSX programs**, a first try: a second driver, DDC400.PRL, on the diagnostics disk; `CKGSX 400` there shows it. The
   picture is interlaced; VICE does not show it right, and it was not seen on a real C128 yet (docs/GRAPHICS.md).
 - **TWDESK says "Loading ..."** in the middle of the screen when a program starts, and again as soon as its picture is back.
@@ -79,7 +93,6 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **GSXPLOT**: GPLOT with menus, dialogs and colours, on the graphics screen: functions, surfaces turned by the cursor keys, files of data, monochrome, 640 x 400.
   Every menu makes one of gnuplot's commands. On CP/M 3's disk and the desktop disk, user area 2.
 - **GPLOT saves**: `save "FILE.PLT"` writes the settings and the last plot; `set style function boxes` sets the style for all curves.
-- **CWORDLE is no longer on CP/M 3's disk** (its word list and licence are large), only on the desktop disk.
 - **GSXDRAW saves `.WMF` and `.SVG`** for other programs: Windows' clip art, and web browsers and drawing programs of today. Type the name with it: `HOUSE.SVG`. The picture
   itself stays what it was, and is still to be saved. (By WMF.FTS and SVG.FTS; not on ZPM3's disk.)
 - **`ED` is no longer on the disks**, to make room: `VI` is there.
@@ -88,6 +101,9 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### System
 
+- **A softer bell and new sounds**: ^G is one soft note. Programs have 24 sounds to play, for opening, closing, done, the trash, a question, a warning, won and lost,
+  and laser, sonar, explosion, teleport and others for games. They are in SYSTEM.SFX (user area 4), loaded at each start; `SOUNDS=NAME` in CONFIG.INI takes another file.
+  TWDESK now says when a copy is done or a file is in the trash. EFFECTS.SFX has 53 more sounds on the CP/M 3 disk: `SOUND EFFECTS`. GAME.SFX is there only now, too.
 - **CP/M 2.2's BDOS is faster**, by short cuts in DRI's own (`BDOSFAST` in config.mk): text printed a character at a time by 16%, opening a file
   in a full directory by 24 ms, a login by 50 ms (docs/SPEED.md "The BDOS's own time").
 

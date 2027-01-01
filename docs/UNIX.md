@@ -45,6 +45,7 @@ mailbox at FD08) is done here at once, on the image. 8502 code of our programs (
 | `-ntsc` | 60 Hz |
 | `-stats` | time, instructions, disk accesses at the end |
 | `-profile` | the 30 addresses where most time went |
+| `-answers` | after each key and click: how long until something on the screen changes (`SLOW`: over 0.25 s), disk commands before it (`DISK n`); `STILL n`: so many disk commands with nothing new to see. The disks take no time here: count a 25th of a second for each |
 
 ## Scripts
 

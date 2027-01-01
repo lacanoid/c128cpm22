@@ -18,9 +18,10 @@ uses "shell.hz"
 uses "words.hz"
 include "c128.inc"
 
-const SLOTS = 48
+const SLOTS = 55
+const NAMED = 45                // the others are further notes
 const ROWS  = 0xDC00            // in bank 0: the slots,
-const NAMES = 0xDE40            //   and their names, 8 letters each
+const NAMES = 0xDE94            //   and their names, 8 letters each
 
 struct Row {
     voice: byte                 // 0-2; 80h on: any; 3: the slot is empty
@@ -44,8 +45,9 @@ data usage: byte[] = "SOUND - the console's sounds (C128 CP/M)\r\n" +
     "  SOUND               list the slots in use\r\n" +
     "  SOUND file [n]      load a sound table (sonido64's .SN64,\r\n" +
     "                      type SFX if none) into slots n... (2)\r\n" +
+    "  SOUND SYSTEM        the usual ones again\r\n" +
     "  SOUND PLAY n|name   play a slot\r\n" +
-    "48 slots: 0 is the bell (^G), 1 the key click (MODE BELL /\r\n" +
+    "55 slots: 0 is the bell (^G), 1 the key click (MODE BELL /\r\n" +
     "MODE CLICK choose others, MODE SOUND VOL=n the volume).\r\n" +
     "Programs play slot n with ESC S and the character 20h+n.\r\n$"
 
@@ -79,7 +81,7 @@ proc name_at(n: byte) -> word { return NAMES + word(n) * 8 }
 
 /// A slot's number.
 proc slot_number() -> byte {
-    if hi(num) != 0 || lo(num) >= SLOTS { fail("SOUND: the slots are 0-47.\r\n$") }
+    if hi(num) != 0 || lo(num) >= SLOTS { fail("SOUND: the slots are 0-54.\r\n$") }
     return lo(num)
 }
 proc play() {
@@ -93,7 +95,7 @@ proc play() {
         if tok[i] == 0 { end = true }
         if end { tok[i] = ' ' }
     }
-    for n in 0..SLOTS {
+    for n in 0..NAMED {
         from_bank0(name_at(n), &name[0], 8)
         var same = true
         for i in 0..8 { if name[i] != tok[i] { same = false } }
@@ -152,7 +154,7 @@ proc load() {
         }
         to_bank0((&row) as *byte, row_of(slot), 12)
         for i in 0..8 { name[i] = ascii(*letters++) }
-        to_bank0(&name[0], name_at(slot), 8)
+        if slot < NAMED { to_bank0(&name[0], name_at(slot), 8) }
         slot += 1
     }
     print_number(word(n))
@@ -190,10 +192,10 @@ proc list() {
     var lines: byte = 0
     print("Sound slots (SOUND ? for the options):\r\n$")
     name[8] = '$'
-    for n in 0..SLOTS {
+    for n in 0..NAMED {                                 // (one without a name is a further note of another)
         from_bank0(row_of(n), (&row) as *byte, 12)
-        if row.voice != 3 {
-            from_bank0(name_at(n), &name[0], 8)
+        from_bank0(name_at(n), &name[0], 8)
+        if row.voice != 3 && name[0] > ' ' {
             if n < 10 { bdos(2, ' ') }
             print_number(word(n))
             bdos(2, ' ')

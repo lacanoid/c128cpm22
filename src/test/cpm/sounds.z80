@@ -12,7 +12,7 @@
         INCLUDE "accapi.inc"
         ORG   ACCORG
 
-SLOTS   EQU   48
+SLOTS   EQU   45                ; those with a name
 COLS    EQU   6
 ROWS    EQU   8
 BW      EQU   10                ; a button and its gap
@@ -24,7 +24,7 @@ BCOL    EQU   2
 SROW    EQU   ROWS+3            ; what the bell and the click are
 A_BUT   EQU   4Eh
 SFXTAB  EQU   0DC00h            ; bank 0: 12 bytes each; names, 8 bytes
-SFXNAM  EQU   0DE40h
+SFXNAM  EQU   0DE94h
 
         JP    START
         DB    "TWAC",ACCVER
@@ -183,7 +183,7 @@ CHOOSE: LD    HL,CHO
 ; RDSLOT - NAMES = all the names, LIST = the slots in use that have one, NSND
 RDSLOT: LD    HL,SFXNAM
         LD    DE,NAMES
-        LD    B,SLOTS/16
+        LD    B,3               ; (128 bytes each)
 RDS1:   PUSH  BC
         PUSH  HL
         PUSH  DE
@@ -387,7 +387,7 @@ VOICE:  DB    0
 BTXT:   DS    10
 ; after the file's end
 LIST    EQU   $
-NAMES   EQU   LIST+SLOTS
-        IF    NAMES+8*SLOTS > ACCEND
+NAMES   EQU   LIST+SLOTS        ; (3 x 128 bytes are read)
+        IF    NAMES+384 > ACCEND
           ERROR "too long for an accessory"
         ENDIF

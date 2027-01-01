@@ -23,7 +23,7 @@ A_EDGE  EQU   8Fh
 G_UPPER EQU   0DFh              ; the upper half
 S_TICK  EQU   38
 S_TADA  EQU   42
-S_SWSH  EQU   46
+S_SWSH  EQU   41
 
         JP    START
         DB    "TWAC",ACCVER

@@ -1375,8 +1375,12 @@ AL6:    LD    A,(ALBOX+2)
         LD    (ALSEL),A
         CALL  ALBTN
 AL7:    CALL  TWEND
+        LD    A,(ALBUT)         ; more than one button: a question
+        DEC   A
         LD    E,S_ALERT
-        CALL  TWSND
+        JR    Z,AL7S
+        LD    E,23
+AL7S:   CALL  TWSND
         LD    A,(ALTMO)
         OR    A
         JR    Z,AL8

@@ -17,7 +17,7 @@ def parse(path):
         if len(vals) != 12 or any(not 0 <= v <= 255 for v in vals):
             sys.exit(f'{path}: a row is not 12 bytes: {line.strip()}')
         rows.append(bytes(vals))
-        names.append(m.group(2).strip().upper()[:8].ljust(8).encode('ascii'))
+        names.append(m.group(2).split('(')[0].strip(' -\t').upper()[:8].ljust(8).encode('ascii'))
     if not 1 <= len(rows) <= 255:
         sys.exit(f'{path}: {len(rows)} rows')
     return rows, names

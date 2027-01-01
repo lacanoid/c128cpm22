@@ -36,8 +36,8 @@ const WIDTH   = 40
 const MAXFILE = 4096            // CONFIG reads no more
 const MAXFONT = 24
 const MAXTYPE = 17              // as many lines as fit
-const SLOTS  = 48
-const NAMES_AT = 0xDE40      // in bank 0, 8 characters each
+const SLOTS  = 45              // those with a name
+const NAMES_AT = 0xDE94      // in bank 0, 8 characters each
 
 const EOF = 0x1A
 const CR  = 13
@@ -50,7 +50,7 @@ const ESC = 27
 const LIST   = 0                // one of the words in `list`
 const COLOUR = 1                // the same, LGREEN or a number too
 const AMOUNT = 2                // `list` is a Range
-const SLOT   = 3                // a sound: OFF, 0-47
+const SLOT   = 3                // a sound: OFF, 0-44
 
 struct Field {
     group: byte                 // a line of the file

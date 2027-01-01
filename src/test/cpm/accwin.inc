@@ -30,12 +30,16 @@ WHIT:   LD    DE,(WPOS)
         RET
 
 ; DRAG - the title bar follows the pointer until the button is up. E = the
-; column in the window it was taken at
+; column in the window it was taken at. Only an outline moves (the user:
+; "full window is too slow"); the window is drawn where it ends
 DRAG:   LD    A,E
         LD    (DRGX),A
+        LD    DE,(WPOS)
+        LD    (DRGP),DE
+        CALL  DROUT
 DRG1:   CALL  ATWEVT
         CP    3
-        RET   Z
+        JR    Z,DRG6
         CP    4
         JR    NZ,DRG1
         LD    A,(DRGX)          ; the new place, inside the screen
@@ -56,16 +60,95 @@ DRG4:   CP    25-HIGH
         JR    C,DRG5
         LD    A,24-HIGH
 DRG5:   LD    D,A
-        LD    HL,(WPOS)
+        LD    HL,(DRGP)
         OR    A
         SBC   HL,DE
         JR    Z,DRG1
+        PUSH  DE
+        CALL  DROUT
+        POP   DE
+        LD    (DRGP),DE
+        CALL  DROUT
+        JR    DRG1
+DRG6:   CALL  DROUT
+        LD    DE,(DRGP)
+        LD    HL,(WPOS)
+        OR    A
+        SBC   HL,DE
+        RET   Z
         LD    (WPOS),DE
         CALL  ATWBEG
         CALL  AVREST
         CALL  SHOWW
-        CALL  ATWEND
-        JR    DRG1
+        JP    ATWEND
+; DROUT - the outline at DRGP turned round
+DROUT:  CALL  ATWBEG
+        LD    DE,(DRGP)
+        LD    BC,HIGH*256+WIDE
+        LD    A,(AOUTL)
+        CP    0C3h
+        JR    NZ,DRO1
+        CALL  AOUTL
+        JP    ATWEND
+DRO1:   LD    L,D               ; the text screen: HL = the first cell's attribute,
+        LD    H,0               ; 0800h + row * 80 + column
+        LD    D,H
+        LD    B,H
+        LD    C,L
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,BC
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,HL
+        ADD   HL,DE
+        LD    DE,0800h
+        ADD   HL,DE
+        LD    B,WIDE            ; the first row
+        LD    DE,1
+        CALL  DRO2
+        LD    DE,80-WIDE        ; the sides
+        ADD   HL,DE
+        LD    C,HIGH-2
+DRO3:   LD    B,2
+        LD    DE,WIDE-1
+        CALL  DRO2
+        LD    DE,80-2*(WIDE-1)
+        ADD   HL,DE
+        DEC   C
+        JR    NZ,DRO3
+        LD    B,WIDE            ; the last row
+        LD    DE,1
+        CALL  DRO2
+        JP    ATWEND
+DRO2:   PUSH  BC                ; B attributes from HL on, each DE further: reverse or
+        CALL  DROAD             ; not any more
+        IN    A,(C)
+        XOR   40h
+        PUSH  AF
+        CALL  DROAD
+        POP   AF
+        OUT   (C),A
+        POP   BC
+        ADD   HL,DE
+        DJNZ  DRO2
+        RET
+DROAD:  LD    A,18              ; the VDC's memory at HL: BC = its data register
+        CALL  DROSL
+        OUT   (C),H
+        LD    A,19
+        CALL  DROSL
+        OUT   (C),L
+        LD    A,31
+DROSL:  LD    BC,0D600h
+        OUT   (C),A
+DROS1:  IN    A,(C)
+        RLA
+        JR    NC,DROS1
+        INC   C
+        RET
+DRGP:   DW    0
 DRGX:   DB    0
 
 ; WCLOSE - what was under the window back

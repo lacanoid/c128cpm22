@@ -47,6 +47,7 @@ var cut_at:   *byte
 var cut:      byte
 var section:  byte              // which one we are in, NONE: not one of ours
 var font:     byte[16]
+var sounds:   byte[16]          // SOUNDS=
 var start_:   byte              // the first drive + 1
 var path_:    byte[4]           // CP/M 3's: 0 the current drive, 1 A: ...
 var path_said: bool
@@ -98,6 +99,11 @@ proc a_drive() -> byte {
     if d > 15 || tok[1] != 0 && tok[1] != ':' { bad_word() }
     return d
 }
+/// SOUNDS name: a table for SOUND.COM, type SFX; OFF: only the BIOS's own.
+proc take_sounds() {
+    need_word()
+    copy(&sounds, &tok, 16)
+}
 proc take_start() {
     need_word()
     start_ = a_drive() + 1
@@ -139,8 +145,8 @@ data sections: byte[] = "[DISPLAY]\x80[SYSTEM]\x80[KEYBOARD]\x81[KEYS]\x82[SOUND
 // the word each puts before its lines (KBD DELAY=20)
 data prefixes: byte[] = "KBD\x81KEY\x82SOUND\x83MOUSE\x84DRIVE\x85OPEN\x86CLOCK\x87"
 // but not before these, or if the line has it already
-data whole_lines: byte[] = "BELL\x80CLICK\x80START\x80SHELL\x80PATH\x80CLOCK\x80"
-data file_words: byte[] = "SCREEN\x80FONT\x81START\x82OPEN\x83SHELL\x84PATH\x85CLOCK\x86"
+data whole_lines: byte[] = "BELL\x80CLICK\x80START\x80SHELL\x80PATH\x80CLOCK\x80SOUNDS\x80"
+data file_words: byte[] = "SCREEN\x80FONT\x81START\x82OPEN\x83SHELL\x84PATH\x85CLOCK\x86SOUNDS\x87"
 
 /// The next line: its start to line_at, a 0 in the text where it or its comment begins to end; false: that was all.
 proc read_line() -> bool {
@@ -193,6 +199,7 @@ proc do_line() {
         4 { take_shell() }
         5 { take_path() }
         6 { take_clock() }
+        7 { take_sounds() }
         else {
             do_word()
         }
@@ -220,9 +227,9 @@ proc reopen() -> bool {
     fill(&config.ex, 0, 24)
     return bdos(15, (&config) as word) != 0xFF
 }
-/// The open file to free_memory, at most `most` records; how many there were.
-proc read_file(most: byte) -> byte {
-    var p = free_memory
+/// The open file to `to`, at most `most` records; how many there were.
+proc read_file(to: *byte, most: byte) -> byte {
+    var p = to
     var n: byte = 0
     while n < most {
         bdos(26, p as word)
@@ -253,7 +260,7 @@ proc find_font(u: byte) -> bool {
 /// 2K: all 256 characters; 1K: .FNT the first 128 and their reverse, .FN1 the second.
 proc load_font() {
     if find_font(0) || find_font(4) {
-        var n = read_file(17)
+        var n = read_file(free_memory, 17)
         if n == 16 {
             put_glyphs(free_memory, 0, 0)
             return
@@ -270,6 +277,33 @@ proc load_font() {
     say("CONFIG.INI: no font file ")
     say(&font[0])
     say("\r\n")
+}
+const SLOT_ROWS  = 0xDC00        // sound.z80: 55 rows of 12 bytes, in bank 0,
+const SLOT_NAMES = 0xDE94        //   and the names of the first 45, 8 characters
+/// The console's sounds, slots 2-54: SYSTEM.SFX, or the one SOUNDS= names (docs/CONSOLE.md "Sounds"). Silent if it is not there, or
+/// is something else: the BIOS has a few of its own.
+proc load_sounds() {
+    set_user(4)
+    if !open_file(&sounds[0]) {
+        copy(&config.name[8], "SFX", 3)
+        if !reopen() {
+            set_user(0)
+            if !reopen() { return }
+        }
+    }
+    var table = free_memory + 4224                      // (CONFIG.INI is before it, for the second time)
+    if read_file(table, 12) == 0 || *(table + 2) != 'S' || *(table + 5) != 1 { return }
+    var rows = *(table + 6)
+    var from = table + 7
+    var names = from + word(rows) * 12
+    if rows > 53 { rows = 53 }
+    for slot in 2..rows + 2 {
+        if *(from + 11) != 0xFF { *(from + 11) += 2 }   // the next row, as a slot
+        to_bank0(from, SLOT_ROWS + word(slot) * 12, 12)
+        from += 12
+        if slot < 45 { to_bank0(names, SLOT_NAMES + word(slot) * 8, 8) }
+        names += 8
+    }
 }
 extern proc C3SCB(value_: byte in A, at: byte in E) trusted
 /// Is there such a drive? (The BIOS's SELDSK, no login.)
@@ -331,6 +365,7 @@ proc main() {
     if !read_settings() { fail("MODE: this is not our C128 CP/M's BIOS, or an older one.\r\n$") }
     start_up()
     fill(&path_, NONE, 4)
+    copy(&sounds, "SYSTEM", 7)
     tp = 0x81 as *byte
     *(0x81 as *byte + word(*(0x80 as *byte) & 0x7F)) = 0
     boot = next_word() && find("BOOT\x80") == 0
@@ -338,17 +373,18 @@ proc main() {
     if !open_file("CONFIG.INI") {
         set_user(0)                                     // (there until v0.4)
         if !open_file("CONFIG.INI") {
-            if !boot { say("CONFIG: no CONFIG.INI on A:, user 14 or 0.\r\n") }
+            if boot { load_sounds() } else { say("CONFIG: no CONFIG.INI on A:, user 14 or 0.\r\n") }
             set_user(home)
             back_to_ccp()
         }
     }
-    read_file(32)
+    read_file(free_memory, 32)
     var colour = new.colour
     var columns = new.columns
     quiet = true
     do_file()
     quiet = false
+    load_sounds()                                       // (before the lines that change one)
     apply()
     if boot && (new.colour != colour || new.columns != columns) {
         // the screen was cleared: the sign-on again

@@ -44,7 +44,20 @@ DSKST   EQU   06h
         JP    Z,DBACK
         OR    A
         JP    NZ,DPROMP         ; TWDESK has ended, or the prompt goes on
-        LD    HL,MDESK          ; TWDESK, at the start
+        LD    A,SCBDRV          ; TWDESK, at the start: from M: if the BIOS starts there
+        CALL  SCBGET            ; (REU BOOT ON) and it is there
+        CP    12
+        JP    NZ,DGA
+        LD    HL,MOVL
+        LD    DE,FCB
+        LD    BC,12
+        LDIR
+        XOR   A
+        CALL  OPEN
+        JP    Z,DGA
+        LD    A,'M'
+        LD    (MDESK),A
+DGA:    LD    HL,MDESK
         JP    DGO
 ; back from TWDESK's program: "A:TWDESK B:X.COM RA00-03"
 DBACK:  LD    A,(AFTER)
@@ -493,6 +506,7 @@ MBPU:   DB    "00",0
 TYPS:   DB    "COMBBCSCRCOM"
 MTWR:   DB    ":TWRUN "
 NCCP:   DB    1,"DRICCP  COM"
+MOVL:   DB    13,"TWDESK  OVL"
 MNOCCP: DB    0Dh,0Ah,"No TWDESK.COM or DRICCP.COM on A: - press a key$"
 MCRLF:  DB    0Dh,0Ah,0Dh,0Ah,"$"
 STATE:  DB    0

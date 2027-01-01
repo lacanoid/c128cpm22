@@ -143,13 +143,15 @@ proc main() {
         list_topics()
         exit()
     }
+    print("Looking ...$")                          // (it can be far back in the file)
     while read_line() {
         if is_asked(n) {
+            print("\r           \r$")
             show_part()
             exit()
         }
     }
-    print("No help on $")
+    print("\rNo help on $")
     print_n(TOPIC as *byte, n)
     fail(". HELP alone lists the topics.\r\n$")
 }

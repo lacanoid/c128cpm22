@@ -141,7 +141,7 @@ virtual consoles, the loadable extension.
   6; HELP TWDEMO): a menu bar with a clock, five windows (text, the 16
   colours, MouseText and the line glyphs, the mouse live, a soundboard), pull-down
   menus with check marks and lines, alert boxes, a desktop pattern,
-  its own sounds (slots 36-47, put back at the end), a tour at the
+  the system's sounds, a tour at the
   start. Windows: to the front, closed by their box, moved by their
   title (an outline while dragging) or the cursor keys.
 - **TWFILES.COM**, a file browser, was the library's second program (2026-12-20). It is gone since 2026-12-29 (the
@@ -244,7 +244,8 @@ The .ACC files open over a picture too (2026-12-31; `uses "hiacc.hz"`, GSXDRAW's
   then, and come back afterwards. Meanwhile BDOS calls go past GSX, and GSX is not called.
 - It calls TWIN by a table of jumps (accapi.inc). Here the table leads to hiui.hz's drawing: letters and frames go into the bitmap, from the video chip's own font.
 - What the window covers is kept in the video chip's memory and is the same to the point afterwards (tests/test_unix.py compares).
-- **^W, then the cursor keys**, or the mouse on the title, moves the window. KEYCAPS draws all its keys again at each key: 0.7 s here.
+- **^W, then the cursor keys**, or the mouse on the title, moves the window: an outline (table entry AOUTL, version 3), a thin XORed
+  rectangle in black and white; in colour only the colours along the edge are XORed, the bitmap is left alone (the user). KEYCAPS draws all its keys again at each key: 0.7 s here.
 
 ### The file dialog
 
@@ -288,6 +289,26 @@ src/test/cpm/twsol.hz, user area 3, 14K: Klondike in one window.
 - The clock stands still while a menu or an accessory is open. A won game ends with the cards jumping off the screen; a key stops them.
 - tests/test_twsol.py has a model of the game that gets the same keys and must have the same cards after each; it plays six random games, and wins one.
 
+## Answering at once
+
+The user, 2027-01-01: "check tog's list of pandemic bugs. we want to avoid those", "our system is very slow", "instant acknowledge of user actions, as much as possible".
+Bruce Tognazzini's lists are in REFERENCES.md. What we take from them, for every program:
+
+1. **Each key and click changes something on the screen at once**, before any disk access and before any slow drawing: a highlight, the menu, a word, the hourglass.
+   Tog's limit is a tenth of a second; measured, ours take 0.01 s, and a click 0.1.
+2. **A menu never waits for the disk.** What it shows is read when the program starts (GSXDRAW looked for accessories at the first click on a menu).
+3. **Slow drawing can be broken into** by a key or a click, which is obeyed first; then the drawing goes on where it was (GSXDRAW `draw_rest`). Calculations end with ^C.
+4. **What takes more than a second says what it is**, and a copy how far it is.
+5. **A question only where something would be lost**, or takes minutes. Nothing typed is thrown away.
+6. All works by keys alone. Messages say what is missing and what to do. "1 file", "2 files", never "file(s)".
+
+`build/cpm128 -answers -s SCRIPT DISK` measures 1, 2 and 4 (UNIX.md): use it on each new program. Gone through this way: TWDESK, SETUP, HELP, TWCLOCK,
+GSXDRAW, GSXPLOT, TWWW, BLOKI, TWMINES, TWSOL, TWDEMO.
+
+Not as Tog would have it: dimmed menu items do not say why (no room in most programs), dialogs cannot be resized, TWDESK asks before each copy, as GEM does,
+and before it is left, as coming back takes long; its viewer, preferences and copying are read from the disk when first wanted (it says so). A program loaded by the
+CCP itself shows only the cursor in the next line.
+
 ## Desk accessories (a start, 2026-12-27)
 
 The user: small programs run "from within" a TWIN program, in a window over
@@ -304,8 +325,10 @@ whole numbers, decimal and hex side by side.
   (twacc.inc fills it): the draw lock, bars, boxes, text, VSAVE and VREST,
   events, sounds. So CALC.ACC is 1.5K.
 - **No picture of the whole screen** is needed: VSAVE keeps what is under
-  the window (in spare VDC memory, so a 16K VDC will do), dragging puts it
-  back and keeps the next place. The window is at most about 1960 cells.
+  the window (in spare VDC memory, so a 16K VDC will do). Dragging moves an
+  outline only (the user: "full window is too slow"): accwin.inc turns the attributes along
+  the edge round, twice leaves no trace. Let go, it puts back what was under the window
+  and draws it at the new place. The window is at most about 1960 cells.
 - **A program that wants them** includes sysopen.inc and twacc.inc, keeps
   BFC0-D1FF free at that moment and calls ACCRUN with a name.
 - Tests: tests/test_calc.py runs CALC.ACC on the host (tests/accrun.c)
@@ -382,8 +405,10 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   glyphs that says what kind of disk it is (the user's idea). K:, a CBM disk,
   has Commodore's mark. The folder above (`..`) is a folder with an arrow up, in
   the same place (the user). F8-FD hold three emblems, two are used (ICDRAW, EM_CBM, EM_UP).
+  A folder shows the number of its user area there (the user, 2027-01-01): the digits' ten glyphs (DIGAT) are in
+  the places never seen otherwise, such as the middle of the windows that emblems always cover; so the font pages are full.
 - **Programs' emblems** (the user: "make some cute icons! by using emblems"): an empty window with a picture
-  of 16 x 5 points in it, two glyphs (16 bytes) each: a pencil for GSXDRAW, bars for CKGSX, a curve for DR
+  of 16 x 5 points in it, two glyphs (16 bytes) each: a pencil for GSXDRAW, a RAM chip for REUINST.APP, a curve for DR
   Graph's GRAPH.COM, an owl for BBC BASIC, a globe for NET and TWWW and so on. PKAPP lists the names, by the start of
   the name; APEMB has the 15 pictures, in font 2's 01-1E (00 would end a text), which is all there is room for.
 - **Documents' emblems** (the user, 2026-12-31: "document icons need emblems too"; GEM's desktop did it): the sheet of paper has a picture for its
@@ -463,7 +488,8 @@ twdemo and twfiles". src/test/cpm/twdesk.z80; HELP TWDESK.
   entries, as the BDOS must not write its directory in between.
 - **Info** is also rename and the attributes (BDOS 23 and 30).
 - **Files on the desktop** (the user): up to 8 (LKT), only a way to the
-  file; `[ICONS]` in DESKTOP.INI, `ICON=drive,user,row,column,file`; `APP=NAME,emblem,1` there is an installed program (docs/CONFIG.md ".APP files"). Changes of
+  file; `[ICONS]` in DESKTOP.INI, `ICON=drive,user,row,column,file`; a drive `@`, here and in `WINDOW=`, is where TWDESK started, M: or else A: (the desktop disk's: after
+  REU INSTALL its icons are those on M:), and is saved as `@` again; `APP=NAME,emblem,1` there is an installed program (docs/CONFIG.md ".APP files"). Changes of
   names and icons write only these two sections, at once; the rest of
   the file stays.
 - **A file dropped on a program** opens with it: RUNF with the program

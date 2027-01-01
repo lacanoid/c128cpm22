@@ -346,6 +346,11 @@ TAKES = {
         (0, 'w1'), (16, 'K:USER 2~'), (18, 'K:TWCLOCK 20:20 24.10.2026 NOCAL~'), (31, 'w0'),
         (32, 'rec'), (34, 'k: '), (46, 'k:S'), (50, 'k:S'), (54, 'k:S'), (58, 'k:S'), (64, 'end'),
     ],
+    # New Year's Eve, over midnight: the tree with its lights, snow (docs/SCREENS.md). The date is given, so any day will do
+    'NY': [
+        (0, 'w1'), (16, 'K:USER 2~'), (18, 'K:TWCLOCK 23:59 31.12.2026 NOCAL~'), (31, 'w0'),
+        (32, 'rec'), (105, 'end'),
+    ],
     'TE': [
         (0, 'w1'), (16, 'K:USER 2~'), (18, 'K:TWCLOCK 15:00 23.12.2026 DEMO~'), (31, 'w0'),
         (32, 'rec'), (50, 'k: '), (74, 'end'),

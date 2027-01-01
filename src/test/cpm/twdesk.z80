@@ -55,8 +55,10 @@ S_CLOSE EQU   37
 S_TICK  EQU   38
 S_CLICK EQU   39
 S_ALERT EQU   40
-S_SWSH  EQU   46
-S_BOING EQU   47
+S_SWSH  EQU   41
+S_BOING EQU   4                 ; (DENIED: short)
+S_TRASH EQU   2
+S_DONE  EQU   25
 WKIND   EQU   7Fh               ; title, close, full, move, info, size,
                                 ; vertical scroll bar
 TRASHU  EQU   13                ; the trash: this user area (the user; 15
@@ -169,6 +171,7 @@ ST0A:
         LD    C,8
         CALL  TWAPPG
         CALL  DKLOAD            ; and the documents' emblems in font 3's 80-93
+        CALL  DGLOAD            ; the folders' digits where there is a place left
         LD    C,10              ; the mouse on, no pointer until it moves
         LD    E,0FFh
         CALL  TWCM
@@ -176,8 +179,6 @@ ST0A:
         LD    C,10
         LD    E,4
         CALL  TWCM
-        LD    DE,OLDSND
-        CALL  TWSON
         CALL  TWTOD
         LD    A,1
         LD    (TWTIME),A
@@ -1650,9 +1651,16 @@ EMPTYT: CALL  TRDRV
         LD    (AP),DE
         CALL  ANL
         LD    HL,(NFILE)
+        PUSH  HL
         CALL  ANUM
+        POP   HL
+        DEC   HL
+        LD    A,H
+        OR    L
+        LD    HL,MGON1
+        JR    Z,EMP0
         LD    HL,MGONE
-        CALL  AADD
+EMP0:   CALL  AADD
         CALL  AEND
         LD    A,2
         CALL  ALERTA
@@ -3457,10 +3465,11 @@ IKIND:  LD    C,A_PROG
         BIT   FOLDER,(IX+11)
         JR    Z,IKDF
         LD    A,(IX+12)         ; its user area; 0: "..", with an arrow (the
-        OR    A                 ; user: "a distinct icon for parent folder")
-        LD    A,3
-        RET   NZ
-        LD    A,3+EM_UP
+        ADD   A,A               ; user: "a distinct icon for parent folder"), else its number
+        ADD   A,A
+        ADD   A,A
+        ADD   A,A
+        ADD   A,3
         RET
 IKDF:   CALL  FCOLOR
         LD    (IKCOL),A
@@ -3507,12 +3516,23 @@ PKIND:  PUSH  HL
         CALL  PKCMP
         LD    A,8
         JR    Z,PKN9
-        LD    DE,PKCOM
+        LD    DE,PKAPX          ; an .APP that is a command of its own (RUN=)?
+        CALL  PKCMP
+        JR    NZ,PKB0
+        CALL  APFIND
+        JR    NZ,PKN9
+        INC   HL
+        LD    A,(HL)            ; APP=REUINST,2,2
+        DEC   HL
+        CP    2
+        JR    NZ,PKN9
+        JR    PKB1
+PKB0:   LD    DE,PKCOM
         CALL  PKCMP
         JR    NZ,PKN9
         CALL  APFIND            ; an installed one, with an emblem?
         JR    NZ,PKA0
-        LD    A,(HL)
+PKB1:   LD    A,(HL)
         DEC   A
         CP    15
         JR    NC,PKA0
@@ -3575,10 +3595,11 @@ PKC2:   POP   HL
         RET
 PKACC:  DB    "ACC",0
 PKCOM:  DB    "COM",0
+PKAPX:  DB    "APP",0
 PKSET:  DB    "SETUP   ",0
 ; the programs with emblems: 9 + 16 * the emblem, the name
 PKAPP:  DB    009h,"SCREEN ",0
-        DB    019h,"CKGSX ",0
+        DB    039h,"CKGSX ",0
         DB    029h,"GSXDRAW ",0
         DB    039h,"CKHIRES ",0
         DB    049h,"CKTERM ",0
@@ -3643,7 +3664,7 @@ DKEXT:  DB    1Ah,"BBC",0,1Ah,"BAS",0
         DB    0AAh,"SYS",0,0AAh,"FTD",0,0AAh,"PRL",0,0AAh,"REL",0,0AAh,"OVL",0,0AAh,"RSX",0
         DB    0
 ; DKLOAD - the documents' emblems: the points of APEMB's, the page's lower edge below them
-DKFROM: DB    6,2,0,4,11,1,15,16,17,18
+DKFROM: DB    6,2,0,4,11,19,15,16,17,18
 NDOC    EQU   $-DKFROM
 DKLOAD: LD    HL,DKFROM
         LD    E,80h
@@ -3693,13 +3714,16 @@ DKL2:   LD    BC,5
 
 ; ICDRAW - icon A at D, E in colour C, 4 x 2 cells (PTEXT). Bits 4-6 of A:
 ; an emblem, two glyphs in place of the middle ones of the bottom row (a
-; diskette's label), 0 none: one body for all kinds of disks, and folders.
+; diskette's label), 0 none: one body for all kinds of disks. Kind 3, a folder: bits 4-7 are its
+; user area, 1-15, shown as a number (the user), 0 the arrow up.
 ; Kind 9: bits 4-7 are the program's emblem, 0-14, glyphs 01-1E; 10: a document's, 1-10, glyphs 80-93
 EM_CBM  EQU   10h               ; Commodore's mark
-EM_UP   EQU   20h               ; an arrow up: the folder above
+EM_UP   EQU   0FAh              ; the glyphs of an arrow up: the folder above
 NEMBL   EQU   2                 ; (3 at most: F8-FD)
 ICDRAW: LD    B,A
         AND   0Fh
+        CP    3
+        JR    Z,ICFOL
         CP    9
         LD    A,B
         JR    Z,ICE1
@@ -3726,7 +3750,10 @@ ICE1:   AND   0F0h              ; 01, 03.. (0 would end the text)
         RRCA
         RRCA
         INC   A
-ICE2:   LD    (IEMB),A
+ICE2:   LD    L,A
+        INC   A
+        LD    H,A
+ICE2B:  LD    (IEMB),HL
         LD    A,B
         AND   0Fh
         ADD   A,A
@@ -3755,15 +3782,12 @@ ICD3:   LD    (HL),A
         LD    (HL),0
         PUSH  AF
         AND   7                 ; (0 after the bottom row's four)
-        LD    A,(IEMB)
         JR    NZ,ICD4
-        CP    0FFh
-        JR    Z,ICD4
-        LD    HL,IBUF+1
-        LD    (HL),A
-        INC   HL
+        LD    HL,(IEMB)
+        LD    A,L
         INC   A
-        LD    (HL),A
+        JR    Z,ICD4
+        LD    (IBUF+1),HL
 ICD4:   PUSH  DE
         LD    HL,IBUF
         CALL  PTEXT
@@ -3773,6 +3797,71 @@ ICD4:   PUSH  DE
         POP   BC
         DJNZ  ICD2
         RET
+; a folder's: the arrow, or its number in two glyphs, the first empty below 10
+ICFOL:  LD    A,B
+        SUB   3
+        LD    A,EM_UP
+        JR    Z,ICE2
+        LD    A,B
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND   0Fh
+        LD    L,7Dh             ; (the body's own glyph)
+        CP    10
+        JR    C,ICF1
+        SUB   10
+        LD    L,G_ONE
+ICF1:   PUSH  DE
+        LD    DE,DIGAT
+        ADD   A,E
+        LD    E,A
+        JR    NC,ICF2
+        INC   D
+ICF2:   LD    A,(DE)
+        LD    H,A
+        POP   DE
+        JR    ICE2B
+; DGLOAD - the digits 0-9 (the user: "just put a number on the folder"), 5 rows and the folder's edge, each at its
+; place in DIGAT: glyphs of font 2 and 3 that are never seen otherwise (emblems always cover the middle of 9's and
+; 10's bottom row)
+G_ONE   EQU   0FCh
+DIGAT:  DB    1Fh,G_ONE,0FDh,0FEh,94h,35h,36h,3Dh,3Eh,7Eh
+DGLOAD: LD    HL,DIGITS
+        LD    BC,DIGAT
+DGL1:   PUSH  BC
+        LD    A,(BC)
+        LD    DE,DKBUF
+        LD    BC,5
+        LDIR
+        PUSH  HL
+        LD    E,A
+        LD    HL,0FFFFh
+        LD    (DKBUF+5),HL
+        LD    A,C
+        LD    (DKBUF+7),A
+        LD    HL,DKBUF
+        LD    C,1
+        CALL  TWAPPG
+        POP   HL
+        POP   BC
+        INC   BC
+        LD    A,C
+        CP    (DIGAT+10)&0FFh
+        JR    NZ,DGL1
+        RET
+DIGITS:
+        DB    07Eh,066h,066h,066h,07Eh   ; 0
+        DB    006h,006h,006h,006h,006h   ; 1
+        DB    07Eh,006h,07Eh,060h,07Eh   ; 2
+        DB    07Eh,006h,07Eh,006h,07Eh   ; 3
+        DB    066h,066h,07Eh,006h,006h   ; 4
+        DB    07Eh,060h,07Eh,006h,07Eh   ; 5
+        DB    07Eh,060h,07Eh,066h,07Eh   ; 6
+        DB    07Eh,006h,006h,006h,006h   ; 7
+        DB    07Eh,066h,07Eh,066h,07Eh   ; 8
+        DB    07Eh,066h,07Eh,006h,07Eh   ; 9
 ; PTEXT - as VTEXT; CLIPF <> 0: only the cells no window covers
 PTEXT:  LD    A,(CLIPF)
         OR    A
@@ -4459,12 +4548,14 @@ PICTB:  DW    OVSIG+4           ; (OVSTMP)
         DB    8
         DW    PFU
         DB    1
-        DW    UNAM
-        DB    128
+        DW    HOMEF             ; (UNAM is behind it)
+        DB    1+128
         DW    UNAM+128
         DB    128
         DW    LKT
         DB    16*NLNK
+        DW    APPT
+        DB    APPSZ*MAXAPP+1
         DW    ACCNT
         DB    1+MAXACC*11
         DW    ACCDRV
@@ -5247,9 +5338,9 @@ PFCB0:  LD    A,(PFU)
         RET
 ; PRLOAD - the values from A:DESKTOP.INI, if it is there; its windows too,
 ; not opened yet (NSAVE; SAVOPN). What it does not know is left out
-PRLOAD: LD    HL,UNAM           ; (UNAM, LKT)
-        LD    DE,UNAM+1
-        LD    BC,16*16+16*NLNK+APPSZ*MAXAPP
+PRLOAD: LD    HL,HOMEF          ; (HOMEF, UNAM, LKT)
+        LD    DE,HOMEF+1
+        LD    BC,1+16*16+16*NLNK+APPSZ*MAXAPP
         LD    (HL),0
         LDIR
         CALL  PVGET
@@ -5453,8 +5544,7 @@ PRI2:   PUSH  HL
         INC   HL
         INC   HL
         INC   HL
-        LD    A,(FOW)
-        SUB   'A'
+        CALL  RDDRV
         LD    (HL),A
         LD    C,A
         INC   HL
@@ -5497,6 +5587,38 @@ PRI2:   PUSH  HL
         RET   C
         LD    (HL),1
         RET
+; RDDRV - A = the drive the word FOW names, 0 = A:. An @ is where TWDESK started,
+; M: or else A: (so the desktop disk's icons are M:'s after REU INSTALL)
+RDDRV:  LD    A,(FOW)
+        SUB   'A'
+        CP    0FFh
+        RET   NZ
+        LD    (HOMEF),A         ; it is written as @ again
+HOMED:  LD    A,(RETF)          ; back from a program: what it was before that
+        OR    A
+        LD    A,(RETDRV)
+        JR    NZ,HOMD1
+        LD    A,(OLDDRV)
+HOMD1:  CP    12
+        RET   Z
+        XOR   A
+        RET
+; WRDRV - drive A's letter to (DE), DE behind it; @ if the file has such
+WRDRV:  PUSH  BC
+        LD    C,A
+        LD    A,(HOMEF)
+        OR    A
+        JR    Z,WRD1
+        CALL  HOMED
+        CP    C
+        LD    A,'@'
+        JR    Z,WRD2
+WRD1:   LD    A,C
+        ADD   A,'A'
+WRD2:   LD    (DE),A
+        INC   DE
+        POP   BC
+        RET
 ; PRWIN - a window, if it is good
 PRWIN:  LD    A,(NSAVE)
         CP    NWIN
@@ -5505,8 +5627,7 @@ PRWIN:  LD    A,(NSAVE)
         CALL  WADDR             ; (changes A)
         LD    HL,(FOP)
         CALL  FOWORD
-        LD    A,(FOW)
-        SUB   'A'
+        CALL  RDDRV
         LD    (IY+0),A
         PUSH  IY
         POP   HL
@@ -5904,7 +6025,8 @@ MMOVG:  DB    "To the trash: ",0
 MTEMP:  DB    "The trash is empty.",0
 MEMPT:  DB    "Empty the trash of ",0
 MCOLQ:  DB    ":?",0
-MGONE:  DB    " file(s), for good",0
+MGONE:  DB    " files, for good",0
+MGON1:  DB    " file, for good",0
 MNOTW:  DB    "The disk could not be read or written.",0
 MNOWIN: DB    "No more windows: close one.",0
 MDRV:   DB    "Drive ",0
@@ -6058,9 +6180,9 @@ APEMB:
         ; 0 a camera
         DB    007h,03Fh,03Bh,03Ch,03Fh,0FFh,000h,000h   ; .....### ..###### ..###.## ..####.. ..######
         DB    080h,0FCh,0DCh,03Ch,0FCh,0FFh,000h,000h   ; #....... ######.. ##.###.. ..####.. ######..
-        ; 1 a bar chart
-        DB    000h,00Eh,00Eh,0EEh,0EEh,0FFh,000h,000h   ; ........ ....###. ....###. ###.###. ###.###.
-        DB    00Eh,00Eh,0EEh,0EEh,0EEh,0FFh,000h,000h   ; ....###. ....###. ###.###. ###.###. ###.###.
+        ; 1 a RAM chip
+        DB    036h,07Fh,073h,07Fh,036h,0FFh,000h,000h   ; ..##.##. .####### .###..## .####### ..##.##.
+        DB    06Ch,0FEh,0FEh,0FEh,06Ch,0FFh,000h,000h   ; .##.##.. #######. #######. #######. .##.##..
         ; 2 a pencil
         DB    000h,000h,001h,007h,00Ch,0FFh,000h,000h   ; ........ ........ .......# .....### ....##..
         DB    01Ch,078h,0E0h,080h,0FEh,0FFh,000h,000h   ; ...###.. .####... ###..... #....... #######.
@@ -6112,6 +6234,9 @@ APEMB:
         ; 18 a cog: the system's
         DB    01Bh,00Fh,03Eh,00Fh,01Bh,0FFh,000h,000h   ; ...##.## ....#### ..#####. ....#### ...##.##
         DB    0D8h,0F0h,07Ch,0F0h,0D8h,0FFh,000h,000h   ; ##.##... ####.... .#####.. ####.... ##.##...
+        ; 19 a bar chart
+        DB    000h,00Eh,00Eh,0EEh,0EEh,0FFh,000h,000h   ; ........ ....###. ....###. ###.###. ###.###.
+        DB    00Eh,00Eh,0EEh,0EEh,0EEh,0FFh,000h,000h   ; ....###. ....###. ###.###. ###.###. ###.###.
 ; 10 an empty page, for documents with an emblem: font 2's 38-3F
 ICGL4:  DB    003h,003h,003h,003h,003h,003h,003h,003h
         DB    0FFh,000h,000h,000h,000h,000h,000h,000h
@@ -6123,7 +6248,7 @@ ICGL4:  DB    003h,003h,003h,003h,003h,003h,003h,003h
         DB    030h,030h,030h,030h,030h,030h,0F0h,000h
 ; variables
 DKBUF:  DB    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-IEMB:   DB    0
+IEMB:   DW    0
 DPAT:   DB    0
 DCOL:   DB    01h
 DCOLN:  DB    0
@@ -6287,6 +6412,7 @@ ABUF:   DS    128
 IBUF:   DS    5
 DLAB:   DS    16
 ICTAB:  DS    (17+NLNK)*4
+HOMEF:  DS    1                 ; DESKTOP.INI has an @ for a drive (RDDRV)
 UNAM:   DS    16*16             ; the user areas' names
 LKT:    DS    16*NLNK
 APPSZ   EQU   10
@@ -6309,7 +6435,6 @@ OPPRG:  DS    16
 FOW:    DS    16
 FOP:    DS    2
 DFCB:   DS    36
-OLDSND: DS    240
 FCB:    DS    36
 DBUF:   DS    128
 MAXACC  EQU   12                ; accessories in the Desk menu
@@ -6417,7 +6542,12 @@ CP2C:   PUSH  AF
         POP   HL
         POP   AF
         JP    NZ,ASAY
-        RET
+        LD    A,(DUSR)          ; done, and heard
+        CP    TRASHU
+        LD    E,S_TRASH
+        JP    Z,TWSND
+        LD    E,S_DONE
+        JP    TWSND
 ; COPY1 - FTAB's file: Z done (or left out), NZ: HL = why not
 COPY1:  LD    A,(MVDF)          ; (MVDIR changed the directory)
         OR    A
@@ -7120,9 +7250,7 @@ PS3:    PUSH  BC
         LD    (DE),A
         INC   DE
         LD    A,(IY+0)
-        ADD   A,'A'
-        LD    (DE),A
-        INC   DE
+        CALL  WRDRV
         PUSH  IY
         POP   HL
         INC   HL
@@ -7253,9 +7381,7 @@ PUI3:   PUSH  BC
         INC   HL
         INC   HL
         LD    A,(HL)
-        ADD   A,'A'
-        LD    (DE),A
-        INC   DE
+        CALL  WRDRV
         INC   HL
         LD    B,1
         CALL  PENC

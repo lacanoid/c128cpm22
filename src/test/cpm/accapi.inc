@@ -10,7 +10,7 @@
 ; It starts with   JP start / DB "TWAC",ACCVER / DB "its name",0
 ; Its stack is the program's; it must not write outside ACCORG..ACCEND.
 ;=====================================================================
-ACCVER  EQU   2                 ; (2: from AVCPUT on; twacc.inc runs 1 too)
+ACCVER  EQU   3                 ; (2: from AVCPUT on, 3: AOUTL; twacc.inc runs 1, 2 too)
 ACCORG  EQU   0C000h
 ACCEND  EQU   0D200h
 ACCTAB  EQU   0BFC0h
@@ -33,3 +33,6 @@ AVCPUT  EQU   ACCTAB+42         ; copy: BC characters at HL to the clipboard
 AVCGET  EQU   ACCTAB+45         ; paste: at most BC to DE, a 0 after them; BC =
                                 ; how many, Z: none (twclip.inc)
 ACONMD  EQU   ACCTAB+48         ; the BIOS's CONMODE (vdc.z80)
+AOUTL   EQU   ACCTAB+51         ; over a picture: a window's outline at D, E, B rows, C
+                                ; columns, turned round: a second time it is gone. Not a
+                                ; JP: the text screen, accwin.inc DROUT does it

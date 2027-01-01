@@ -1,7 +1,7 @@
 """OPEN.COM (src/test/cpm/open.hz) on a real BDOS on the host (tests/bdosrun.c): which program it starts, in which
 user area and with what. A probe takes the programs' place and prints what it was given."""
 
-import os
+import os, re
 import shutil
 import subprocess
 import tempfile
@@ -108,7 +108,7 @@ class Open(unittest.TestCase):
         r = subprocess.run([d + "/run", BDOS, OPEN, tail], capture_output=True, text=True,
                            env=dict(os.environ, ADD=files + more, USER_=str(user)))
         self.assertEqual(r.returncode, 0, r.stderr)
-        return r.stdout.split("\n1 X ")[0].strip()
+        return re.sub(r"(Looking|Loading \w+) \.\.\.[\r\n]", "", r.stdout).split("\n1 X ")[0].strip()
 
     def ran(self, got, user, tag, tail, one="", two=""):
         def fcb(n):

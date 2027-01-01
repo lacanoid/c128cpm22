@@ -27,17 +27,22 @@ What is where
 Applications   GSXDRAW draws, GSXPLOT plots functions, surfaces and data,
                TWCLOCK is a clock with a picture, TWWW a web browser (it
                needs a WiC64 and a proxy: HELP TWWW)
-Games          TWSOL and TWMINES, with the mouse; BLOKI, CPMTRIS, CWORDLE, with keys
-Pictures       for GSXDRAW: open one with a double click
+Games          TWSOL and TWMINES, with the mouse; BLOKI and CPMTRIS, with keys
+Pictures       for GSXDRAW, and plots (.PLT) for GSXPLOT: open one with a
+               double click
 BBC BASIC      programs to run
 Demos          what the screen can do
 System data    fonts, sounds, the accessories
 Settings       CONFIG.INI, DESKTOP.INI
 
+The icon REUINST.APP copies all of this to the RAM disk M: (a REU of 1 MB or
+more) and restarts the C128, which then works from there, much faster. The
+disk has to stay in drive 8 for starting.
+
 The commands for the A> prompt are here too, but not shown: View > System
 files shows them.
 
-CPMTRIS and CWORDLE are free programs, GPL 3 (GPL3.TXT beside them);
+CPMTRIS is a free program, GPL 3 (GPL3.TXT beside it);
 their sources are free-src.zip in the project's images folder. BBC BASIC is
 (C) R.T. Russell. ZPM3 is by Simeon Cran: pass it on only as it was found,
 so keep this disk to yourself.

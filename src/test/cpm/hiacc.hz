@@ -110,6 +110,24 @@ proc acc_bar() {
     }
 }
 proc acc_box() { VBOX(acc_call.row, acc_call.col, acc_call.rows, acc_call.cols) }
+/// A window's outline; a second time it is gone (the user: "thin rectangle for mono bitmap. invert attributes for color mode bitmaps").
+/// Ink and paper become their opposites, so it is seen over any colours
+proc acc_outline() {
+    var c = &acc_call
+    var at = hi_attrs_at(c.row, c.col)
+    var lines = c.rows << 2                         // (of 400 lines every other one will do)
+    if hi_plain {
+        at = hi_bitmap_at(c.row, c.col)
+        if !hi_tall { lines = lines << 1 }
+    }
+    hi_bits = 0xFF
+    hi_flip(at, 1, c.cols)
+    hi_flip(at + word(lines - 1) * 80, 1, c.cols)
+    if hi_plain { hi_bits = 0x80 }
+    hi_flip(at + 80, 80, lines - 2)
+    if hi_plain { hi_bits = 0x01 }
+    hi_flip(at + 80 + word(c.cols - 1), 80, lines - 2)
+}
 proc acc_save() -> bool {
     acc_row = acc_call.row
     acc_col = acc_call.col
@@ -204,6 +222,7 @@ HATAB:  JP    HABEG
         JP    CLPPUT
         JP    CLPGET
         JP    TWCM
+        JP    HAOUTL
 HATABE:
 ; each keeps all registers but those with a result
 HABEG:  CALL  HAIN
@@ -226,6 +245,9 @@ HACEL:  CALL  HAIN
         JR    HAOUT
 HASAV:  CALL  HAIN
         CALL  ACC_SAVE          ; C: there is no room
+        JR    HAOUT
+HAOUTL: CALL  HAIN
+        CALL  ACC_OUTLINE
         JR    HAOUT
 HARES:  CALL  HAIN
         CALL  VREST
@@ -280,7 +302,7 @@ proc acc_run(n: byte, room: *byte) -> byte {
     }
     set_user(user)
     var head = ACC_ORG as *byte
-    if *head == 0xC3 && *(head + 3) == 'T' && *(head + 4) == 'W' && *(head + 5) == 'A' && *(head + 6) == 'C' && *(head + 7) <= 2 {
+    if *head == 0xC3 && *(head + 3) == 'T' && *(head + 4) == 'W' && *(head + 5) == 'A' && *(head + 6) == 'C' && *(head + 7) <= 3 {
         how = ACC_RAN
         acc_keys = 0
         hi_time = true

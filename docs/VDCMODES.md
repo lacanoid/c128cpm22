@@ -38,7 +38,7 @@ There is no BIOS call "set mode n" yet: low-res has one (docs/CONSOLE.md), a GSX
   in daily use. **None of this was tried
   on a real C128 yet**, and on 16K none of the pictures: "16K" says only that they fit.
 - Two colours: for the whole screen. 16 colours: any two of them in each cell.
-- **15 to 21** (the user, 2026-12-31) are only in CKHIRES so far. A PAL frame has 312 lines, an NTSC one 264: 240 fit in both, in VICE too (NTSC: up to
+- **15 to 21** (the user, 2026-12-31) are only in CKHIRES so far. In the user's VICE the PAL ones look right and interlaced text "kind of ok" (2027-01-01). A PAL frame has 312 lines, an NTSC one 264: 240 fit in both, in VICE too (NTSC: up to
   the picture's very edge, so a monitor may hide some). R6 is 30 rows, R7 half way between them and the frame's end: (frame + 30) / 2, in rows of 8.
   Here "right" means looked at in VICE, not compared point by point. For daily use programs and the console driver must first ask for the number of rows instead of
   knowing 25 (docs/PLAN.md).
