@@ -43,6 +43,7 @@ released yet is under "Unreleased". Dates are when the work was done.
 - **The desktop disk has an icon that installs it on the RAM disk** (REUINST.APP): all of it is copied to M:, and the C128 starts from there. It asks before, and before the restart.
   `REU INSTALL RESTART` is the command; ^C stops any REU INSTALL between two files.
   Its window and icons are then those on M:: a drive `@` in DESKTOP.INI is the one TWDESK started from.
+- REU INSTALL reminds you at the end to save the REU's contents, if this is an emulator.
 - **An .APP file can be a command of its own**, without a program: `RUN=REU INSTALL RESTART`, with an icon in TWDESK (docs/CONFIG.md, HELP OPEN).
 - The desktop disk has eight more plots for GSXPLOT, in Pictures: RIPPLE, SADDLE, EGGBOX, BELLS, BEATS, SPRING, MONTHS, HEART. CWORDLE made room for them.
 - cpm128: `-reufile FILE` keeps the REU's contents from one run to the next.

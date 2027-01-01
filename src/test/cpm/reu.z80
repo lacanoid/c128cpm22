@@ -926,7 +926,8 @@ INDONE: LD    DE,MCRLF
         CALL  PDEC
         LD    DE,MNLEFT
         CALL  PSTR
-IND1:
+IND1:   LD    DE,MSAVE
+        CALL  PSTR
         LD    DE,DMA
         LD    C,26
         CALL  BDOS
@@ -1551,6 +1552,8 @@ INREST: DB    0                 ; 1: INSTALL RESTART
 NLEFT:  DW    0
 MFULL:  DB    "M: is full. The files above are there, but not this last one.",0Dh,0Ah,"$"
 MINST:  DB    " files copied to M:",0Dh,0Ah,"$"
+MSAVE:  DB    "M: lasts until the power goes off. In an emulator, save the REU's",0Dh,0Ah
+        DB    "contents (the REU image, in VICE) before you quit, to keep it.",0Dh,0Ah,"$"
 MHELP:  DB    "REU - the RAM expansion and the RAM disk M:",0Dh,0Ah
         DB    "  REU              show its size, partitions and M:",0Dh,0Ah
         DB    "  REU SIZE n       make M: n K, 64-4096, at the next cold boot;",0Dh,0Ah

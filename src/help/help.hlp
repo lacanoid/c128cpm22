@@ -510,7 +510,9 @@ REU - the RAM expansion and the RAM disk M:
                      User areas 0, 14 (the settings) and 1 go first; files
                      of the others that don't fit are left out: this
                      disk needs about 890K. If M: is too small and the
-                     REU has room, it offers to make M: 1024K first
+                     REU has room, it offers to make M: 1024K first.
+                     M: lasts until the power goes off: in an emulator,
+                     save the REU's contents (VICE: the REU image)
   REU INSTALL RESTART  the same; asks first, and then restarts the C128
   REU BOOT ON        cold boot starts on M: (when it is there)
   REU BOOT OFF       cold boot starts on A:
