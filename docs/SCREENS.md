@@ -124,6 +124,17 @@ CKTERM's pictures, as each release's own disk shows them:
 
 (`docs/pictures/release-vN.N.png`, 960 x 720; a new release adds its own.)
 
+TWCLOCK's, by season and at night (v0.9's Hermit, v0.10's Fortune and v0.11's lion go by):
+
+| | spring | summer | autumn | winter | night |
+|---|---|---|---|---|---|
+| v0.8, a house by a lake | <img src="pictures/clock-v0.8-spring.png" width="150" alt="a house by a lake, spring"> | <img src="pictures/clock-v0.8-summer.png" width="150" alt="a house by a lake, summer"> | <img src="pictures/clock-v0.8-autumn.png" width="150" alt="a house by a lake, autumn"> | <img src="pictures/clock-v0.8-winter.png" width="150" alt="a house by a lake, winter"> | <img src="pictures/clock-v0.8-night.png" width="150" alt="a house by a lake, night"> |
+| v0.9, a windmill | <img src="pictures/clock-v0.9-spring.png" width="150" alt="a windmill, spring"> | <img src="pictures/clock-v0.9-summer.png" width="150" alt="a windmill, summer"> | <img src="pictures/clock-v0.9-autumn.png" width="150" alt="a windmill, autumn"> | <img src="pictures/clock-v0.9-winter.png" width="150" alt="a windmill, winter"> | <img src="pictures/clock-v0.9-night.png" width="150" alt="a windmill, night"> |
+| v0.10, a fair | <img src="pictures/clock-v0.10-spring.png" width="150" alt="a fair, spring"> | <img src="pictures/clock-v0.10-summer.png" width="150" alt="a fair, summer"> | <img src="pictures/clock-v0.10-autumn.png" width="150" alt="a fair, autumn"> | <img src="pictures/clock-v0.10-winter.png" width="150" alt="a fair, winter"> | <img src="pictures/clock-v0.10-night.png" width="150" alt="a fair, night"> |
+| v0.11, a castle | <img src="pictures/clock-v0.11-spring.png" width="150" alt="a castle, spring"> | <img src="pictures/clock-v0.11-summer.png" width="150" alt="a castle, summer"> | <img src="pictures/clock-v0.11-autumn.png" width="150" alt="a castle, autumn"> | <img src="pictures/clock-v0.11-winter.png" width="150" alt="a castle, winter"> | <img src="pictures/clock-v0.11-night.png" width="150" alt="a castle, night"> |
+
+(`docs/pictures/clock-vN.N-SEASON.png`, 960 x 720; a new release adds its own.)
+
 Each release is a file in `tools/pictures/`: `beach()`, CKTERM's picture; `SPRITES` and
 `BEACH`, what moves over it, where and how, and the stars; `clock(season)`, TWCLOCK's
 place in spring, summer, autumn and winter; `CLOCK`, where its leaves, smoke, boat,
