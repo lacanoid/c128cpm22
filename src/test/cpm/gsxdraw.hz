@@ -341,7 +341,7 @@ var ceiling: word               // memory ends here; from there to `roof` are th
 var roof:    word
 var changed: bool               // the picture is not saved
 var full:    bool               // memory was
-var firm:    bool               // `ceiling` stays: what was deleted comes back, or a translator is there
+var firm:    bool               // `ceiling` stays: what was deleted comes back
 var new:     Element            // one that is being made
 
 proc next(e: *Element) -> *Element { return (e as word + e.bytes) as *Element }
@@ -1834,14 +1834,20 @@ proc read_file() -> byte {
     }
     return 0
 }
-/// A piece of a file of another program, from its translator
+/// A piece of a file of another program, from its translator. The translator and its room take 12K of the picture's memory, so
+/// the pieces wait in the VDC's until it has gone. (With CP/M 2.2 a large plot had no room beside it.)
+var waiting: word               // bytes there
 proc take_piece() {
-    ceiling = ftl_limit
-    (ftl_job.item as *Element).mark = 0
-    firm = true
-    append(ftl_job.item as *Element)
-    firm = false
-    if full { ftl_job.stop = 1 }
+    var e = ftl_job.item as *Element
+    e.mark = 0
+    var n = waiting + e.bytes
+    if n > 0x4000 || first as word + n + 130 >= ceiling {
+        full = true
+        ftl_job.stop = 1
+        return
+    }
+    hi_keep(HI_SPARE + waiting, e as *byte, e.bytes)
+    waiting = n
 }
 data say_reading: byte[] = "Reading the picture ..."
 data say_parts:   byte[] = "Some parts of it cannot be shown here.\0"
@@ -1850,16 +1856,14 @@ data say_short:   byte[] = "The file ends too soon: this is\0what could be read 
 /// A picture that is not a .DRW, by a translator: if we saved it, by that for saving. What is wrong, as read_file says it; the rest is
 /// said here
 proc translate() -> byte {
-    var all = ceiling
     full = false
-    ftl_top = all
+    ftl_top = ceiling
     var how = by_translator("FTS")
-    if how == FTL_NOT || how == FTL_NONE {
-        ceiling = all
-        how = by_translator("FTD")
-    }
+    if how == FTL_NOT || how == FTL_NONE { how = by_translator("FTD") }
     file_leave()
-    ceiling = all
+    if waiting != 0 { hi_take(HI_SPARE, first as *byte, waiting) }
+    last = (first as word + waiting) as *Element
+    last.bytes = 0
     current = 0 as *Element
     switch how {
         FTL_NOT { return 2 }
@@ -1875,6 +1879,7 @@ proc translate() -> byte {
 }
 proc by_translator(kind: *byte) -> byte {
     empty()
+    waiting = 0
     ftl_floor = picture as word + 1024
     return ftl_run(&file, kind, take_piece)
 }

@@ -126,6 +126,16 @@ class Gsx(unittest.TestCase):
         r = self.run_((23, [], [3]), (24, [], [2]), (25, [], [2]), (11, [(122, 18), (141, 19)], [], {5: 1}))
         self.assertEqual(self.lit(r), {(x, y) for x in range(122, 142) for y in (18, 19)})
 
+    def test_black_area_over_a_box(self):
+        """an area in the background's colour takes away its own points only: not those of the row with the same cells"""
+        rnd = random.Random(6)
+        for k in range(8):
+            box = [(23, [], [1]), (25, [], [rnd.choice((2, 7))]), (11, [(rnd.randrange(0, 120, 2), rnd.randrange(30)), (rnd.randrange(300, 640), rnd.randrange(120, 200))], [], {5: 1})]
+            p = [(rnd.randrange(640), rnd.randrange(200)) for _ in range(rnd.choice((3, 4, 6)))]
+            own = self.run_((23, [], [1]), (25, [], [1]), (9, p, []))
+            plain = self.run_(*box)
+            self.assertEqual(self.lit(self.run_(*box, (25, [], [0]), (9, p, []))), self.lit(plain) - self.lit(own), (k, box, p))
+
     def test_patterned_bar(self):
         """halftones and hatches in boxes: the 8502's against the same area by the Z80's runs"""
         rnd = random.Random(5)

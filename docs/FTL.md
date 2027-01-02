@@ -8,7 +8,8 @@ one: `GEM.FTD` reads `.GEM`, the pictures of GEM Draw and Ventura's clip art; `W
 - **`.FTS`** saves a drawing (`GEM.FTS`), and may read back what it saved: GSXDRAW asks it first, then the .FTD.
 - **`.FTD`** is a translator for drawings. Other kinds get a type of their own (texts, tables), as what they hand over is something else.
 - **Where**: user area 4, with the system's other data; it is looked for in the file's user area, 4, 0, then the same on A:.
-- **In memory** it is at the top of what is free, with 4K to work with, and gone after the call.
+- **In memory** it is at the top of what is free, with 4K to work with, and gone after the call. That is 12K, more than CP/M 2.2 can spare beside a large plot, so GSXDRAW
+  lets what it is given wait in the video chip's memory (C000, 16K) until the translator has gone.
 
 ## The file
 

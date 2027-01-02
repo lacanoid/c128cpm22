@@ -1,5 +1,4 @@
-"""Drawn for v0.9, and not used yet: a harbour at night with a lighthouse, for the Moon
-(XVIII). A release that takes it: copy it to a vN_N.py of its own (docs/SCREENS.md)."""
+"""Drawn for v0.9, and not used yet: a harbour at night with a lighthouse. A release that takes it: copy it to a vN_N.py of its own (docs/SCREENS.md)."""
 import math
 
 from mkpic import (BLACK, BLUE, BROWN, CYAN, GREY, H, LBLUE, LCYAN, LPURPLE, LRED, PURPLE, RED, SILVER, W, WHITE,

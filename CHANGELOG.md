@@ -3,6 +3,21 @@
 What changed, newest first. Each release gets a section; what is not
 released yet is under "Unreleased". Dates are when the work was done.
 
+## Unreleased
+
+### Programs
+
+- **CP/M 3: the programs of user area 0 run from every user area**, as with our CP/M 2.2 (HELP, MODE, XDIR ... were "not there"). Only .COM files; the other files stay
+  where they are (docs/CPM3BIOS.md).
+- **GSXDRAW opens large plots on CP/M 2.2**: a surface of GSXPLOT's lost its title and labels, as the program that reads the file took 12K of the memory. The picture
+  now waits in the video chip's memory until that has gone.
+- **The GSX driver: an area in black, or in any colour, over another one changes its own points only.** It could take the row above or below along at its edges.
+
+### Disks
+
+- **A design for the SD2IEC and the CMD HD** (docs/SD2IEC.md): JiffyDOS's protocol spoken by our own code, no ROM needed. The transfer was tried in VICE (`make jiffytest`);
+  it is not in the system yet.
+
 ## v0.11 (2027-01-01): GSXDRAW with menus and files for other programs, plots, a Tektronix terminal, games
 
 ### Programs

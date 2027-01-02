@@ -129,8 +129,8 @@ Device options: IEC devices (CMD HD, SD2IEC, the Ultimate's drive
 emulation) reuse the 8502 serial path with block commands; expansion-port
 storage is faster but must be checked for C128-mode support.
 
-**SD2IEC** (the user, 2026-12-27: a hard disk in a big file, on real
-hardware, probably without a REU; not built). From the firmware's README,
+**SD2IEC**: the driver's design is in [SD2IEC.md](SD2IEC.md) (2027-01-02). What follows is about a hard disk in a big
+file on one (the user, 2026-12-27: on real hardware, probably without a REU; not built). From the firmware's README,
 nothing tried:
 - A **.DNP image** (up to 16 MB, so an 8 MB partition fits) is the best fit:
   U1/U2 work on mounted images, 256 bytes at a time (the README says it of

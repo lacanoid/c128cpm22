@@ -111,6 +111,16 @@ class Translators(Reader):
         n = len(self.read(g.done(), "\r"))
         self.assertTrue(200 < n < 1200, n)
 
+    def test_large(self):
+        """a plot of 10K, as GSXPLOT saves it: all of it is there, though the translator takes 12K meanwhile"""
+        g = Gem()
+        for i in range(36):
+            g.call(LINE, [(j * 90, (i * 100 + j * 31) % 4000) for j in range(70)])
+        g.call(22, (), [1]).call(12, [(0, 160)]).text(100, 100, "THE LAST")
+        e = self.read(g.done())
+        self.assertEqual(len(e), 37)
+        self.assertEqual([len(x[3]) for x in e], [70] * 36 + [len(e[-1][3])])
+
     def test_pictures(self):
         """a picture as .GEM looks as it does as .DRW: the same elements, about where they were"""
         for name in "HOUSE", "HARBOUR":

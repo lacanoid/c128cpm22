@@ -90,9 +90,8 @@ What helps most people first, and what other work rests on before that work. Det
 
 1. **A real C128.** Nearly everything has run in VICE only. The user has no C128 with a 1581 and an 80-column monitor
    ready, but an SD2IEC; so others have to be able to test and report: "Reports from real machines" below.
-   **Next for the user's SD2IEC: a JiffyDOS-compatible driver** (the user, 2027-01-01: "but not today"): BIOS8502 speaks JiffyDOS's serial protocol
-   itself, so no ROM in the C128 is needed; faster than the KERNAL's, which the images use on such a drive now (that works in VICE, both systems).
-   To be tested in VICE against a 1581 with a JiffyDOS ROM. What is known: docs/STORAGE.md "SD2IEC".
+   **Next for the user's SD2IEC: a JiffyDOS-compatible driver**, designed 2027-01-02, with a program for the card that starts CP/M from a disk image: docs/SD2IEC.md,
+   with the order of its steps. The transfer itself was tried in VICE: nine times as fast as what such a drive gets now.
 2. **Terminal translators**: the VT52's family and ANSI are built (TERM.COM, docs/CONSOLE.md "TERM") and their speed compared
    (docs/SPEED.md "Terminals"); Tektronix 4010 too (2026-12-31).
 3. **Our programs on Unix**: a first version is built (cpm128, [UNIX.md](UNIX.md)); it found two faults on its first day.

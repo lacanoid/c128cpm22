@@ -57,6 +57,10 @@ pictures, GPLOT, TWSOL, SETDEF, PUZZLE.ACC, MINES.ACC, MEMORY.ACC, EFFECTS.SFX, 
   BA47 sets it). So ALTBNKS = Y in GENCPM's answers, and the BIOS is a page
   higher (ZPM3_ORG F800, its own loader.bin).
 
+**Programs of user area 0** (2027-01-02, tools/bdos3patch.py USER0). CP/M 3 opens a file of user area 0 from the other areas only if it has the SYS attribute,
+and that would take our everyday programs out of DIR. In our BDOS any .COM file will do. 17 bytes at its end, which were unused; ZPM3's BDOS is unchanged, as ZCCP
+looks in user area 0 by itself.
+
 **Type-ahead** (fixed 2026-12-26, tools/bdos3patch.py). A command typed
 while a program printed lost all but its RETURN: before each character the
 BDOS looks for a key, for ^S, and keeps it in one byte (@KBCHAR); DRI's

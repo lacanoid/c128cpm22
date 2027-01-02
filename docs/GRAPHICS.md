@@ -149,6 +149,7 @@ each instruction counted as 4 cycles, so its times are rough). Free: 1 byte in t
 **The same picture, but for three old faults** (some 200 random sequences of calls were compared point by point with the driver before; tests/test_gsx.py has the faults now):
 text, dashes and XOR over a box *in their own colour* lost their paper or did not show at all; a line over a cell array's cells of colour 0
 lit whole cells; a dashed level line spoiled the row beside it in a box. Where three colours meet in a cell, another one may win than before.
+  Since 2027-01-02 an area's own rows look first too (ARPIECE, SPF): two rows share a cell's colours, and at its edges the other row may be somebody else's.
 
 **Block copies, function 109** (GEM's number for its own; 2026-12-31), by the VDC itself, whole cells and pairs of rows, points and colours:
 

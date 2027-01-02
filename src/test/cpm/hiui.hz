@@ -179,6 +179,43 @@ asm proc hi_read(at: word in HL) -> byte in A keeps DE, HL trusted {
         IN    A,(C)
         RET
 }
+/// n bytes, one at least, to the VDC's memory (HI_SPARE: 16K that nobody needs while no box is open), and back
+asm proc hi_keep(at: word in HL, from: *byte in DE, n: word in BC) trusted {
+        PUSH  BC
+        CALL  HIDAT
+        POP   HL
+HKP1:   DEC   C
+HKP2:   IN    A,(C)
+        RLA
+        JR    NC,HKP2
+        INC   C
+        LD    A,(DE)
+        OUT   (C),A
+        INC   DE
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,HKP1
+        RET
+}
+asm proc hi_take(at: word in HL, to: *byte in DE, n: word in BC) trusted {
+        PUSH  BC
+        CALL  HIDAT
+        POP   HL
+HTK1:   DEC   C
+HTK2:   IN    A,(C)
+        RLA
+        JR    NC,HTK2
+        INC   C
+        IN    A,(C)
+        LD    (DE),A
+        INC   DE
+        DEC   HL
+        LD    A,H
+        OR    L
+        JR    NZ,HTK1
+        RET
+}
 
 // the letters, 00-7F: 8 planes of 128 bytes, the first with the top row of each
 var hi_font: byte[1024] align 256

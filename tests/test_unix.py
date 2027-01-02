@@ -447,6 +447,27 @@ rom
                 self.assertRegex(out.split("SHOW MEM")[-1], r"60K +programs")
                 self.assertRegex(out.rstrip(), r"A>$")
 
+    def test_programs_everywhere(self):
+        """CP/M 3: a program of user area 0 runs from all the others, as with our CP/M 2.2; other files stay where they are"""
+        out = self.script("""until A>
+type USER 6\\r
+wait
+type XDIR\\r
+until Free on
+wait
+text
+type CLS\\r
+wait
+type TYPE README.TXT\\r
+wait
+type NONE\\r
+wait
+text
+""", image("cpm3/cpm3.d81", "cpm3.d81"))
+        self.assertIn("user 6", out)
+        self.assertIn("No File", out)
+        self.assertIn("NONE?", out)
+
     def desk(self, img):
         """in colour: the mouse is there in colour only, and a disk may start in monochrome"""
         return self.script("""wait 60

@@ -135,3 +135,13 @@ Measured, not copied, on photos at Wikimedia Commons (tools/mkdrw.py):
 - [the Amiga 1000](https://commons.wikimedia.org/wiki/File:Amiga_A1000_IMG_4275.jpg)
 - [its front, close](https://commons.wikimedia.org/wiki/File:Amiga_A1000_IMG_4280.jpg)
 - [its keyboard from above](https://commons.wikimedia.org/wiki/File:Amiga_1000_Mitsumi_keyboard_top.jpg)
+
+## The SD2IEC, JiffyDOS's protocol, the CMD HD
+
+For docs/SD2IEC.md:
+- The protocol in words: https://github.com/MEGA65/open-roms/blob/master/doc/Protocol-JiffyDOS.md; the serial bus it is built on: https://www.pagetable.com/?p=1135
+- Its times, in the SD2IEC's firmware (GPL 2; only the numbers were taken): https://github.com/rkrajnc/sd2iec/blob/master/src/lpc17xx/fastloader-ll.c and
+  https://github.com/rkrajnc/sd2iec/blob/master/src/iec.c
+- The fork with the C128's fast serial bus: https://github.com/iszell/sd2iec (its README has the commands)
+- The CMD HD's manual: https://portcommodore.com/rcarlsen/cbm/CMD%20HARDWARE/HARD%20DRIVES/CMD_Hard_Drive_Users_Manual.pdf; one in VICE:
+  https://c64os.com/c64os/usersguide/viceconfiguration_advanced_cmdhd

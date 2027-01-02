@@ -634,7 +634,7 @@ request at FF9F, done by CONST: vdc.z80 SHOT; the copy at VDC C000, 64K VDC only
 tools/mkclock.py draws the four seasons; tests/test_twclock.py). **Pictures by release** (the user, 2026-12-29: "a different beach/clock picture
 for each release. keep archive of old ones", "tarock themed, like cards ... or tarot. we could choose one for each
 release", "even a different sprite animation in ckterm"): tools/pictures/vN_N.py, PICTURES in config.mk; v0.9 = IX, the
-Hermit; v0.10 = X, the Wheel of Fortune (2026-12-30: turns; a fair for TWCLOCK); docs/SCREENS.md. ZPM3's disk has 0K free since. MODE MOUSE ON finds the
+Hermit; **never name coming cards or their motifs in anything public** (the user, 2027-01-02; they are in the private memory, the files in build/secret); v0.10 = X, the Wheel of Fortune (2026-12-30: turns; a fair for TWCLOCK); docs/SCREENS.md. ZPM3's disk has 0K free since. MODE MOUSE ON finds the
 key buffer by the first bytes of CONST (setmode.hz set_copying): C= P's code there broke pasting in
 build 83 (fixed; tests/test_paste.py). CONMODE version 16. New
 bell; slots 23-27 ASK OOPS READY DING GONG, 28-35 their further notes; SNDHSH before a
@@ -860,6 +860,11 @@ element touched by the cursor when it opens: the dashed frame is not in the pict
 Two colours mix only in cells without a third (white counts), and the driver's halftones have black between their dots: the Amiga's tick (mkdrw.py `tick`, the user's choice) is 8 points wide and its dots are small areas. Dotted lines as a beige tint: the user did not like them.
 **Next features** (the user, 2026-12-29; the first ones in the coming release; docs/PLAN.md): DUP (whole disks, "like on rt-11 or run64"), print screen,
 PC disks ("perhaps another rsx?"), other CP/M formats later.
+**v0.12 started** (2027-01-02): its pictures are ready and secret until the release (build with PICTURES=v0.12); the three bugs: CP/M 3 opens .COM files of user area 0 from everywhere (bdos3patch.py USER0),
+GSXDRAW's translators hand over into the VDC (C000), areas in the GSX driver look at each row's colours (copy a .prl as `ddc128.prl` into a folder of its own to test an old one:
+under another name it draws nothing, and every comparison "passes"). **docs/SD2IEC.md**: the JiffyDOS driver's design, its steps, a CMD HD; src/boot/jiffy.s works in VICE
+(`make jiffytest`), 9 times the slow bus. Drives without burst have no sector cache today. Before drive code goes into a "1581", ask `UI` who it is. For the CMD HD its ROM must be
+in roms/ (the user's is in ~/Documents) and CMD's utilities disk is needed.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a
 16-byte emblem by name (PKAPP, APEMB, font 2's 01-1E: full); back from a program it asks ESC ? for the cursor and waits for a key only if
 something was printed (RTKEY). DR Graph runs from a disk of one's own (disks/gsx/drgraph80, never commit); our graphs for it: src/gsx/graphs.

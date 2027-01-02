@@ -153,4 +153,4 @@ of the picture change, `turns()` gives them for each place. Sprites that "orbit"
 columns and 1 row a step. Picture and wheel are packed together by copies of what came before (`pack` in
 tools/mkpic.py): 6.5K, where runs alone took 11.8K. TWCLOCK.SCR may have 18688 bytes; mkclock.py stops above that.
 
-`tools/pictures/ideas.py` has a harbour with a lighthouse, drawn for the Moon (XVIII).
+`tools/pictures/ideas.py` has a harbour with a lighthouse, not used yet.

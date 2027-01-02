@@ -798,6 +798,16 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 $(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
 	$(PYTHON) tools/mkd64.py $@ $(subst $(NOTTEST),,$(SYSFILES)) --name "CPM22 RUN" $(CPMTEST)
 
+# --- jiffy.s, the serial bus by JiffyDOS's protocol (docs/SD2IEC.md): a trial in VICE; needs the user's 1581 ROM, $(JIFFY1581)
+jiffytest: $(B)/jiffytest.png
+$(B)/jiffytest.d81: src/test/jiffytest.s src/test/jiffytest.cfg src/boot/jiffy.s tools/mkd64.py | $(B)
+	$(CA65) -I src/boot -o $(B)/jiffytest.o $<
+	$(LD65) -C src/test/jiffytest.cfg -o $(B)/jiffytest.bin $(B)/jiffytest.o
+	$(PYTHON) tools/mkd64.py $@ --prg "JT=$(B)/jiffytest.bin,1C01" --name JIFFYTEST
+$(B)/jiffytest.png: $(B)/jiffytest.d81 tools/vicetest.sh
+	VICE_OPTS='-dos1581 $(abspath $(JIFFY1581)) -keybuf run"jt"\n' X128=$(X128) tools/vicetest.sh $< $@ 60000000
+.PHONY: jiffytest
+
 # --- smoke test: 8502 boot sector + Z80 code, as a bootable .d81 (1581) ---
 smoke: $(B)/smoke.d81
 
