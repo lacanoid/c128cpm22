@@ -55,7 +55,7 @@ def describe(path, release=None):
         return None
     release = release or r
     marks, length = chapters(film)
-    text = [f"{films.TITLES[film]} - New CP/M for Commodore 128", "", films.ABOUT[film][0], ""]
+    text = [f"New CP/M for Commodore 128 - {films.TITLES[film]}", "", films.ABOUT[film][0], ""]
     if abs(length - seconds(path)) < .5:
         text += ["%d:%02d %s" % (*divmod(int(t), 60), name) for t, name in marks] + [""]
     text += ["Free and open source, with disk images to download:", REPO, "",
