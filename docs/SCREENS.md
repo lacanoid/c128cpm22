@@ -116,6 +116,14 @@ the tarot. The old ones stay:
 | v0.10 | X, the Wheel of Fortune | blindfolded Fortune at her wheel, which turns, with a sphinx, a snake and a jackal riding on it | a fair by a river, with a big wheel; at night Fortune rolls a hoop by |
 | v0.11 | XI, Strength | a woman who closes a lion's mouth with her bare hands; a light runs along the sign of infinity over her, the lion's tail sways, its cub is after a butterfly | a castle over a lake, with two stone lions on the shore; at night one of them goes for a walk |
 
+CKTERM's pictures, as each release's own disk shows them:
+
+| v0.6 - v0.8 | v0.9, the Hermit | v0.10, the Wheel of Fortune | v0.11, Strength |
+|---|---|---|---|
+| <img src="pictures/release-v0.8.png" width="240" alt="A beach at sunset"> | <img src="pictures/release-v0.9.png" width="240" alt="IX, the Hermit"> | <img src="pictures/release-v0.10.png" width="240" alt="X, the Wheel of Fortune"> | <img src="pictures/release-v0.11.png" width="240" alt="XI, Strength"> |
+
+(`docs/pictures/release-vN.N.png`, 960 x 720; a new release adds its own.)
+
 Each release is a file in `tools/pictures/`: `beach()`, CKTERM's picture; `SPRITES` and
 `BEACH`, what moves over it, where and how, and the stars; `clock(season)`, TWCLOCK's
 place in spring, summer, autumn and winter; `CLOCK`, where its leaves, smoke, boat,
