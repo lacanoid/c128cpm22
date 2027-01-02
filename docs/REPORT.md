@@ -49,7 +49,7 @@ only read. In the REU one byte in nine banks is changed and put back, as at each
 ## How it is made
 
 - [report.hz](../src/test/cpm/report.hz), and [askdrive.s](../src/test/cpm/askdrive.s) for the 8502: BIOS8502's own commands give only the two digits of
-  a drive's status, and the name is in its text (`73,CBM DOS V10 1581,00,00`). It runs at 3800 in bank 0, in the disk cache, which is emptied before.
+  a drive's status, and the name is in its text (`73,CBM DOS V10 1581,00,00`). It runs at 3C00 in bank 0, in the disk cache (behind jiffy.s, SD2IEC.md), which is emptied before.
 - Before each check the text so far is written, the file closed (CP/M 3: flushed) and opened again.
 - Drives are read through BIOS8502's command 2, into FE00. CP/M 2.2's BIOS keeps its own sector there: so the file is on the disk before, and the BIOS is
   told to forget the sector after (`give_back`). Without that a part of the report was lost.

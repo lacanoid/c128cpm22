@@ -15,8 +15,11 @@ released yet is under "Unreleased". Dates are when the work was done.
 
 ### Disks
 
-- **A design for the SD2IEC and the CMD HD** (docs/SD2IEC.md): JiffyDOS's protocol spoken by our own code, no ROM needed. The transfer was tried in VICE (`make jiffytest`);
-  it is not in the system yet.
+- **An SD2IEC is read and written by JiffyDOS's protocol**, by our own code: no JiffyDOS ROM is needed. Nine times as fast as the plain serial bus in VICE. Burst goes first where a drive has
+  it, and the code stays in memory only if a drive needs it. Tried in VICE only, not with a real one yet: docs/SD2IEC.md says what to try.
+- **`sdcpm.prg`, for the SD2IEC's card**: it lists the disk images there and starts CP/M from the one you choose, from device 9 too.
+- **Drives without burst use the disk cache**, and a warm boot knows their disk again. What was read once comes from memory.
+- `make config` has "SD2IEC (JiffyDOS)"; `FD81CODE=0` builds again.
 
 ## v0.11 (2027-01-01): GSXDRAW with menus and files for other programs, plots, a Tektronix terminal, games
 

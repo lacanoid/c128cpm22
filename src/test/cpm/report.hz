@@ -33,7 +33,7 @@ struct Fcb {
     size_: byte[3]
 }
 const CDEV    = 0x1F20          // bank 0: the cached sectors' devices, 0: empty
-const ASKCODE = 0x3800          // bank 0: askdrive.s runs here, in the cache
+const ASKCODE = 0x3C00          // bank 0: askdrive.s runs here, in the cache (not in its first places: BIOS8502's jiffy.s)
 const RECORD  = 128
 const FETCH   = 0xB1            // the REU's commands
 const STASH   = 0xB0

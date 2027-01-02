@@ -21,6 +21,7 @@ p=$FB
 @n:     .word 0
         jmp main
         .include "jiffy.s"
+jabort: jmp     jabort          ; (a drive that does not answer any more)
 .macro say s
         .local t,e
         jsr pr

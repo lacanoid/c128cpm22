@@ -862,8 +862,9 @@ Two colours mix only in cells without a third (white counts), and the driver's h
 PC disks ("perhaps another rsx?"), other CP/M formats later.
 **v0.12 started** (2027-01-02): its pictures are ready and secret until the release (build with PICTURES=v0.12); the three bugs: CP/M 3 opens .COM files of user area 0 from everywhere (bdos3patch.py USER0),
 GSXDRAW's translators hand over into the VDC (C000), areas in the GSX driver look at each row's colours (copy a .prl as `ddc128.prl` into a folder of its own to test an old one:
-under another name it draws nothing, and every comparison "passes"). **docs/SD2IEC.md**: the JiffyDOS driver's design, its steps, a CMD HD; src/boot/jiffy.s works in VICE
-(`make jiffytest`), 9 times the slow bus. Drives without burst have no sector cache today. Before drive code goes into a "1581", ask `UI` who it is. For the CMD HD its ROM must be
+under another name it draws nothing, and every comparison "passes"). **docs/SD2IEC.md**: the JiffyDOS driver's design, its steps, a CMD HD; **built** the same day (bios8502.s `sread`, `jprobe`, jiffy.s in the cache's
+first three places while a drive needs it; src/boot/sdcpm.s for the card: BOOT_CALL with our LOAD at 0330). Tests in VICE: `make NOBURST=255` (bit 0 = device 8 ...) with the 1581's JiffyDOS ROM, and LOOK
+whether `jmask` is set (the first version never used it, all tests "passed"). cpm128 runs none of this. Before drive code goes into a "1581", ask `UI` who it is. For the CMD HD its ROM must be
 in roms/ (the user's is in ~/Documents) and CMD's utilities disk is needed.
 **Demos from TWDESK, emblems, DR Graph, joystick, [CLOCK]** (2026-12-29): TWDESK's program icons are one body (kind 9) + a
 16-byte emblem by name (PKAPP, APEMB, font 2's 01-1E: full); back from a program it asks ESC ? for the cursor and waits for a key only if

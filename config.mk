@@ -90,6 +90,12 @@ JOYSTICK  = 0
 # own time"): 1 = yes, 0 = as DRI made it
 BDOSFAST  = 1
 
+# 1: a drive without burst that knows JiffyDOS's protocol, an SD2IEC, is spoken to that way (src/boot/jiffy.s, docs/SD2IEC.md); the
+# code stays in memory only if such a drive is there. 0: left out. NOBURST is for tests: devices not asked for burst, bit
+# 0 = device 8 and so on (255: none)
+JIFFY     = 1
+NOBURST   = 0
+
 # The pictures of CKTERM's low-res page and of TWCLOCK: a release's, a file in
 # tools/pictures/ (docs/SCREENS.md). `make PICTURES=v0.8` has the old ones
 PICTURES  = v0.11

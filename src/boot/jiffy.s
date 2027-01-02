@@ -12,6 +12,7 @@
 ;       jrecv    a byte of it: A; C = 1: the last one. X, Y kept
 ;       jsend    A to it; C = 1: it is the last one. X, Y kept
 ;       juntalk, junlisten
+; A drive that does not answer for 8 s: JMP jabort, the program's (it puts its stack pointer back)
 ; ===========================================================================
 PORT    = $DD00                 ; 3 ATN, 4 CLK, 5 DATA out: 1 pulls it down; 6 CLK, 7 DATA in: 1 = nobody does
 ATN     = $08
@@ -27,8 +28,10 @@ jknows  = JZ+8                  ; the drive has answered as JiffyDOS does
 ; The drive puts the pairs on the lines 10, 20, 31, 41 us after DATA goes up, how it ends at 52. 1 cycle = 1 us within 2.3%; no branch is
 ; taken and no page crossed where it counts
 jrecv:  bit     PORT            ; it lets go of CLK when it is ready
-        bvc     jrecv
-        txa                     ; a 1581 does not look at DATA at once
+        bvs     @now
+        lda     #$40
+        jsr     jup
+@now:   txa                     ; a 1581 does not look at DATA at once
         ldx     #JWAIT
 @late:  dex
         bne     @late
@@ -63,6 +66,7 @@ jrecv:  bit     PORT            ; it lets go of CLK when it is ready
         bvc     @more
         sec
 @more:  rts
+jrecvz:
 
 ; The drive looks 17, 30, 41, 54 us after CLK goes up, and at 67 whether that was all
 jsend:  sta     jbyte
@@ -97,8 +101,11 @@ jsend:  sta     jbyte
         and     #$30
         ora     jbase
         sta     jbits+1
-@ready: bit     PORT            ; it lets go of DATA when it is ready
-        bpl     @ready
+        bit     PORT            ; it lets go of DATA when it is ready
+        bmi     @now
+        lda     #$80
+        jsr     jup
+@now:
         lda     jbase
         sta     PORT            ; 0: go
         lda     jbits
@@ -122,9 +129,33 @@ jsend:  sta     jbyte
         bit     JZ
         nop
         sta     PORT            ; 61
-@got:   bit     PORT
-        bmi     @got
-        rts
+jsendz: lda     #$80
+; jdown, jup - wait for PORT's bit A to go down, up. X, Y kept
+jdown:  sta     jmask1
+        lda     #0
+        beq     jfor
+jup:    sta     jmask1
+jfor:   sta     jwant
+        lda     #0
+        sta     jtime
+        sta     jtime+1
+        lda     #$F8            ; about 8 s
+        sta     jtime+2
+@w:     lda     PORT
+        and     jmask1
+        cmp     jwant
+        beq     @x
+        inc     jtime
+        bne     @w
+        inc     jtime+1
+        bne     @w
+        inc     jtime+2
+        bne     @w
+        jmp     jabort
+@x:     rts
+jmask1: .byte   0
+jwant:  .byte   0
+jtime:  .byte   0, 0, 0
 jlow2:  .byte   $00,$00,$20,$20,$00,$00,$20,$20,$10,$10,$30,$30,$10,$10,$30,$30   ; bit 3 on CLK, 1 on DATA
 jlow3:  .byte   $00,$20,$00,$20,$10,$30,$10,$30,$00,$20,$00,$20,$10,$30,$10,$30   ;     2         0
 
@@ -141,8 +172,8 @@ jtalk:  pha
         lda     jbase
         ora     #DATA
         sta     PORT
-@its:   bit     PORT
-        bvs     @its
+        lda     #$40
+        jsr     jdown
         clc
         rts
 jlisten:
@@ -199,8 +230,8 @@ jatn:   sta     jbyte
         lda     jbase
         ora     #ATN
         sta     PORT
-@rdy:   bit     PORT
-        bpl     @rdy
+        lda     #$80
+        jsr     jup
         txa
         ldx     #8
         jsr     jwait           ; 40 us: not the last byte
@@ -217,8 +248,8 @@ jatn:   sta     jbyte
         bne     @ask
         beq     @set
 @yes:   inc     jknows
-@let:   bit     PORT
-        bpl     @let
+        lda     #$80
+        jsr     jup
 @set:   lda     jbase
         ora     #ATN|CLK
         lsr     jbyte
@@ -242,9 +273,10 @@ jatn:   sta     jbyte
         lda     jbase
         ora     #ATN|CLK
         sta     PORT
-@ack:   bit     PORT
-        bmi     @ack
+        lda     #$80
+        jsr     jdown
         ldx     #20
+        clc                     ; (jdown's CMP)
 jwait:  dex                     ; 5 us each
         bne     jwait
         rts

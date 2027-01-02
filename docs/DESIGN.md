@@ -100,7 +100,7 @@ Bank 0 (CP/M 3's layout, a guide for ours): 0000 Z80 ROM, 1000 VIC
 colour / key tables, 1400 40-column screen, 2400 parameters, **2600
 BIOS8502 (1.5 KB)**, 2C00 VIC screen, 4000 up free, E000 CCP copy for
 warm boot. Ours: BIOS8502 at 2600 up to 2FFF (2.5 KB, about 250
-bytes free; bios8502.cfg), the sector cache 3000-CEFF, the function keys CF00-CFFF, the
+bytes free; bios8502.cfg), the sector cache 3000-CEFF (its first three pages are jiffy.s when a drive needs it: SD2IEC.md), the function keys CF00-CFFF, the
 font copy D000-D4FF (00-7F, whose inverse is 80-FF, and MouseText;
 D500-DBFF the clipboard), the sound slots DC00-DFFF, the CCP+BDOS copy
 E000-F5FF, **the BIOS's bank 0 part 1300-1BFF** (src/bios/bank0.z80; its
@@ -176,6 +176,7 @@ today's are in "Room".
   low part 45, the drive lights' pages 4. CP/M 3: docs/CPM3BIOS.md "Room left".
   On 2026-12-29, after lending the cache (below) and the function keys: resident BIOS 64, BIOS8502's low part 45.
   On 2026-12-30 (build 118): resident BIOS 32, bank 0 part 237 and 481, cold-boot part 168, BIOS8502 263 (CP/M 3: 236).
+  On 2027-01-02, with the ways without burst and jiffy.s: BIOS8502 79 (CP/M 3: about 50), its low part 15, jiffy.s's pages 3.
 - **Left out by build options (2026-12-27)**, bytes free (CP/M 2.2):
 
   (measured before pictures of the screen, sounds and the printer were added)

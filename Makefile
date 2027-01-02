@@ -112,7 +112,7 @@ $(B)/buildno.inc: FORCE | $(B)
 # anew when they change, also by the command line (make LIGHTM=0)
 CFG = config.mk $(B)/options.txt
 $(B)/options.txt: FORCE | $(B)
-	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) BDOSFAST=$(BDOSFAST) PICTURES=$(PICTURES) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK)"; \
+	@l="VDCATTR=$(VDCATTR) NHDPART=$(NHDPART) REUNEW=$(REUNEW) LIGHTS=$(LIGHTS) LIGHTM=$(LIGHTM) LOWRES=$(LOWRES) MOUSE=$(MOUSE) JOYSTICK=$(JOYSTICK) BDOSFAST=$(BDOSFAST) PICTURES=$(PICTURES) SMOOTH=$(SMOOTH) PRINTER=$(PRINTER) RS232=$(RS232) BBCBASIC=$(BBCBASIC) BDSC=$(BDSC) SAMARUX=$(SAMARUX) FD81PHYS=$(FD81PHYS) FD81CODE=$(FD81CODE) FD81CLK=$(FD81CLK) JIFFY=$(JIFFY) NOBURST=$(NOBURST)"; \
 	[ "$$(cat $@ 2>/dev/null)" = "$$l" ] || echo "$$l" > $@
 
 # --- BIOS (src/bios/bios.z80): resident part + cold-boot part ---------
@@ -161,11 +161,11 @@ $(B)/drv1581.bin: src/boot/drv1581.s src/boot/drv1581.cfg $(CFG) | $(B)
 	$(CA65) -t none -D LATCH=$(FD81CLK) -l $(B)/drv1581.lst -o $(B)/drv1581.o $<
 	$(LD65) -C src/boot/drv1581.cfg -o $@ $(B)/drv1581.o
 
-$(B)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
+$(B)/bios8502.o: src/boot/bios8502.s src/boot/jiffy.s $(B)/drv1581.bin $(CFG) | $(B)
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D JIFFY=$(JIFFY) -D NOBURST=$(NOBURST) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=$(if $(VDCTEST),$(VDCTEST),0) -D ZSYS=$(if $(ZSYS),$(ZSYS),0) -l $(B)/bios8502.lst -o $@ $<
 
 $(B)/bios8502.bin: $(B)/bios8502.o src/boot/bios8502.cfg $(CFG)
-	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
+	$(LD65) -C src/boot/bios8502.cfg -D __JIFORG__='$$3000' -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 
 # README.TXT on the disk: src/help/readme.txt with CR LF and ^Z
 $(B)/readme.txt: src/help/readme.txt | $(B)
@@ -183,6 +183,8 @@ images: src/help/readme.txt src/help/readme3.txt
 	cp $(B)/cpm22.d81 images/cpm22.d81
 	$(MAKE) STOCK=1 $(B)/cpm22.prg $(B)/cpm3.prg
 	cp $(B)/cpm22.prg images/cpm22.prg
+	$(MAKE) STOCK=1 $(B)/sdcpm.prg
+	cp $(B)/sdcpm.prg images/sdcpm.prg
 	cp $(B)/cpm3.prg images/cpm3.prg
 	$(MAKE) STOCK=1 $(B)/bdsc.d81 $(B)/cpm3/bdsc.d81
 	cp $(B)/bdsc.d81 images/bdsc.d81
@@ -320,7 +322,7 @@ $(B)/mode.com $(B)/config.com $(B)/setup.com: $(B)/%.com: $(B)/%.z80 $(addprefix
 # REPORT.COM: what a real C128 is like, for us (docs/REPORT.md); askdrive.s is 8502 code in it
 $(B)/askdrive.inc: src/test/cpm/askdrive.s | $(B)
 	$(CA65) -t none -o $(B)/askdrive.o $<
-	$(LD65) -t none --start-addr 0x3800 -o $(B)/askdrive.bin $(B)/askdrive.o
+	$(LD65) -t none --start-addr 0x3C00 -o $(B)/askdrive.bin $(B)/askdrive.o
 	$(PYTHON) -c 'd=open("$(B)/askdrive.bin","rb").read(); assert len(d)<=256; d=d.ljust(256,b"\0"); print("ASKBIN: DB "+"\n        DB ".join(",".join(map(str,d[i:i+16])) for i in range(0,256,16)))' > $@
 $(B)/report.z80: src/test/cpm/report.hz tools/hzm.py tools/hzmgen.py | $(B)
 	$(PYTHON) tools/hzm.py $< -o $@
@@ -798,6 +800,11 @@ $(B)/swaptest.png: $(B)/swaptest.d81 $(B)/drivetest-b.d81 $(B)/swaptest-2.d81 to
 $(B)/cpmrun.d81: $(SYSDEPS) src/test/cpm/test.txt src/test/cpm/far.txt $(B)/ckzap.com $(B)/cklores.com $(B)/ckhires.com $(B)/cklend.com $(B)/ckops.com $(B)/ckui.com
 	$(PYTHON) tools/mkd64.py $@ $(subst $(NOTTEST),,$(SYSFILES)) --name "CPM22 RUN" $(CPMTEST)
 
+# --- SDCPM, for the card of an SD2IEC: starts CP/M from a disk image there (docs/SD2IEC.md)
+$(B)/sdcpm.prg: src/boot/sdcpm.s src/boot/jiffy.s src/boot/sdcpm.cfg | $(B)
+	$(CA65) -t none -I src/boot -l $(B)/sdcpm.lst -o $(B)/sdcpm.o $<
+	$(LD65) -C src/boot/sdcpm.cfg -o $@ $(B)/sdcpm.o
+
 # --- jiffy.s, the serial bus by JiffyDOS's protocol (docs/SD2IEC.md): a trial in VICE; needs the user's 1581 ROM, $(JIFFY1581)
 jiffytest: $(B)/jiffytest.png
 $(B)/jiffytest.d81: src/test/jiffytest.s src/test/jiffytest.cfg src/boot/jiffy.s tools/mkd64.py | $(B)
@@ -1177,10 +1184,10 @@ $(B3)/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py src/bios/gencpm3.dat $(B)
 	$(call gencpm3,$(C3DRI),src/bios/gencpm3.dat)
 $(B3)/cpm3.prg: $(B3)/CPM3.SYS tools/cpm3sys.py $(CFG)
 	$(PYTHON) tools/cpm3sys.py $< $@ $(BIOS3_ORG) 8800
-$(B3)/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG) | $(B3)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=0 -o $@ $<
+$(B3)/bios8502.o: src/boot/bios8502.s src/boot/jiffy.s $(B)/drv1581.bin $(CFG) | $(B3)
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D JIFFY=$(JIFFY) -D NOBURST=$(NOBURST) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=0 -o $@ $<
 $(B3)/bios8502.bin: $(B3)/bios8502.o src/boot/bios8502.cfg
-	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
+	$(LD65) -C src/boot/bios8502.cfg -D __JIFORG__='$$3800' -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B3)/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG) | $(B3)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=0 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(BIOS3_ORG)' -D ZSYS=0 -o $@ $<
 $(B3)/loader.bin: $(B3)/loader.o src/boot/boot.cfg
@@ -1276,11 +1283,11 @@ $(B)/zpm3/CPM3.SYS: $(B3)/BNKBIOS3.SPR tools/bdos3patch.py refs/zpm3/bnkbdos3.sp
 $(B)/zpm3/loader.o: src/boot/loader.s src/boot/startcpm.inc $(CFG)
 	mkdir -p $(@D)
 	$(CA65) -t none -I src/boot -D CPM3=1 -D ZPM3=1 -D B85ORG='$$$(B85_ORG)' -D INITORG='$$$(ZPM3_ORG)' -D ZSYS=0 -o $@ $<
-$(B)/zpm3/bios8502.o: src/boot/bios8502.s $(B)/drv1581.bin $(CFG)
+$(B)/zpm3/bios8502.o: src/boot/bios8502.s src/boot/jiffy.s $(B)/drv1581.bin $(CFG)
 	mkdir -p $(@D)
-	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=0 -o $@ $<
+	$(CA65) -t none --bin-include-dir $(B) -D DRVCODE=$(DRVCODE) -D CPM3=1 -D ZPM3=1 -D FD81PHYS=$(FD81PHYS) -D LIGHTS=$(LIGHTS) -D LIGHTM=$(LIGHTM) -D JIFFY=$(JIFFY) -D NOBURST=$(NOBURST) -D PRINTER=$(PRINTER) -D RS232=$(RS232) -D VDCTEST=0 -o $@ $<
 $(B)/zpm3/bios8502.bin: $(B)/zpm3/bios8502.o src/boot/bios8502.cfg
-	$(LD65) -C src/boot/bios8502.cfg -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
+	$(LD65) -C src/boot/bios8502.cfg -D __JIFORG__='$$3800' -D __B85ORG__='$$$(B85_ORG)' -o $@ $<
 $(B)/zpm3/loader.bin: $(B)/zpm3/loader.o src/boot/boot.cfg
 	$(LD65) -C src/boot/boot.cfg -o $@ $<
 $(B)/zpm3/cpm3.prg: $(B)/zpm3/CPM3.SYS tools/cpm3sys.py

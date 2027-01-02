@@ -106,6 +106,12 @@ OPTIONS = [
      "the drive's ROM. Take the ROM's burst if a drive has trouble with it. "
      "Whole tracks (as CP/M 3) is 1% faster than the ROM's burst for long "
      "files, but takes twice as long for short ones."),
+    ("SD2IEC (JiffyDOS)", [
+        ("yes", {"JIFFY": "1"}),
+        ("no", {"JIFFY": "0"})],
+     "A drive without burst that knows JiffyDOS's protocol, an SD2IEC, is read "
+     "that way. No ROM is needed. The code stays in memory only if there is such "
+     "a drive."),
     ("1581 serial clock", [
         ("7 us a bit, as the ROM", {"FD81CLK": "6"}),
         ("5 us a bit", {"FD81CLK": "4"}),

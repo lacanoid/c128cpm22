@@ -17,6 +17,7 @@ one program.
 | [diag.d81](diag.d81) | **diagnostics**: test programs for the disks, screen, keyboard, mouse and sound. **Have a real C128?** `REPORT` checks it and writes REPORT.TXT for us: [how to send it](../docs/REPORT.md). It starts CP/M 2.2 |
 | [cpm22.prg](cpm22.prg) | CP/M 2.2 as **one program**: `LOAD` and `RUN` it from any disk |
 | [cpm3.prg](cpm3.prg) | CP/M 3 as one program |
+| [sdcpm.prg](sdcpm.prg) | for an **SD2IEC**: put it on the card beside the disk images, `RUN"SDCPM",U9`, choose one. New, not yet tried on a real one: [what to try](../docs/SD2IEC.md) |
 
 The programs bring the system only. They need a CP/M disk in drive 8, or
 nothing but an REU: run `REU INSTALL` once from cpm22.d81 (cpm3.d81 for

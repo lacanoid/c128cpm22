@@ -118,6 +118,12 @@ RAHEAD  = 8                     ; sectors read at a time: a 2K block
 .endif
 
 B85DAT  = B85DEV
+.ifndef JIFFY
+JIFFY   = 1                     ; jiffy.s, for an SD2IEC (config.mk, docs/SD2IEC.md)
+.endif
+.ifndef NOBURST
+NOBURST = 0                     ; for tests: devices (bit = device AND 7) not asked for burst (docs/SD2IEC.md)
+.endif
 SERIAL  = $0A1C                 ; KERNAL: bit 6 = fast serial device
 D1SDR   = $DC0C
 D1ICR   = $DC0D
@@ -330,6 +336,22 @@ cmds:   .word   c_nop           ; 0
         .word   c_run           ; 14: a program's 8502 code, at the address in B85DAT
 NCMD    = (* - cmds) / 2
 
+; what is sent to the drives (in one page: dsend, bsendx)
+hash:   .byte   "#"
+fbuf:   .byte   "U0",0,0,0,0
+m1cmd:  .byte   "U0>M1"
+m1len   = * - m1cmd
+ubuf:   .byte   "U1 2 0 00 00"
+ulen    = * - ubuf
+bpstr:  .byte   "B-P 2 0"
+bplen   = * - bpstr
+        .assert >(*-1) = >m1cmd, error, "dsend: not one page"
+.if DRVCODE
+mwcmd:  .byte   "M-W", <DRVORG, >DRVORG, 32
+mecmd:  .byte   "M-E", <DRVORG, >DRVORG, 0, 0, 0
+        .assert >mecmd = >fbuf, error, "bsendx: not the page of fbuf"
+.endif
+
 c_nop:  rts
 c_run:  jmp     (B85DAT)
 
@@ -436,43 +458,50 @@ c_read: jsr     getarg
         jsr     kon
         jsr     dopen
         bcs     rderr
-        jsr     canbst
-        bcs     @u1
         lda     atn
+        beq     @one
+        lda     abfl            ; (FFh: no burst asked for, a CBM disk's)
+        cmp     #$FF
         beq     @one
         jsr     chit            ; in the cache?
         bcc     @hit
+        jsr     cvict           ; no place for it?
+        bcs     @one
+        jsr     canbst
+        bcs     @slow
         jsr     cfill
         bcc     @hit
-        bvs     @u1
+        bvs     @slow
         jsr     binq
         jsr     cfill
         bcs     rderr
 @hit:   jsr     tget
-        jmp     dok
-@one:   jsr     bread
-        bcc     dok
-        bvs     @u1             ; not fast after all
+@ok:    jmp     dok
+@one:   jsr     canbst
+        bcs     @s1
+        jsr     bread
+        bcc     @ok
+        bvs     @s1             ; not fast after all
         jsr     binq
         jsr     bread
-        bcc     dok
+        bcc     @ok
         bcs     rderr
-@u1:    lda     #'1'
-        jsr     ucmd            ; U1 2 0 t s
-        jsr     dstat
+@s1:    jsr     sread
+        bcc     @ok
         bcs     rderr
-        ldx     #2
-        jsr     CHKIN
+@slow:  jsr     sread           ; no burst: this sector alone, but it is kept too
         bcs     rderr
+        jsr     cpage
+        sta     @d+2
+        jsr     ram
         ldy     #0
-@r:     jsr     CHRIN
-        sta     HSTBUF,y        ; (writes reach the RAM under the ROM)
+@c:     lda     HSTBUF,y
+@d:     sta     $FF00,y
         iny
-        bne     @r
-        jsr     READST
-        and     #$83            ; device absent / timeout
-        bne     rderr
-        jsr     CLRCHN
+        bne     @c
+        jsr     rom
+        ldx     tx
+        jsr     ctag
         jmp     dok
 rderr:  jmp     derr
 
@@ -500,29 +529,7 @@ c_write:
         jsr     bwrite
         bcc     wok
         bcs     werr
-@u2:    ldx     #15             ; B-P 2 0
-        jsr     CHKOUT
-        bcs     werr
-        lda     #'B'
-        jsr     CHROUT
-        lda     #'-'
-        jsr     CHROUT
-        lda     #'P'
-        jsr     CHROUT
-        jsr     ch20
-        jsr     CLRCHN
-        ldx     #2
-        jsr     CHKOUT
-        bcs     werr
-        ldy     #0
-@w:     lda     wbuf,y
-        jsr     CHROUT
-        iny
-        bne     @w
-        jsr     CLRCHN
-        lda     #'2'
-        jsr     ucmd            ; U2 2 0 t s
-        jsr     dstat
+@u2:    jsr     swrite
         bcs     werr
         jmp     dok
 
@@ -540,8 +547,9 @@ c_inq:  jsr     getarg
 @o:
         lda     #$FF
         sta     bstat
-        jsr     canbst
-        bcs     @x
+.if JIFFY
+        jsr     jfind           ; (the first time: is jiffy.s wanted?)
+.endif
         jsr     tverify         ; the same disk as at the last login?
         bcs     @full
         lda     #1              ; yes: its sectors stay cached, the last
@@ -551,7 +559,13 @@ c_inq:  jsr     getarg
         tax
         lda     qstat,x
         jmp     dexit
-@full:  jsr     binq
+@full:  lda     #0
+        sta     abfl
+        jsr     canbst
+        bcc     @b
+        jsr     tforget         ; without burst nobody knows what disk it is
+        jmp     @x
+@b:     jsr     binq
         lda     bstat           ; a 1571 (256-byte sectors)?
         cmp     #$FF
         beq     @x
@@ -592,8 +606,15 @@ tverify:
         jsr     chit
         bcs     @no
         stx     tx
-        jsr     bread           ; to HSTBUF
+        jsr     canbst          ; the sector to HSTBUF
+        bcs     @sl
+        jsr     bread
+        bcc     @have
         bcs     @no
+@sl:    ldy     kdtrk,x         ; (X = device AND 7)
+        jsr     sreadt
+        bcs     @no
+@have:
         lda     tx
         adc     #CPAGE          ; (C = 0)
         sta     @c+2
@@ -633,7 +654,23 @@ getarg: lda     B85DEV
         inx
         bne     @z
         inc     cini
+.if JIFFY
+        lda     #$FF            ; (jprobe's place, until jfind has run)
+        sta     cdev+3
+@x:     lda     jmask           ; jiffy.s's three places: taken, and never the oldest. Said anew each
+        beq     @y              ; time, as DUP and others empty all of cdev
+        lda     #$FF
+        sta     cdev
+        sta     cdev+1
+        sta     cdev+2
+        lda     #0
+        sta     cage
+        sta     cage+1
+        sta     cage+2
+@y:     rts
+.else
 @x:     rts
+.endif
 
 ; --- the sector cache ----------------------------------------------------
 ; Line X (0-159) is page CPAGE + X; lines atp, + 40, + 80, + 120 are for
@@ -661,7 +698,12 @@ chit:   ldx     atp
 cuse:   lda     cage,x          ; (it is already)
         beq     @x
         ldy     atp
-@a:     lda     cage,y
+@a:
+.if JIFFY
+        lda     cdev,y          ; (jiffy.s's stay at 0: never the oldest)
+        bmi     @s
+.endif
+        lda     cage,y
         cmp     #$FF
         bcs     @s
         adc     #1
@@ -677,7 +719,8 @@ cuse:   lda     cage,x          ; (it is already)
 @x:     rts
 
 ; cvict: X = the line for sector atp: its own, an empty one, else the
-; oldest; empty now
+; oldest; empty now. C = 1: there is none (CP/M 3 while the GSX driver has
+; borrowed the other ones: jiffy.s is in it)
 cvict:  jsr     chit
         bcc     @x
         lda     atp
@@ -699,9 +742,16 @@ cvict:  jsr     chit
         bcs     @x
 @t:     tya
         tax
-@x:     lda     #0
+@x:
+.if JIFFY
+        lda     cdev,x
+        cmp     #$FF            ; (C = 1)
+        beq     @no
+.endif
+        lda     #0
         sta     cdev,x
-        rts
+        clc
+@no:    rts
 
 ; ctag: line X holds sector atp of adev's track abtr. The first one
 ; after a login is the key sector (tverify): not the CBM directory's
@@ -730,6 +780,8 @@ ctag:   lda     adev
         sta     kfl,y
         lda     asec
         sta     ksec,y
+        lda     atrk
+        sta     kdtrk,y
 @x:     rts
 
 ; tforget: no sector of adev's is cached any more (a new disk, an error)
@@ -780,6 +832,7 @@ tget:   jsr     cuse
 tput:   lda     atn
         beq     @x
         jsr     cpage
+        bcs     @x
         sta     @d+2
         ldy     #0
 @c:     lda     wbuf,y          ; (writes reach the RAM under the ROM)
@@ -1051,10 +1104,10 @@ dsum    = $24FE                 ;   at first: bios8502.cfg's fill
 ; cpage: tx = the line for sector atp (cvict), A = its page
 cpage:  jsr     cvict
         stx     tx
+        bcs     @x
         txa
-        clc
-        adc     #CPAGE
-        rts
+        adc     #CPAGE          ; (C = 0, before and after)
+@x:     rts
 
 ; --- burst ---------------------------------------------------------------
 ; canbst: C = 0 if burst is worth a try on adev (not marked slow, and
@@ -1220,8 +1273,10 @@ binq:   jsr     tforget         ; a new disk, maybe
 @x:     rts
 
 ; dcmd: Y bytes at A (page of m1cmd) to channel 15, then the error
-; channel read
-dcmd:   sta     @p+1
+; channel read; dsend: only that
+dcmd:   jsr     dsend
+        jmp     dstat
+dsend:  sta     @p+1
         sty     blen
         ldx     #15
         jsr     CHKOUT
@@ -1232,8 +1287,7 @@ dcmd:   sta     @p+1
         iny
         cpy     blen
         bne     @p
-@e:     jsr     CLRCHN
-        jmp     dstat
+@e:     jmp     CLRCHN
 
 ; bcmd: fbuf = "U0", A OR abfl's bits (80h, 10h), abtr, asec, 1; Y = 6
 bcmd0:  lda     #$00            ; (a read)
@@ -1400,51 +1454,114 @@ dstatx: jsr     CHKIN
         sec
         rts
 
-; --- "U<A> 2 0 t s" to channel 15 ----------------------------------------
-ucmd:   pha
-.if LIGHTS
-        jsr     light
+; --- a drive without burst ------------------------------------------------
+; sread: sector atrk, asec to HSTBUF (sreadt: track Y); swrite: wbuf to it.
+; By jiffy.s if the drive knows that, else by the KERNAL. C = 1: an error
+sread:  ldy     atrk
+sreadt: lda     #'1'
+        jsr     ustr
+.if JIFFY
+        jsr     jmay
+        beq     @k
+        jmp     jread
+@k:
 .endif
-        ldx     #15
+        lda     #<ubuf
+        ldy     #ulen
+        jsr     dcmd
+        bcs     @e
+        ldx     #2
+        jsr     CHKIN
+        bcs     @e
+        ldy     #0
+@r:     jsr     CHRIN
+        sta     HSTBUF,y        ; (writes reach the RAM under the ROM)
+        iny
+        bne     @r
+        jsr     CLRCHN
+        jsr     READST
+        and     #$83            ; device absent / timeout
+        bne     @e
+        clc
+        rts
+@e:     jsr     CLRCHN
+        sec
+        rts
+
+swrite: lda     #'2'
+        ldy     atrk
+        jsr     ustr
+.if JIFFY
+        jsr     jmay
+        beq     @k
+        jmp     jwrite
+@k:
+.endif
+        lda     #<bpstr
+        ldy     #bplen
+        jsr     dsend
+        ldx     #2
         jsr     CHKOUT
-        lda     #'U'
+        bcs     @e
+        ldy     #0
+@w:     lda     wbuf,y
         jsr     CHROUT
-        pla
-        jsr     CHROUT
-        jsr     ch20
-        lda     #' '
-        jsr     CHROUT
-        lda     atrk
-        jsr     decout
-        lda     #' '
-        jsr     CHROUT
+        iny
+        bne     @w
+        jsr     CLRCHN
+        lda     #<ubuf
+        ldy     #ulen
+        jmp     dcmd
+@e:     rts
+
+; ustr: ubuf = "U<A> 2 0 track sector", track Y, sector asec
+ustr:   sta     ubuf+1
+        tya
+        jsr     dec2
+        stx     ubuf+7
+        sta     ubuf+8
         lda     asec
-        jsr     decout
-        jmp     CLRCHN          ; (unlisten: the drive runs the command)
-
-ch20:   lda     #' '            ; " 2 0"
-        jsr     CHROUT
-        lda     #'2'
-        jsr     CHROUT
-        lda     #' '
-        jsr     CHROUT
-        lda     #'0'
-        jmp     CHROUT
-
-decout: ldx     #0              ; A (< 100) in decimal
+        jsr     dec2
+        stx     ubuf+10
+        sta     ubuf+11
+.if LIGHTS
+        jmp     light
+.else
+        rts
+.endif
+dec2:   ldx     #'0'            ; A (< 100): two digits, X and A
 @t:     cmp     #10
         bcc     @u
         sbc     #10
         inx
         bne     @t
-@u:     pha
-        txa
-        beq     @n
-        ora     #'0'
-        jsr     CHROUT
-@n:     pla
-        ora     #'0'
-        jmp     CHROUT
+@u:     ora     #'0'
+        rts
+
+.if JIFFY
+; jmay: Z = 0 if adev is a drive for jiffy.s
+jmay:   lda     adev
+        and     #7
+        tax
+        lda     bits,x
+        and     jmask
+        rts
+; jfind, at the first login: who is on the bus? Nobody for jiffy.s: its place is the cache's
+jfind:  lda     jasked
+        bne     @x
+        inc     jasked
+        lda     #0
+        sta     jmask
+        jsr     jprobe
+        lda     #0              ; (its own place, the fourth, is free now)
+        sta     cdev+3
+        lda     jmask
+        bne     @x
+        sta     cdev
+        sta     cdev+1
+        sta     cdev+2
+@x:     rts
+.endif
 
 .if .not VDCTEST
 ; --- CBM files: commands 6-9 ------------------------------------------
@@ -1486,6 +1603,20 @@ fin:    lda     FSA
         sta     __LOW_RUN__+$300,x
         inx
         bne     @lc
+.if JIFFY
+        jmp     jcopy           ; (this is where jiffy.s goes)
+        .import __JIF_LOAD__, __JIF_RUN__
+jcopy:  lda     __JIF_LOAD__,x  ; to the cache's first four places
+        sta     __JIF_RUN__,x
+        lda     __JIF_LOAD__+$100,x
+        sta     __JIF_RUN__+$100,x
+        lda     __JIF_LOAD__+$200,x
+        sta     __JIF_RUN__+$200,x
+        lda     __JIF_LOAD__+$300,x
+        sta     __JIF_RUN__+$300,x
+        inx
+        bne     jcopy
+.endif
         rts
 c_fopen:
         lda     B85DEV
@@ -1947,17 +2078,12 @@ sb15:   .word   0
         .segment "CODE"
 .endif
 
-hash:   .byte   "#"
-fbuf:   .byte   "U0",0,0,0,0
-m1cmd:  .byte   "U0>M1"
-m1len   = * - m1cmd
-.if DRVCODE
-mwcmd:  .byte   "M-W", <DRVORG, >DRVORG, 32
-mecmd:  .byte   "M-E", <DRVORG, >DRVORG, 0, 0, 0
-        .assert >mecmd = >fbuf, error, "bsendx: not the page of fbuf"
-.endif
 bits:   .byte   1,2,4,8,16,32,64,128
-slow:   .byte   0               ; devices (bit = device AND 7) without burst
+slow:   .byte   NOBURST         ; devices (bit = device AND 7) without burst
+.if JIFFY
+jasked: .byte   0               ; jfind has looked
+jmask:  .byte   $FF             ; devices for jiffy.s (FFh: nobody has looked yet)
+.endif
 
 ldev:   .byte   0               ; where the last cfill ended: device,
 ltrk:   .byte   0               ;   track,
@@ -1985,6 +2111,7 @@ cage    = $2060                 ;   uses of its position since its own
 ; (nothing here needs a value at the start)
 kpos    = $2100                 ; the key sectors' position,
 ksec    = $2108                 ;   sector
+kdtrk   = $2148                 ;   DOS track (8 bytes),
 kfl     = $2110                 ;   and burst bits
 qstat   = $2118                 ; per device (AND 7): its last INQUIRE status
 wbuf    = $2500                 ; 256 bytes (vicmsg is there at the boot)
@@ -2047,7 +2174,9 @@ lopt:   .byte   0               ; at 2200: 1 on, 0 off, 2 the key's too; off unt
         .segment "DRVCODE"      ; (room after the drive's code)
 ldv:    .byte   0, 0, 0, 0         ; the devices shown (bit 7: writing), 0: none
 ltm:    .byte   0, 0, 0, 0         ; the time each has left
+.if DRVCODE
         .assert * - drvcod <= 254, error, "drvon, dsum"
+.endif
         .segment "LIGHTS"
 
 lightf: lda     fdev            ; the CBM file's drive works
@@ -2333,3 +2462,199 @@ vdcwr:  stx     VREG            ; register X = A
         sta     VREG+1
         rts
 .endif                          ; LIGHTS
+
+.if JIFFY
+; ===========================================================================
+; jiffy.s and its sector commands, loaded at __JIF_LOAD__, run in the cache's first three places (docs/SD2IEC.md)
+; while there is a drive for it. All of it at 1 MHz, interrupts off.
+; ===========================================================================
+        .segment "JIF"
+JZ      = $60                   ; (BASIC's: nobody has it now)
+JWAIT   = 6
+jbegin:
+        .include "jiffy.s"
+
+; jread, jwrite: as sread, swrite; ubuf has the command
+jread:  tsx
+        stx     jsp
+        jsr     jon
+        jsr     jucmd
+        bcs     joff
+        ldx     adev
+        lda     #$62
+        jsr     jtalk
+        bcs     joff
+        ldy     #0
+@b:     jsr     jrecv
+        sta     HSTBUF,y
+        iny
+        bcs     @last
+        bne     @b
+@last:  php                     ; Z = 0: too short
+        jsr     juntalk
+        plp
+        clc
+        beq     joff
+        sec
+joff:   ldx     #0              ; 2.5 ms: a burst drive that has just seen this on the bus misses the
+        jsr     jwait           ; KERNAL's fast byte, and would be taken for a slow one
+        jsr     jwait
+        lda     jvic
+        sta     $D011
+        lda     #1
+        sta     $D030
+        rts
+
+jwrite: tsx
+        stx     jsp
+        jsr     jon
+        lda     #<bpstr
+        ldy     #bplen
+        jsr     jcmd
+        bcs     joff
+        ldx     adev
+        lda     #$62
+        jsr     jlisten
+        bcs     joff
+        ldy     #0
+@b:     lda     wbuf,y
+        cpy     #$FF            ; (C = 1: the last one)
+        jsr     jsend
+        iny
+        bne     @b
+        jsr     junlisten
+        jsr     jucmd
+        jmp     joff
+
+; jabort: the drive does not answer any more
+jabort: ldx     jsp
+        txs
+        lda     jbase
+        sta     PORT
+        sec
+        bcs     joff
+
+; 1 MHz, and the VIC dark from its next picture on (only MODE VIC has it lit)
+jon:    sei
+        lda     #0
+        sta     $D030
+        lda     $D011
+        and     #$7F
+        sta     jvic
+        and     #$10
+        beq     @x
+        lda     jvic
+        and     #$6F
+        sta     $D011
+@a:     bit     $D011
+        bpl     @a
+@b:     bit     $D011
+        bmi     @b
+@x:     rts
+
+; jucmd: ubuf to channel 15, then the drive's status; C = 1: not 00, 01
+jucmd:  lda     #<ubuf
+        ldy     #ulen
+        jsr     jcmd
+        bcs     @x
+        ldx     adev
+        lda     #$6F
+        jsr     jtalk
+        bcs     @x
+        jsr     jrecv
+        bcs     @x
+        sta     err1
+        jsr     jrecv
+        sta     err2
+@r:     bcs     @e
+        jsr     jrecv
+        jmp     @r
+@e:     jsr     juntalk
+        lda     err1
+        cmp     #'0'
+        bne     @no
+        lda     err2
+        cmp     #'2'
+@x:     rts
+@no:    sec
+        rts
+; jcmd: Y bytes at A (page of ubuf) to channel 15
+jcmd:   sta     @p+1
+        sty     blen
+        ldx     adev
+        lda     #$6F
+        jsr     jlisten
+        bcs     @x
+        ldy     #0
+@p:     lda     ubuf,y
+        iny
+        cpy     blen            ; (C = 1: the last one)
+        jsr     jsend
+        cpy     blen
+        bne     @p
+        jsr     junlisten
+        clc
+@x:     rts
+
+jsp:    .byte   0
+jvic:   .byte   0
+jdev:   .byte   0
+        .assert * - jbegin <= $300, error, "jiffy.s: three pages"
+        .res    $300 - (* - jbegin), 0
+
+; jprobe: jmask = the devices 8-30 that know JiffyDOS and not the C128's fast bus (those may have burst)
+LISTN   = $FFB1
+SECND   = $FF93
+CIOUTB  = $FFA8
+UNLST   = $FFAE
+jprobe: tsx
+        stx     jsp
+        lda     #8
+        sta     jdev
+@d:     jsr     jon
+        ldx     jdev
+        lda     #$6F
+        jsr     jlisten
+        bcs     @none           ; nobody at all
+        lda     jknows          ; (junlisten asks anew)
+        pha
+        jsr     junlisten
+        jsr     joff
+        pla
+        beq     @next
+        lda     jdev            ; (known not to have burst: a second look, or a test)
+        and     #7
+        tax
+        lda     bits,x
+        and     slow
+        bne     @want
+        lda     SERIAL
+        and     #$BF
+        sta     SERIAL
+        lda     jdev
+        jsr     LISTN
+        lda     #$6F
+        jsr     SECND
+        lda     #13             ; (an empty command)
+        jsr     CIOUTB
+        jsr     UNLST
+        bit     SERIAL
+        bvs     @next
+@want:  lda     jdev
+        and     #7
+        tax
+        lda     bits,x
+        ora     jmask
+        sta     jmask
+@next:  inc     jdev
+        lda     jdev
+        cmp     #31
+        bne     @d
+        rts
+@none:  jmp     joff
+
+        .assert * - jbegin <= $400, error, "jprobe: one page"
+        .assert >jrecv = >jrecvz, error, "jrecv: a page boundary"
+        .assert >jsend = >jsendz, error, "jsend: a page boundary"
+        .segment "CODE"
+.endif

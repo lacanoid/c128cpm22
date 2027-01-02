@@ -1,10 +1,10 @@
-; askdrive.s - 8502 code of REPORT.COM (report.hz): a drive says what it is. ca65, for 3800 in bank 0, which is the
+; askdrive.s - 8502 code of REPORT.COM (report.hz): a drive says what it is. ca65, for 3C00 in bank 0, which is the
 ; disk cache's (the program empties the cache first). BIOS8502's command 14 runs it.
 ;
 ; The DOS command UI starts the drive's DOS afresh; its error channel then says "73,CBM DOS V10 1581,00,00", or what
 ; JiffyDOS, an SD2IEC and others say. BIOS8502's own commands give the two digits only.
-;   in:   ASKDEV (3803) the device
-;   out:  ASKLEN (3804) how many characters, 0: no answer; the text at ASKTXT (3805), 60 at most
+;   in:   ASKDEV (3C03) the device
+;   out:  ASKLEN (3C04) how many characters, 0: no answer; the text at ASKTXT (3C05), 60 at most
 ; CP/M's channels to that drive must be closed before (command 6 with an empty DOS command does that).
 
         .setcpu "6502"
